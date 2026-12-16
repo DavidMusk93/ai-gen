@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r2.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 15,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/scalar/O3",
+  "kept": [
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "median_ns": 6178138,
+      "relative_mad": 0.014
+    },
+    {
+      "candidate": "q1_noavg/scalar/O2",
+      "median_ns": 6286163,
+      "relative_mad": 0.013
+    }
+  ],
+  "dropped": [
+    {
+      "candidate": "q1_noavg/branchless/O2",
+      "median_ns": 7574556,
+      "slower_percent": 22.6,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/branchless/O3",
+      "median_ns": 7618174,
+      "slower_percent": 23.31,
+      "reason": "dominated by the kept set beyond the keep band"
+    }
+  ],
+  "retry": [],
+  "unresolved": [
+    {
+      "candidates": [
+        "q1_noavg/scalar/O3",
+        "q1_noavg/scalar/O2"
+      ],
+      "lead_percent": 1.75,
+      "resolution": "speed difference is below the margin after 15 rounds; tie broken by compile CPU (21286431 vs 24178870 ns) then object bytes"
+    }
+  ],
+  "rejected": [],
+  "gaps": [
+    {
+      "strategy": "masked_simd",
+      "note": "accumulate 4 rows per group mask with vector compares; expected win where all-accumulate cost is amortised over more aggregates"
+    }
+  ],
+  "next": {
+    "targets": [
+      "q1_noavg/scalar/O3",
+      "q1_noavg/scalar/O2"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:scalar:3,q1_noavg:scalar:2",
+    "reason": "resolve the lead inside the margin and re-measure unstable candidates with more rounds"
+  },
+  "decision_trail": [
+    "4 candidates measured, 4 eligible, 0 unstable, 0 rejected",
+    "winner q1_noavg/scalar/O3 at 6178138 ns",
+    "kept 2 within 10% of the winner",
+    "dropped 2 as dominated",
+    "retry 0, unresolved 1"
+  ]
+}

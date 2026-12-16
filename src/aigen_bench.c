@@ -23,6 +23,7 @@
 
 #include "aigen_codegen.h"
 #include "aigen_kernel.h"
+#include "aigen_plans.h"
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
@@ -34,75 +35,13 @@ static uint64_t now_ns(void) {
 
 static void usage(void) {
   fprintf(stderr,
-          "usage: aigen_bench <dataset> [repeats] [--opt N] [--plan q1]\n"
+          "usage: aigen_bench <dataset> [repeats] [--opt N] [--plan NAME] "
+          "[--strategy NAME]\n"
           "  dataset   columnar file produced by scripts/export_tpch.py\n"
           "  repeats   timed kernel runs (default 7)\n"
-          "  --opt N   jitkit optimization level 0..3 (default 3)\n");
-}
-
-/* TPC-H Q1 as a plan: shipdate <= threshold, group by returnflag/linestatus,
- * eight aggregates including two expression trees. Dates are stored as days
- * since 1970-01-01; the TPC-H Q1 cutoff is 1998-09-02. */
-static aigen_plan q1_plan(void) {
-  static const aigen_expr one = {.kind = AIGEN_EXPR_CONST, .constant = 1.0};
-  static const aigen_expr price = {.kind = AIGEN_EXPR_COLUMN,
-                                   .column = "l_extendedprice"};
-  static const aigen_expr discount = {.kind = AIGEN_EXPR_COLUMN,
-                                      .column = "l_discount"};
-  static const aigen_expr tax = {.kind = AIGEN_EXPR_COLUMN,
-                                 .column = "l_tax"};
-  static const aigen_expr quantity = {.kind = AIGEN_EXPR_COLUMN,
-                                      .column = "l_quantity"};
-  static aigen_expr minus_discount;
-  static aigen_expr disc_price;
-  static aigen_expr charge;
-  static aigen_expr one_plus_tax_node;
-  static aigen_plan plan;
-
-  /* (1 - discount) */
-  one_plus_tax_node.kind = AIGEN_EXPR_ADD;
-  one_plus_tax_node.left = &one;
-  one_plus_tax_node.right = &tax;
-  minus_discount.kind = AIGEN_EXPR_SUB;
-  minus_discount.left = &one;
-  minus_discount.right = &discount;
-  /* price * (1 - discount) */
-  disc_price.kind = AIGEN_EXPR_MUL;
-  disc_price.left = &price;
-  disc_price.right = &minus_discount;
-  /* price * (1 - discount) * (1 + tax) */
-  charge.kind = AIGEN_EXPR_MUL;
-  charge.left = &disc_price;
-  charge.right = &one_plus_tax_node;
-
-  memset(&plan, 0, sizeof plan);
-  plan.filter_column = "l_shipdate";
-  plan.filter_max = 10471; /* 1998-09-02 as days since 1970-01-01 */
-  plan.group_keys[0].column = "l_returnflag";
-  plan.group_keys[0].values = "ANR";
-  plan.group_keys[0].value_count = 3;
-  plan.group_keys[1].column = "l_linestatus";
-  plan.group_keys[1].values = "FO";
-  plan.group_keys[1].value_count = 2;
-  plan.group_key_count = 2;
-  plan.group_capacity = 6;
-  plan.aggregates[0].kind = AIGEN_AGG_SUM;
-  plan.aggregates[0].value = &quantity;
-  plan.aggregates[1].kind = AIGEN_AGG_SUM;
-  plan.aggregates[1].value = &price;
-  plan.aggregates[2].kind = AIGEN_AGG_SUM;
-  plan.aggregates[2].value = &disc_price;
-  plan.aggregates[3].kind = AIGEN_AGG_SUM;
-  plan.aggregates[3].value = &charge;
-  plan.aggregates[4].kind = AIGEN_AGG_SUM;
-  plan.aggregates[4].value = &discount;
-  plan.aggregates[5].kind = AIGEN_AGG_COUNT;
-  plan.aggregates[6].kind = AIGEN_AGG_AVG;
-  plan.aggregates[6].value = &quantity;
-  plan.aggregates[7].kind = AIGEN_AGG_AVG;
-  plan.aggregates[7].value = &discount;
-  plan.aggregate_count = 8;
-  return plan;
+          "  --opt N   jitkit optimization level 0..3 (default 3)\n"
+          "  --plan    q1 | q1x | q1_noavg (default q1)\n"
+          "  --strategy scalar | branchless | unroll4 (default scalar)\n");
 }
 
 /* Compare the generated result with the oracle. Floats are compared with a
@@ -164,6 +103,7 @@ int main(int argc, char **argv) {
   int argument;
   aigen_dataset dataset;
   aigen_plan plan;
+  aigen_plan_kind plan_kind = AIGEN_PLAN_Q1;
   aigen_column_layout layout;
   aigen_result oracle;
   aigen_result jitted;
@@ -187,7 +127,17 @@ int main(int argc, char **argv) {
     if (strcmp(argv[argument], "--opt") == 0 && argument + 1 < argc) {
       opt_level = atoi(argv[++argument]);
     } else if (strcmp(argv[argument], "--plan") == 0 && argument + 1 < argc) {
-      ++argument; /* only `q1` exists today; --plan gates the spelling */
+      ++argument;
+      if (!aigen_plan_kind_parse(argv[argument], &plan_kind)) {
+        fprintf(stderr, "unknown plan: %s\n", argv[argument]);
+        return 2;
+      }
+    } else if (strcmp(argv[argument], "--strategy") == 0 &&
+               argument + 1 < argc) {
+      if (!aigen_strategy_parse(argv[++argument], &plan.strategy)) {
+        fprintf(stderr, "unknown strategy: %s\n", argv[argument]);
+        return 2;
+      }
     } else if (argv[argument][0] == '-') {
       usage();
       return 2;
@@ -210,7 +160,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "dataset: %s\n", err);
     return 1;
   }
-  plan = q1_plan();
+  plan = aigen_plan_build(plan_kind);
   if (aigen_plan_validate(&plan, &dataset, &layout, err, sizeof err) !=
       AIGEN_OK) {
     fprintf(stderr, "plan: %s\n", err);
@@ -334,19 +284,22 @@ int main(int argc, char **argv) {
     const double input_gb_per_second =
         (double)column_bytes * 1e9 / (double)(median > 0 ? median : 1) / 1e9;
 
-    printf("{\"schema\":1,\"plan\":\"q1\",\"opt_level\":%d,\"rows\":%llu,"
-           "\"reference_ns\":%llu,"
+    printf("{\"schema\":1,\"plan\":\"%s\",\"strategy\":\"%s\","
+           "\"opt_level\":%d,\"rows\":%llu,\"reference_ns\":%llu,"
            "\"columns\":%zu,\"input_bytes\":%llu,"
            "\"best_ns\":%llu,\"median_ns\":%llu,\"ns_per_row\":%.4f,"
            "\"rows_per_second\":%.1f,\"input_gb_per_second\":%.3f,"
+           "\"aggregates\":%zu,"
            "\"group_count\":%u,\"grouped_rows\":%llu,"
            "\"digest\":\"%016llx\",\"object_bytes\":%llu,"
            "\"compile_cpu_ns\":%llu,\"mapping_live\":%llu,\"groups\":[",
-           opt_level, (unsigned long long)dataset.rows,
-           (unsigned long long)reference_ns, layout.count,
+           aigen_plan_kind_name(plan_kind), aigen_strategy_name(plan.strategy),
+           opt_level,
+           (unsigned long long)dataset.rows, (unsigned long long)reference_ns,
+           layout.count,
            (unsigned long long)column_bytes, (unsigned long long)best,
            (unsigned long long)median, ns_per_row, rows_per_second,
-           input_gb_per_second, jitted.group_count,
+           input_gb_per_second, plan.aggregate_count, jitted.group_count,
            (unsigned long long)jitted.grouped_rows,
            (unsigned long long)aigen_result_digest(&jitted),
            (unsigned long long)ledger.generated_bytes,

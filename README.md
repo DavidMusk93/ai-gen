@@ -35,32 +35,50 @@ return flag and line status, eight aggregates including two expression trees.
         +-----------------------------+
 ```
 
-## Result, milestone one
+## Result
 
-TPC-H SF0.1 (600,572 lineitem rows), Q1, same host, both sides excluding file
-parsing from the timed region:
+TPC-H SF0.1 (600,572 lineitem rows), Q1 shape, same host, both sides excluding
+file parsing from the timed region. The kernel side is the plan/strategy pair the
+auto-bench loop carried forward (`q1_noavg`, `scalar`, O3); DuckDB runs the same
+aggregation (the dropped AVG slots are derivable from SUM and COUNT, so the
+answer is identical).
 
-| Engine                        | median   | per row  | result                            |
-| ----------------------------- | -------: | -------: | --------------------------------- |
-| ai-gen generated kernel (O3)  | 7.35 ms  | 12.24 ns | matches oracle and DuckDB exactly |
-| DuckDB 1.1.3, in-memory table | 45.62 ms | 75.97 ns | baseline                          |
+| Engine                        | median       | per row  | result                                 |
+| ----------------------------- | -----------: | -------: | -------------------------------------- |
+| ai-gen generated kernel       | 6.49-6.56 ms | 10.8 ns  | matches oracle and DuckDB slot by slot |
+| DuckDB 1.1.3, in-memory table | 27.1-38.0 ms | 45-63 ns | baseline                               |
 
-That is **6.2x** on this host. Read the boundary before quoting it: DuckDB's
-engine is general (hash aggregate over VARCHAR keys, vectorized, chunked), the
-generated kernel knows there are two one-byte keys with domains 3 and 2, so it
-groups by an index in a 48-byte accumulator block and never builds a hash table.
-That is exactly the trade a plan-driven generator is supposed to make, and the
-number is a property of *this plan on this data*, not of either engine in general.
+That is **4.2-5.8x** on this host; the spread is DuckDB's own variance on a shared
+vCPU, not the kernel's. Read the boundary before quoting it: DuckDB's engine is
+general (hash aggregate over VARCHAR keys), the generated kernel knows the group
+domain is closed (3 x 2), so it groups by an index into a 48-byte accumulator
+block and never builds a hash table. That is the trade a plan-driven generator is
+supposed to make.
 
-Reproduce:
+## The loop that chooses the kernel
 
-```bash
-python3 scripts/export_tpch.py --scale 0.1 --out .tmp/tpch_sf01.aigen \
-    --parquet .tmp/tpch_sf01.parquet
-make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit build/aigen_bench
-python3 scripts/compare_duckdb.py --aigen .tmp/tpch_sf01.aigen \
-    --parquet .tmp/tpch_sf01.parquet --bench ./build/aigen_bench
-```
+The direction is not chosen by a reviewer. `aigen_autobench` measures the cross
+product of plan shapes, code-generation strategies and optimization levels under
+one protocol, and `scripts/auto_plan.py` turns the receipt into the next round.
+
+| Round   | Candidates                                           | Decision                                                                           |
+| ------- | ---------------------------------------------------: | ---------------------------------------------------------------------------------- |
+| r1      | 18 (3 plans x 3 strategies x 2 opt levels), 9 rounds | `q1_noavg/scalar/O2` 6.96 ms, leading by 17.8%; 3 candidates ineligible for relMAD |
+| plan r1 | —                                                    | keep 1, drop 14 with the percentage that dropped them, retry 3 unstable            |
+| r2      | 4, 15 rounds                                         | `q1_noavg/scalar` 6.18-6.29 ms; O2 vs O3 lead 1.75% < 3% margin                    |
+| plan r2 | —                                                    | carry `q1_noavg/scalar/O3`, tie broken by compile CPU and recorded as a tie        |
+
+| Question                 | Answer from the receipt                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- |
+| branchless accumulation? | no, 20-23% slower: the predicate is 98% predictable and always-accumulating eight aggregates is not free |
+| 4-row unrolling?         | no, 17-18% slower                                                                                        |
+| keep AVG slots?          | no, dropping the two derivable AVG aggregates is an 18.7% win                                            |
+| a third group key?       | 31-38% slower (24 groups instead of 6)                                                                   |
+| O2 or O3?                | indistinguishable at the 3% margin; compile CPU breaks the tie                                           |
+
+Raw receipts and plans are committed in [docs/receipts/](docs/receipts/) as
+`autobench-r*.json` and `autoplan-r*.json`; `feedback/0002` records what the loop
+refused to do.
 
 ## Build
 

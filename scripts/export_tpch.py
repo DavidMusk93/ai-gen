@@ -29,6 +29,7 @@ COLUMNS = [
     ("l_tax", "CAST(l_tax AS DOUBLE)", 1),
     ("l_returnflag", "CAST(l_returnflag AS VARCHAR)", 3),
     ("l_linestatus", "CAST(l_linestatus AS VARCHAR)", 3),
+    ("l_shipinstruct", "CAST(l_shipinstruct AS VARCHAR)", 3),
 ]
 
 ELEMENT = {1: 8, 2: 4, 3: 1}
@@ -37,8 +38,17 @@ ELEMENT = {1: 8, 2: 4, 3: 1}
 def load_table(con, scale):
     con.execute("INSTALL tpch")
     con.execute("LOAD tpch")
-    con.execute(f"CALL dbgen(sf={scale})")
+    # dbgen appends to an existing table; an in-memory database per run is the
+    # only way a repeated export cannot silently double the row count. A prior
+    # version ran against a file database and did exactly that (1,201,144 rows
+    # for SF0.1), so the guard is a real bug fix, not hygiene.
+    con.execute("CALL dbgen(sf=" + str(scale) + ")")
     rows = con.execute("SELECT count(*) FROM lineitem").fetchone()[0]
+    expected = int(round(6001215 * float(scale)))
+    if abs(rows - expected) > expected * 0.01:
+        raise SystemExit(
+            f"dbgen produced {rows} rows, expected about {expected} for SF{scale}"
+        )
     return rows
 
 
@@ -111,7 +121,7 @@ def main():
     parser.add_argument("--scale", default="0.1")
     parser.add_argument("--out", required=True)
     parser.add_argument("--parquet")
-    parser.add_argument("--database", default=".tmp/tpch.duckdb")
+    parser.add_argument("--database", default=":memory:")
     args = parser.parse_args()
 
     con = duckdb.connect(args.database)

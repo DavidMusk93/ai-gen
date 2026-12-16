@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r1.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 9,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/scalar/O2",
+  "kept": [
+    {
+      "candidate": "q1_noavg/scalar/O2",
+      "median_ns": 6959177,
+      "relative_mad": 0.038
+    }
+  ],
+  "dropped": [
+    {
+      "candidate": "q1_noavg/unroll4/O2",
+      "median_ns": 8199631,
+      "slower_percent": 17.82,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/unroll4/O3",
+      "median_ns": 8206047,
+      "slower_percent": 17.92,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/scalar/O2",
+      "median_ns": 8260836,
+      "slower_percent": 18.7,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/scalar/O3",
+      "median_ns": 8433746,
+      "slower_percent": 21.19,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/scalar/O2",
+      "median_ns": 9159771,
+      "slower_percent": 31.62,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/scalar/O3",
+      "median_ns": 9636071,
+      "slower_percent": 38.47,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/branchless/O3",
+      "median_ns": 10176458,
+      "slower_percent": 46.23,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/unroll4/O3",
+      "median_ns": 10215908,
+      "slower_percent": 46.8,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/unroll4/O2",
+      "median_ns": 10229503,
+      "slower_percent": 46.99,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/unroll4/O2",
+      "median_ns": 10616645,
+      "slower_percent": 52.56,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/branchless/O3",
+      "median_ns": 10681954,
+      "slower_percent": 53.49,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/unroll4/O3",
+      "median_ns": 10802367,
+      "slower_percent": 55.22,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/branchless/O2",
+      "median_ns": 10849871,
+      "slower_percent": 55.91,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/branchless/O2",
+      "median_ns": 11243471,
+      "slower_percent": 61.56,
+      "reason": "dominated by the kept set beyond the keep band"
+    }
+  ],
+  "retry": [
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "relative_mad": 0.426,
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1_noavg/branchless/O2",
+      "relative_mad": 0.367,
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1_noavg/branchless/O3",
+      "relative_mad": 0.225,
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    }
+  ],
+  "unresolved": [],
+  "rejected": [],
+  "gaps": [
+    {
+      "strategy": "masked_simd",
+      "note": "accumulate 4 rows per group mask with vector compares; expected win where all-accumulate cost is amortised over more aggregates"
+    }
+  ],
+  "next": {
+    "targets": [
+      "q1_noavg/scalar/O2",
+      "q1_noavg/scalar/O3",
+      "q1_noavg/branchless/O2",
+      "q1_noavg/branchless/O3"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:scalar:2,q1_noavg:scalar:3,q1_noavg:branchless:2,q1_noavg:branchless:3",
+    "reason": "resolve the lead inside the margin and re-measure unstable candidates with more rounds"
+  },
+  "decision_trail": [
+    "18 candidates measured, 15 eligible, 3 unstable, 0 rejected",
+    "winner q1_noavg/scalar/O2 at 6959177 ns",
+    "kept 1 within 10% of the winner",
+    "dropped 14 as dominated",
+    "retry 3, unresolved 0"
+  ]
+}

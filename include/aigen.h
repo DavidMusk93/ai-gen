@@ -115,6 +115,24 @@ typedef struct {
   size_t value_count;
 } aigen_group_key;
 
+/* Code generation strategies. Each one is a real candidate, not a knob for its
+ * own sake: the auto-bench tool compiles them all against the same plan and
+ * dataset and the receipt decides which one ships. */
+typedef enum {
+  /* One row per iteration, branch out of the row on a failed predicate or an
+   * out-of-domain key. */
+  AIGEN_STRATEGY_SCALAR = 1,
+  /* One row per iteration, no branch on row data: predicates and invalid keys
+   * are turned into selects that write into a discarded slot. */
+  AIGEN_STRATEGY_BRANCHLESS = 2,
+  /* Four rows per iteration, branchless accumulation, loop bound guarded so a
+   * tail cannot read past the last row. */
+  AIGEN_STRATEGY_UNROLL4 = 3
+} aigen_strategy;
+
+const char *aigen_strategy_name(aigen_strategy strategy);
+int aigen_strategy_parse(const char *name, aigen_strategy *out);
+
 typedef struct {
   /* Predicate: keep rows whose `filter_column` value is <= `filter_max`. */
   const char *filter_column;
@@ -126,6 +144,8 @@ typedef struct {
   /* Declared size of the group domain: code[0] + domain[0] * code[1] + ... must
    * stay below it. A wrong value is a plan error, not a codegen surprise. */
   uint32_t group_capacity;
+  /* How the generator lays the row loop out. */
+  aigen_strategy strategy;
 } aigen_plan;
 
 typedef struct {

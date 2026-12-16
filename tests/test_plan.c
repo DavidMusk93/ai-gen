@@ -37,6 +37,7 @@ static aigen_plan base_plan(void) {
   plan.aggregates[0].value = &k_price;
   plan.aggregates[1].kind = AIGEN_AGG_COUNT;
   plan.aggregate_count = 2;
+  plan.strategy = AIGEN_STRATEGY_SCALAR;
   return plan;
 }
 
@@ -216,6 +217,19 @@ static int case_reference(void) {
   CHECK(aigen_plan_validate(&plan, &dataset, &layout, err, sizeof err) ==
             AIGEN_INVALID,
         "a filter threshold outside i32 is refused");
+  plan = base_plan();
+  plan.strategy = (aigen_strategy)0;
+  CHECK(aigen_plan_validate(&plan, &dataset, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "an unset strategy is refused");
+  /* Branchless strategies need one spare slot for discarded rows. */
+  plan = base_plan();
+  plan.group_capacity = AIGEN_MAX_GROUPS;
+  plan.group_keys[0].values = "AB";
+  plan.group_keys[0].value_count = 2;
+  CHECK(aigen_plan_validate(&plan, &dataset, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "a capacity with no discarded slot is refused");
   plan = base_plan();
   plan.aggregates[0].value = &(aigen_expr){.kind = 99};
   CHECK(aigen_plan_validate(&plan, &dataset, &layout, err, sizeof err) ==

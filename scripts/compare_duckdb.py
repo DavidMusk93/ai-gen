@@ -43,9 +43,10 @@ FLAGS = "ANR"
 STATUSES = "FO"
 
 
-def run_bench(binary, dataset, repeats, opt_level):
+def run_bench(binary, dataset, repeats, opt_level, plan, strategy):
     output = subprocess.run(
-        [binary, dataset, str(repeats), "--opt", str(opt_level)],
+        [binary, dataset, str(repeats), "--opt", str(opt_level),
+         "--plan", plan, "--strategy", strategy],
         capture_output=True, text=True, check=False,
     )
     if output.returncode != 0:
@@ -96,7 +97,8 @@ def compare(bench, duck):
             problems.append(
                 f"group {group} count: kernel {row['count']} vs duckdb {int(expected[5])}"
             )
-        for slot in range(len(expected)):
+        kernel_slots = min(len(row["sums"]), bench["aggregates"])
+        for slot in range(min(len(expected), kernel_slots)):
             # Slot 5 is COUNT: the kernel keeps it in counts[], not in sums[].
             a = float(row["count"]) if slot == 5 else float(row["sums"][slot])
             b = float(expected[slot])
@@ -115,10 +117,13 @@ def main():
     parser.add_argument("--bench", required=True)
     parser.add_argument("--repeats", type=int, default=7)
     parser.add_argument("--opt", type=int, default=3)
+    parser.add_argument("--plan", default="q1_noavg")
+    parser.add_argument("--strategy", default="scalar")
     parser.add_argument("--cutoff-days", type=int, default=10471)
     args = parser.parse_args()
 
-    bench, stderr = run_bench(args.bench, args.aigen, args.repeats, args.opt)
+    bench, stderr = run_bench(args.bench, args.aigen, args.repeats, args.opt,
+                              args.plan, args.strategy)
     duck_ns, duck_samples, duck_rows = run_duckdb(
         args.parquet, args.cutoff_days, args.repeats
     )
@@ -128,6 +133,8 @@ def main():
         "rows": bench["rows"],
         "cutoff_days": args.cutoff_days,
         "aigen": {
+            "plan": bench["plan"],
+            "strategy": bench["strategy"],
             "opt_level": bench["opt_level"],
             "median_ns": bench["median_ns"],
             "ns_per_row": bench["ns_per_row"],

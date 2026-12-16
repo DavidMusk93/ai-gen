@@ -25,7 +25,7 @@ LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
           $(JITKIT_DIR)/build/libjitkit.a
 
 .PHONY: all check-env test test-filc test-asan corpus generate compare \
-        lint-public lint-docs hooks clean
+        autobench autoplan lint-public lint-docs hooks clean
 
 all: build/aigen_bench
 
@@ -51,7 +51,18 @@ build/aigen_codegen.o: src/aigen_codegen.c include/aigen.h include/aigen_codegen
 build/aigen_bench.o: src/aigen_bench.c include/aigen.h include/aigen_codegen.h include/aigen_kernel.h | build
 	$(CC) $(CFLAGS) $(INC) -c $< -o $@
 
-build/aigen_bench: build/aigen_bench.o build/aigen_codegen.o build/aigen_plan.o build/aigen_data.o
+build/aigen_plans.o: src/aigen_plans.c include/aigen_plans.h include/aigen.h | build
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
+build/aigen_bench: build/aigen_bench.o build/aigen_codegen.o build/aigen_plan.o \
+                   build/aigen_data.o build/aigen_plans.o
+	$(CC) $^ $(LD) -o $@
+
+build/aigen_autobench.o: src/aigen_autobench.c include/aigen.h include/aigen_plans.h include/aigen_codegen.h include/aigen_kernel.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+build/aigen_autobench: build/aigen_autobench.o build/aigen_codegen.o \
+                       build/aigen_plan.o build/aigen_data.o build/aigen_plans.o
 	$(CC) $^ $(LD) -o $@
 
 # --- gates -------------------------------------------------------------------
@@ -59,7 +70,8 @@ build/aigen_bench: build/aigen_bench.o build/aigen_codegen.o build/aigen_plan.o 
 build/test_plan.o: tests/test_plan.c include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-build/test_plan: build/test_plan.o build/aigen_plan.o build/aigen_data.o
+build/test_plan: build/test_plan.o build/aigen_plan.o build/aigen_data.o \
+                 build/aigen_plans.o
 	$(CC) $^ -o $@
 
 test: build/test_plan
@@ -95,6 +107,24 @@ test-asan: check-env
 	  $(LD) -o build/asan/aigen_bench
 	@echo "asan build ready: .tmp/tpch_sf01.aigen + build/asan/aigen_bench"
 
+# --- autonomy loop -----------------------------------------------------------
+#
+# Two rounds, executed in order, with the plan between them. The decisions live
+# in docs/receipts/ after a run; rerun both to reproduce them.
+
+ROUNDS ?= 9
+AUTOPLAN_ROUNDS ?= 15
+
+autobench: check-env build/aigen_autobench corpus
+	./build/aigen_autobench .tmp/tpch_sf01.aigen .tmp/receipt-r1.json --rounds $(ROUNDS)
+
+autoplan: .tmp/receipt-r1.json
+	python3 scripts/auto_plan.py --receipt .tmp/receipt-r1.json \
+	  --out .tmp/autoplan/plan-r1.json --rounds $(AUTOPLAN_ROUNDS)
+	@echo "run the command printed above, then:"
+	@echo "  python3 scripts/auto_plan.py --receipt .tmp/receipt-r2.json \\
+	  --out .tmp/autoplan/plan-r2.json --rounds $(AUTOPLAN_ROUNDS)"
+
 # --- corpus ------------------------------------------------------------------
 
 corpus: .tmp/tpch_sf01.aigen
@@ -116,8 +146,8 @@ lint-public:
 	@python3 scripts/check-public-tree.py
 
 MD_LINT ?= md-lint
-DOCS = README.md docs/dataset-format.md feedback/README.md \
-       feedback/0001-milestone-one.md \
+DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
+       feedback/0001-milestone-one.md feedback/0002-autonomy-loop.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

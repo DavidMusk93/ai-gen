@@ -1,0 +1,98 @@
+// The plan library. Pure C, no LLVM: Fil-C gates this file.
+
+#include "aigen_plans.h"
+
+#include <string.h>
+
+const char *aigen_plan_kind_name(aigen_plan_kind kind) {
+  switch (kind) {
+  case AIGEN_PLAN_Q1:
+    return "q1";
+  case AIGEN_PLAN_Q1X:
+    return "q1x";
+  case AIGEN_PLAN_Q1_NOAVG:
+    return "q1_noavg";
+  }
+  return "unknown";
+}
+
+int aigen_plan_kind_parse(const char *name, aigen_plan_kind *out) {
+  if (name == NULL || out == NULL)
+    return 0;
+  if (strcmp(name, "q1") == 0)
+    *out = AIGEN_PLAN_Q1;
+  else if (strcmp(name, "q1x") == 0)
+    *out = AIGEN_PLAN_Q1X;
+  else if (strcmp(name, "q1_noavg") == 0)
+    *out = AIGEN_PLAN_Q1_NOAVG;
+  else
+    return 0;
+  return 1;
+}
+
+aigen_plan aigen_plan_build(aigen_plan_kind kind) {
+  static const aigen_expr one = {.kind = AIGEN_EXPR_CONST, .constant = 1.0};
+  static const aigen_expr price = {.kind = AIGEN_EXPR_COLUMN,
+                                   .column = "l_extendedprice"};
+  static const aigen_expr discount = {.kind = AIGEN_EXPR_COLUMN,
+                                      .column = "l_discount"};
+  static const aigen_expr tax = {.kind = AIGEN_EXPR_COLUMN, .column = "l_tax"};
+  static const aigen_expr quantity = {.kind = AIGEN_EXPR_COLUMN,
+                                      .column = "l_quantity"};
+  static aigen_expr minus_discount;
+  static aigen_expr disc_price;
+  static aigen_expr charge;
+  static aigen_expr one_plus_tax;
+  static aigen_plan plan;
+
+  /* (1 - discount), price * (1 - discount), price * (1 - discount) * (1 + tax) */
+  one_plus_tax.kind = AIGEN_EXPR_ADD;
+  one_plus_tax.left = &one;
+  one_plus_tax.right = &tax;
+  minus_discount.kind = AIGEN_EXPR_SUB;
+  minus_discount.left = &one;
+  minus_discount.right = &discount;
+  disc_price.kind = AIGEN_EXPR_MUL;
+  disc_price.left = &price;
+  disc_price.right = &minus_discount;
+  charge.kind = AIGEN_EXPR_MUL;
+  charge.left = &disc_price;
+  charge.right = &one_plus_tax;
+
+  memset(&plan, 0, sizeof plan);
+  plan.filter_column = "l_shipdate";
+  plan.filter_max = 10471; /* 1998-09-02 as days since 1970-01-01 */
+  plan.group_keys[0].column = "l_returnflag";
+  plan.group_keys[0].values = "ANR";
+  plan.group_keys[0].value_count = 3;
+  plan.group_keys[1].column = "l_linestatus";
+  plan.group_keys[1].values = "FO";
+  plan.group_keys[1].value_count = 2;
+  plan.group_key_count = 2;
+  plan.group_capacity = 6;
+  if (kind == AIGEN_PLAN_Q1X) {
+    plan.group_keys[2].column = "l_shipinstruct";
+    plan.group_keys[2].values = "DCNT";
+    plan.group_keys[2].value_count = 4;
+    plan.group_key_count = 3;
+    plan.group_capacity = 24;
+  }
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &quantity;
+  plan.aggregates[1].kind = AIGEN_AGG_SUM;
+  plan.aggregates[1].value = &price;
+  plan.aggregates[2].kind = AIGEN_AGG_SUM;
+  plan.aggregates[2].value = &disc_price;
+  plan.aggregates[3].kind = AIGEN_AGG_SUM;
+  plan.aggregates[3].value = &charge;
+  plan.aggregates[4].kind = AIGEN_AGG_SUM;
+  plan.aggregates[4].value = &discount;
+  plan.aggregates[5].kind = AIGEN_AGG_COUNT;
+  plan.aggregates[6].kind = AIGEN_AGG_AVG;
+  plan.aggregates[6].value = &quantity;
+  plan.aggregates[7].kind = AIGEN_AGG_AVG;
+  plan.aggregates[7].value = &discount;
+  plan.aggregate_count = kind == AIGEN_PLAN_Q1_NOAVG ? 6 : 8;
+  plan.strategy = AIGEN_STRATEGY_SCALAR;
+  return plan;
+}

@@ -29,4 +29,5 @@ A note is the durable record of *why*; the commit message records *what*.
 
 | #                             | Title                                                                   | Status |
 | ----------------------------- | ----------------------------------------------------------------------- | ------ |
-| [0001](0001-milestone-one.md) | Milestone one: TPC-H Q1 from a plan, 12.24 ns/row, 6.2x DuckDB on SF0.1 | done   |
+| [0001](0001-milestone-one.md) | Milestone one: TPC-H Q1 from a plan, 12.24 ns/row                       | done   |
+| [0002](0002-autonomy-loop.md) | The autonomy loop: auto-bench decides, auto-plan chooses the next round | done   |

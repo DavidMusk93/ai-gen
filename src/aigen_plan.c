@@ -28,6 +28,36 @@ const char *aigen_aggregate_name(aigen_aggregate_kind kind) {
   return "unknown";
 }
 
+const char *aigen_strategy_name(aigen_strategy strategy) {
+  switch (strategy) {
+  case AIGEN_STRATEGY_SCALAR:
+    return "scalar";
+  case AIGEN_STRATEGY_BRANCHLESS:
+    return "branchless";
+  case AIGEN_STRATEGY_UNROLL4:
+    return "unroll4";
+  }
+  return "unknown";
+}
+
+int aigen_strategy_parse(const char *name, aigen_strategy *out) {
+  if (name == NULL || out == NULL)
+    return 0;
+  if (strcmp(name, "scalar") == 0) {
+    *out = AIGEN_STRATEGY_SCALAR;
+    return 1;
+  }
+  if (strcmp(name, "branchless") == 0) {
+    *out = AIGEN_STRATEGY_BRANCHLESS;
+    return 1;
+  }
+  if (strcmp(name, "unroll4") == 0) {
+    *out = AIGEN_STRATEGY_UNROLL4;
+    return 1;
+  }
+  return 0;
+}
+
 const char *aigen_expr_name(aigen_expr_kind kind) {
   switch (kind) {
   case AIGEN_EXPR_COLUMN:
@@ -178,6 +208,16 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
                 "group capacity is smaller than the declared domain");
   if (plan->group_capacity > AIGEN_MAX_GROUPS)
     return fail(err, errlen, "group capacity exceeds the ABI limit");
+  /* Branchless strategies write discarded rows into slot `group_capacity`, so
+   * the accumulator table needs one spare slot. */
+  if (plan->group_capacity + 1 > AIGEN_MAX_GROUPS)
+    return fail(err, errlen,
+                "group capacity leaves no discarded slot for branchless "
+                "accumulation");
+  if (plan->strategy != AIGEN_STRATEGY_SCALAR &&
+      plan->strategy != AIGEN_STRATEGY_BRANCHLESS &&
+      plan->strategy != AIGEN_STRATEGY_UNROLL4)
+    return fail(err, errlen, "unknown code generation strategy");
 
   for (index = 0; index < plan->aggregate_count; ++index) {
     const aigen_aggregate *aggregate = &plan->aggregates[index];
