@@ -44,6 +44,7 @@ typedef struct {
   aigen_plan_kind plan_kind;
   aigen_strategy strategy;
   int opt_level;
+  int diagnostic;
 
   /* prepared state */
   int prepared;
@@ -216,9 +217,12 @@ int main(int argc, char **argv) {
   aigen_dataset dataset;
   Candidate candidates[MAX_CANDIDATES];
   size_t candidate_count = 0;
+  /* Measured (feedback/0002, 0003): branchless, unroll4 and masked_simd are
+   * dominated on every plan. They stay selectable with --only, but the default
+   * grid carries the survivors plus the newest candidate. */
   static const aigen_strategy kStrategies[] = {
-      AIGEN_STRATEGY_SCALAR, AIGEN_STRATEGY_BRANCHLESS,
-      AIGEN_STRATEGY_UNROLL4, AIGEN_STRATEGY_MASKED_SIMD};
+      AIGEN_STRATEGY_SCALAR, AIGEN_STRATEGY_VEC4, AIGEN_STRATEGY_PIPELINED,
+      AIGEN_STRATEGY_PREFILTER};
   static const int kOptLevels[] = {2, 3};
   char err[512] = {0};
   size_t index;
@@ -289,6 +293,11 @@ int main(int argc, char **argv) {
       for (strategy_index = 0;
            strategy_index < sizeof kStrategies / sizeof kStrategies[0];
            ++strategy_index) {
+        /* The probe plan exists to isolate cost; measuring it under two
+         * strategies doubles the grid without answering a new question. */
+        if (kind == AIGEN_PLAN_PROBE_SCAN &&
+            kStrategies[strategy_index] != AIGEN_STRATEGY_SCALAR)
+          continue;
         size_t opt_index;
         for (opt_index = 0;
              opt_index < sizeof kOptLevels / sizeof kOptLevels[0];
@@ -304,6 +313,7 @@ int main(int argc, char **argv) {
           candidate->plan_kind = kind;
           candidate->strategy = kStrategies[strategy_index];
           candidate->opt_level = kOptLevels[opt_index];
+          candidate->diagnostic = aigen_plan_kind_is_diagnostic(kind);
           prepare(candidate, &dataset, &oracle, err, sizeof err);
           if (!candidate->prepared)
             fprintf(stderr, "  rejected %s/%s/O%d: %s\n",
@@ -353,7 +363,13 @@ int main(int argc, char **argv) {
         median > 0.0
             ? median_sorted(deviations, candidate->sample_count) / median
             : 1.0;
-    candidate->eligible = candidate->relative_mad <= max_relative_mad;
+    candidate->eligible = !candidate->diagnostic &&
+                          candidate->relative_mad <= max_relative_mad;
+    if (candidate->diagnostic) {
+      snprintf(candidate->rejection, sizeof candidate->rejection,
+               "diagnostic plan: measured, never ranked");
+      continue;
+    }
     if (!candidate->eligible)
       snprintf(candidate->rejection, sizeof candidate->rejection,
                "relMAD %.3f above %.3f", candidate->relative_mad,
@@ -375,9 +391,16 @@ int main(int argc, char **argv) {
     have_winner = found;
     if (have_winner) {
       int second = 0;
+      /* The margin answers "is the winner meaningfully better than the next
+       * *different* option". Two optimization levels of the same plan and
+       * strategy are one option, so they never form the runner-up: otherwise a
+       * 0.06% gap between them would mask a 20% win over every other strategy. */
       for (index = 0; index < candidate_count; ++index) {
         Candidate *candidate = &candidates[index];
         if (!candidate->eligible || index == winner_index)
+          continue;
+        if (candidate->plan_kind == candidates[winner_index].plan_kind &&
+            candidate->strategy == candidates[winner_index].strategy)
           continue;
         if (!second ||
             candidate->median_ns < candidates[runner_up_index].median_ns) {
@@ -418,6 +441,7 @@ int main(int argc, char **argv) {
     fprintf(receipt,
             "  {\"plan\":\"%s\",\"strategy\":\"%s\",\"opt_level\":%d,"
             "\"prepared\":%s,\"exact\":%s,\"eligible\":%s,"
+            "\"diagnostic\":%s,"
             "\"median_ns\":%llu,\"best_ns\":%llu,\"relative_mad\":%.4f,"
             "\"digest\":\"%016llx\",\"object_bytes\":%llu,"
             "\"compile_cpu_ns\":%llu,\"rejection\":\"%s\",\"samples_ns\":[",
@@ -426,6 +450,7 @@ int main(int argc, char **argv) {
             candidate->prepared ? "true" : "false",
             candidate->exact ? "true" : "false",
             candidate->eligible ? "true" : "false",
+            candidate->diagnostic ? "true" : "false",
             (unsigned long long)candidate->median_ns,
             (unsigned long long)candidate->best_ns, candidate->relative_mad,
             (unsigned long long)candidate->digest,

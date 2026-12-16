@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r6.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 15,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/scalar/O3",
+  "kept": [
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "median_ns": 6529714,
+      "relative_mad": 0.037
+    },
+    {
+      "candidate": "q1_noavg/scalar/O2",
+      "median_ns": 6739865,
+      "relative_mad": 0.044
+    },
+    {
+      "candidate": "q1_noavg/prefilter/O2",
+      "median_ns": 6784664,
+      "relative_mad": 0.032
+    },
+    {
+      "candidate": "q1_noavg/prefilter/O3",
+      "median_ns": 6879263,
+      "relative_mad": 0.035
+    }
+  ],
+  "dropped": [],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "gaps": [
+    {
+      "strategy": "pipelined_accumulators",
+      "note": "two alternating accumulator blocks (A for even rows, B for odd) merged at the end; targets the store-to-load forwarding chain that repeats when consecutive rows share a group -- the side the cost split says dominates"
+    }
+  ],
+  "cost_split": [],
+  "diagnostics": [],
+  "next": {
+    "targets": [
+      "q1_noavg/scalar/O3",
+      "q1_noavg/scalar/O2",
+      "q1_noavg/prefilter/O2",
+      "q1_noavg/prefilter/O3"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:scalar:3,q1_noavg:scalar:2,q1_noavg:prefilter:2,q1_noavg:prefilter:3",
+    "reason": "confirm the carried-forward candidate against the kept set"
+  },
+  "decision_trail": [
+    "4 candidates measured, 4 eligible, 0 unstable, 0 rejected",
+    "winner q1_noavg/scalar/O3 at 6529714 ns",
+    "kept 4 within 10% of the winner",
+    "dropped 0 as dominated",
+    "retry 0, unresolved 0"
+  ]
+}

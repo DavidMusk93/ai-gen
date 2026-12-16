@@ -1,0 +1,213 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r8.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 9,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/vec4/O2",
+  "kept": [
+    {
+      "candidate": "q1_noavg/vec4/O2",
+      "median_ns": 5118047,
+      "relative_mad": 0.027
+    },
+    {
+      "candidate": "q1_noavg/vec4/O3",
+      "median_ns": 5139235,
+      "relative_mad": 0.025
+    }
+  ],
+  "dropped": [
+    {
+      "candidate": "q1_noavg/scalar/O2",
+      "median_ns": 6118434,
+      "slower_percent": 19.55,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/vec4/O2",
+      "median_ns": 6131945,
+      "slower_percent": 19.81,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/vec4/O3",
+      "median_ns": 6294470,
+      "slower_percent": 22.99,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/pipelined/O3",
+      "median_ns": 6301147,
+      "slower_percent": 23.12,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/pipelined/O2",
+      "median_ns": 6372216,
+      "slower_percent": 24.5,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "median_ns": 6428985,
+      "slower_percent": 25.61,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/prefilter/O3",
+      "median_ns": 6679450,
+      "slower_percent": 30.51,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/prefilter/O2",
+      "median_ns": 6809995,
+      "slower_percent": 33.06,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/vec4/O3",
+      "median_ns": 7218210,
+      "slower_percent": 41.03,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/scalar/O2",
+      "median_ns": 7300351,
+      "slower_percent": 42.64,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/pipelined/O3",
+      "median_ns": 7551944,
+      "slower_percent": 47.56,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/vec4/O2",
+      "median_ns": 7557670,
+      "slower_percent": 47.67,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/pipelined/O2",
+      "median_ns": 7578139,
+      "slower_percent": 48.07,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/prefilter/O3",
+      "median_ns": 7581544,
+      "slower_percent": 48.13,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/scalar/O3",
+      "median_ns": 7756573,
+      "slower_percent": 51.55,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/prefilter/O2",
+      "median_ns": 7911045,
+      "slower_percent": 54.57,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/scalar/O2",
+      "median_ns": 8638004,
+      "slower_percent": 68.78,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/pipelined/O2",
+      "median_ns": 8771899,
+      "slower_percent": 71.39,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/scalar/O3",
+      "median_ns": 8798087,
+      "slower_percent": 71.9,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/pipelined/O3",
+      "median_ns": 9030732,
+      "slower_percent": 76.45,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/prefilter/O3",
+      "median_ns": 9866534,
+      "slower_percent": 92.78,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/prefilter/O2",
+      "median_ns": 10038276,
+      "slower_percent": 96.13,
+      "reason": "dominated by the kept set beyond the keep band"
+    }
+  ],
+  "retry": [],
+  "unresolved": [
+    {
+      "candidates": [
+        "q1_noavg/vec4/O2",
+        "q1_noavg/vec4/O3"
+      ],
+      "lead_percent": 0.41,
+      "resolution": "re-measure with --rounds 15"
+    }
+  ],
+  "rejected": [],
+  "gaps": [
+    {
+      "strategy": "pipelined_accumulators",
+      "note": "two alternating accumulator blocks (A for even rows, B for odd) merged at the end; targets the store-to-load forwarding chain that repeats when consecutive rows share a group -- the side the cost split says dominates"
+    }
+  ],
+  "cost_split": [
+    {
+      "rows": 600572,
+      "scan_filter_group_ns_per_row": 3.848,
+      "full_plan_ns_per_row": 11.122,
+      "aggregate_accumulation_ns_per_row": 7.273,
+      "share_of_full_plan_percent": 65.4,
+      "next_target": "the accumulation side dominates; a candidate that reduces per-row load/add/store traffic pays more than one that reduces scanning"
+    }
+  ],
+  "diagnostics": [
+    {
+      "candidate": "probe_scan/scalar/O2",
+      "median_ns": 2373036
+    },
+    {
+      "candidate": "probe_scan/scalar/O3",
+      "median_ns": 2311217
+    }
+  ],
+  "next": {
+    "targets": [
+      "q1_noavg/vec4/O2",
+      "q1_noavg/vec4/O3"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:vec4:2,q1_noavg:vec4:3",
+    "reason": "re-measure with --rounds 15: the decision is inside the margin or a candidate is unstable"
+  },
+  "decision_trail": [
+    "26 candidates measured, 24 eligible, 0 unstable, 0 rejected",
+    "winner q1_noavg/vec4/O2 at 5118047 ns",
+    "kept 2 within 10% of the winner",
+    "dropped 22 as dominated",
+    "retry 0, unresolved 1"
+  ]
+}

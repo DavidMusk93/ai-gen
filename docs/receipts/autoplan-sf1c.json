@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-sf1c.json",
+  "rows": 6001215,
+  "protocol": {
+    "rounds": 7,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/vec4/O3",
+  "kept": [
+    {
+      "candidate": "q1_noavg/vec4/O3",
+      "median_ns": 51998968,
+      "relative_mad": 0.008
+    },
+    {
+      "candidate": "q1_noavg/vec4/O2",
+      "median_ns": 52747418,
+      "relative_mad": 0.017
+    }
+  ],
+  "dropped": [
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "median_ns": 62856731,
+      "slower_percent": 20.88,
+      "reason": "dominated by the kept set beyond the keep band"
+    }
+  ],
+  "retry": [],
+  "unresolved": [
+    {
+      "candidates": [
+        "q1_noavg/vec4/O3",
+        "q1_noavg/vec4/O2"
+      ],
+      "lead_percent": 1.44,
+      "resolution": "re-measure with --rounds 15"
+    }
+  ],
+  "rejected": [],
+  "gaps": [
+    {
+      "strategy": "vec8_accumulate",
+      "note": "two <4 x double> accumulator updates per row so that a plan with eight aggregates costs two RMWs instead of one vector plus four scalar ones -- the same lever that made vec4 win, applied to the wider plan"
+    }
+  ],
+  "cost_split": [
+    {
+      "rows": 6001215,
+      "scan_filter_group_ns_per_row": 4.187,
+      "full_plan_ns_per_row": 8.665,
+      "aggregate_accumulation_ns_per_row": 4.477,
+      "share_of_full_plan_percent": 51.7,
+      "next_target": "the accumulation side dominates; a candidate that reduces per-row load/add/store traffic pays more than one that reduces scanning"
+    }
+  ],
+  "diagnostics": [
+    {
+      "candidate": "probe_scan/scalar/O3",
+      "median_ns": 25129390
+    }
+  ],
+  "next": {
+    "targets": [
+      "q1_noavg/vec4/O3",
+      "q1_noavg/vec4/O2"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:vec4:3,q1_noavg:vec4:2",
+    "reason": "re-measure with --rounds 15: the decision is inside the margin or a candidate is unstable"
+  },
+  "decision_trail": [
+    "4 candidates measured, 3 eligible, 0 unstable, 0 rejected",
+    "winner q1_noavg/vec4/O3 at 51998968 ns",
+    "kept 2 within 10% of the winner",
+    "dropped 1 as dominated",
+    "retry 0, unresolved 1"
+  ]
+}

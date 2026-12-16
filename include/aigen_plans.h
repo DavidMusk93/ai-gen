@@ -24,12 +24,23 @@ typedef enum {
   AIGEN_PLAN_Q1X = 1,
   /* Two keys and six aggregates: AVG is dropped because it is derivable from
    * SUM and COUNT. Tests whether the extra accumulations are worth their cost. */
-  AIGEN_PLAN_Q1_NOAVG = 2
+  AIGEN_PLAN_Q1_NOAVG = 2,
+  /* Cost isolation, not a query: the same scan, predicate and group index as
+   * `q1_noavg`, but COUNT is the only aggregate. The difference between this
+   * and `q1_noavg` on the same host is the cost of the five sum accumulations,
+   * which is how the next candidate gets chosen without a profiler run. */
+  AIGEN_PLAN_PROBE_SCAN = 3
 } aigen_plan_kind;
 
-#define AIGEN_PLAN_KIND_COUNT 3
+#define AIGEN_PLAN_KIND_COUNT 4
 
 const char *aigen_plan_kind_name(aigen_plan_kind kind);
+
+/* A diagnostic plan does less work by construction (it drops aggregates to
+ * isolate a cost). It must be measured and reported, but it can never win a
+ * comparison against a query plan: comparing them ranks a smaller job as
+ * faster. */
+int aigen_plan_kind_is_diagnostic(aigen_plan_kind kind);
 int aigen_plan_kind_parse(const char *name, aigen_plan_kind *out);
 
 /* Returns the plan with `strategy` left at its default; the caller chooses the

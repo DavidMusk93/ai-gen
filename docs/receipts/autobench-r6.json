@@ -1,0 +1,11 @@
+{"schema":1,"tool":"aigen_autobench",
+ "dataset":".tmp/tpch_sf01.aigen","rows":600572,
+ "protocol":{"rounds":15,"margin_percent":3.00,"max_relative_mad":0.100,"pairing":"one visit per candidate per round, forward on even rounds and reversed on odd rounds"},
+ "candidates":[
+  {"plan":"q1_noavg","strategy":"scalar","opt_level":2,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":6739865,"best_ns":6378942,"relative_mad":0.0438,"digest":"2629163dbcc90166","object_bytes":1224,"compile_cpu_ns":25810249,"rejection":"","samples_ns":[6378942,6419430,6437666,6444645,6528862,6536287,6632216,6739865,6830200,6943594,7026222,7054976,7246221,7336606,7482951]},
+  {"plan":"q1_noavg","strategy":"scalar","opt_level":3,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":6529714,"best_ns":6024508,"relative_mad":0.0373,"digest":"2629163dbcc90166","object_bytes":1224,"compile_cpu_ns":21391535,"rejection":"","samples_ns":[6024508,6046586,6067208,6267130,6285995,6394208,6501321,6529714,6599599,6607664,6614312,6649481,6778801,6940174,8661612]},
+  {"plan":"q1_noavg","strategy":"prefilter","opt_level":2,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":6784664,"best_ns":6538950,"relative_mad":0.0323,"digest":"2629163dbcc90166","object_bytes":1488,"compile_cpu_ns":29501861,"rejection":"","samples_ns":[6538950,6540398,6653117,6653809,6749881,6763611,6780708,6784664,6836732,7004109,7031181,7347255,7413442,7824608,7954219]},
+  {"plan":"q1_noavg","strategy":"prefilter","opt_level":3,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":6879263,"best_ns":6490013,"relative_mad":0.0351,"digest":"2629163dbcc90166","object_bytes":1488,"compile_cpu_ns":34405143,"rejection":"","samples_ns":[6490013,6621484,6629341,6638125,6648553,6746707,6838947,6879263,7064794,7078810,7087248,7148276,7762464,7844836,8404897]}
+ ],
+ "winner":{"plan":"q1_noavg","strategy":"scalar","opt_level":3,"median_ns":6529714},
+ "decision":"winner","margin_observed_percent":3.22}

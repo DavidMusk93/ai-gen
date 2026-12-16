@@ -131,7 +131,21 @@ typedef enum {
   /* Four rows per iteration as a vector of group indices, then one masked
    * accumulation per group: no scatter, but the work is proportional to
    * capacity x aggregates per four rows instead of aggregates per row. */
-  AIGEN_STRATEGY_MASKED_SIMD = 4
+  AIGEN_STRATEGY_MASKED_SIMD = 4,
+  /* Two passes per chunk: compact surviving (row, group) pairs into a stack
+   * buffer, then accumulate densely with no predicate and no group computation.
+   * The 20-25% the branchless strategies spend on discarded rows is the target;
+   * at high filter selectivity the compaction itself is the cost. */
+  AIGEN_STRATEGY_PREFILTER = 5,
+  /* Two accumulator blocks, alternating by row parity, merged at the end. Rows
+   * that share a group otherwise form one store-to-load chain; two blocks put
+   * two iterations between a store and the load that depends on it. */
+  AIGEN_STRATEGY_PIPELINED = 6,
+  /* Pack the first four aggregate values of a row into one <4 x double> and
+   * update sums[slot][0..3] with a single unaligned load/add/store, then handle
+   * any remaining aggregates scalar. Targets the accumulator traffic the cost
+   * split says dominates: four RMWs become one. */
+  AIGEN_STRATEGY_VEC4 = 7
 } aigen_strategy;
 
 const char *aigen_strategy_name(aigen_strategy strategy);

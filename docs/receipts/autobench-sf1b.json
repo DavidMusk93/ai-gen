@@ -1,0 +1,11 @@
+{"schema":1,"tool":"aigen_autobench",
+ "dataset":".tmp/tpch_sf1.aigen","rows":6001215,
+ "protocol":{"rounds":7,"margin_percent":3.00,"max_relative_mad":0.100,"pairing":"one visit per candidate per round, forward on even rounds and reversed on odd rounds"},
+ "candidates":[
+  {"plan":"q1_noavg","strategy":"scalar","opt_level":2,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":63866267,"best_ns":62784697,"relative_mad":0.0126,"digest":"98e1866c42f78d1e","object_bytes":1224,"compile_cpu_ns":30651652,"rejection":"","samples_ns":[62784697,63150250,63758205,63866267,64669833,64821873,65294157]},
+  {"plan":"q1_noavg","strategy":"scalar","opt_level":3,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":64018598,"best_ns":62364881,"relative_mad":0.0057,"digest":"98e1866c42f78d1e","object_bytes":1224,"compile_cpu_ns":21362098,"rejection":"","samples_ns":[62364881,62368032,63036227,64018598,64218060,64285919,64385422]},
+  {"plan":"q1_noavg","strategy":"prefilter","opt_level":3,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":70988645,"best_ns":67886867,"relative_mad":0.0437,"digest":"98e1866c42f78d1e","object_bytes":1488,"compile_cpu_ns":31913286,"rejection":"","samples_ns":[67886867,69677938,70547923,70988645,74097185,76467594,78728597]},
+  {"plan":"probe_scan","strategy":"scalar","opt_level":3,"prepared":true,"exact":true,"eligible":false,"diagnostic":true,"median_ns":25553574,"best_ns":24908977,"relative_mad":0.0160,"digest":"f1ebafa1c94a4b58","object_bytes":824,"compile_cpu_ns":17244122,"rejection":"diagnostic plan: measured, never ranked","samples_ns":[24908977,25145750,25286712,25553574,25680793,26806556,31641454]}
+ ],
+ "winner":null,
+ "decision":"no-eligible-candidate","margin_observed_percent":0.24}

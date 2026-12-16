@@ -192,6 +192,82 @@ static int emit_accumulate_scaled(Generator *g, LLVMValueRef slot,
   return 1;
 }
 
+/* Vector helpers live with the masked strategy below; the accumulator needs the
+ * type before that point. */
+static LLVMTypeRef type_v4f64(Generator *g);
+
+/* Accumulate four aggregates at once into sums[slot][0..3] and the rest scalar.
+ * One unaligned load/add/store replaces four RMW chains; the four lane values
+ * are assembled in registers, which is cheap next to the memory traffic. */
+static int emit_accumulate_vec4(Generator *g, LLVMValueRef slot,
+                               LLVMValueRef row) {
+  const size_t sums_base = offsetof(aigen_kernel_io, sums);
+  LLVMValueRef lanes[4];
+  size_t count = 0;
+  size_t index;
+  LLVMValueRef vector = NULL;
+  LLVMValueRef pointer;
+  LLVMValueRef current;
+  LLVMValueRef linear;
+
+  for (index = 0; index < g->plan->aggregate_count && count < 4; ++index) {
+    const aigen_aggregate *aggregate = &g->plan->aggregates[index];
+    LLVMValueRef value;
+    if (aggregate->kind == AIGEN_AGG_COUNT)
+      continue;
+    value = emit_expr(g, aggregate->value, row);
+    if (value == NULL)
+      return 0;
+    lanes[count++] = value;
+  }
+  if (count > 0) {
+    vector = LLVMGetUndef(type_v4f64(g));
+    for (index = 0; index < count; ++index)
+      vector = LLVMBuildInsertElement(
+          g->builder, vector, lanes[index],
+          LLVMConstInt(type_i32(g), (uint64_t)index, 0), "");
+    linear = LLVMBuildMul(g->builder, slot,
+                          const_i64(g, AIGEN_MAX_AGGREGATES), "");
+    pointer = typed(g, array_element(g, sums_base, 8, linear), type_v4f64(g));
+    current = LLVMBuildLoad2(g->builder, type_v4f64(g), pointer, "");
+    LLVMSetAlignment(current, 8);
+    LLVMSetAlignment(
+        LLVMBuildStore(
+            g->builder,
+            LLVMBuildFAdd(g->builder, current, vector, ""), pointer),
+        8);
+  }
+  /* Anything past the first four aggregates stays scalar. */
+  for (index = 4; index < g->plan->aggregate_count; ++index) {
+    const aigen_aggregate *aggregate = &g->plan->aggregates[index];
+    LLVMValueRef value;
+    LLVMValueRef pointer_scalar;
+    LLVMValueRef current_scalar;
+    LLVMValueRef linear_scalar;
+    if (aggregate->kind == AIGEN_AGG_COUNT)
+      continue;
+    value = emit_expr(g, aggregate->value, row);
+    if (value == NULL)
+      return 0;
+    linear_scalar = LLVMBuildAdd(
+        g->builder,
+        LLVMBuildMul(g->builder, slot, const_i64(g, AIGEN_MAX_AGGREGATES), ""),
+        const_i64(g, (int64_t)index), "");
+    pointer_scalar =
+        typed(g, array_element(g, sums_base, 8, linear_scalar), type_f64(g));
+    current_scalar =
+        LLVMBuildLoad2(g->builder, type_f64(g), pointer_scalar, "");
+    LLVMSetAlignment(current_scalar, 8);
+    LLVMSetAlignment(
+        LLVMBuildStore(
+            g->builder,
+            LLVMBuildFAdd(g->builder, current_scalar, value, ""),
+            pointer_scalar),
+        8);
+  }
+  return 1;
+}
+
 /* counts[slot] += increment (1 for kept rows, 0 for discarded ones). */
 static void emit_count(Generator *g, LLVMValueRef slot, LLVMValueRef increment) {
   LLVMValueRef pointer = typed(
@@ -248,6 +324,21 @@ static LLVMValueRef emit_group(Generator *g, LLVMValueRef row) {
   }
 }
 
+/* Accumulator slot for a row: its group, or (pipelined) the group in the block
+ * selected by the row's parity. Two blocks put two iterations between a store
+ * and the load that depends on it. */
+static LLVMValueRef emit_slot(Generator *g, LLVMValueRef group,
+                              LLVMValueRef row) {
+  LLVMValueRef parity;
+  LLVMValueRef offset;
+  if (g->plan->strategy != AIGEN_STRATEGY_PIPELINED)
+    return group;
+  parity = LLVMBuildAnd(g->builder, row, const_i64(g, 1), "parity");
+  offset = LLVMBuildMul(g->builder, parity,
+                        const_i64(g, (int64_t)g->plan->group_capacity), "");
+  return LLVMBuildAdd(g->builder, group, offset, "slot");
+}
+
 /* keep = filter_column(row) <= filter_max */
 static LLVMValueRef emit_filter_ok(Generator *g, LLVMValueRef row) {
   const size_t filter_index = g->layout->filter_index;
@@ -292,7 +383,8 @@ static int emit_row_branchless(Generator *g, LLVMValueRef row,
     return 0;
   valid = LLVMBuildICmp(g->builder, LLVMIntSGE, group, const_i64(g, 0), "");
   ok = LLVMBuildAnd(g->builder, keep, valid, "use");
-  slot = LLVMBuildSelect(g->builder, ok, group, const_i64(g, discarded), "slot");
+  slot = LLVMBuildSelect(g->builder, ok, emit_slot(g, group, row),
+                         const_i64(g, discarded), "slot");
   scale = LLVMBuildSelect(g->builder, keep, const_f64(g, 1.0),
                           const_f64(g, 0.0), "scale");
   increment = LLVMBuildZExt(g->builder, keep, type_i64(g), "");
@@ -326,9 +418,17 @@ static int emit_row_branchy(Generator *g, LLVMValueRef row,
   LLVMBuildCondBr(g->builder, valid, acc_block, next_block);
 
   LLVMPositionBuilderAtEnd(g->builder, acc_block);
-  if (!emit_accumulate_scaled(g, group, row, NULL))
-    return 0;
-  emit_count(g, group, const_i64(g, 1));
+  {
+    LLVMValueRef slot = emit_slot(g, group, row);
+    const int vectorized = g->plan->strategy == AIGEN_STRATEGY_VEC4;
+    if (vectorized) {
+      if (!emit_accumulate_vec4(g, slot, row))
+        return 0;
+    } else if (!emit_accumulate_scaled(g, slot, row, NULL)) {
+      return 0;
+    }
+    emit_count(g, slot, const_i64(g, 1));
+  }
   LLVMBuildBr(g->builder, next_block);
   return 1;
 }
@@ -499,6 +599,153 @@ static int emit_rows_masked(Generator *g, LLVMValueRef base,
   return 1;
 }
 
+/* ---- prefilter -----------------------------------------------------------
+ *
+ * Chunked two-pass: pass 1 evaluates the predicate and the group index and
+ * writes surviving (row, group) pairs into a stack buffer; pass 2 accumulates
+ * with neither predicate nor group computation. The filter's selectivity
+ * decides whether the compaction pays, which is exactly the question the
+ * auto-bench is asked.
+ */
+
+#define AIGEN_PREFILTER_CHUNK 256
+#define AIGEN_PREFILTER_SHIFT 7
+#define AIGEN_PREFILTER_MASK 127
+
+static void emit_loop_prefilter(Generator *g) {
+  LLVMBasicBlockRef entry = LLVMGetInsertBlock(g->builder);
+  LLVMBasicBlockRef chunk =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "chunk");
+  LLVMBasicBlockRef chunk_body =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "chunk.body");
+  LLVMBasicBlockRef scan =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "scan");
+  LLVMBasicBlockRef scan_body =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "scan.body");
+  LLVMBasicBlockRef drain =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "drain");
+  LLVMBasicBlockRef drain_body =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "drain.body");
+  LLVMBasicBlockRef chunk_next =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "chunk.next");
+  LLVMBasicBlockRef done =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "done");
+  LLVMValueRef buffer =
+      LLVMBuildArrayAlloca(g->builder, type_i64(g), const_i64(g, AIGEN_PREFILTER_CHUNK),
+                           "compact");
+  LLVMValueRef base;
+  LLVMValueRef base_next;
+  LLVMValueRef span;
+  LLVMValueRef more;
+  LLVMValueRef index;
+  LLVMValueRef count;
+  LLVMValueRef index_next;
+  LLVMValueRef count_next;
+  LLVMValueRef row;
+  LLVMValueRef keep;
+  LLVMValueRef group;
+  LLVMValueRef ok;
+  LLVMValueRef packed;
+  LLVMValueRef slot;
+  LLVMValueRef drained;
+  LLVMValueRef entry_value;
+  LLVMValueRef entry_row;
+  LLVMValueRef entry_group;
+  LLVMValueRef zero = const_i64(g, 0);
+
+  LLVMSetAlignment(buffer, 8);
+  if (g->error != NULL)
+    return;
+  LLVMBuildBr(g->builder, chunk);
+
+  /* for (base = 0; base < rows; base += CHUNK) */
+  LLVMPositionBuilderAtEnd(g->builder, chunk);
+  base = LLVMBuildPhi(g->builder, type_i64(g), "base");
+  more = LLVMBuildICmp(g->builder, LLVMIntULT, base, g->rows, "chunk.more");
+  LLVMBuildCondBr(g->builder, more, chunk_body, done);
+
+  LLVMPositionBuilderAtEnd(g->builder, chunk_body);
+  span = LLVMBuildSub(g->builder, g->rows, base, "span");
+  span = LLVMBuildSelect(
+      g->builder,
+      LLVMBuildICmp(g->builder, LLVMIntULT, span,
+                    const_i64(g, AIGEN_PREFILTER_CHUNK), ""),
+      span, const_i64(g, AIGEN_PREFILTER_CHUNK), "span.clamped");
+  LLVMBuildBr(g->builder, scan);
+
+  /* pass 1: for (j = 0; j < span; ++j) */
+  LLVMPositionBuilderAtEnd(g->builder, scan);
+  index = LLVMBuildPhi(g->builder, type_i64(g), "j");
+  count = LLVMBuildPhi(g->builder, type_i64(g), "n");
+  more = LLVMBuildICmp(g->builder, LLVMIntULT, index, span, "scan.more");
+  LLVMBuildCondBr(g->builder, more, scan_body, drain);
+
+  LLVMPositionBuilderAtEnd(g->builder, scan_body);
+  row = LLVMBuildAdd(g->builder, base, index, "row");
+  keep = emit_filter_ok(g, row);
+  group = emit_group(g, row);
+  if (group == NULL)
+    return;
+  ok = LLVMBuildAnd(
+      g->builder, keep,
+      LLVMBuildICmp(g->builder, LLVMIntSGE, group, zero, "in.range"), "");
+  packed = LLVMBuildOr(
+      g->builder,
+      LLVMBuildShl(g->builder, row, const_i64(g, AIGEN_PREFILTER_SHIFT), ""),
+      group, "packed");
+  /* LLVMBuildArrayAlloca returns a pointer to the element type, so the index
+   * is a single element offset; a [N x i64] index pair here would compute
+   * buffer + count * 8 * 8 and write past the buffer. */
+  slot = LLVMBuildInBoundsGEP2(g->builder, type_i64(g), buffer, &count, 1, "");
+  LLVMSetAlignment(
+      LLVMBuildStore(g->builder,
+                     LLVMBuildSelect(g->builder, ok, packed, zero, ""), slot),
+      8);
+  index_next = LLVMBuildAdd(g->builder, index, const_i64(g, 1), "");
+  count_next = LLVMBuildAdd(
+      g->builder, count, LLVMBuildZExt(g->builder, ok, type_i64(g), ""), "");
+  LLVMBuildBr(g->builder, scan);
+  LLVMAddIncoming(index, &zero, &chunk_body, 1);
+  LLVMAddIncoming(index, &index_next, &scan_body, 1);
+  LLVMAddIncoming(count, &zero, &chunk_body, 1);
+  LLVMAddIncoming(count, &count_next, &scan_body, 1);
+
+  /* pass 2: for (k = 0; k < count; ++k) */
+  LLVMPositionBuilderAtEnd(g->builder, drain);
+  index = LLVMBuildPhi(g->builder, type_i64(g), "k");
+  more = LLVMBuildICmp(g->builder, LLVMIntULT, index, count, "drain.more");
+  LLVMBuildCondBr(g->builder, more, drain_body, chunk_next);
+
+  LLVMPositionBuilderAtEnd(g->builder, drain_body);
+  entry_value = LLVMBuildLoad2(
+      g->builder, type_i64(g),
+      LLVMBuildInBoundsGEP2(g->builder, type_i64(g), buffer, &index, 1, ""),
+      "entry");
+  LLVMSetAlignment(entry_value, 8);
+  entry_row =
+      LLVMBuildAShr(g->builder, entry_value, const_i64(g, AIGEN_PREFILTER_SHIFT),
+                    "row");
+  entry_group =
+      LLVMBuildAnd(g->builder, entry_value,
+                   const_i64(g, AIGEN_PREFILTER_MASK), "group");
+  if (!emit_accumulate_scaled(g, entry_group, entry_row, NULL))
+    return;
+  emit_count(g, entry_group, const_i64(g, 1));
+  drained = LLVMBuildAdd(g->builder, index, const_i64(g, 1), "");
+  LLVMBuildBr(g->builder, drain);
+  LLVMAddIncoming(index, &zero, &scan, 1);
+  LLVMAddIncoming(index, &drained, &drain_body, 1);
+
+  LLVMPositionBuilderAtEnd(g->builder, chunk_next);
+  base_next = LLVMBuildAdd(g->builder, base,
+                           const_i64(g, AIGEN_PREFILTER_CHUNK), "");
+  LLVMBuildBr(g->builder, chunk);
+  LLVMAddIncoming(base, &zero, &entry, 1);
+  LLVMAddIncoming(base, &base_next, &chunk_next, 1);
+
+  LLVMPositionBuilderAtEnd(g->builder, done);
+}
+
 /* A row loop. `step` rows are emitted per iteration; `start` is the first index
  * (0 for the main loop, the main loop's exit index for a tail). Returns the exit
  * block and the index value there, so a tail loop can continue from it without
@@ -588,6 +835,69 @@ failed:
 
 /* seen[group] = count != 0, and the observed group count is summed into
  * io->group_count. Straight-line body: no branch on group data. */
+/* Merge the two accumulator blocks into the first one: sums[g][a] +=
+ * sums[g + capacity][a], counts[g] += counts[g + capacity]. Runs before the scan
+ * so the rest of the finalize logic never learns about the split. */
+static void emit_merge_blocks(Generator *g) {
+  const size_t sums_base = offsetof(aigen_kernel_io, sums);
+  const size_t counts_base = offsetof(aigen_kernel_io, counts);
+  uint64_t group;
+  for (group = 0; group < g->plan->group_capacity; ++group) {
+    size_t aggregate;
+    for (aggregate = 0; aggregate < g->plan->aggregate_count; ++aggregate) {
+      LLVMValueRef first;
+      LLVMValueRef second;
+      LLVMValueRef pointer;
+      LLVMValueRef value;
+      if (g->plan->aggregates[aggregate].kind == AIGEN_AGG_COUNT)
+        continue;
+      first = LLVMBuildAdd(
+          g->builder,
+          LLVMBuildMul(g->builder, const_i64(g, (int64_t)group),
+                       const_i64(g, AIGEN_MAX_AGGREGATES), ""),
+          const_i64(g, (int64_t)aggregate), "");
+      second = LLVMBuildAdd(
+          g->builder, first,
+          const_i64(g, (int64_t)g->plan->group_capacity * AIGEN_MAX_AGGREGATES),
+          "");
+      pointer = typed(g, array_element(g, sums_base, 8, first), type_f64(g));
+      value = LLVMBuildLoad2(g->builder, type_f64(g), pointer, "");
+      LLVMSetAlignment(value, 8);
+      {
+        LLVMValueRef other_pointer =
+            typed(g, array_element(g, sums_base, 8, second), type_f64(g));
+        LLVMValueRef other = LLVMBuildLoad2(g->builder, type_f64(g),
+                                            other_pointer, "");
+        LLVMSetAlignment(other, 8);
+        LLVMSetAlignment(
+            LLVMBuildStore(g->builder,
+                           LLVMBuildFAdd(g->builder, value, other, ""), pointer),
+            8);
+      }
+    }
+    {
+      LLVMValueRef pointer = typed(
+          g, array_element(g, counts_base, 8, const_i64(g, (int64_t)group)),
+          type_i64(g));
+      LLVMValueRef other_pointer = typed(
+          g,
+          array_element(
+              g, counts_base, 8,
+              const_i64(g, (int64_t)(group + g->plan->group_capacity))),
+          type_i64(g));
+      LLVMValueRef value = LLVMBuildLoad2(g->builder, type_i64(g), pointer, "");
+      LLVMValueRef other =
+          LLVMBuildLoad2(g->builder, type_i64(g), other_pointer, "");
+      LLVMSetAlignment(value, 8);
+      LLVMSetAlignment(other, 8);
+      LLVMSetAlignment(
+          LLVMBuildStore(g->builder,
+                         LLVMBuildAdd(g->builder, value, other, ""), pointer),
+          8);
+    }
+  }
+}
+
 static void emit_finalize(Generator *g) {
   const size_t counts_base = offsetof(aigen_kernel_io, counts);
   const size_t seen_base = offsetof(aigen_kernel_io, seen);
@@ -607,6 +917,12 @@ static void emit_finalize(Generator *g) {
   LLVMValueRef seen_value;
   LLVMValueRef observed_next;
   LLVMValueRef zero = const_i64(g, 0);
+
+  /* The pipelined strategy writes into two accumulator blocks; merging them
+   * first keeps the scan and the result layout identical to every other
+   * strategy. */
+  if (g->plan->strategy == AIGEN_STRATEGY_PIPELINED)
+    emit_merge_blocks(g);
 
   LLVMBuildBr(g->builder, loop);
 
@@ -662,8 +978,12 @@ LLVMModuleRef aigen_codegen_build(const aigen_plan *plan,
                                     plan->strategy == AIGEN_STRATEGY_MASKED_SIMD)
                        ? 4
                        : 1;
+  /* Only the strategies that actually discard rows need the select-based
+   * accumulation; scalar and pipelined keep the branchy predicate and differ
+   * in which accumulator block a row lands in. */
   const int branchless =
-      plan != NULL && plan->strategy != AIGEN_STRATEGY_SCALAR;
+      plan != NULL && (plan->strategy == AIGEN_STRATEGY_BRANCHLESS ||
+                       plan->strategy == AIGEN_STRATEGY_UNROLL4);
 
   if (plan == NULL || layout == NULL || context == NULL) {
     if (error != NULL)
@@ -705,7 +1025,17 @@ LLVMModuleRef aigen_codegen_build(const aigen_plan *plan,
       "filter.max");
   LLVMSetAlignment(g.filter_max, 4);
 
-  {
+  if (plan->strategy == AIGEN_STRATEGY_PREFILTER) {
+    emit_loop_prefilter(&g);
+    if (g.error != NULL) {
+      LLVMDisposeBuilder(g.builder);
+      LLVMDisposeModule(g.module);
+      if (error != NULL)
+        *error = g.error;
+      return NULL;
+    }
+    emit_finalize(&g);
+  } else {
     LLVMValueRef zero = const_i64(&g, 0);
     LoopExit loop_exit =
         emit_loop(&g, step, branchless, zero, entry, step == 4 ? "main" : "rows");

@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-sf1b.json",
+  "rows": 6001215,
+  "protocol": {
+    "rounds": 7,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/scalar/O2",
+  "kept": [
+    {
+      "candidate": "q1_noavg/scalar/O2",
+      "median_ns": 63866267,
+      "relative_mad": 0.013
+    },
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "median_ns": 64018598,
+      "relative_mad": 0.006
+    }
+  ],
+  "dropped": [
+    {
+      "candidate": "q1_noavg/prefilter/O3",
+      "median_ns": 70988645,
+      "slower_percent": 11.15,
+      "reason": "dominated by the kept set beyond the keep band"
+    }
+  ],
+  "retry": [],
+  "unresolved": [
+    {
+      "candidates": [
+        "q1_noavg/scalar/O2",
+        "q1_noavg/scalar/O3"
+      ],
+      "lead_percent": 0.24,
+      "resolution": "re-measure with --rounds 15"
+    }
+  ],
+  "rejected": [],
+  "gaps": [
+    {
+      "strategy": "pipelined_accumulators",
+      "note": "two alternating accumulator blocks (A for even rows, B for odd) merged at the end; targets the store-to-load forwarding chain that repeats when consecutive rows share a group -- the side the cost split says dominates"
+    }
+  ],
+  "cost_split": [
+    {
+      "rows": 6001215,
+      "scan_filter_group_ns_per_row": 4.258,
+      "full_plan_ns_per_row": 11.829,
+      "aggregate_accumulation_ns_per_row": 7.571,
+      "share_of_full_plan_percent": 64.0,
+      "next_target": "the accumulation side dominates; a candidate that reduces per-row load/add/store traffic pays more than one that reduces scanning"
+    }
+  ],
+  "diagnostics": [
+    {
+      "candidate": "probe_scan/scalar/O3",
+      "median_ns": 25553574
+    }
+  ],
+  "next": {
+    "targets": [
+      "q1_noavg/scalar/O2",
+      "q1_noavg/scalar/O3"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:scalar:2,q1_noavg:scalar:3",
+    "reason": "re-measure with --rounds 15: the decision is inside the margin or a candidate is unstable"
+  },
+  "decision_trail": [
+    "4 candidates measured, 3 eligible, 0 unstable, 0 rejected",
+    "winner q1_noavg/scalar/O2 at 63866267 ns",
+    "kept 2 within 10% of the winner",
+    "dropped 1 as dominated",
+    "retry 0, unresolved 1"
+  ]
+}

@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r5.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 9,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/scalar/O2",
+  "kept": [
+    {
+      "candidate": "q1_noavg/scalar/O2",
+      "median_ns": 6629573,
+      "relative_mad": 0.018
+    },
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "median_ns": 6692991,
+      "relative_mad": 0.016
+    },
+    {
+      "candidate": "q1_noavg/prefilter/O2",
+      "median_ns": 7119890,
+      "relative_mad": 0.032
+    },
+    {
+      "candidate": "q1_noavg/prefilter/O3",
+      "median_ns": 7134017,
+      "relative_mad": 0.015
+    }
+  ],
+  "dropped": [
+    {
+      "candidate": "q1/scalar/O3",
+      "median_ns": 7768280,
+      "slower_percent": 17.18,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/prefilter/O3",
+      "median_ns": 7797491,
+      "slower_percent": 17.62,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/scalar/O2",
+      "median_ns": 7902757,
+      "slower_percent": 19.2,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/prefilter/O2",
+      "median_ns": 7970330,
+      "slower_percent": 20.22,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/scalar/O2",
+      "median_ns": 8779034,
+      "slower_percent": 32.42,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/scalar/O3",
+      "median_ns": 8812349,
+      "slower_percent": 32.92,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/prefilter/O2",
+      "median_ns": 10363824,
+      "slower_percent": 56.33,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/prefilter/O3",
+      "median_ns": 10596966,
+      "slower_percent": 59.84,
+      "reason": "dominated by the kept set beyond the keep band"
+    }
+  ],
+  "retry": [],
+  "unresolved": [
+    {
+      "candidates": [
+        "q1_noavg/scalar/O2",
+        "q1_noavg/scalar/O3"
+      ],
+      "lead_percent": 0.96,
+      "resolution": "re-measure with --rounds 15"
+    }
+  ],
+  "rejected": [],
+  "gaps": [
+    {
+      "strategy": "pipelined_accumulators",
+      "note": "two alternating accumulator blocks (A for even rows, B for odd) merged at the end; targets the store-to-load forwarding chain that repeats when consecutive rows share a group -- the side the cost split says dominates"
+    }
+  ],
+  "cost_split": [
+    {
+      "rows": 600572,
+      "scan_filter_group_ns_per_row": 4.04,
+      "full_plan_ns_per_row": 11.879,
+      "aggregate_accumulation_ns_per_row": 7.838,
+      "share_of_full_plan_percent": 66.0,
+      "next_target": "the accumulation side dominates; a candidate that reduces per-row load/add/store traffic pays more than one that reduces scanning"
+    }
+  ],
+  "diagnostics": [
+    {
+      "candidate": "probe_scan/scalar/O2",
+      "median_ns": 2451898
+    },
+    {
+      "candidate": "probe_scan/scalar/O3",
+      "median_ns": 2426608
+    }
+  ],
+  "next": {
+    "targets": [
+      "q1_noavg/scalar/O2",
+      "q1_noavg/scalar/O3",
+      "q1_noavg/prefilter/O2",
+      "q1_noavg/prefilter/O3"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:scalar:2,q1_noavg:scalar:3,q1_noavg:prefilter:2,q1_noavg:prefilter:3",
+    "reason": "re-measure with --rounds 15: the decision is inside the margin or a candidate is unstable"
+  },
+  "decision_trail": [
+    "14 candidates measured, 12 eligible, 0 unstable, 0 rejected",
+    "winner q1_noavg/scalar/O2 at 6629573 ns",
+    "kept 4 within 10% of the winner",
+    "dropped 8 as dominated",
+    "retry 0, unresolved 1"
+  ]
+}

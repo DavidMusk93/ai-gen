@@ -35,10 +35,10 @@ KNOWN_STRATEGIES = ["scalar", "branchless", "unroll4", "masked_simd"]
 # Implemented strategies' measured behaviour is in the receipt; a strategy that
 # is not implemented is listed here so the plan can name the gap.
 UNIMPLEMENTED = {
-    "prefilter_twopass": "compact surviving (row, group) pairs into a stack "
-                         "buffer, then accumulate densely; targets the 20-25% "
-                         "that the branchless strategies spend on discarded "
-                         "rows without paying capacity x aggregates",
+    "vec8_accumulate": "two <4 x double> accumulator updates per row so that a "
+                       "plan with eight aggregates costs two RMWs instead of "
+                       "one vector plus four scalar ones -- the same lever that "
+                       "made vec4 win, applied to the wider plan",
 }
 
 
@@ -62,9 +62,13 @@ def main():
 
     receipt = load_receipt(args.receipt)
     candidates = receipt["candidates"]
+    diagnostic = [c for c in candidates if c.get("diagnostic")]
     eligible = [c for c in candidates if c.get("eligible")]
+    # Diagnostics opt out of ranking by design; they are neither retried nor
+    # kept, they only feed the cost split.
     unstable = [c for c in candidates
-                if c.get("prepared") and not c.get("eligible")]
+                if c.get("prepared") and not c.get("eligible")
+                and not c.get("diagnostic")]
     rejected = [c for c in candidates if not c.get("prepared")]
 
     if not eligible:
@@ -149,6 +153,29 @@ def main():
 
     # The plan names the winner to carry forward, but it does not *ship* it: the
     # next round has to confirm it, and a decision inside the margin stays open.
+    # Cost split from the diagnostic plans: a probe that isolates scan+filter+group
+    # against the full plan tells the next round which side to attack, without a
+    # profiler run. Only computed when both ends of the subtraction exist.
+    cost_split = []
+    rows = receipt.get("rows") or 0
+    probes = {c["plan"]: c for c in diagnostic}
+    full = {c["plan"]: c for c in eligible}
+    if rows and "probe_scan" in probes and "q1_noavg" in full:
+        probe_ns = probes["probe_scan"]["median_ns"] / rows
+        full_ns = full["q1_noavg"]["median_ns"] / rows
+        cost_split.append({
+            "rows": rows,
+            "scan_filter_group_ns_per_row": round(probe_ns, 3),
+            "full_plan_ns_per_row": round(full_ns, 3),
+            "aggregate_accumulation_ns_per_row": round(full_ns - probe_ns, 3),
+            "share_of_full_plan_percent": round(
+                100.0 * (full_ns - probe_ns) / full_ns, 1
+            ) if full_ns else None,
+            "next_target": "the accumulation side dominates; a candidate that "
+                           "reduces per-row load/add/store traffic pays more "
+                           "than one that reduces scanning",
+        })
+
     plan = {
         "schema": 1,
         "tool": "auto_plan",
@@ -169,6 +196,11 @@ def main():
             for c in rejected
         ],
         "gaps": gaps,
+        "cost_split": cost_split,
+        "diagnostics": [
+            {"candidate": candidate_label(c), "median_ns": c["median_ns"]}
+            for c in diagnostic
+        ],
         "next": {
             "targets": next_targets,
             "rounds": args.rounds,
@@ -208,6 +240,11 @@ def main():
     for entry in unresolved:
         print(f"  open    {' vs '.join(entry['candidates'])}: lead "
               f"{entry['lead_percent']}% < {args.margin}%")
+    for entry in cost_split:
+        print(f"  split   scan+filter+group {entry['scan_filter_group_ns_per_row']} "
+              f"ns/row vs full {entry['full_plan_ns_per_row']} ns/row -> "
+              f"accumulation {entry['aggregate_accumulation_ns_per_row']} ns/row "
+              f"({entry['share_of_full_plan_percent']}%)")
     for gap in gaps:
         print(f"  gap     {gap['strategy']}: {gap['note']}")
     print(f"  next: {plan['next']['command']}")

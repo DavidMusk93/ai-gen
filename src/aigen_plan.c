@@ -39,6 +39,12 @@ const char *aigen_strategy_name(aigen_strategy strategy) {
     return "unroll4";
   case AIGEN_STRATEGY_MASKED_SIMD:
     return "masked_simd";
+  case AIGEN_STRATEGY_PREFILTER:
+    return "prefilter";
+  case AIGEN_STRATEGY_PIPELINED:
+    return "pipelined";
+  case AIGEN_STRATEGY_VEC4:
+    return "vec4";
   }
   return "unknown";
 }
@@ -60,6 +66,18 @@ int aigen_strategy_parse(const char *name, aigen_strategy *out) {
   }
   if (strcmp(name, "masked_simd") == 0) {
     *out = AIGEN_STRATEGY_MASKED_SIMD;
+    return 1;
+  }
+  if (strcmp(name, "prefilter") == 0) {
+    *out = AIGEN_STRATEGY_PREFILTER;
+    return 1;
+  }
+  if (strcmp(name, "pipelined") == 0) {
+    *out = AIGEN_STRATEGY_PIPELINED;
+    return 1;
+  }
+  if (strcmp(name, "vec4") == 0) {
+    *out = AIGEN_STRATEGY_VEC4;
     return 1;
   }
   return 0;
@@ -221,10 +239,18 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
     return fail(err, errlen,
                 "group capacity leaves no discarded slot for branchless "
                 "accumulation");
+  /* The pipelined strategy holds two accumulator blocks in the same table. */
+  if (plan->strategy == AIGEN_STRATEGY_PIPELINED &&
+      2 * plan->group_capacity + 1 > AIGEN_MAX_GROUPS)
+    return fail(err, errlen,
+                "group capacity leaves no room for two accumulator blocks");
   if (plan->strategy != AIGEN_STRATEGY_SCALAR &&
       plan->strategy != AIGEN_STRATEGY_BRANCHLESS &&
       plan->strategy != AIGEN_STRATEGY_UNROLL4 &&
-      plan->strategy != AIGEN_STRATEGY_MASKED_SIMD)
+      plan->strategy != AIGEN_STRATEGY_MASKED_SIMD &&
+      plan->strategy != AIGEN_STRATEGY_PREFILTER &&
+      plan->strategy != AIGEN_STRATEGY_PIPELINED &&
+      plan->strategy != AIGEN_STRATEGY_VEC4)
     return fail(err, errlen, "unknown code generation strategy");
 
   for (index = 0; index < plan->aggregate_count; ++index) {

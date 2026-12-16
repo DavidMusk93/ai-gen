@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r9.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 15,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/vec4/O3",
+  "kept": [
+    {
+      "candidate": "q1_noavg/vec4/O3",
+      "median_ns": 5222003,
+      "relative_mad": 0.021
+    },
+    {
+      "candidate": "q1_noavg/vec4/O2",
+      "median_ns": 5447881,
+      "relative_mad": 0.022
+    }
+  ],
+  "dropped": [
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "median_ns": 6377949,
+      "slower_percent": 22.14,
+      "reason": "dominated by the kept set beyond the keep band"
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "gaps": [
+    {
+      "strategy": "vec8_accumulate",
+      "note": "two <4 x double> accumulator updates per row so that a plan with eight aggregates costs two RMWs instead of one vector plus four scalar ones -- the same lever that made vec4 win, applied to the wider plan"
+    }
+  ],
+  "cost_split": [],
+  "diagnostics": [],
+  "next": {
+    "targets": [
+      "q1_noavg/vec4/O3",
+      "q1_noavg/vec4/O2"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:vec4:3,q1_noavg:vec4:2",
+    "reason": "confirm the carried-forward candidate against the kept set"
+  },
+  "decision_trail": [
+    "3 candidates measured, 3 eligible, 0 unstable, 0 rejected",
+    "winner q1_noavg/vec4/O3 at 5222003 ns",
+    "kept 2 within 10% of the winner",
+    "dropped 1 as dominated",
+    "retry 0, unresolved 0"
+  ]
+}

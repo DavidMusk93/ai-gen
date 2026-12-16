@@ -1,0 +1,10 @@
+{"schema":1,"tool":"aigen_autobench",
+ "dataset":".tmp/tpch_sf01.aigen","rows":600572,
+ "protocol":{"rounds":15,"margin_percent":3.00,"max_relative_mad":0.100,"pairing":"one visit per candidate per round, forward on even rounds and reversed on odd rounds"},
+ "candidates":[
+  {"plan":"q1_noavg","strategy":"scalar","opt_level":3,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":6377949,"best_ns":6032533,"relative_mad":0.0402,"digest":"2629163dbcc90166","object_bytes":1224,"compile_cpu_ns":30776107,"rejection":"","samples_ns":[6032533,6114599,6121410,6324483,6352501,6361332,6362508,6377949,6462706,6511284,6740494,6787407,6888177,7089394,13687700]},
+  {"plan":"q1_noavg","strategy":"vec4","opt_level":2,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":5447881,"best_ns":5088448,"relative_mad":0.0217,"digest":"2629163dbcc90166","object_bytes":1184,"compile_cpu_ns":24133113,"rejection":"","samples_ns":[5088448,5312216,5329516,5341905,5346063,5365587,5436910,5447881,5517206,5527642,5568052,5658072,5870629,5910256,7302199]},
+  {"plan":"q1_noavg","strategy":"vec4","opt_level":3,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":5222003,"best_ns":5017312,"relative_mad":0.0213,"digest":"2629163dbcc90166","object_bytes":1184,"compile_cpu_ns":19974911,"rejection":"","samples_ns":[5017312,5061141,5120271,5132652,5137387,5167118,5170395,5222003,5284801,5333026,5352089,5384690,5492345,6498759,8984866]}
+ ],
+ "winner":{"plan":"q1_noavg","strategy":"vec4","opt_level":3,"median_ns":5222003},
+ "decision":"winner","margin_observed_percent":22.14}

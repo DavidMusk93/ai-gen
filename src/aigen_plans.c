@@ -12,8 +12,14 @@ const char *aigen_plan_kind_name(aigen_plan_kind kind) {
     return "q1x";
   case AIGEN_PLAN_Q1_NOAVG:
     return "q1_noavg";
+  case AIGEN_PLAN_PROBE_SCAN:
+    return "probe_scan";
   }
   return "unknown";
+}
+
+int aigen_plan_kind_is_diagnostic(aigen_plan_kind kind) {
+  return kind == AIGEN_PLAN_PROBE_SCAN;
 }
 
 int aigen_plan_kind_parse(const char *name, aigen_plan_kind *out) {
@@ -25,6 +31,8 @@ int aigen_plan_kind_parse(const char *name, aigen_plan_kind *out) {
     *out = AIGEN_PLAN_Q1X;
   else if (strcmp(name, "q1_noavg") == 0)
     *out = AIGEN_PLAN_Q1_NOAVG;
+  else if (strcmp(name, "probe_scan") == 0)
+    *out = AIGEN_PLAN_PROBE_SCAN;
   else
     return 0;
   return 1;
@@ -92,7 +100,16 @@ aigen_plan aigen_plan_build(aigen_plan_kind kind) {
   plan.aggregates[6].value = &quantity;
   plan.aggregates[7].kind = AIGEN_AGG_AVG;
   plan.aggregates[7].value = &discount;
-  plan.aggregate_count = kind == AIGEN_PLAN_Q1_NOAVG ? 6 : 8;
+  plan.aggregate_count = kind == AIGEN_PLAN_Q1_NOAVG   ? 6
+                         : kind == AIGEN_PLAN_PROBE_SCAN ? 6
+                                                         : 8;
   plan.strategy = AIGEN_STRATEGY_SCALAR;
+  if (kind == AIGEN_PLAN_PROBE_SCAN) {
+    /* One COUNT aggregate, placed in the first slot so the accumulator block
+     * stays the same size as the measured plans. */
+    plan.aggregate_count = 1;
+    plan.aggregates[0].kind = AIGEN_AGG_COUNT;
+    plan.aggregates[0].value = NULL;
+  }
   return plan;
 }

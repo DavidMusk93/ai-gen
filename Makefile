@@ -149,6 +149,8 @@ MD_LINT ?= md-lint
 DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0001-milestone-one.md feedback/0002-autonomy-loop.md \
        feedback/0003-masked-simd-and-tolerance.md \
+       feedback/0004-prefilter-and-cost-split.md \
+       feedback/0005-vec4-and-margin-rule.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:
