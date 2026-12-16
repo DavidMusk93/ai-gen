@@ -26,8 +26,10 @@ static const aigen_expr k_one = {.kind = AIGEN_EXPR_CONST, .constant = 1.0};
 static aigen_plan base_plan(void) {
   aigen_plan plan;
   memset(&plan, 0, sizeof plan);
-  plan.filter_column = "day";
-  plan.filter_max = 3;
+  plan.predicates[0].column = "day";
+  plan.predicates[0].op = AIGEN_CMP_LE;
+  plan.predicates[0].value_int = 3;
+  plan.predicate_count = 1;
   plan.group_keys[0].column = "flag";
   plan.group_keys[0].values = "AB";
   plan.group_keys[0].value_count = 2;
@@ -160,7 +162,7 @@ static int case_reference(void) {
         err);
   CHECK(layout.count == 3,
         "layout holds the filter, the key and the aggregate column");
-  CHECK(layout.filter_index == 0, "filter column is first");
+  CHECK(layout.predicate_count == 1, "one predicate column is first");
   CHECK(strcmp(layout.columns[0]->name, "day") == 0, "layout[0] is the filter");
   CHECK(strcmp(layout.columns[1]->name, "flag") == 0, "layout[1] is the key");
   CHECK(strcmp(layout.columns[2]->name, "price") == 0,
@@ -196,7 +198,7 @@ static int case_reference(void) {
 
   /* Refusals: each of these would otherwise reach codegen. */
   plan = base_plan();
-  plan.filter_column = "absent";
+  plan.predicates[0].column = "absent";
   CHECK(aigen_plan_validate(&plan, &dataset, &layout, err, sizeof err) ==
             AIGEN_INVALID,
         "unknown filter column is refused");
@@ -213,7 +215,7 @@ static int case_reference(void) {
             AIGEN_INVALID,
         "a group capacity below the domain is refused");
   plan = base_plan();
-  plan.filter_max = 1ll << 40;
+  plan.predicates[0].value_int = 1ll << 40;
   CHECK(aigen_plan_validate(&plan, &dataset, &layout, err, sizeof err) ==
             AIGEN_INVALID,
         "a filter threshold outside i32 is refused");

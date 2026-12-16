@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r13.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": [
+    "q1/vec4/O3",
+    "q1_noavg/vec4/O2",
+    "q1x/vec4/O3",
+    "q6/prefilter/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q1",
+      "carried_forward": "q1/vec4/O3",
+      "median_ns": 6762684,
+      "relative_mad": 0.048,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q1/vec4/O3",
+          "median_ns": 6762684
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q1/prefilter/O2",
+          "slower_percent": 17.21,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    },
+    {
+      "plan": "q1_noavg",
+      "carried_forward": "q1_noavg/vec4/O2",
+      "median_ns": 5575100,
+      "relative_mad": 0.041,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q1_noavg/vec4/O2",
+          "median_ns": 5575100
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q1_noavg/scalar/O3",
+          "slower_percent": 20.56,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    },
+    {
+      "plan": "q1x",
+      "carried_forward": "q1x/vec4/O3",
+      "median_ns": 7584810,
+      "relative_mad": 0.035,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q1x/vec4/O3",
+          "median_ns": 7584810
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q1x/scalar/O2",
+          "slower_percent": 20.57,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    },
+    {
+      "plan": "q6",
+      "carried_forward": "q6/prefilter/O3",
+      "median_ns": 2083655,
+      "relative_mad": 0.085,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q6/prefilter/O3",
+          "median_ns": 2083655
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q6/pipelined/O3",
+          "slower_percent": 41.71,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "gaps": [
+    {
+      "strategy": "vec8_accumulate",
+      "note": "two <4 x double> accumulator updates per row so an eight-aggregate plan costs two RMWs; the lever that made vec4 win, applied to the wider plan"
+    },
+    {
+      "strategy": "hash_group",
+      "note": "open-domain grouping (a real hash aggregate) so the plan space covers queries whose group cardinality is unknown at compile time -- the case where a database engine is general and the generated kernel currently cannot compete"
+    }
+  ],
+  "next": {
+    "rounds": 21,
+    "command": "./build/aigen_autobench <dataset> <receipt.json> --rounds 21 --only q1:vec4:3,q1:prefilter:2,q1_noavg:vec4:2,q1_noavg:scalar:3,q1x:vec4:3,q1x:scalar:2,q6:prefilter:3,q6:pipelined:3",
+    "reason": "confirm each plan's carried-forward strategy"
+  },
+  "decision_trail": [
+    "8 candidates measured, 8 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+    "4 of 4 plans resolved",
+    "kept 4 candidates within 10% of their plan's winner",
+    "dropped 4 as dominated",
+    "retry 0, unresolved 0"
+  ]
+}

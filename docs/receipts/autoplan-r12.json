@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r12.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 15,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": [
+    "q1x/scalar/O2"
+  ],
+  "per_plan": [
+    {
+      "plan": "q1x",
+      "carried_forward": "q1x/scalar/O2",
+      "median_ns": 9555750,
+      "relative_mad": 0.083,
+      "lead_over_next_strategy_percent": null,
+      "resolved": false,
+      "kept": [
+        {
+          "candidate": "q1x/scalar/O2",
+          "median_ns": 9555750
+        }
+      ],
+      "dropped": []
+    }
+  ],
+  "retry": [
+    {
+      "candidate": "q1/vec4/O3",
+      "relative_mad": 0.111,
+      "plan": "q1",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1/prefilter/O2",
+      "relative_mad": 0.121,
+      "plan": "q1",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1x/vec4/O3",
+      "relative_mad": 0.153,
+      "plan": "q1x",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "relative_mad": 0.185,
+      "plan": "q1_noavg",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1_noavg/vec4/O2",
+      "relative_mad": 0.135,
+      "plan": "q1_noavg",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q6/pipelined/O3",
+      "relative_mad": 0.218,
+      "plan": "q6",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q6/prefilter/O3",
+      "relative_mad": 0.245,
+      "plan": "q6",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    }
+  ],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "gaps": [
+    {
+      "strategy": "vec8_accumulate",
+      "note": "two <4 x double> accumulator updates per row so an eight-aggregate plan costs two RMWs; the lever that made vec4 win, applied to the wider plan"
+    },
+    {
+      "strategy": "hash_group",
+      "note": "open-domain grouping (a real hash aggregate) so the plan space covers queries whose group cardinality is unknown at compile time -- the case where a database engine is general and the generated kernel currently cannot compete"
+    }
+  ],
+  "next": {
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt.json> --rounds 15 --only q1x:scalar:2",
+    "reason": "resolve decisions inside the margin and re-measure unstable candidates with more rounds"
+  },
+  "decision_trail": [
+    "8 candidates measured, 1 eligible, 7 unstable, 0 rejected, 0 diagnostic",
+    "0 of 1 plans resolved",
+    "kept 1 candidates within 10% of their plan's winner",
+    "dropped 0 as dominated",
+    "retry 7, unresolved 0"
+  ]
+}

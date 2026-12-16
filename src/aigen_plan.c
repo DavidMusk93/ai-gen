@@ -101,6 +101,17 @@ const char *aigen_expr_name(aigen_expr_kind kind) {
   return "unknown";
 }
 
+/* Predicates are positional: the kernel's predicate i must read layout column i,
+ * even when two predicates share a column. Deduplicating here would shift the
+ * mapping and silently test the wrong column (that bug dropped every Q6 row). */
+static aigen_status append_column(aigen_column_layout *layout,
+                                  const aigen_column *column) {
+  if (layout->count == AIGEN_MAX_COLUMNS)
+    return AIGEN_INVALID;
+  layout->columns[layout->count++] = column;
+  return AIGEN_OK;
+}
+
 static aigen_status add_column(aigen_column_layout *layout,
                                const aigen_dataset *dataset, const char *name,
                                char *err, size_t errlen) {
@@ -167,7 +178,6 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
                                  const aigen_dataset *dataset,
                                  aigen_column_layout *layout, char *err,
                                  size_t errlen) {
-  const aigen_column *filter;
   uint32_t domain = 1;
   size_t index;
 
@@ -175,26 +185,45 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
     return fail(err, errlen, "plan, dataset and layout are required");
   memset(layout, 0, sizeof *layout);
 
-  if (plan->group_key_count == 0 ||
-      plan->group_key_count > AIGEN_MAX_GROUP_KEYS)
-    return fail(err, errlen, "plan needs 1..4 group keys");
+  if (plan->predicate_count == 0 ||
+      plan->predicate_count > AIGEN_MAX_PREDICATES)
+    return fail(err, errlen, "plan needs 1..4 predicates");
+  if (plan->group_key_count > AIGEN_MAX_GROUP_KEYS)
+    return fail(err, errlen, "plan has too many group keys");
+  if (plan->group_key_count == 0 && plan->group_capacity != 1)
+    return fail(err, errlen,
+                "a plan without group keys produces exactly one group");
   if (plan->aggregate_count == 0 ||
       plan->aggregate_count > AIGEN_MAX_AGGREGATES)
     return fail(err, errlen, "plan needs 1..8 aggregates");
 
-  filter = aigen_dataset_column(dataset, plan->filter_column);
-  if (filter == NULL)
-    return fail(err, errlen, "dataset has no filter column");
-  if (filter->type != AIGEN_TYPE_I32 && filter->type != AIGEN_TYPE_I8)
-    return fail(err, errlen, "filter column must be i32 or i8");
-  /* The kernel ABI carries the threshold as i32, so a plan that would truncate
-   * it is refused here instead of silently comparing against a different
-   * value. */
-  if (plan->filter_max < INT32_MIN || plan->filter_max > INT32_MAX)
-    return fail(err, errlen, "filter threshold does not fit in i32");
-  if (add_column(layout, dataset, plan->filter_column, err, errlen) != AIGEN_OK)
-    return AIGEN_INVALID;
-  layout->filter_index = 0;
+  /* Predicates first, in declaration order: the kernel's layout contract. */
+  for (index = 0; index < plan->predicate_count; ++index) {
+    const aigen_predicate *predicate = &plan->predicates[index];
+    const aigen_column *column =
+        aigen_dataset_column(dataset, predicate->column);
+    if (column == NULL)
+      return fail(err, errlen, "dataset has no predicate column");
+    if (column->type != AIGEN_TYPE_I32 && column->type != AIGEN_TYPE_I8 &&
+        column->type != AIGEN_TYPE_F64)
+      return fail(err, errlen, "predicate column has an unusable type");
+    if (predicate->op < AIGEN_CMP_LE || predicate->op > AIGEN_CMP_EQ)
+      return fail(err, errlen, "unknown predicate comparison");
+    /* The kernel ABI carries integer thresholds as i32, so a plan that would
+     * truncate one is refused here instead of comparing against a different
+     * value. */
+    if (column->type != AIGEN_TYPE_F64 &&
+        (predicate->value_int < INT32_MIN || predicate->value_int > INT32_MAX))
+      return fail(err, errlen, "predicate threshold does not fit in i32");
+    {
+      const aigen_column *predicate_column =
+          aigen_dataset_column(dataset, predicate->column);
+      if (append_column(layout, predicate_column) != AIGEN_OK)
+        return fail(err, errlen,
+                    "plan references more columns than the ABI allows");
+    }
+  }
+  layout->predicate_count = plan->predicate_count;
 
   for (index = 0; index < plan->group_key_count; ++index) {
     const aigen_group_key *key = &plan->group_keys[index];
@@ -228,13 +257,14 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
       return AIGEN_INVALID;
   }
 
+  if (plan->group_key_count == 0)
+    domain = 1;
   if (plan->group_capacity < domain)
     return fail(err, errlen,
                 "group capacity is smaller than the declared domain");
   if (plan->group_capacity > AIGEN_MAX_GROUPS)
     return fail(err, errlen, "group capacity exceeds the ABI limit");
-  /* Branchless strategies write discarded rows into slot `group_capacity`, so
-   * the accumulator table needs one spare slot. */
+  /* Branchless strategies write discarded rows into slot `group_capacity`. */
   if (plan->group_capacity + 1 > AIGEN_MAX_GROUPS)
     return fail(err, errlen,
                 "group capacity leaves no discarded slot for branchless "
@@ -328,6 +358,38 @@ static double evaluate(const aigen_expr *expr, const aigen_column_layout *layout
   }
 }
 
+/* Evaluate one predicate for one row, using the column's own type. */
+static int predicate_holds(const aigen_column *column,
+                           const aigen_dataset *dataset,
+                           const aigen_predicate *predicate, uint64_t row) {
+  const void *bytes = aigen_column_bytes(dataset, column);
+  double left;
+  double right;
+  if (column->type == AIGEN_TYPE_F64) {
+    left = ((const double *)bytes)[row];
+    right = predicate->value_f64;
+  } else if (column->type == AIGEN_TYPE_I32) {
+    left = (double)((const int32_t *)bytes)[row];
+    right = (double)predicate->value_int;
+  } else {
+    left = (double)((const int8_t *)bytes)[row];
+    right = (double)predicate->value_int;
+  }
+  switch (predicate->op) {
+  case AIGEN_CMP_LE:
+    return left <= right;
+  case AIGEN_CMP_LT:
+    return left < right;
+  case AIGEN_CMP_GE:
+    return left >= right;
+  case AIGEN_CMP_GT:
+    return left > right;
+  case AIGEN_CMP_EQ:
+    return left == right;
+  }
+  return 0;
+}
+
 aigen_status aigen_reference_run(const aigen_plan *plan,
                                  const aigen_dataset *dataset,
                                  aigen_result *out, char *err, size_t errlen) {
@@ -335,6 +397,7 @@ aigen_status aigen_reference_run(const aigen_plan *plan,
   aigen_status status;
   uint64_t row;
   unsigned char key_bytes[AIGEN_MAX_GROUP_KEYS];
+  size_t index;
 
   if (plan == NULL || dataset == NULL || out == NULL)
     return fail(err, errlen, "plan, dataset and result are required");
@@ -344,23 +407,22 @@ aigen_status aigen_reference_run(const aigen_plan *plan,
     return status;
 
   for (row = 0; row < dataset->rows; ++row) {
-    int64_t filter_value;
     uint32_t group;
-    size_t index;
 
-    /* Filter column is always first in the layout. */
-    if (layout.columns[layout.filter_index]->type == AIGEN_TYPE_I32)
-      filter_value =
-          ((const int32_t *)
-               aigen_column_bytes(dataset, layout.columns[layout.filter_index]))
-              [row];
-    else
-      filter_value =
-          ((const int8_t *)
-               aigen_column_bytes(dataset, layout.columns[layout.filter_index]))
-              [row];
-    if (filter_value > plan->filter_max)
-      continue;
+    /* Every predicate column is at the front of the layout, in plan order. */
+    {
+      int keep = 1;
+      for (index = 0; index < layout.predicate_count; ++index) {
+        const aigen_column *column = layout.columns[index];
+        const aigen_predicate *predicate = &plan->predicates[index];
+        if (!predicate_holds(column, dataset, predicate, row)) {
+          keep = 0;
+          break;
+        }
+      }
+      if (!keep)
+        continue;
+    }
 
     for (index = 0; index < plan->group_key_count; ++index) {
       size_t column_index;
@@ -374,7 +436,7 @@ aigen_status aigen_reference_run(const aigen_plan *plan,
         }
       }
     }
-    group = aigen_group_index(plan, key_bytes);
+    group = plan->group_key_count == 0 ? 0 : aigen_group_index(plan, key_bytes);
     if (group == UINT32_MAX) {
       out->ungrouped_rows += 1;
       continue;

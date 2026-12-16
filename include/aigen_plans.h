@@ -29,10 +29,14 @@ typedef enum {
    * `q1_noavg`, but COUNT is the only aggregate. The difference between this
    * and `q1_noavg` on the same host is the cost of the five sum accumulations,
    * which is how the next candidate gets chosen without a profiler run. */
-  AIGEN_PLAN_PROBE_SCAN = 3
+  AIGEN_PLAN_PROBE_SCAN = 3,
+  /* TPC-H Q6: a selective conjunctive predicate (about 1.9% of rows), one
+   * aggregate, no group. The case the prefilter model says should favour
+   * compaction. */
+  AIGEN_PLAN_Q6 = 4
 } aigen_plan_kind;
 
-#define AIGEN_PLAN_KIND_COUNT 4
+#define AIGEN_PLAN_KIND_COUNT 5
 
 const char *aigen_plan_kind_name(aigen_plan_kind kind);
 

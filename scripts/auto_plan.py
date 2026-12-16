@@ -1,26 +1,23 @@
 #!/usr/bin/env python3
 """auto-plan: read the receipts, decide what to try next, write the plan.
 
-The direction of the next experiment round is not a matter of taste. It is a
-function of what the last receipt measured:
+The direction of the next round is a function of what the last receipt measured,
+and the unit of decision is the **plan**: a strategy is chosen for a query shape,
+never across shapes. Comparing Q6's single aggregate against Q1's eight is not a
+comparison, it is two different jobs.
 
-  * a candidate whose median is worse than the winner's by more than the keep
-    band is *dominated* and is dropped with the number that dropped it;
-  * a candidate that was ineligible because its relMAD was too high is not
-    reinterpreted: it is re-measured with more rounds, because an unstable
-    number cannot be ranked;
-  * a decision within the margin is *unresolved* and is re-run with more rounds
-    on just those candidates;
-  * a strategy that has no implementation yet is listed as a gap with the
-    measured cost of the closest implemented one, so the next round has a target
-    instead of an opinion.
+Rules for one plan:
 
-The output is a plan JSON: kept candidates, dropped candidates with reasons,
-the exact command for the next round, and a decision trail. The next round is
-executed by aigen_autobench with `--only`.
+  * the winner is the fastest eligible strategy; it must lead the next *different*
+    strategy by the margin, otherwise the decision is unresolved and a measured
+    secondary cost (compile CPU, then object bytes) breaks the tie;
+  * a candidate more than the keep band behind its plan's winner is dropped with
+    the percentage that dropped it;
+  * a candidate whose relMAD was above the threshold is retried, not ranked;
+  * diagnostic plans (cost probes) are never ranked; their numbers feed the cost
+    split that names the next target.
 
-    python3 scripts/auto_plan.py --receipt .tmp/receipt-r1.json \
-        --out .tmp/autoplan/plan-r1.json
+    python3 scripts/auto_plan.py --receipt receipt.json --out plan.json
 """
 
 import argparse
@@ -28,27 +25,26 @@ import json
 import os
 import sys
 
-KEEP_BAND = 0.10          # a candidate within 10% of the winner stays in play
-MARGIN = 3.0              # must match the receipt's declared margin
-ROUND_BUMP = 15           # rounds used when a decision needs resolving
-KNOWN_STRATEGIES = ["scalar", "branchless", "unroll4", "masked_simd"]
-# Implemented strategies' measured behaviour is in the receipt; a strategy that
-# is not implemented is listed here so the plan can name the gap.
+KEEP_BAND = 0.10
+MARGIN = 3.0
+NEXT_ROUNDS = 15
 UNIMPLEMENTED = {
-    "vec8_accumulate": "two <4 x double> accumulator updates per row so that a "
-                       "plan with eight aggregates costs two RMWs instead of "
-                       "one vector plus four scalar ones -- the same lever that "
+    "vec8_accumulate": "two <4 x double> accumulator updates per row so an "
+                       "eight-aggregate plan costs two RMWs; the lever that "
                        "made vec4 win, applied to the wider plan",
+    "hash_group": "open-domain grouping (a real hash aggregate) so the plan "
+                  "space covers queries whose group cardinality is unknown at "
+                  "compile time -- the case where a database engine is general "
+                  "and the generated kernel currently cannot compete",
 }
 
 
-def load_receipt(path):
-    with open(path) as handle:
-        return json.load(handle)
-
-
-def candidate_label(candidate):
+def label(candidate):
     return f"{candidate['plan']}/{candidate['strategy']}/O{candidate['opt_level']}"
+
+
+def spec(candidate):
+    return f"{candidate['plan']}:{candidate['strategy']}:{candidate['opt_level']}"
 
 
 def main():
@@ -57,15 +53,14 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--keep-band", type=float, default=KEEP_BAND)
     parser.add_argument("--margin", type=float, default=MARGIN)
-    parser.add_argument("--rounds", type=int, default=ROUND_BUMP)
+    parser.add_argument("--rounds", type=int, default=NEXT_ROUNDS)
     args = parser.parse_args()
 
-    receipt = load_receipt(args.receipt)
+    with open(args.receipt) as handle:
+        receipt = json.load(handle)
     candidates = receipt["candidates"]
     diagnostic = [c for c in candidates if c.get("diagnostic")]
     eligible = [c for c in candidates if c.get("eligible")]
-    # Diagnostics opt out of ranking by design; they are neither retried nor
-    # kept, they only feed the cost split.
     unstable = [c for c in candidates
                 if c.get("prepared") and not c.get("eligible")
                 and not c.get("diagnostic")]
@@ -74,88 +69,69 @@ def main():
     if not eligible:
         raise SystemExit("auto-plan: no eligible candidate to build on")
 
-    ranked = sorted(eligible, key=lambda c: c["median_ns"])
-    best = ranked[0]
-    keep = [c for c in ranked if c["median_ns"] <= best["median_ns"] * (1 + args.keep_band)]
-    dominated = [
-        {
-            "candidate": candidate_label(c),
-            "median_ns": c["median_ns"],
-            "slower_percent": round(
-                100.0 * (c["median_ns"] - best["median_ns"]) / best["median_ns"], 2
-            ),
-            "reason": "dominated by the kept set beyond the keep band",
-        }
-        for c in ranked
-        if c not in keep
-    ]
-
-    # An unresolved decision is one where the leading kept candidates are inside
-    # the margin. More rounds are tried once; if the receipt already carries the
-    # bumped round count, the tie is broken by a measured secondary cost
-    # (compile CPU, then object bytes) instead of by a coin flip or an opinion.
+    per_plan = []
+    retry = []
     unresolved = []
-    rounds_done = int(receipt.get("protocol", {}).get("rounds", 0))
-    carried = best
-    if len(keep) > 1:
-        lead = 100.0 * (keep[1]["median_ns"] - keep[0]["median_ns"]) / keep[0]["median_ns"]
-        if lead < args.margin:
-            if rounds_done < args.rounds:
-                unresolved = [{
-                    "candidates": [candidate_label(keep[0]), candidate_label(keep[1])],
-                    "lead_percent": round(lead, 2),
-                    "resolution": f"re-measure with --rounds {args.rounds}",
-                }]
-            else:
-                tie = sorted(
-                    keep[:2],
-                    key=lambda c: (c.get("compile_cpu_ns", 0), c.get("object_bytes", 0)),
-                )
-                carried = tie[0]
-                unresolved = [{
-                    "candidates": [candidate_label(keep[0]), candidate_label(keep[1])],
-                    "lead_percent": round(lead, 2),
-                    "resolution": (
-                        "speed difference is below the margin after "
-                        f"{rounds_done} rounds; tie broken by compile CPU "
-                        f"({tie[0].get('compile_cpu_ns')} vs "
-                        f"{tie[1].get('compile_cpu_ns')} ns) then object bytes"
-                    ),
-                }]
+    for plan in sorted({c["plan"] for c in eligible}):
+        group = sorted([c for c in eligible if c["plan"] == plan],
+                       key=lambda c: c["median_ns"])
+        best = group[0]
+        keep = [c for c in group
+                if c["median_ns"] <= best["median_ns"] * (1 + args.keep_band)]
+        others = [c for c in keep[1:] if c["strategy"] != best["strategy"]]
+        lead = (100.0 * (others[0]["median_ns"] - best["median_ns"])
+                / best["median_ns"]) if others else None
+        chosen = best
+        resolved = True
+        if lead is not None and lead < args.margin:
+            tie = sorted([best, others[0]],
+                         key=lambda c: (c.get("compile_cpu_ns", 0),
+                                        c.get("object_bytes", 0)))
+            chosen = tie[0]
+            resolved = False
+            unresolved.append({
+                "plan": plan,
+                "candidates": [label(best), label(others[0])],
+                "lead_percent": round(lead, 2),
+                "resolution": (f"below the {args.margin}% margin; tie broken "
+                               f"by compile CPU ({tie[0].get('compile_cpu_ns')} "
+                               f"vs {tie[1].get('compile_cpu_ns')} ns)"),
+            })
+        per_plan.append({
+            "plan": plan,
+            "carried_forward": label(chosen),
+            "median_ns": chosen["median_ns"],
+            "relative_mad": round(chosen.get("relative_mad", 0.0), 3),
+            "lead_over_next_strategy_percent":
+                None if lead is None else round(lead, 2),
+            "resolved": resolved,
+            "kept": [{"candidate": label(c), "median_ns": c["median_ns"]}
+                     for c in keep],
+            "dropped": [
+                {"candidate": label(c),
+                 "slower_percent": round(
+                     100.0 * (c["median_ns"] - chosen["median_ns"])
+                     / chosen["median_ns"], 2),
+                 "reason": "dominated within its plan beyond the keep band"}
+                for c in group if c not in keep
+            ],
+        })
 
-    # Unstable candidates get a targeted re-measure, not a verdict.
-    retry = [
-        {
-            "candidate": candidate_label(c),
-            "relative_mad": round(c.get("relative_mad", 0.0), 3),
-            "reason": "relMAD above the declared threshold; the median is not yet a measurement",
-        }
-        for c in unstable
-    ]
+    for candidate in unstable:
+        plan_row = next((p for p in per_plan if p["plan"] == candidate["plan"]),
+                        None)
+        retry.append({
+            "candidate": label(candidate),
+            "relative_mad": round(candidate.get("relative_mad", 0.0), 3),
+            "plan": candidate["plan"],
+            "reason": "relMAD above the declared threshold; the median is not "
+                      "yet a measurement",
+        })
+        if plan_row is not None:
+            plan_row["resolved"] = False
 
-    # The next round runs the kept set plus the retries, with more rounds.
-    next_targets = [candidate_label(c) for c in keep] + [r["candidate"] for r in retry]
-    only = ",".join(
-        f"{c['plan']}:{c['strategy']}:{c['opt_level']}" for c in keep
-    )
-    if retry:
-        retry_specs = []
-        for entry in retry:
-            plan, strategy, opt = entry["candidate"].split("/")
-            retry_specs.append(f"{plan}:{strategy}:{opt.lstrip('O')}")
-        only = ",".join([only] + retry_specs) if only else ",".join(retry_specs)
-
-    gaps = []
-    implemented = {c["strategy"] for c in eligible}
-    for name, note in UNIMPLEMENTED.items():
-        if name not in implemented:
-            gaps.append({"strategy": name, "note": note})
-
-    # The plan names the winner to carry forward, but it does not *ship* it: the
-    # next round has to confirm it, and a decision inside the margin stays open.
-    # Cost split from the diagnostic plans: a probe that isolates scan+filter+group
-    # against the full plan tells the next round which side to attack, without a
-    # profiler run. Only computed when both ends of the subtraction exist.
+    # Cost split: the probe plan isolates scan+filter+group from the same shape
+    # with aggregates. Only the plan pair that exists in the receipt is used.
     cost_split = []
     rows = receipt.get("rows") or 0
     probes = {c["plan"]: c for c in diagnostic}
@@ -169,12 +145,35 @@ def main():
             "full_plan_ns_per_row": round(full_ns, 3),
             "aggregate_accumulation_ns_per_row": round(full_ns - probe_ns, 3),
             "share_of_full_plan_percent": round(
-                100.0 * (full_ns - probe_ns) / full_ns, 1
-            ) if full_ns else None,
-            "next_target": "the accumulation side dominates; a candidate that "
-                           "reduces per-row load/add/store traffic pays more "
-                           "than one that reduces scanning",
+                100.0 * (full_ns - probe_ns) / full_ns, 1) if full_ns else None,
+            "next_target": "whichever side is larger; a candidate that reduces "
+                           "the dominant term is the only one worth measuring",
         })
+
+    implemented = {c["strategy"] for c in eligible}
+    gaps = [{"strategy": name, "note": note}
+            for name, note in UNIMPLEMENTED.items() if name not in implemented]
+
+    # The next round must contain a comparison, not a lone candidate: for each
+    # plan it carries the winner plus the best candidate from a different
+    # strategy, so the margin can actually be re-checked.
+    targets = []
+    for entry in per_plan:
+        for candidate in eligible:
+            if label(candidate) == entry["carried_forward"]:
+                targets.append(candidate)
+                break
+        winner_strategy = entry["carried_forward"].split("/")[1]
+        others = sorted(
+            [c for c in eligible
+             if c["plan"] == entry["plan"] and c["strategy"] != winner_strategy],
+            key=lambda c: c["median_ns"],
+        )
+        if others:
+            targets.append(others[0])
+    targets += [c for c in eligible if label(c) in {r["candidate"] for r in retry}]
+    only = ",".join(spec(c) for c in targets)
+    next_rounds = args.rounds if (unresolved or retry) else args.rounds
 
     plan = {
         "schema": 1,
@@ -182,45 +181,36 @@ def main():
         "receipt": os.path.basename(args.receipt),
         "rows": receipt.get("rows"),
         "protocol": receipt.get("protocol"),
-        "carried_forward": candidate_label(carried),
-        "kept": [
-            {"candidate": candidate_label(c), "median_ns": c["median_ns"],
-             "relative_mad": round(c.get("relative_mad", 0.0), 3)}
-            for c in keep
-        ],
-        "dropped": dominated,
+        "carried_forward": [p["carried_forward"] for p in per_plan],
+        "per_plan": per_plan,
         "retry": retry,
         "unresolved": unresolved,
-        "rejected": [
-            {"candidate": candidate_label(c), "reason": c.get("rejection", "")}
-            for c in rejected
-        ],
-        "gaps": gaps,
+        "rejected": [{"candidate": label(c), "reason": c.get("rejection", "")}
+                     for c in rejected],
+        "diagnostics": [{"candidate": label(c), "median_ns": c["median_ns"]}
+                        for c in diagnostic],
         "cost_split": cost_split,
-        "diagnostics": [
-            {"candidate": candidate_label(c), "median_ns": c["median_ns"]}
-            for c in diagnostic
-        ],
+        "gaps": gaps,
         "next": {
-            "targets": next_targets,
-            "rounds": args.rounds,
+            "rounds": next_rounds,
             "command": (
-                "./build/aigen_autobench <dataset> <receipt-r2.json> "
-                f"--rounds {args.rounds} --only {only}"
+                "./build/aigen_autobench <dataset> <receipt.json> "
+                f"--rounds {next_rounds} --only {only}"
             ),
-            "reason": (
-                f"re-measure with --rounds {args.rounds}: the decision is "
-                "inside the margin or a candidate is unstable"
-                if (rounds_done < args.rounds and (unresolved or retry))
-                else "confirm the carried-forward candidate against the kept set"
-            ),
+            "reason": ("resolve decisions inside the margin and re-measure "
+                       "unstable candidates with more rounds"
+                       if (unresolved or retry) else
+                       "confirm each plan's carried-forward strategy"),
         },
         "decision_trail": [
             f"{len(candidates)} candidates measured, {len(eligible)} eligible, "
-            f"{len(unstable)} unstable, {len(rejected)} rejected",
-            f"winner {candidate_label(carried)} at {carried['median_ns']} ns",
-            f"kept {len(keep)} within {int(args.keep_band * 100)}% of the winner",
-            f"dropped {len(dominated)} as dominated",
+            f"{len(unstable)} unstable, {len(rejected)} rejected, "
+            f"{len(diagnostic)} diagnostic",
+            f"{sum(1 for p in per_plan if p['resolved'])} of {len(per_plan)} "
+            f"plans resolved",
+            f"kept {sum(len(p['kept']) for p in per_plan)} candidates within "
+            f"{int(args.keep_band * 100)}% of their plan's winner",
+            f"dropped {sum(len(p['dropped']) for p in per_plan)} as dominated",
             f"retry {len(retry)}, unresolved {len(unresolved)}",
         ],
     }
@@ -230,20 +220,24 @@ def main():
         json.dump(plan, handle, indent=2)
         handle.write("\n")
 
-    print(f"auto-plan: carried forward {plan['carried_forward']}")
+    print("auto-plan: carried forward " + ", ".join(plan["carried_forward"]))
     for line in plan["decision_trail"]:
         print(f"  {line}")
-    for entry in dominated:
-        print(f"  dropped {entry['candidate']}: {entry['slower_percent']}% slower")
+    for entry in per_plan:
+        for dropped in entry["dropped"]:
+            print(f"  dropped {dropped['candidate']}: "
+                  f"{dropped['slower_percent']}% slower than "
+                  f"{entry['carried_forward']}")
     for entry in retry:
         print(f"  retry   {entry['candidate']}: relMAD {entry['relative_mad']}")
     for entry in unresolved:
-        print(f"  open    {' vs '.join(entry['candidates'])}: lead "
-              f"{entry['lead_percent']}% < {args.margin}%")
+        print(f"  open    {' vs '.join(entry['candidates'])}: "
+              f"lead {entry['lead_percent']}% < {args.margin}%")
     for entry in cost_split:
-        print(f"  split   scan+filter+group {entry['scan_filter_group_ns_per_row']} "
-              f"ns/row vs full {entry['full_plan_ns_per_row']} ns/row -> "
-              f"accumulation {entry['aggregate_accumulation_ns_per_row']} ns/row "
+        print(f"  split   scan+filter+group "
+              f"{entry['scan_filter_group_ns_per_row']} ns/row vs full "
+              f"{entry['full_plan_ns_per_row']} ns/row -> accumulation "
+              f"{entry['aggregate_accumulation_ns_per_row']} ns/row "
               f"({entry['share_of_full_plan_percent']}%)")
     for gap in gaps:
         print(f"  gap     {gap['strategy']}: {gap['note']}")

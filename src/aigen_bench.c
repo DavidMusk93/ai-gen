@@ -237,7 +237,6 @@ int main(int argc, char **argv) {
   /* One untimed run to check the kernel against the oracle. */
   memset(&io, 0, sizeof io);
   io.rows = (int64_t)dataset.rows;
-  io.filter_max = (int32_t)plan.filter_max;
   io.column_count = (int32_t)layout.count;
   for (index = 0; index < layout.count; ++index)
     io.columns[index] = aigen_column_bytes(&dataset, layout.columns[index]);

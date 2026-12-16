@@ -54,8 +54,14 @@ build/aigen_bench.o: src/aigen_bench.c include/aigen.h include/aigen_codegen.h i
 build/aigen_plans.o: src/aigen_plans.c include/aigen_plans.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
+# The link rule proves the lane is present. A guard that lives only in a separate
+# `check-env` target is vacuous when make considers the binary up to date -- CI
+# caught exactly that: "build/aigen_bench is up to date" answered a missing lane
+# with success.
 build/aigen_bench: build/aigen_bench.o build/aigen_codegen.o build/aigen_plan.o \
                    build/aigen_data.o build/aigen_plans.o
+	@test -f $(JITKIT_DIR)/build/libjitkit.a || { \
+	  echo "missing lane: $(JITKIT_DIR)/build/libjitkit.a"; exit 2; }
 	$(CC) $^ $(LD) -o $@
 
 build/aigen_autobench.o: src/aigen_autobench.c include/aigen.h include/aigen_plans.h include/aigen_codegen.h include/aigen_kernel.h | build
@@ -63,6 +69,8 @@ build/aigen_autobench.o: src/aigen_autobench.c include/aigen.h include/aigen_pla
 
 build/aigen_autobench: build/aigen_autobench.o build/aigen_codegen.o \
                        build/aigen_plan.o build/aigen_data.o build/aigen_plans.o
+	@test -f $(JITKIT_DIR)/build/libjitkit.a || { \
+	  echo "missing lane: $(JITKIT_DIR)/build/libjitkit.a"; exit 2; }
 	$(CC) $^ $(LD) -o $@
 
 # --- gates -------------------------------------------------------------------
@@ -112,8 +120,10 @@ test-asan: check-env
 # Two rounds, executed in order, with the plan between them. The decisions live
 # in docs/receipts/ after a run; rerun both to reproduce them.
 
+# 21 rounds, not 15: on this shared 4 vCPU host, 15 rounds left most candidates
+# above the relMAD gate and resolved nothing (feedback/0006).
 ROUNDS ?= 9
-AUTOPLAN_ROUNDS ?= 15
+AUTOPLAN_ROUNDS ?= 21
 
 autobench: check-env build/aigen_autobench corpus
 	./build/aigen_autobench .tmp/tpch_sf01.aigen .tmp/receipt-r1.json --rounds $(ROUNDS)
@@ -151,6 +161,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0003-masked-simd-and-tolerance.md \
        feedback/0004-prefilter-and-cost-split.md \
        feedback/0005-vec4-and-margin-rule.md \
+       feedback/0006-per-plan-decisions-and-plan-space.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

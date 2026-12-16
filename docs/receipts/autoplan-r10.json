@@ -1,0 +1,288 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r10.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 9,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": [
+    "q1/vec4/O3",
+    "q1_noavg/vec4/O2",
+    "q1x/vec4/O3",
+    "q6/prefilter/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q1",
+      "carried_forward": "q1/vec4/O3",
+      "median_ns": 16679043,
+      "relative_mad": 0.033,
+      "lead_over_next_strategy_percent": null,
+      "resolved": false,
+      "kept": [
+        {
+          "candidate": "q1/vec4/O3",
+          "median_ns": 16679043
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q1/prefilter/O2",
+          "slower_percent": 25.88,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q1/pipelined/O3",
+          "slower_percent": 27.25,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    },
+    {
+      "plan": "q1_noavg",
+      "carried_forward": "q1_noavg/vec4/O2",
+      "median_ns": 13093535,
+      "relative_mad": 0.077,
+      "lead_over_next_strategy_percent": null,
+      "resolved": false,
+      "kept": [
+        {
+          "candidate": "q1_noavg/vec4/O2",
+          "median_ns": 13093535
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q1_noavg/scalar/O3",
+          "slower_percent": 25.96,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q1_noavg/prefilter/O3",
+          "slower_percent": 33.63,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q1_noavg/prefilter/O2",
+          "slower_percent": 37.41,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    },
+    {
+      "plan": "q1x",
+      "carried_forward": "q1x/vec4/O3",
+      "median_ns": 18952310,
+      "relative_mad": 0.097,
+      "lead_over_next_strategy_percent": null,
+      "resolved": false,
+      "kept": [
+        {
+          "candidate": "q1x/vec4/O3",
+          "median_ns": 18952310
+        },
+        {
+          "candidate": "q1x/vec4/O2",
+          "median_ns": 19591967
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q1x/scalar/O2",
+          "slower_percent": 23.5,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q1x/prefilter/O3",
+          "slower_percent": 33.7,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    },
+    {
+      "plan": "q6",
+      "carried_forward": "q6/prefilter/O3",
+      "median_ns": 4958937,
+      "relative_mad": 0.073,
+      "lead_over_next_strategy_percent": null,
+      "resolved": false,
+      "kept": [
+        {
+          "candidate": "q6/prefilter/O3",
+          "median_ns": 4958937
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q6/pipelined/O3",
+          "slower_percent": 48.67,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    }
+  ],
+  "retry": [
+    {
+      "candidate": "q1/scalar/O2",
+      "relative_mad": 0.346,
+      "plan": "q1",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1/scalar/O3",
+      "relative_mad": 0.161,
+      "plan": "q1",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1/vec4/O2",
+      "relative_mad": 0.203,
+      "plan": "q1",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1/pipelined/O2",
+      "relative_mad": 0.209,
+      "plan": "q1",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1/prefilter/O3",
+      "relative_mad": 0.15,
+      "plan": "q1",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1x/scalar/O3",
+      "relative_mad": 0.18,
+      "plan": "q1x",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1x/pipelined/O2",
+      "relative_mad": 0.11,
+      "plan": "q1x",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1x/pipelined/O3",
+      "relative_mad": 0.11,
+      "plan": "q1x",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1x/prefilter/O2",
+      "relative_mad": 0.187,
+      "plan": "q1x",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1_noavg/scalar/O2",
+      "relative_mad": 0.102,
+      "plan": "q1_noavg",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1_noavg/vec4/O3",
+      "relative_mad": 0.209,
+      "plan": "q1_noavg",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1_noavg/pipelined/O2",
+      "relative_mad": 0.118,
+      "plan": "q1_noavg",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q1_noavg/pipelined/O3",
+      "relative_mad": 0.102,
+      "plan": "q1_noavg",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q6/scalar/O2",
+      "relative_mad": 0.21,
+      "plan": "q6",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q6/scalar/O3",
+      "relative_mad": 0.127,
+      "plan": "q6",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q6/vec4/O2",
+      "relative_mad": 0.187,
+      "plan": "q6",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q6/vec4/O3",
+      "relative_mad": 0.124,
+      "plan": "q6",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q6/pipelined/O2",
+      "relative_mad": 0.16,
+      "plan": "q6",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    },
+    {
+      "candidate": "q6/prefilter/O2",
+      "relative_mad": 0.231,
+      "plan": "q6",
+      "reason": "relMAD above the declared threshold; the median is not yet a measurement"
+    }
+  ],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [
+    {
+      "candidate": "probe_scan/scalar/O2",
+      "median_ns": 6079948
+    },
+    {
+      "candidate": "probe_scan/scalar/O3",
+      "median_ns": 6032034
+    }
+  ],
+  "cost_split": [
+    {
+      "rows": 600572,
+      "scan_filter_group_ns_per_row": 10.044,
+      "full_plan_ns_per_row": 29.134,
+      "aggregate_accumulation_ns_per_row": 19.09,
+      "share_of_full_plan_percent": 65.5,
+      "next_target": "whichever side is larger; a candidate that reduces the dominant term is the only one worth measuring"
+    }
+  ],
+  "gaps": [
+    {
+      "strategy": "vec8_accumulate",
+      "note": "two <4 x double> accumulator updates per row so an eight-aggregate plan costs two RMWs; the lever that made vec4 win, applied to the wider plan"
+    },
+    {
+      "strategy": "hash_group",
+      "note": "open-domain grouping (a real hash aggregate) so the plan space covers queries whose group cardinality is unknown at compile time -- the case where a database engine is general and the generated kernel currently cannot compete"
+    }
+  ],
+  "next": {
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt.json> --rounds 15 --only q1:vec4:3,q1_noavg:vec4:2,q1x:vec4:3,q6:prefilter:3",
+    "reason": "resolve decisions inside the margin and re-measure unstable candidates with more rounds"
+  },
+  "decision_trail": [
+    "34 candidates measured, 13 eligible, 19 unstable, 0 rejected, 2 diagnostic",
+    "0 of 4 plans resolved",
+    "kept 5 candidates within 10% of their plan's winner",
+    "dropped 8 as dominated",
+    "retry 19, unresolved 0"
+  ]
+}

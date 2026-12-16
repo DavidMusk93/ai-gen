@@ -31,7 +31,6 @@ typedef struct {
   LLVMValueRef function;
   LLVMValueRef io;
   LLVMValueRef rows;
-  LLVMValueRef filter_max;
   const aigen_plan *plan;
   const aigen_column_layout *layout;
   const char *error;
@@ -339,30 +338,83 @@ static LLVMValueRef emit_slot(Generator *g, LLVMValueRef group,
   return LLVMBuildAdd(g->builder, group, offset, "slot");
 }
 
-/* keep = filter_column(row) <= filter_max */
-static LLVMValueRef emit_filter_ok(Generator *g, LLVMValueRef row) {
-  const size_t filter_index = g->layout->filter_index;
-  const int64_t element = (int64_t)g->layout->columns[filter_index]
-                              ->element_size;
-  LLVMValueRef offset = LLVMBuildMul(g->builder, row, const_i64(g, element), "");
+/* One predicate, for one row. Integer columns compare in i64 (sign-extended),
+ * f64 columns compare as ordered-less/greater so a NaN never passes. */
+static LLVMValueRef emit_predicate(Generator *g, size_t layout_index,
+                                   const aigen_predicate *predicate,
+                                   LLVMValueRef row) {
+  const aigen_column *column = g->layout->columns[layout_index];
+  const int64_t element = (int64_t)column->element_size;
+  LLVMValueRef offset =
+      LLVMBuildMul(g->builder, row, const_i64(g, element), "p.byte");
   LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
-      g->builder, type_i8(g), column_base(g, filter_index), &offset, 1, "");
-  LLVMValueRef value;
+      g->builder, type_i8(g), column_base(g, layout_index), &offset, 1, "");
 
-  if (g->layout->columns[filter_index]->type == AIGEN_TYPE_I32) {
-    LLVMValueRef raw =
-        LLVMBuildLoad2(g->builder, type_i32(g), typed(g, pointer, type_i32(g)),
-                       "filter");
-    LLVMSetAlignment(raw, 4);
-    value = LLVMBuildSExt(g->builder, raw, type_i64(g), "");
-  } else {
-    LLVMValueRef raw =
-        LLVMBuildLoad2(g->builder, type_i8(g), pointer, "filter");
-    value = LLVMBuildSExt(g->builder, raw, type_i64(g), "");
+  if (column->type == AIGEN_TYPE_F64) {
+    LLVMValueRef value;
+    LLVMValueRef bound = const_f64(g, predicate->value_f64);
+    value =
+        LLVMBuildLoad2(g->builder, type_f64(g), typed(g, pointer, type_f64(g)),
+                       "p.value");
+    LLVMSetAlignment(value, 8);
+    switch (predicate->op) {
+    case AIGEN_CMP_LE:
+      return LLVMBuildFCmp(g->builder, LLVMRealOLE, value, bound, "p");
+    case AIGEN_CMP_LT:
+      return LLVMBuildFCmp(g->builder, LLVMRealOLT, value, bound, "p");
+    case AIGEN_CMP_GE:
+      return LLVMBuildFCmp(g->builder, LLVMRealOGE, value, bound, "p");
+    case AIGEN_CMP_GT:
+      return LLVMBuildFCmp(g->builder, LLVMRealOGT, value, bound, "p");
+    case AIGEN_CMP_EQ:
+      return LLVMBuildFCmp(g->builder, LLVMRealOEQ, value, bound, "p");
+    }
+    return NULL;
   }
-  return LLVMBuildICmp(
-      g->builder, LLVMIntSLE, value,
-      LLVMBuildSExt(g->builder, g->filter_max, type_i64(g), ""), "keep");
+
+  {
+    LLVMValueRef raw;
+    LLVMValueRef value;
+    LLVMValueRef bound = const_i64(g, predicate->value_int);
+    if (column->type == AIGEN_TYPE_I32) {
+      raw = LLVMBuildLoad2(g->builder, type_i32(g),
+                           typed(g, pointer, type_i32(g)), "p.value");
+      LLVMSetAlignment(raw, 4);
+      value = LLVMBuildSExt(g->builder, raw, type_i64(g), "");
+    } else {
+      raw = LLVMBuildLoad2(g->builder, type_i8(g), pointer, "p.value");
+      value = LLVMBuildSExt(g->builder, raw, type_i64(g), "");
+    }
+    switch (predicate->op) {
+    case AIGEN_CMP_LE:
+      return LLVMBuildICmp(g->builder, LLVMIntSLE, value, bound, "p");
+    case AIGEN_CMP_LT:
+      return LLVMBuildICmp(g->builder, LLVMIntSLT, value, bound, "p");
+    case AIGEN_CMP_GE:
+      return LLVMBuildICmp(g->builder, LLVMIntSGE, value, bound, "p");
+    case AIGEN_CMP_GT:
+      return LLVMBuildICmp(g->builder, LLVMIntSGT, value, bound, "p");
+    case AIGEN_CMP_EQ:
+      return LLVMBuildICmp(g->builder, LLVMIntEQ, value, bound, "p");
+    }
+  }
+  return NULL;
+}
+
+/* keep = conjunction of every predicate for this row. */
+static LLVMValueRef emit_filter_ok(Generator *g, LLVMValueRef row) {
+  LLVMValueRef result = NULL;
+  size_t index;
+  for (index = 0; index < g->layout->predicate_count; ++index) {
+    LLVMValueRef term = emit_predicate(g, index, &g->plan->predicates[index],
+                                       row);
+    if (term == NULL) {
+      generator_error(g, "predicate emission failed");
+      return NULL;
+    }
+    result = result == NULL ? term : LLVMBuildAnd(g->builder, result, term, "");
+  }
+  return result;
 }
 
 /* One row, branchless: predicate and validity become selects, so the row loop
@@ -1018,12 +1070,6 @@ LLVMModuleRef aigen_codegen_build(const aigen_plan *plan,
       typed(&g, field_ptr(&g, offsetof(aigen_kernel_io, rows)), type_i64(&g)),
       "rows");
   LLVMSetAlignment(g.rows, 8);
-  g.filter_max = LLVMBuildLoad2(
-      g.builder, type_i32(&g),
-      typed(&g, field_ptr(&g, offsetof(aigen_kernel_io, filter_max)),
-            type_i32(&g)),
-      "filter.max");
-  LLVMSetAlignment(g.filter_max, 4);
 
   if (plan->strategy == AIGEN_STRATEGY_PREFILTER) {
     emit_loop_prefilter(&g);

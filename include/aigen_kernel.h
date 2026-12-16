@@ -17,10 +17,10 @@ extern "C" {
 #endif
 
 typedef struct {
-  /* inputs */
+  /* inputs. Predicate thresholds are plan constants baked into the generated
+   * code, so the ABI carries only the row count and the column pointers. */
   int64_t rows;
-  int32_t filter_max;
-  int32_t column_count;
+  int64_t column_count;
   const void *columns[AIGEN_MAX_COLUMNS];
 
   /* outputs */

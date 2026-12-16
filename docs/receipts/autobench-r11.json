@@ -1,0 +1,18 @@
+{"schema":1,"tool":"aigen_autobench",
+ "dataset":".tmp/tpch_sf01.aigen","rows":600572,
+ "protocol":{"rounds":15,"margin_percent":3.00,"max_relative_mad":0.100,"pairing":"one visit per candidate per round, forward on even rounds and reversed on odd rounds"},
+ "candidates":[
+  {"plan":"q1","strategy":"vec4","opt_level":3,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":7570457,"best_ns":6726282,"relative_mad":0.0193,"digest":"dd4928f6c238c0e4","object_bytes":1240,"compile_cpu_ns":25744542,"rejection":"","samples_ns":[6726282,7034519,7153411,7210761,7356218,7426643,7485716,7570457,7627833,7674439,7678213,7683290,7716369,7786533,7829341]},
+  {"plan":"q1x","strategy":"vec4","opt_level":3,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":8962233,"best_ns":8347779,"relative_mad":0.0304,"digest":"d2c4a8da1093b6d5","object_bytes":1728,"compile_cpu_ns":107948210,"rejection":"","samples_ns":[8347779,8363246,8646823,8687243,8690173,8717427,8874219,8962233,9008738,9047442,9077814,9228031,9401738,9406769,9560210]},
+  {"plan":"q1_noavg","strategy":"vec4","opt_level":2,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":6588246,"best_ns":6085001,"relative_mad":0.0267,"digest":"2629163dbcc90166","object_bytes":1184,"compile_cpu_ns":47312439,"rejection":"","samples_ns":[6085001,6135090,6156393,6167345,6350683,6452347,6476853,6588246,6630276,6648538,6661474,6682267,6764116,7128794,7484899]},
+  {"plan":"q6","strategy":"prefilter","opt_level":3,"prepared":true,"exact":true,"eligible":true,"diagnostic":false,"median_ns":2590478,"best_ns":2238730,"relative_mad":0.0759,"digest":"fe18f23c46755243","object_bytes":1232,"compile_cpu_ns":42810886,"rejection":"","samples_ns":[2238730,2259152,2350866,2359451,2393794,2504331,2583185,2590478,2714806,2718161,2752182,2759177,2841662,2916263,3014097]}
+ ],
+ "margin_percent":3.00,
+ "per_plan":[
+  {"plan":"q1","winner":null},
+  {"plan":"q1x","winner":{"strategy":"vec4","opt_level":3,"median_ns":8962233},"margin_over_next_strategy_percent":0.00,"resolved":true},
+  {"plan":"q1_noavg","winner":{"strategy":"vec4","opt_level":2,"median_ns":6588246},"margin_over_next_strategy_percent":0.00,"resolved":true},
+  {"plan":"q6","winner":{"strategy":"prefilter","opt_level":3,"median_ns":2590478},"margin_over_next_strategy_percent":0.00,"resolved":true}
+ ],
+ "grid_truncated":false,"candidate_cap":64,
+ "decision":"resolved"}

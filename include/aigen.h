@@ -56,6 +56,7 @@ typedef struct {
 #define AIGEN_MAX_COLUMNS 16u
 #define AIGEN_MAX_AGGREGATES 8u
 #define AIGEN_MAX_GROUP_KEYS 4u
+#define AIGEN_MAX_PREDICATES 4u
 #define AIGEN_MAX_GROUPS 64u
 
 /* Open a dataset file read-only and validate every descriptor against the file
@@ -151,10 +152,29 @@ typedef enum {
 const char *aigen_strategy_name(aigen_strategy strategy);
 int aigen_strategy_parse(const char *name, aigen_strategy *out);
 
+typedef enum {
+  AIGEN_CMP_LE = 1,
+  AIGEN_CMP_LT = 2,
+  AIGEN_CMP_GE = 3,
+  AIGEN_CMP_GT = 4,
+  AIGEN_CMP_EQ = 5
+} aigen_comparison;
+
+/* One predicate on one column. Integer columns compare against `value_int`,
+ * f64 columns against `value_f64`; keeping both fields explicit means the plan
+ * cannot silently compare a double as a truncated integer. */
 typedef struct {
-  /* Predicate: keep rows whose `filter_column` value is <= `filter_max`. */
-  const char *filter_column;
-  int64_t filter_max;
+  const char *column;
+  aigen_comparison op;
+  int64_t value_int;
+  double value_f64;
+} aigen_predicate;
+
+/* A plan: predicates, group keys and aggregates. All predicates are conjunctive;
+ * a plan with no group keys produces one group (a plain aggregate). */
+typedef struct {
+  aigen_predicate predicates[AIGEN_MAX_PREDICATES];
+  size_t predicate_count;
   aigen_group_key group_keys[AIGEN_MAX_GROUP_KEYS];
   size_t group_key_count;
   aigen_aggregate aggregates[AIGEN_MAX_AGGREGATES];
@@ -185,7 +205,8 @@ typedef struct {
 typedef struct {
   const aigen_column *columns[AIGEN_MAX_COLUMNS];
   size_t count;
-  size_t filter_index;
+  /* columns[0 .. predicate_count-1] are the predicate columns, in plan order. */
+  size_t predicate_count;
 } aigen_column_layout;
 
 /* Validate a plan against a dataset and produce the column layout. */

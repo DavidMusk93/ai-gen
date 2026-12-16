@@ -27,8 +27,9 @@ jobs:
           make -C ../jitkit LLVM_ROOT=/usr/lib/llvm-14 build/libjitkit.a
           make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit build/aigen_bench
 
-      - name: A missing lane must fail the build, not skip it
+      - name: A missing lane must fail a clean build, not skip it
         run: |
+          make clean
           if make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=/nonexistent build/aigen_bench; then
             echo "build succeeded without the lane"; exit 1
           fi

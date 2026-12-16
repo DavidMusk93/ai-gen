@@ -37,8 +37,17 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define MAX_CANDIDATES 32
+#define MAX_CANDIDATES 64
 #define MAX_ROUNDS 63
+
+typedef struct {
+  int found;
+  int resolved;
+  int single_candidate;
+  size_t winner;
+  size_t second;
+  double margin;
+} PerPlan;
 
 typedef struct {
   aigen_plan_kind plan_kind;
@@ -167,7 +176,6 @@ static void prepare(Candidate *candidate, const aigen_dataset *dataset,
 
   memset(&candidate->io, 0, sizeof candidate->io);
   candidate->io.rows = (int64_t)dataset->rows;
-  candidate->io.filter_max = (int32_t)plan.filter_max;
   candidate->io.column_count = (int32_t)layout.count;
   for (index = 0; index < layout.count; ++index)
     candidate->io.columns[index] =
@@ -217,6 +225,7 @@ int main(int argc, char **argv) {
   aigen_dataset dataset;
   Candidate candidates[MAX_CANDIDATES];
   size_t candidate_count = 0;
+  int grid_truncated = 0;
   /* Measured (feedback/0002, 0003): branchless, unroll4 and masked_simd are
    * dominated on every plan. They stay selectable with --only, but the default
    * grid carries the survivors plus the newest candidate. */
@@ -229,10 +238,10 @@ int main(int argc, char **argv) {
   uint32_t round;
   FILE *receipt;
   int decision = 0;
-  size_t winner_index = 0;
-  size_t runner_up_index = 0;
   int have_winner = 0;
-  double margin_observed = 0.0;
+  int resolved_plans = 0;
+  int total_plans = 0;
+  PerPlan per_plan[AIGEN_PLAN_KIND_COUNT] = {0};
 
   for (index = 1; index < (size_t)argc; ++index) {
     if (strcmp(argv[index], "--rounds") == 0 && index + 1 < (size_t)argc)
@@ -303,8 +312,12 @@ int main(int argc, char **argv) {
              opt_index < sizeof kOptLevels / sizeof kOptLevels[0];
              ++opt_index) {
           Candidate *candidate;
-          if (candidate_count == MAX_CANDIDATES)
+          if (candidate_count == MAX_CANDIDATES) {
+            /* A silently cut grid looks like a complete measurement. Refuse the
+             * run instead: the cap is a memory guard, not a policy. */
+            grid_truncated = 1;
             break;
+          }
           if (!selected_by_spec(only_spec, kind, kStrategies[strategy_index],
                                 kOptLevels[opt_index]))
             continue;
@@ -376,48 +389,71 @@ int main(int argc, char **argv) {
                max_relative_mad);
   }
 
-  /* Winner: fastest eligible median, and it must lead by the margin. */
+  /* Decisions are per plan: comparing Q6's two aggregates against Q1's eight is
+   * not a comparison, it is two different jobs. Within a plan, the winner must
+   * lead the next *different* strategy by the margin. */
   {
-    int found = 0;
-    for (index = 0; index < candidate_count; ++index) {
-      Candidate *candidate = &candidates[index];
-      if (!candidate->eligible)
-        continue;
-      if (!found || candidate->median_ns < candidates[winner_index].median_ns) {
-        winner_index = index;
-        found = 1;
-      }
-    }
-    have_winner = found;
-    if (have_winner) {
-      int second = 0;
-      /* The margin answers "is the winner meaningfully better than the next
-       * *different* option". Two optimization levels of the same plan and
-       * strategy are one option, so they never form the runner-up: otherwise a
-       * 0.06% gap between them would mask a 20% win over every other strategy. */
+    aigen_plan_kind kind;
+    for (kind = 0; kind < AIGEN_PLAN_KIND_COUNT; ++kind) {
+      size_t best = 0;
+      size_t second = 0;
+      int found = 0;
+      int second_found = 0;
+      double lead = 0.0;
       for (index = 0; index < candidate_count; ++index) {
         Candidate *candidate = &candidates[index];
-        if (!candidate->eligible || index == winner_index)
+        if (!candidate->eligible || candidate->plan_kind != kind)
           continue;
-        if (candidate->plan_kind == candidates[winner_index].plan_kind &&
-            candidate->strategy == candidates[winner_index].strategy)
-          continue;
-        if (!second ||
-            candidate->median_ns < candidates[runner_up_index].median_ns) {
-          runner_up_index = index;
-          second = 1;
+        if (!found || candidate->median_ns < candidates[best].median_ns) {
+          best = index;
+          found = 1;
         }
       }
-      if (second && candidates[winner_index].median_ns > 0) {
-        margin_observed =
-            100.0 *
-            ((double)candidates[runner_up_index].median_ns -
-             (double)candidates[winner_index].median_ns) /
-            (double)candidates[winner_index].median_ns;
-        if (margin_observed < margin_percent)
-          have_winner = 0;
+      if (!found) {
+        per_plan[kind].found = 0;
+        per_plan[kind].resolved = 0;
+        per_plan[kind].margin = 0.0;
+        continue;
       }
+      /* Candidate index 0 is a valid winner, so "winner == 0" cannot mean
+       * "no winner": the explicit flag is what the receipt writer checks. */
+      per_plan[kind].found = 1;
+      per_plan[kind].winner = best;
+      for (index = 0; index < candidate_count; ++index) {
+        Candidate *candidate = &candidates[index];
+        if (!candidate->eligible || candidate->plan_kind != kind ||
+            index == best)
+          continue;
+        if (candidate->strategy == candidates[best].strategy)
+          continue; /* another opt level of the same option */
+        if (!second_found ||
+            candidate->median_ns < candidates[second].median_ns) {
+          second = index;
+          second_found = 1;
+        }
+      }
+      per_plan[kind].single_candidate = second_found ? 0 : 1;
+      if (second_found && candidates[best].median_ns > 0) {
+        lead = 100.0 *
+               ((double)candidates[second].median_ns -
+                (double)candidates[best].median_ns) /
+               (double)candidates[best].median_ns;
+        per_plan[kind].margin = lead;
+        per_plan[kind].resolved = lead >= margin_percent;
+      } else {
+        /* A plan measured alone cannot confirm anything: there is nothing to
+         * compare against, and reporting it as resolved would let a round of
+         * one-candidate runs look like a decision. */
+        per_plan[kind].margin = 0.0;
+        per_plan[kind].resolved = 0;
+        per_plan[kind].single_candidate = 1;
+      }
+      per_plan[kind].second = second;
+      if (per_plan[kind].resolved)
+        resolved_plans += 1;
+      total_plans += 1;
     }
+    have_winner = resolved_plans == total_plans;
   }
 
   receipt = fopen(receipt_path, "we");
@@ -463,23 +499,39 @@ int main(int argc, char **argv) {
     fprintf(receipt, "]}%s\n", index + 1 < candidate_count ? "," : "");
   }
   fprintf(receipt, " ],\n");
-  if (have_winner)
-    fprintf(receipt,
-            " \"winner\":{\"plan\":\"%s\",\"strategy\":\"%s\",\"opt_level\":%d,"
-            "\"median_ns\":%llu},\n",
-            aigen_plan_kind_name(candidates[winner_index].plan_kind),
-            aigen_strategy_name(candidates[winner_index].strategy),
-            candidates[winner_index].opt_level,
-            (unsigned long long)candidates[winner_index].median_ns);
-  else
-    fprintf(receipt, " \"winner\":null,\n");
-  fprintf(receipt,
-          " \"decision\":\"%s\",\"margin_observed_percent\":%.2f}\n",
-          have_winner ? (margin_observed >= margin_percent
-                             ? "winner"
-                             : "no-winner-below-margin")
-                      : "no-eligible-candidate",
-          margin_observed);
+  fprintf(receipt, " \"margin_percent\":%.2f,\n", margin_percent);
+  fprintf(receipt, " \"per_plan\":[\n");
+  {
+    aigen_plan_kind kind;
+    int first = 1;
+    for (kind = 0; kind < AIGEN_PLAN_KIND_COUNT; ++kind) {
+      if (!per_plan[kind].found)
+        continue;
+      if (!first)
+        fprintf(receipt, ",\n");
+      first = 0;
+
+      fprintf(receipt,
+              "  {\"plan\":\"%s\",\"winner\":{\"strategy\":\"%s\","
+              "\"opt_level\":%d,\"median_ns\":%llu},"
+              "\"margin_over_next_strategy_percent\":%.2f,"
+              "\"resolved\":%s,\"single_candidate\":%s}",
+              aigen_plan_kind_name(kind),
+              aigen_strategy_name(candidates[per_plan[kind].winner].strategy),
+              candidates[per_plan[kind].winner].opt_level,
+              (unsigned long long)candidates[per_plan[kind].winner].median_ns,
+              per_plan[kind].margin,
+              per_plan[kind].resolved ? "true" : "false",
+              per_plan[kind].single_candidate ? "true" : "false");
+    }
+    fprintf(receipt, "\n ],\n");
+  }
+  fprintf(receipt, " \"grid_truncated\":%s,\"candidate_cap\":%d,\n",
+          grid_truncated ? "true" : "false", MAX_CANDIDATES);
+  fprintf(receipt, " \"decision\":\"%s\"}\n",
+          grid_truncated ? "truncated-grid"
+          : have_winner ? "resolved"
+                        : "unresolved");
   fclose(receipt);
 
   /* Human summary on stderr; the receipt is the artefact. */
@@ -503,17 +555,35 @@ int main(int argc, char **argv) {
             candidate->rejection[0] != '\0' ? " (" : "",
             candidate->rejection[0] != '\0' ? candidate->rejection : "");
   }
-  if (have_winner)
-    fprintf(stderr, "auto-bench: winner %s/%s/O%d (leads by %.2f%%)\n",
-            aigen_plan_kind_name(candidates[winner_index].plan_kind),
-            aigen_strategy_name(candidates[winner_index].strategy),
-            candidates[winner_index].opt_level, margin_observed);
-  else
-    fprintf(stderr,
-            "auto-bench: no winner (best leads by %.2f%% < %.2f%%)\n",
-            margin_observed, margin_percent);
+  {
+    aigen_plan_kind kind;
+    for (kind = 0; kind < AIGEN_PLAN_KIND_COUNT; ++kind) {
+      if (!per_plan[kind].found)
+        continue;
+      fprintf(stderr,
+              "auto-bench: %-9s winner %-10s O%d (leads next strategy by "
+              "%.2f%%, %s)\n",
+              aigen_plan_kind_name(kind),
+              aigen_strategy_name(candidates[per_plan[kind].winner].strategy),
+              candidates[per_plan[kind].winner].opt_level,
+              per_plan[kind].margin,
+              per_plan[kind].single_candidate ? "single candidate: no comparison"
+              : per_plan[kind].resolved ? "resolved"
+                                        : "inside margin");
+    }
+    fprintf(stderr, "auto-bench: %d of %d plans resolved\n", resolved_plans,
+            total_plans);
+  }
 
-  decision = have_winner ? 0 : 2;
+  if (grid_truncated) {
+    fprintf(stderr,
+            "auto-bench: candidate grid truncated at %d; raise MAX_CANDIDATES "
+            "or narrow the grid -- this run is not a decision\n",
+            MAX_CANDIDATES);
+    decision = 2;
+  } else {
+    decision = have_winner ? 0 : 2;
+  }
   for (index = 0; index < candidate_count; ++index)
     if (candidates[index].engine != NULL)
       jitkit_destroy(candidates[index].engine, NULL, err, sizeof err);

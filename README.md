@@ -59,6 +59,16 @@ domain is closed (3 x 2), so it groups by an index into a 48-byte accumulator
 block and never builds a hash table. That is the trade a plan-driven generator is
 supposed to make.
 
+## Plans in the space
+
+| Plan         | Shape                                               | What it tests                                                      |
+| ------------ | --------------------------------------------------- | ------------------------------------------------------------------ |
+| `q1`         | 2 keys, 8 aggregates, 98.6% selective               | the dense-aggregate case                                           |
+| `q1x`        | 3 keys (24 groups), 8 aggregates                    | a wider group domain                                               |
+| `q1_noavg`   | 2 keys, 6 aggregates                                | whether derivable AVG slots pay                                    |
+| `q6`         | 4 predicates, 1 aggregate, 4.2% selective, no group | whether the strategy verdicts hold when the predicate is selective |
+| `probe_scan` | same scan as `q1_noavg`, COUNT only                 | cost split (never ranked)                                          |
+
 ## The loop that chooses the kernel
 
 The direction is not chosen by a reviewer. `aigen_autobench` measures the cross

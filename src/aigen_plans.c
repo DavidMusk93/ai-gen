@@ -14,6 +14,8 @@ const char *aigen_plan_kind_name(aigen_plan_kind kind) {
     return "q1_noavg";
   case AIGEN_PLAN_PROBE_SCAN:
     return "probe_scan";
+  case AIGEN_PLAN_Q6:
+    return "q6";
   }
   return "unknown";
 }
@@ -33,6 +35,8 @@ int aigen_plan_kind_parse(const char *name, aigen_plan_kind *out) {
     *out = AIGEN_PLAN_Q1_NOAVG;
   else if (strcmp(name, "probe_scan") == 0)
     *out = AIGEN_PLAN_PROBE_SCAN;
+  else if (strcmp(name, "q6") == 0)
+    *out = AIGEN_PLAN_Q6;
   else
     return 0;
   return 1;
@@ -68,8 +72,10 @@ aigen_plan aigen_plan_build(aigen_plan_kind kind) {
   charge.right = &one_plus_tax;
 
   memset(&plan, 0, sizeof plan);
-  plan.filter_column = "l_shipdate";
-  plan.filter_max = 10471; /* 1998-09-02 as days since 1970-01-01 */
+  plan.predicates[0].column = "l_shipdate";
+  plan.predicates[0].op = AIGEN_CMP_LE;
+  plan.predicates[0].value_int = 10471; /* 1998-09-02, days since epoch */
+  plan.predicate_count = 1;
   plan.group_keys[0].column = "l_returnflag";
   plan.group_keys[0].values = "ANR";
   plan.group_keys[0].value_count = 3;
@@ -104,6 +110,42 @@ aigen_plan aigen_plan_build(aigen_plan_kind kind) {
                          : kind == AIGEN_PLAN_PROBE_SCAN ? 6
                                                          : 8;
   plan.strategy = AIGEN_STRATEGY_SCALAR;
+  if (kind == AIGEN_PLAN_Q6) {
+    /* Q6 keeps about 1.9% of the rows: a date range, a discount band and a
+     * quantity bound, with one aggregate and no group. This is the plan shape
+     * the prefilter model (feedback/0004) predicted would favour compaction,
+     * so it is the case that tests the model outside Q1's 98.6% selectivity. */
+    static const aigen_expr discount_expr = {.kind = AIGEN_EXPR_COLUMN,
+                                             .column = "l_discount"};
+    static const aigen_expr price_expr = {.kind = AIGEN_EXPR_COLUMN,
+                                          .column = "l_extendedprice"};
+    static aigen_expr revenue;
+    memset(&plan, 0, sizeof plan);
+    plan.predicates[0].column = "l_shipdate";
+    plan.predicates[0].op = AIGEN_CMP_GE;
+    plan.predicates[0].value_int = 8766; /* 1994-01-01 */
+    plan.predicates[1].column = "l_shipdate";
+    plan.predicates[1].op = AIGEN_CMP_LT;
+    plan.predicates[1].value_int = 9131; /* 1995-01-01 */
+    plan.predicates[2].column = "l_discount";
+    plan.predicates[2].op = AIGEN_CMP_GE;
+    plan.predicates[2].value_f64 = 0.05;
+    plan.predicates[3].column = "l_discount";
+    plan.predicates[3].op = AIGEN_CMP_LE;
+    plan.predicates[3].value_f64 = 0.07;
+    plan.predicate_count = 4;
+    plan.group_key_count = 0;
+    plan.group_capacity = 1;
+    revenue.kind = AIGEN_EXPR_MUL;
+    revenue.left = &price_expr;
+    revenue.right = &discount_expr;
+    plan.aggregates[0].kind = AIGEN_AGG_SUM;
+    plan.aggregates[0].value = &revenue;
+    plan.aggregates[1].kind = AIGEN_AGG_COUNT;
+    plan.aggregate_count = 2;
+    plan.strategy = AIGEN_STRATEGY_SCALAR;
+    return plan;
+  }
   if (kind == AIGEN_PLAN_PROBE_SCAN) {
     /* One COUNT aggregate, placed in the first slot so the accumulator block
      * stays the same size as the measured plans. */

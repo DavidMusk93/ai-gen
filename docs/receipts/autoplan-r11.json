@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r11.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 15,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": [
+    "q1/vec4/O3",
+    "q1_noavg/vec4/O2",
+    "q1x/vec4/O3",
+    "q6/prefilter/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q1",
+      "carried_forward": "q1/vec4/O3",
+      "median_ns": 7570457,
+      "relative_mad": 0.019,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q1/vec4/O3",
+          "median_ns": 7570457
+        }
+      ],
+      "dropped": []
+    },
+    {
+      "plan": "q1_noavg",
+      "carried_forward": "q1_noavg/vec4/O2",
+      "median_ns": 6588246,
+      "relative_mad": 0.027,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q1_noavg/vec4/O2",
+          "median_ns": 6588246
+        }
+      ],
+      "dropped": []
+    },
+    {
+      "plan": "q1x",
+      "carried_forward": "q1x/vec4/O3",
+      "median_ns": 8962233,
+      "relative_mad": 0.03,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q1x/vec4/O3",
+          "median_ns": 8962233
+        }
+      ],
+      "dropped": []
+    },
+    {
+      "plan": "q6",
+      "carried_forward": "q6/prefilter/O3",
+      "median_ns": 2590478,
+      "relative_mad": 0.076,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q6/prefilter/O3",
+          "median_ns": 2590478
+        }
+      ],
+      "dropped": []
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "gaps": [
+    {
+      "strategy": "vec8_accumulate",
+      "note": "two <4 x double> accumulator updates per row so an eight-aggregate plan costs two RMWs; the lever that made vec4 win, applied to the wider plan"
+    },
+    {
+      "strategy": "hash_group",
+      "note": "open-domain grouping (a real hash aggregate) so the plan space covers queries whose group cardinality is unknown at compile time -- the case where a database engine is general and the generated kernel currently cannot compete"
+    }
+  ],
+  "next": {
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt.json> --rounds 15 --only q1:vec4:3,q1_noavg:vec4:2,q1x:vec4:3,q6:prefilter:3",
+    "reason": "confirm each plan's carried-forward strategy"
+  },
+  "decision_trail": [
+    "4 candidates measured, 4 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+    "4 of 4 plans resolved",
+    "kept 4 candidates within 10% of their plan's winner",
+    "dropped 0 as dominated",
+    "retry 0, unresolved 0"
+  ]
+}
