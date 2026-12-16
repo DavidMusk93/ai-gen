@@ -127,7 +127,11 @@ typedef enum {
   AIGEN_STRATEGY_BRANCHLESS = 2,
   /* Four rows per iteration, branchless accumulation, loop bound guarded so a
    * tail cannot read past the last row. */
-  AIGEN_STRATEGY_UNROLL4 = 3
+  AIGEN_STRATEGY_UNROLL4 = 3,
+  /* Four rows per iteration as a vector of group indices, then one masked
+   * accumulation per group: no scatter, but the work is proportional to
+   * capacity x aggregates per four rows instead of aggregates per row. */
+  AIGEN_STRATEGY_MASKED_SIMD = 4
 } aigen_strategy;
 
 const char *aigen_strategy_name(aigen_strategy strategy);
@@ -189,6 +193,13 @@ uint32_t aigen_group_index(const aigen_plan *plan, const unsigned char *bytes);
 aigen_status aigen_reference_run(const aigen_plan *plan,
                                  const aigen_dataset *dataset,
                                  aigen_result *out, char *err, size_t errlen);
+
+/* Do two results agree? Group set and counts must match exactly; sums are
+ * compared with a relative tolerance because a vectorized summation is allowed
+ * to reassociate -- a bit-identical digest is the wrong gate for that, and
+ * requiring it would reject a correct candidate for being written differently. */
+int aigen_result_close(const aigen_result *a, const aigen_result *b,
+                       double relative_tolerance);
 
 /* FNV-1a 64 over the result's canonical byte form (group_count + per-group
  * count and sums), for cross-engine digests. */

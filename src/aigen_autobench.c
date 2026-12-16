@@ -190,9 +190,10 @@ static void prepare(Candidate *candidate, const aigen_dataset *dataset,
     produced.group_count = write;
   }
   candidate->digest = aigen_result_digest(&produced);
-  candidate->exact = produced.group_count == oracle->group_count &&
-                     produced.grouped_rows == oracle->grouped_rows &&
-                     candidate->digest == aigen_result_digest(oracle);
+  /* Counts and the group set are exact; sums are allowed to reassociate, which
+   * is what a vectorized reduction does. The digest is reported, not used as
+   * the gate -- see feedback/0003. */
+  candidate->exact = aigen_result_close(oracle, &produced, 1e-9);
   if (!candidate->exact) {
     snprintf(candidate->rejection, sizeof candidate->rejection,
              "result differs from the oracle (groups %u vs %u, rows %llu vs "
@@ -217,7 +218,7 @@ int main(int argc, char **argv) {
   size_t candidate_count = 0;
   static const aigen_strategy kStrategies[] = {
       AIGEN_STRATEGY_SCALAR, AIGEN_STRATEGY_BRANCHLESS,
-      AIGEN_STRATEGY_UNROLL4};
+      AIGEN_STRATEGY_UNROLL4, AIGEN_STRATEGY_MASKED_SIMD};
   static const int kOptLevels[] = {2, 3};
   char err[512] = {0};
   size_t index;

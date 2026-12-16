@@ -333,6 +333,172 @@ static int emit_row_branchy(Generator *g, LLVMValueRef row,
   return 1;
 }
 
+/* ---- masked SIMD ---------------------------------------------------------
+ *
+ * Four rows at a time, but instead of scattering each row into its group, the
+ * generator builds a vector of group indices and then, per declared group,
+ * accumulates with a vector compare. The work per four rows is
+ * capacity x aggregates vector operations instead of aggregates scalar
+ * operations; whether that trade pays is a measurement, not a preference.
+ */
+
+static LLVMTypeRef type_v4i64(Generator *g) {
+  return LLVMVectorType(type_i64(g), 4);
+}
+
+static LLVMTypeRef type_v4f64(Generator *g) {
+  return LLVMVectorType(type_f64(g), 4);
+}
+
+static LLVMValueRef splat_i64(Generator *g, int64_t value) {
+  LLVMValueRef lane = const_i64(g, value);
+  LLVMValueRef lanes[4] = {lane, lane, lane, lane};
+  return LLVMConstVector(lanes, 4);
+}
+
+static LLVMValueRef splat_f64(Generator *g, double value) {
+  LLVMValueRef lane = const_f64(g, value);
+  LLVMValueRef lanes[4] = {lane, lane, lane, lane};
+  return LLVMConstVector(lanes, 4);
+}
+
+/* Build a <4 x i64> from four scalar values. */
+static LLVMValueRef vector_of_i64(Generator *g, LLVMValueRef lanes[4]) {
+  LLVMValueRef vector = LLVMGetUndef(type_v4i64(g));
+  int lane;
+  for (lane = 0; lane < 4; ++lane)
+    vector = LLVMBuildInsertElement(g->builder, vector, lanes[lane],
+                                    LLVMConstInt(type_i32(g), (uint64_t)lane, 0),
+                                    "");
+  return vector;
+}
+
+static LLVMValueRef vector_of_f64(Generator *g, LLVMValueRef lanes[4]) {
+  LLVMValueRef vector = LLVMGetUndef(type_v4f64(g));
+  int lane;
+  for (lane = 0; lane < 4; ++lane)
+    vector = LLVMBuildInsertElement(g->builder, vector, lanes[lane],
+                                    LLVMConstInt(type_i32(g), (uint64_t)lane, 0),
+                                    "");
+  return vector;
+}
+
+/* Sum the four lanes of a <4 x f64>. */
+static LLVMValueRef reduce_f64(Generator *g, LLVMValueRef vector) {
+  LLVMValueRef lane[4];
+  int index;
+  for (index = 0; index < 4; ++index)
+    lane[index] = LLVMBuildExtractElement(
+        g->builder, vector, LLVMConstInt(type_i32(g), (uint64_t)index, 0), "");
+  return LLVMBuildFAdd(
+      g->builder,
+      LLVMBuildFAdd(g->builder, lane[0], lane[1], ""),
+      LLVMBuildFAdd(g->builder, lane[2], lane[3], ""), "");
+}
+
+/* Sum the four lanes of a <4 x i64>. */
+static LLVMValueRef reduce_i64(Generator *g, LLVMValueRef vector) {
+  LLVMValueRef lane[4];
+  int index;
+  for (index = 0; index < 4; ++index)
+    lane[index] = LLVMBuildExtractElement(
+        g->builder, vector, LLVMConstInt(type_i32(g), (uint64_t)index, 0), "");
+  return LLVMBuildAdd(
+      g->builder,
+      LLVMBuildAdd(g->builder, lane[0], lane[1], ""),
+      LLVMBuildAdd(g->builder, lane[2], lane[3], ""), "");
+}
+
+/* Four rows, masked accumulation. Emits into the current block and ends with a
+ * branch to `next_block`. */
+static int emit_rows_masked(Generator *g, LLVMValueRef base,
+                            LLVMBasicBlockRef next_block) {
+  LLVMValueRef keep_lane[4];
+  LLVMValueRef group_lane[4];
+  LLVMValueRef keep_extended[4];
+  LLVMValueRef row_lane[4];
+  LLVMValueRef group_vector;
+  LLVMValueRef keep_vector;
+  uint64_t group;
+
+  for (int lane = 0; lane < 4; ++lane) {
+    row_lane[lane] =
+        lane == 0 ? base
+                  : LLVMBuildAdd(g->builder, base, const_i64(g, lane), "");
+    keep_lane[lane] = emit_filter_ok(g, row_lane[lane]);
+    group_lane[lane] = emit_group(g, row_lane[lane]);
+    if (group_lane[lane] == NULL)
+      return 0;
+    keep_extended[lane] =
+        LLVMBuildZExt(g->builder, keep_lane[lane], type_i64(g), "");
+  }
+  group_vector = vector_of_i64(g, group_lane);
+  keep_vector = vector_of_i64(g, keep_extended);
+
+  for (group = 0; group < g->plan->group_capacity; ++group) {
+    LLVMValueRef equal = LLVMBuildICmp(g->builder, LLVMIntEQ, group_vector,
+                                       splat_i64(g, (int64_t)group), "");
+    LLVMValueRef kept =
+        LLVMBuildICmp(g->builder, LLVMIntNE, keep_vector, splat_i64(g, 0), "");
+    LLVMValueRef selected = LLVMBuildAnd(g->builder, equal, kept, "mask");
+    size_t aggregate_index;
+
+    for (aggregate_index = 0; aggregate_index < g->plan->aggregate_count;
+         ++aggregate_index) {
+      const aigen_aggregate *aggregate = &g->plan->aggregates[aggregate_index];
+      LLVMValueRef lanes[4];
+      LLVMValueRef value;
+      LLVMValueRef masked;
+      LLVMValueRef total;
+      LLVMValueRef pointer;
+      LLVMValueRef current;
+      LLVMValueRef linear;
+      int lane;
+
+      if (aggregate->kind == AIGEN_AGG_COUNT)
+        continue;
+      for (lane = 0; lane < 4; ++lane)
+        lanes[lane] = emit_expr(g, aggregate->value, row_lane[lane]);
+      value = vector_of_f64(g, lanes);
+      masked = LLVMBuildSelect(g->builder, selected, value, splat_f64(g, 0.0),
+                               "masked");
+      total = reduce_f64(g, masked);
+      linear = LLVMBuildAdd(
+          g->builder,
+          LLVMBuildMul(g->builder, const_i64(g, (int64_t)group),
+                       const_i64(g, AIGEN_MAX_AGGREGATES), ""),
+          const_i64(g, (int64_t)aggregate_index), "");
+      pointer = typed(g, array_element(g, offsetof(aigen_kernel_io, sums), 8,
+                                       linear),
+                      type_f64(g));
+      current = LLVMBuildLoad2(g->builder, type_f64(g), pointer, "");
+      LLVMSetAlignment(current, 8);
+      LLVMSetAlignment(
+          LLVMBuildStore(g->builder,
+                         LLVMBuildFAdd(g->builder, current, total, ""), pointer),
+          8);
+    }
+    {
+      LLVMValueRef widened =
+          LLVMBuildZExt(g->builder, selected, type_v4i64(g), "");
+      LLVMValueRef total = reduce_i64(g, widened);
+      LLVMValueRef pointer =
+          typed(g, array_element(g, offsetof(aigen_kernel_io, counts), 8,
+                                 const_i64(g, (int64_t)group)),
+                type_i64(g));
+      LLVMValueRef current = LLVMBuildLoad2(g->builder, type_i64(g), pointer, "");
+      LLVMSetAlignment(current, 8);
+      LLVMSetAlignment(
+          LLVMBuildStore(
+              g->builder,
+              LLVMBuildAdd(g->builder, current, total, ""), pointer),
+          8);
+    }
+  }
+  LLVMBuildBr(g->builder, next_block);
+  return 1;
+}
+
 /* A row loop. `step` rows are emitted per iteration; `start` is the first index
  * (0 for the main loop, the main loop's exit index for a tail). Returns the exit
  * block and the index value there, so a tail loop can continue from it without
@@ -351,6 +517,11 @@ static LoopExit emit_loop(Generator *g, int step, int branchless,
       LLVMAppendBasicBlockInContext(g->context, g->function, "after");
   LLVMBasicBlockRef latch =
       LLVMAppendBasicBlockInContext(g->context, g->function, "latch");
+  /* The masked strategy consumes all `step` rows in one body, so it gets a
+   * single block; leaving the other lane blocks empty would fail verification
+   * with "basic block does not have terminator". */
+  const int merged = g->plan->strategy == AIGEN_STRATEGY_MASKED_SIMD && step > 1;
+  const int body_count = merged ? 1 : step;
   LLVMBasicBlockRef bodies[4];
   LoopExit exit_result;
   LLVMValueRef index;
@@ -358,7 +529,7 @@ static LoopExit emit_loop(Generator *g, int step, int branchless,
   LLVMValueRef index_next;
   int lane;
 
-  for (lane = 0; lane < step; ++lane)
+  for (lane = 0; lane < body_count; ++lane)
     bodies[lane] = LLVMAppendBasicBlockInContext(g->context, g->function, "row");
 
   LLVMPositionBuilderAtEnd(g->builder, entry);
@@ -377,12 +548,18 @@ static LoopExit emit_loop(Generator *g, int step, int branchless,
   }
   LLVMBuildCondBr(g->builder, more, bodies[0], after);
 
-  for (lane = 0; lane < step; ++lane) {
-    LLVMBasicBlockRef next = lane + 1 < step ? bodies[lane + 1] : latch;
+  for (lane = 0; lane < body_count; ++lane) {
+    LLVMBasicBlockRef next =
+        lane + 1 < body_count ? bodies[lane + 1] : latch;
     LLVMValueRef row;
     LLVMPositionBuilderAtEnd(g->builder, bodies[lane]);
     row = lane == 0 ? index
                     : LLVMBuildAdd(g->builder, index, const_i64(g, lane), "");
+    if (merged) {
+      if (!emit_rows_masked(g, index, latch))
+        goto failed;
+      continue;
+    }
     if (branchless) {
       if (!emit_row_branchless(g, row, next))
         goto failed;
@@ -481,7 +658,10 @@ LLVMModuleRef aigen_codegen_build(const aigen_plan *plan,
   LLVMTypeRef io_pointer;
   LLVMTypeRef function_type;
   LLVMBasicBlockRef entry;
-  const int step = plan != NULL && plan->strategy == AIGEN_STRATEGY_UNROLL4 ? 4 : 1;
+  const int step = plan != NULL && (plan->strategy == AIGEN_STRATEGY_UNROLL4 ||
+                                    plan->strategy == AIGEN_STRATEGY_MASKED_SIMD)
+                       ? 4
+                       : 1;
   const int branchless =
       plan != NULL && plan->strategy != AIGEN_STRATEGY_SCALAR;
 

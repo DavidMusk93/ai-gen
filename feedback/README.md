@@ -27,7 +27,8 @@ deleting it would lose the reason.
 
 A note is the durable record of *why*; the commit message records *what*.
 
-| #                             | Title                                                                   | Status |
-| ----------------------------- | ----------------------------------------------------------------------- | ------ |
-| [0001](0001-milestone-one.md) | Milestone one: TPC-H Q1 from a plan, 12.24 ns/row                       | done   |
-| [0002](0002-autonomy-loop.md) | The autonomy loop: auto-bench decides, auto-plan chooses the next round | done   |
+| #                                         | Title                                                                         | Status |
+| ----------------------------------------- | ----------------------------------------------------------------------------- | ------ |
+| [0001](0001-milestone-one.md)             | Milestone one: TPC-H Q1 from a plan                                           | done   |
+| [0002](0002-autonomy-loop.md)             | The autonomy loop: auto-bench decides, auto-plan chooses the next round       | done   |
+| [0003](0003-masked-simd-and-tolerance.md) | masked_simd measured, and the exactness gate corrected to allow reassociation | done   |

@@ -1,0 +1,13 @@
+{"schema":1,"tool":"aigen_autobench",
+ "dataset":".tmp/tpch_sf1.aigen","rows":6001215,
+ "protocol":{"rounds":7,"margin_percent":3.00,"max_relative_mad":0.100,"pairing":"one visit per candidate per round, forward on even rounds and reversed on odd rounds"},
+ "candidates":[
+  {"plan":"q1","strategy":"scalar","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":75115794,"best_ns":73501264,"relative_mad":0.0096,"digest":"a6f8ab602a0ec2d0","object_bytes":1280,"compile_cpu_ns":42805430,"rejection":"","samples_ns":[73501264,73649070,74603106,75115794,75350118,75839136,76980855]},
+  {"plan":"q1x","strategy":"scalar","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":85749536,"best_ns":83763060,"relative_mad":0.0055,"digest":"ed2e8e8ede8025a3","object_bytes":1768,"compile_cpu_ns":99344755,"rejection":"","samples_ns":[83763060,85275887,85506229,85749536,86157544,86570133,90051555]},
+  {"plan":"q1_noavg","strategy":"scalar","opt_level":2,"prepared":true,"exact":true,"eligible":true,"median_ns":62378363,"best_ns":60876943,"relative_mad":0.0241,"digest":"98e1866c42f78d1e","object_bytes":1224,"compile_cpu_ns":23102053,"rejection":"","samples_ns":[60876943,61975901,62332746,62378363,65505023,65566725,93131502]},
+  {"plan":"q1_noavg","strategy":"scalar","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":63759632,"best_ns":61302764,"relative_mad":0.0302,"digest":"98e1866c42f78d1e","object_bytes":1224,"compile_cpu_ns":21664057,"rejection":"","samples_ns":[61302764,61636647,61832286,63759632,63923202,64202339,71306462]},
+  {"plan":"q1_noavg","strategy":"branchless","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":76149794,"best_ns":75953773,"relative_mad":0.0026,"digest":"98e1866c42f78d1e","object_bytes":1288,"compile_cpu_ns":23632621,"rejection":"","samples_ns":[75953773,76087171,76136762,76149794,77736429,78619078,79869292]},
+  {"plan":"q1_noavg","strategy":"masked_simd","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":148168830,"best_ns":145594496,"relative_mad":0.0148,"digest":"2dbd5d22c20a60b4","object_bytes":5488,"compile_cpu_ns":117366172,"rejection":"","samples_ns":[145594496,145765165,148096696,148168830,150231583,150362815,151815332]}
+ ],
+ "winner":null,
+ "decision":"no-eligible-candidate","margin_observed_percent":2.21}

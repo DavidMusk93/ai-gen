@@ -31,13 +31,14 @@ import sys
 KEEP_BAND = 0.10          # a candidate within 10% of the winner stays in play
 MARGIN = 3.0              # must match the receipt's declared margin
 ROUND_BUMP = 15           # rounds used when a decision needs resolving
-KNOWN_STRATEGIES = ["scalar", "branchless", "unroll4"]
+KNOWN_STRATEGIES = ["scalar", "branchless", "unroll4", "masked_simd"]
 # Implemented strategies' measured behaviour is in the receipt; a strategy that
 # is not implemented is listed here so the plan can name the gap.
 UNIMPLEMENTED = {
-    "masked_simd": "accumulate 4 rows per group mask with vector compares; "
-                   "expected win where all-accumulate cost is amortised over "
-                   "more aggregates",
+    "prefilter_twopass": "compact surviving (row, group) pairs into a stack "
+                         "buffer, then accumulate densely; targets the 20-25% "
+                         "that the branchless strategies spend on discarded "
+                         "rows without paying capacity x aggregates",
 }
 
 

@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r4.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 15,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/scalar/O3",
+  "kept": [
+    {
+      "candidate": "q1_noavg/scalar/O2",
+      "median_ns": 6499272,
+      "relative_mad": 0.024
+    },
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "median_ns": 6521112,
+      "relative_mad": 0.022
+    }
+  ],
+  "dropped": [],
+  "retry": [],
+  "unresolved": [
+    {
+      "candidates": [
+        "q1_noavg/scalar/O2",
+        "q1_noavg/scalar/O3"
+      ],
+      "lead_percent": 0.34,
+      "resolution": "speed difference is below the margin after 15 rounds; tie broken by compile CPU (21404616 vs 24466695 ns) then object bytes"
+    }
+  ],
+  "rejected": [],
+  "gaps": [
+    {
+      "strategy": "prefilter_twopass",
+      "note": "compact surviving (row, group) pairs into a stack buffer, then accumulate densely; targets the 20-25% that the branchless strategies spend on discarded rows without paying capacity x aggregates"
+    }
+  ],
+  "next": {
+    "targets": [
+      "q1_noavg/scalar/O2",
+      "q1_noavg/scalar/O3"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:scalar:2,q1_noavg:scalar:3",
+    "reason": "confirm the carried-forward candidate against the kept set"
+  },
+  "decision_trail": [
+    "2 candidates measured, 2 eligible, 0 unstable, 0 rejected",
+    "winner q1_noavg/scalar/O3 at 6521112 ns",
+    "kept 2 within 10% of the winner",
+    "dropped 0 as dominated",
+    "retry 0, unresolved 1"
+  ]
+}

@@ -50,6 +50,8 @@ static void usage(void) {
  * caught by the count/group fields, which are exact. */
 static int compare_results(const aigen_result *oracle, const aigen_result *jit,
                            double tolerance) {
+  if (aigen_result_close(oracle, jit, tolerance))
+    return 1;
   uint32_t index;
   size_t slot;
   if (oracle->group_count != jit->group_count ||
@@ -104,6 +106,7 @@ int main(int argc, char **argv) {
   aigen_dataset dataset;
   aigen_plan plan;
   aigen_plan_kind plan_kind = AIGEN_PLAN_Q1;
+  aigen_strategy strategy = AIGEN_STRATEGY_SCALAR;
   aigen_column_layout layout;
   aigen_result oracle;
   aigen_result jitted;
@@ -134,7 +137,7 @@ int main(int argc, char **argv) {
       }
     } else if (strcmp(argv[argument], "--strategy") == 0 &&
                argument + 1 < argc) {
-      if (!aigen_strategy_parse(argv[++argument], &plan.strategy)) {
+      if (!aigen_strategy_parse(argv[++argument], &strategy)) {
         fprintf(stderr, "unknown strategy: %s\n", argv[argument]);
         return 2;
       }
@@ -161,6 +164,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   plan = aigen_plan_build(plan_kind);
+  plan.strategy = strategy;
   if (aigen_plan_validate(&plan, &dataset, &layout, err, sizeof err) !=
       AIGEN_OK) {
     fprintf(stderr, "plan: %s\n", err);

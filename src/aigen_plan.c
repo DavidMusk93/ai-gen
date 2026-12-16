@@ -7,6 +7,7 @@
 
 #include "aigen.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -36,6 +37,8 @@ const char *aigen_strategy_name(aigen_strategy strategy) {
     return "branchless";
   case AIGEN_STRATEGY_UNROLL4:
     return "unroll4";
+  case AIGEN_STRATEGY_MASKED_SIMD:
+    return "masked_simd";
   }
   return "unknown";
 }
@@ -53,6 +56,10 @@ int aigen_strategy_parse(const char *name, aigen_strategy *out) {
   }
   if (strcmp(name, "unroll4") == 0) {
     *out = AIGEN_STRATEGY_UNROLL4;
+    return 1;
+  }
+  if (strcmp(name, "masked_simd") == 0) {
+    *out = AIGEN_STRATEGY_MASKED_SIMD;
     return 1;
   }
   return 0;
@@ -216,7 +223,8 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
                 "accumulation");
   if (plan->strategy != AIGEN_STRATEGY_SCALAR &&
       plan->strategy != AIGEN_STRATEGY_BRANCHLESS &&
-      plan->strategy != AIGEN_STRATEGY_UNROLL4)
+      plan->strategy != AIGEN_STRATEGY_UNROLL4 &&
+      plan->strategy != AIGEN_STRATEGY_MASKED_SIMD)
     return fail(err, errlen, "unknown code generation strategy");
 
   for (index = 0; index < plan->aggregate_count; ++index) {
@@ -371,6 +379,31 @@ aigen_status aigen_reference_run(const aigen_plan *plan,
     out->group_count = write;
   }
   return AIGEN_OK;
+}
+
+int aigen_result_close(const aigen_result *a, const aigen_result *b,
+                       double relative_tolerance) {
+  uint32_t index;
+  size_t slot;
+  if (a == NULL || b == NULL)
+    return 0;
+  if (a->group_count != b->group_count || a->grouped_rows != b->grouped_rows)
+    return 0;
+  for (index = 0; index < a->group_count; ++index) {
+    if (a->rows[index].group != b->rows[index].group ||
+        a->rows[index].count != b->rows[index].count)
+      return 0;
+    for (slot = 0; slot < AIGEN_MAX_AGGREGATES; ++slot) {
+      const double left = a->rows[index].sums[slot];
+      const double right = b->rows[index].sums[slot];
+      const double scale =
+          fabs(left) > fabs(right) ? fabs(left) : fabs(right);
+      if (fabs(left - right) >
+          relative_tolerance * (scale > 0.0 ? scale : 1.0))
+        return 0;
+    }
+  }
+  return 1;
 }
 
 static uint64_t fnv1a64(uint64_t hash, const void *data, size_t length) {

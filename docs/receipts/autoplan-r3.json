@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-r3.json",
+  "rows": 600572,
+  "protocol": {
+    "rounds": 9,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/scalar/O2",
+  "kept": [
+    {
+      "candidate": "q1_noavg/scalar/O2",
+      "median_ns": 6090497,
+      "relative_mad": 0.017
+    },
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "median_ns": 6259883,
+      "relative_mad": 0.044
+    }
+  ],
+  "dropped": [
+    {
+      "candidate": "q1/scalar/O3",
+      "median_ns": 7045012,
+      "slower_percent": 15.67,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/scalar/O2",
+      "median_ns": 7086671,
+      "slower_percent": 16.36,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/unroll4/O3",
+      "median_ns": 7262057,
+      "slower_percent": 19.24,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/branchless/O2",
+      "median_ns": 7488907,
+      "slower_percent": 22.96,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/branchless/O3",
+      "median_ns": 7648331,
+      "slower_percent": 25.58,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/unroll4/O2",
+      "median_ns": 7687308,
+      "slower_percent": 26.22,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/scalar/O3",
+      "median_ns": 8204272,
+      "slower_percent": 34.71,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/scalar/O2",
+      "median_ns": 8219347,
+      "slower_percent": 34.95,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/unroll4/O2",
+      "median_ns": 8923291,
+      "slower_percent": 46.51,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/branchless/O3",
+      "median_ns": 9040597,
+      "slower_percent": 48.44,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/unroll4/O3",
+      "median_ns": 9097730,
+      "slower_percent": 49.38,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/branchless/O2",
+      "median_ns": 9309130,
+      "slower_percent": 52.85,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/unroll4/O2",
+      "median_ns": 9427061,
+      "slower_percent": 54.78,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/branchless/O2",
+      "median_ns": 9454437,
+      "slower_percent": 55.23,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/unroll4/O3",
+      "median_ns": 9543689,
+      "slower_percent": 56.7,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/branchless/O3",
+      "median_ns": 9555135,
+      "slower_percent": 56.89,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/masked_simd/O2",
+      "median_ns": 13883302,
+      "slower_percent": 127.95,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/masked_simd/O3",
+      "median_ns": 14036135,
+      "slower_percent": 130.46,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/masked_simd/O2",
+      "median_ns": 16367695,
+      "slower_percent": 168.74,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1/masked_simd/O3",
+      "median_ns": 16509773,
+      "slower_percent": 171.07,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/masked_simd/O2",
+      "median_ns": 61906358,
+      "slower_percent": 916.44,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/masked_simd/O3",
+      "median_ns": 64642914,
+      "slower_percent": 961.37,
+      "reason": "dominated by the kept set beyond the keep band"
+    }
+  ],
+  "retry": [],
+  "unresolved": [
+    {
+      "candidates": [
+        "q1_noavg/scalar/O2",
+        "q1_noavg/scalar/O3"
+      ],
+      "lead_percent": 2.78,
+      "resolution": "re-measure with --rounds 15"
+    }
+  ],
+  "rejected": [],
+  "gaps": [],
+  "next": {
+    "targets": [
+      "q1_noavg/scalar/O2",
+      "q1_noavg/scalar/O3"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:scalar:2,q1_noavg:scalar:3",
+    "reason": "re-measure with --rounds 15: the decision is inside the margin or a candidate is unstable"
+  },
+  "decision_trail": [
+    "24 candidates measured, 24 eligible, 0 unstable, 0 rejected",
+    "winner q1_noavg/scalar/O2 at 6090497 ns",
+    "kept 2 within 10% of the winner",
+    "dropped 22 as dominated",
+    "retry 0, unresolved 1"
+  ]
+}

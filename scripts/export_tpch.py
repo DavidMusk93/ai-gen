@@ -52,59 +52,63 @@ def load_table(con, scale):
     return rows
 
 
-def export_binary(con, path):
-    """Pull every column as a Python list, then write the container.
-
-    Row order comes from a single `SELECT ... FROM lineitem` with an explicit
-    order, so the DuckDB baseline and the kernel see the same order.
-    """
-    select = ", ".join(expr for _, expr, _ in COLUMNS)
-    cursor = con.execute(f"SELECT {select} FROM lineitem")
-    data = cursor.fetchall()
-    rows = len(data)
-    payloads = []
-    for index, (name, _, kind) in enumerate(COLUMNS):
-        if kind == 1:
-            payloads.append(
-                struct.pack(f"<{rows}d", *(float(row[index]) for row in data))
-            )
-        elif kind == 2:
-            payloads.append(
-                struct.pack(f"<{rows}i", *(int(row[index]) for row in data))
-            )
-        else:
-            payloads.append(
-                bytes(ord(str(row[index])[0]) & 0xFF for row in data)
-            )
-
+def plan_layout(rows):
+    """Descriptor offsets are computable before any data is read."""
     descriptor_offset = HEADER_BYTES
     payload_offset = descriptor_offset + DESCRIPTOR_BYTES * len(COLUMNS)
     payload_offset = (payload_offset + PAYLOAD_ALIGN - 1) // PAYLOAD_ALIGN * PAYLOAD_ALIGN
-
     offsets = []
-    cursor_offset = payload_offset
-    for payload in payloads:
-        offsets.append(cursor_offset)
-        cursor_offset += len(payload)
-        cursor_offset = (cursor_offset + PAYLOAD_ALIGN - 1) // PAYLOAD_ALIGN * PAYLOAD_ALIGN
-    total = cursor_offset
+    cursor = payload_offset
+    for _, _, kind in COLUMNS:
+        offsets.append(cursor)
+        cursor += rows * ELEMENT[kind]
+        cursor = (cursor + PAYLOAD_ALIGN - 1) // PAYLOAD_ALIGN * PAYLOAD_ALIGN
+    return payload_offset, offsets, cursor
+
+
+def export_binary(con, path, rows, chunk_rows=200000):
+    """Stream one column at a time into the container.
+
+    SF1 has 6,001,215 rows; materialising every column as Python objects costs
+    gigabytes on a 1 GiB host, so each column is fetched in chunks and packed
+    straight into the file at its precomputed offset.
+    """
+    payload_offset, offsets, total = plan_layout(rows)
 
     with open(path, "wb") as out:
         out.write(MAGIC)
         out.write(struct.pack("<IIQQQ", 1, len(COLUMNS), rows,
-                              descriptor_offset, payload_offset))
+                              HEADER_BYTES, payload_offset))
         out.write(struct.pack("<Q", 0))
-        for (name, _, kind), payload, offset in zip(COLUMNS, payloads, offsets):
+        for (name, _, kind), offset in zip(COLUMNS, offsets):
             encoded = name.encode("ascii")
             out.write(encoded.ljust(24, b"\x00"))
             out.write(struct.pack("<IIQQ", kind, ELEMENT[kind], offset,
-                                  len(payload)))
+                                  rows * ELEMENT[kind]))
             out.write(struct.pack("<Q", 0))
-        out.seek(payload_offset)
-        for payload, offset in zip(payloads, offsets):
-            out.seek(offset)
-            out.write(payload)
         out.truncate(total)
+
+        for index, (name, expr, kind) in enumerate(COLUMNS):
+            cursor = con.execute(f"SELECT {expr} FROM lineitem")
+            written = 0
+            out.seek(offsets[index])
+            while True:
+                chunk = cursor.fetchmany(chunk_rows)
+                if not chunk:
+                    break
+                count = len(chunk)
+                if kind == 1:
+                    blob = struct.pack(f"<{count}d", *(float(v[0]) for v in chunk))
+                elif kind == 2:
+                    blob = struct.pack(f"<{count}i", *(int(v[0]) for v in chunk))
+                else:
+                    blob = bytes(ord(str(v[0])[0]) & 0xFF for v in chunk)
+                out.write(blob)
+                written += count
+            if written != rows:
+                raise SystemExit(
+                    f"column {name}: wrote {written} of {rows} rows"
+                )
     return rows, total
 
 
@@ -126,7 +130,7 @@ def main():
 
     con = duckdb.connect(args.database)
     rows = load_table(con, args.scale)
-    total = export_binary(con, args.out)
+    total = export_binary(con, args.out, rows)
     message = f"binary: {args.out} rows={rows} bytes={total[1]}"
     if args.parquet:
         export_parquet(con, args.parquet)

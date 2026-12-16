@@ -236,6 +236,31 @@ static int case_reference(void) {
             AIGEN_INVALID,
         "an unknown expression node is refused");
 
+  /* Result comparison: counts and the group set are exact, sums are allowed to
+   * reassociate -- the gate that lets a vectorized reduction be correct. */
+  {
+    aigen_result left;
+    aigen_result right;
+    memset(&left, 0, sizeof left);
+    memset(&right, 0, sizeof right);
+    left.group_count = 1;
+    left.grouped_rows = 2;
+    left.rows[0].group = 0;
+    left.rows[0].count = 2;
+    left.rows[0].sums[0] = 1.0e12;
+    right = left;
+    right.rows[0].sums[0] = 1.0e12 + 1.0e-4; /* 1e-16 relative */
+    CHECK(aigen_result_close(&left, &right, 1e-9),
+          "a reassociated sum within tolerance is close");
+    right.rows[0].sums[0] = 1.0e12 * 1.001;
+    CHECK(!aigen_result_close(&left, &right, 1e-9),
+          "a sum outside tolerance is not close");
+    right = left;
+    right.rows[0].count = 3;
+    CHECK(!aigen_result_close(&left, &right, 1e-9),
+          "a count difference is not close at any tolerance");
+  }
+
   aigen_dataset_close(&dataset);
   remove(path);
   return 0;

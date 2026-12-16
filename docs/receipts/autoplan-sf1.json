@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "receipt-sf1.json",
+  "rows": 6001215,
+  "protocol": {
+    "rounds": 7,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": "q1_noavg/scalar/O2",
+  "kept": [
+    {
+      "candidate": "q1_noavg/scalar/O2",
+      "median_ns": 62378363,
+      "relative_mad": 0.024
+    },
+    {
+      "candidate": "q1_noavg/scalar/O3",
+      "median_ns": 63759632,
+      "relative_mad": 0.03
+    }
+  ],
+  "dropped": [
+    {
+      "candidate": "q1/scalar/O3",
+      "median_ns": 75115794,
+      "slower_percent": 20.42,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/branchless/O3",
+      "median_ns": 76149794,
+      "slower_percent": 22.08,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1x/scalar/O3",
+      "median_ns": 85749536,
+      "slower_percent": 37.47,
+      "reason": "dominated by the kept set beyond the keep band"
+    },
+    {
+      "candidate": "q1_noavg/masked_simd/O3",
+      "median_ns": 148168830,
+      "slower_percent": 137.53,
+      "reason": "dominated by the kept set beyond the keep band"
+    }
+  ],
+  "retry": [],
+  "unresolved": [
+    {
+      "candidates": [
+        "q1_noavg/scalar/O2",
+        "q1_noavg/scalar/O3"
+      ],
+      "lead_percent": 2.21,
+      "resolution": "re-measure with --rounds 15"
+    }
+  ],
+  "rejected": [],
+  "gaps": [
+    {
+      "strategy": "prefilter_twopass",
+      "note": "compact surviving (row, group) pairs into a stack buffer, then accumulate densely; targets the 20-25% that the branchless strategies spend on discarded rows without paying capacity x aggregates"
+    }
+  ],
+  "next": {
+    "targets": [
+      "q1_noavg/scalar/O2",
+      "q1_noavg/scalar/O3"
+    ],
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt-r2.json> --rounds 15 --only q1_noavg:scalar:2,q1_noavg:scalar:3",
+    "reason": "re-measure with --rounds 15: the decision is inside the margin or a candidate is unstable"
+  },
+  "decision_trail": [
+    "6 candidates measured, 6 eligible, 0 unstable, 0 rejected",
+    "winner q1_noavg/scalar/O2 at 62378363 ns",
+    "kept 2 within 10% of the winner",
+    "dropped 4 as dominated",
+    "retry 0, unresolved 1"
+  ]
+}
