@@ -26,6 +26,10 @@ typedef struct {
   /* outputs */
   uint32_t group_count;
   uint32_t group_capacity;
+  /* Open-domain grouping uses this as a 64-slot open-addressing table: keys[]
+   * is 0 for an empty slot, sums/counts hold the accumulator. A closed-domain
+   * plan leaves it zeroed and uses the arrays by group index. */
+  uint32_t keys[AIGEN_MAX_GROUPS];
   double sums[AIGEN_MAX_GROUPS][AIGEN_MAX_AGGREGATES];
   uint64_t counts[AIGEN_MAX_GROUPS];
   uint8_t seen[AIGEN_MAX_GROUPS];

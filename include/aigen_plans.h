@@ -33,10 +33,14 @@ typedef enum {
   /* TPC-H Q6: a selective conjunctive predicate (about 1.9% of rows), one
    * aggregate, no group. The case the prefilter model says should favour
    * compaction. */
-  AIGEN_PLAN_Q6 = 4
+  AIGEN_PLAN_Q6 = 4,
+  /* The same three keys as q1x, declared as an *open* domain: the generator
+   * cannot index a group, it must pack a key and hash. This is the boundary
+   * case for the closed-domain advantage. */
+  AIGEN_PLAN_Q1X_OPEN = 5
 } aigen_plan_kind;
 
-#define AIGEN_PLAN_KIND_COUNT 5
+#define AIGEN_PLAN_KIND_COUNT 6
 
 const char *aigen_plan_kind_name(aigen_plan_kind kind);
 

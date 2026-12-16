@@ -32,10 +32,11 @@ UNIMPLEMENTED = {
     "vec8_accumulate": "two <4 x double> accumulator updates per row so an "
                        "eight-aggregate plan costs two RMWs; the lever that "
                        "made vec4 win, applied to the wider plan",
-    "hash_group": "open-domain grouping (a real hash aggregate) so the plan "
-                  "space covers queries whose group cardinality is unknown at "
-                  "compile time -- the case where a database engine is general "
-                  "and the generated kernel currently cannot compete",
+    "hash_group_vec4": "open-domain grouping with the vector accumulator: the "
+                       "hash kernel currently accumulates scalar while the "
+                       "closed-domain winner accumulates four at a time, so part "
+                       "of any measured hashing overhead is really a missing "
+                       "vec4 in the hash path",
 }
 
 
@@ -150,6 +151,31 @@ def main():
                            "the dominant term is the only one worth measuring",
         })
 
+    # The domain boundary: the same query with declared domains versus open
+    # domains. This is the one comparison the closed-domain strategies cannot
+    # make from inside their own plan.
+    domain_split = []
+    diagnostics = {c["plan"]: c for c in diagnostic}
+    if rows and "q1x_open" in diagnostics and "q1x" in full:
+        # Compare against the closed-domain plan measured the same way: scalar
+        # accumulation on both sides, so the delta is hashing and not vec4.
+        closed = next((c for c in eligible
+                       if c["plan"] == "q1x" and c["strategy"] == "scalar"),
+                      full["q1x"])
+        opened = diagnostics["q1x_open"]
+        closed_ns = closed["median_ns"] / rows
+        open_ns = opened["median_ns"] / rows
+        domain_split.append({
+            "rows": rows,
+            "closed_domain_ns_per_row": round(closed_ns, 3),
+            "open_domain_ns_per_row": round(open_ns, 3),
+            "hashing_overhead_per_row": round(open_ns - closed_ns, 3),
+            "overhead_percent": round(100.0 * (open_ns - closed_ns) / closed_ns, 1)
+            if closed_ns else None,
+            "note": "what the generator pays when the group domain is not known "
+                    "at compile time",
+        })
+
     implemented = {c["strategy"] for c in eligible}
     gaps = [{"strategy": name, "note": note}
             for name, note in UNIMPLEMENTED.items() if name not in implemented]
@@ -190,6 +216,7 @@ def main():
         "diagnostics": [{"candidate": label(c), "median_ns": c["median_ns"]}
                         for c in diagnostic],
         "cost_split": cost_split,
+        "domain_split": domain_split,
         "gaps": gaps,
         "next": {
             "rounds": next_rounds,
@@ -239,6 +266,11 @@ def main():
               f"{entry['full_plan_ns_per_row']} ns/row -> accumulation "
               f"{entry['aggregate_accumulation_ns_per_row']} ns/row "
               f"({entry['share_of_full_plan_percent']}%)")
+    for entry in domain_split:
+        print(f"  domain closed {entry['closed_domain_ns_per_row']} ns/row vs "
+              f"open {entry['open_domain_ns_per_row']} ns/row -> hashing "
+              f"{entry['hashing_overhead_per_row']} ns/row "
+              f"({entry['overhead_percent']}%)")
     for gap in gaps:
         print(f"  gap     {gap['strategy']}: {gap['note']}")
     print(f"  next: {plan['next']['command']}")

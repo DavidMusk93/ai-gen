@@ -54,6 +54,10 @@ static LLVMTypeRef type_f64(Generator *g) {
   return LLVMDoubleTypeInContext(g->context);
 }
 
+static LLVMValueRef const_i32_zero(Generator *g) {
+  return LLVMConstInt(type_i32(g), 0, 0);
+}
+
 static LLVMValueRef const_i64(Generator *g, int64_t value) {
   return LLVMConstInt(type_i64(g), (uint64_t)value, 1);
 }
@@ -798,6 +802,164 @@ static void emit_loop_prefilter(Generator *g) {
   LLVMPositionBuilderAtEnd(g->builder, done);
 }
 
+/* ---- open-domain hash grouping -------------------------------------------
+ *
+ * The keys declare no domain, so the kernel packs them and linear-probes the
+ * table that lives in the ABI struct. This is deliberately the same algorithm
+ * the reference implements: the question is what hashing costs relative to the
+ * closed-domain index, not whether a different grouping algorithm is correct.
+ */
+
+static LLVMValueRef emit_key_pack(Generator *g, LLVMValueRef row) {
+  LLVMValueRef key = const_i64(g, 0);
+  size_t index;
+  for (index = 0; index < g->plan->group_key_count; ++index) {
+    const size_t layout_index =
+        layout_index_of(g, g->plan->group_keys[index].column);
+    LLVMValueRef pointer;
+    LLVMValueRef byte;
+    if (layout_index == (size_t)-1) {
+      generator_error(g, "open-domain key column missing from the layout");
+      return NULL;
+    }
+    pointer = LLVMBuildInBoundsGEP2(g->builder, type_i8(g),
+                                    column_base(g, layout_index), &row, 1, "");
+    byte = LLVMBuildLoad2(g->builder, type_i8(g), pointer, "");
+    key = LLVMBuildOr(
+        g->builder, key,
+        LLVMBuildShl(g->builder,
+                     LLVMBuildZExt(g->builder, byte, type_i64(g), ""),
+                     const_i64(g, (int64_t)(8 * index)), ""),
+        "");
+  }
+  /* Zero is the empty marker: a packed zero is remapped. */
+  return LLVMBuildSelect(
+      g->builder,
+      LLVMBuildICmp(g->builder, LLVMIntEQ, key, const_i64(g, 0), ""),
+      const_i64(g, 0xFFFFFFFFll), key, "key");
+}
+
+static void emit_loop_hash(Generator *g) {
+  const uint64_t capacity = g->plan->group_capacity;
+  const size_t keys_base = offsetof(aigen_kernel_io, keys);
+  LLVMBasicBlockRef entry = LLVMGetInsertBlock(g->builder);
+  LLVMBasicBlockRef rows =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "rows");
+  LLVMBasicBlockRef body =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "row");
+  LLVMBasicBlockRef key_block =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "row.key");
+  LLVMBasicBlockRef probe =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "probe");
+  LLVMBasicBlockRef advance =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "probe.next");
+  LLVMBasicBlockRef found =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "probe.found");
+  LLVMBasicBlockRef insert =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "probe.insert");
+  LLVMBasicBlockRef accumulator =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "probe.acc");
+  LLVMBasicBlockRef next =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "row.next");
+  LLVMBasicBlockRef done =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "done");
+  LLVMValueRef zero = const_i64(g, 0);
+  LLVMValueRef index = NULL;
+  LLVMValueRef more = NULL;
+  LLVMValueRef keep = NULL;
+  LLVMValueRef packed = NULL;
+  LLVMValueRef key_phi = NULL;
+  LLVMValueRef slot_phi = NULL;
+  LLVMValueRef first_slot = NULL;
+
+  LLVMBuildBr(g->builder, rows);
+  LLVMPositionBuilderAtEnd(g->builder, rows);
+  index = LLVMBuildPhi(g->builder, type_i64(g), "i");
+  more = LLVMBuildICmp(g->builder, LLVMIntULT, index, g->rows, "more");
+  LLVMBuildCondBr(g->builder, more, body, done);
+
+  LLVMPositionBuilderAtEnd(g->builder, body);
+  keep = emit_filter_ok(g, index);
+  if (keep == NULL)
+    return;
+  LLVMBuildCondBr(g->builder, keep, key_block, next);
+
+  LLVMPositionBuilderAtEnd(g->builder, key_block);
+  packed = emit_key_pack(g, index);
+  if (packed == NULL)
+    return;
+  first_slot = LLVMBuildURem(g->builder, packed,
+                             const_i64(g, (int64_t)capacity), "slot");
+  LLVMBuildBr(g->builder, probe);
+
+  /* probe: while (keys[slot] != 0 && keys[slot] != key) slot = (slot+1)%cap */
+  LLVMPositionBuilderAtEnd(g->builder, probe);
+  key_phi = LLVMBuildPhi(g->builder, type_i64(g), "key");
+  slot_phi = LLVMBuildPhi(g->builder, type_i64(g), "slot");
+  {
+    LLVMValueRef occupied = LLVMBuildLoad2(
+        g->builder, type_i32(g),
+        typed(g, array_element(g, keys_base, 4, slot_phi), type_i32(g)),
+        "occupied");
+    LLVMValueRef same =
+        LLVMBuildICmp(g->builder, LLVMIntEQ, occupied,
+                      LLVMBuildTrunc(g->builder, key_phi, type_i32(g), ""), "");
+    LLVMValueRef empty =
+        LLVMBuildICmp(g->builder, LLVMIntEQ, occupied, const_i32_zero(g), "");
+    LLVMBuildCondBr(g->builder, LLVMBuildOr(g->builder, empty, same, ""), found,
+                    advance);
+  }
+
+  LLVMPositionBuilderAtEnd(g->builder, advance);
+  {
+    LLVMValueRef next_slot = LLVMBuildURem(
+        g->builder,
+        LLVMBuildAdd(g->builder, slot_phi, const_i64(g, 1), ""),
+        const_i64(g, (int64_t)capacity), "slot.next");
+    LLVMBuildBr(g->builder, probe);
+    LLVMAddIncoming(slot_phi, &next_slot, &advance, 1);
+    LLVMAddIncoming(slot_phi, &first_slot, &key_block, 1);
+    LLVMAddIncoming(key_phi, &packed, &key_block, 1);
+    LLVMAddIncoming(key_phi, &key_phi, &advance, 1);
+  }
+
+  LLVMPositionBuilderAtEnd(g->builder, found);
+  {
+    LLVMValueRef occupied = LLVMBuildLoad2(
+        g->builder, type_i32(g),
+        typed(g, array_element(g, keys_base, 4, slot_phi), type_i32(g)),
+        "occupied.here");
+    LLVMValueRef empty =
+        LLVMBuildICmp(g->builder, LLVMIntEQ, occupied, const_i32_zero(g), "");
+    LLVMBuildCondBr(g->builder, empty, insert, accumulator);
+  }
+
+  LLVMPositionBuilderAtEnd(g->builder, insert);
+  LLVMSetAlignment(
+      LLVMBuildStore(
+          g->builder, LLVMBuildTrunc(g->builder, key_phi, type_i32(g), ""),
+          typed(g, array_element(g, keys_base, 4, slot_phi), type_i32(g))),
+      4);
+  LLVMBuildBr(g->builder, accumulator);
+
+  LLVMPositionBuilderAtEnd(g->builder, accumulator);
+  if (!emit_accumulate_scaled(g, slot_phi, index, NULL))
+    return;
+  emit_count(g, slot_phi, const_i64(g, 1));
+  LLVMBuildBr(g->builder, next);
+
+  LLVMPositionBuilderAtEnd(g->builder, next);
+  {
+    LLVMValueRef following =
+        LLVMBuildAdd(g->builder, index, const_i64(g, 1), "i.next");
+    LLVMBuildBr(g->builder, rows);
+    LLVMAddIncoming(index, &zero, &entry, 1);
+    LLVMAddIncoming(index, &following, &next, 1);
+  }
+
+  LLVMPositionBuilderAtEnd(g->builder, done);
+}
+
 /* A row loop. `step` rows are emitted per iteration; `start` is the first index
  * (0 for the main loop, the main loop's exit index for a tail). Returns the exit
  * block and the index value there, so a tail loop can continue from it without
@@ -1071,7 +1233,17 @@ LLVMModuleRef aigen_codegen_build(const aigen_plan *plan,
       "rows");
   LLVMSetAlignment(g.rows, 8);
 
-  if (plan->strategy == AIGEN_STRATEGY_PREFILTER) {
+  if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP) {
+    emit_loop_hash(&g);
+    if (g.error != NULL) {
+      LLVMDisposeBuilder(g.builder);
+      LLVMDisposeModule(g.module);
+      if (error != NULL)
+        *error = g.error;
+      return NULL;
+    }
+    emit_finalize(&g);
+  } else if (plan->strategy == AIGEN_STRATEGY_PREFILTER) {
     emit_loop_prefilter(&g);
     if (g.error != NULL) {
       LLVMDisposeBuilder(g.builder);

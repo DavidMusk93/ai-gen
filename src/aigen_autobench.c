@@ -190,6 +190,10 @@ static void prepare(Candidate *candidate, const aigen_dataset *dataset,
       if (candidate->io.seen[group] == 0)
         continue;
       produced.rows[write].group = group;
+      produced.rows[write].key =
+          candidate->strategy == AIGEN_STRATEGY_HASH_GROUP
+              ? candidate->io.keys[group]
+              : group;
       produced.rows[write].count = candidate->io.counts[group];
       produced.grouped_rows += candidate->io.counts[group];
       for (slot = 0; slot < AIGEN_MAX_AGGREGATES; ++slot)
@@ -197,6 +201,24 @@ static void prepare(Candidate *candidate, const aigen_dataset *dataset,
       write += 1;
     }
     produced.group_count = write;
+  }
+  if (candidate->strategy == AIGEN_STRATEGY_HASH_GROUP) {
+    uint32_t left;
+    for (left = 0; left + 1 < produced.group_count; ++left) {
+      uint32_t right;
+      for (right = left + 1; right < produced.group_count; ++right)
+        if (produced.rows[right].key < produced.rows[left].key) {
+          aigen_group_result swap = produced.rows[left];
+          produced.rows[left] = produced.rows[right];
+          produced.rows[right] = swap;
+        }
+    }
+    /* Canonical numbering: after sorting by key, the row index is the group. */
+    {
+      uint32_t row_index;
+      for (row_index = 0; row_index < produced.group_count; ++row_index)
+        produced.rows[row_index].group = row_index;
+    }
   }
   candidate->digest = aigen_result_digest(&produced);
   /* Counts and the group set are exact; sums are allowed to reassociate, which
@@ -230,8 +252,9 @@ int main(int argc, char **argv) {
    * dominated on every plan. They stay selectable with --only, but the default
    * grid carries the survivors plus the newest candidate. */
   static const aigen_strategy kStrategies[] = {
-      AIGEN_STRATEGY_SCALAR, AIGEN_STRATEGY_VEC4, AIGEN_STRATEGY_PIPELINED,
-      AIGEN_STRATEGY_PREFILTER};
+      AIGEN_STRATEGY_SCALAR,     AIGEN_STRATEGY_VEC4,
+      AIGEN_STRATEGY_PIPELINED,  AIGEN_STRATEGY_PREFILTER,
+      AIGEN_STRATEGY_HASH_GROUP};
   static const int kOptLevels[] = {2, 3};
   char err[512] = {0};
   size_t index;
@@ -302,6 +325,15 @@ int main(int argc, char **argv) {
       for (strategy_index = 0;
            strategy_index < sizeof kStrategies / sizeof kStrategies[0];
            ++strategy_index) {
+        /* hash_group is the only strategy for an open domain, and it is
+         * meaningless for a closed one: the grid carries it where it applies. */
+        {
+          const int open = plan.group_key_count > 0 &&
+                           plan.group_keys[0].value_count == 0;
+          if (open != (kStrategies[strategy_index] ==
+                       AIGEN_STRATEGY_HASH_GROUP))
+            continue;
+        }
         /* The probe plan exists to isolate cost; measuring it under two
          * strategies doubles the grid without answering a new question. */
         if (kind == AIGEN_PLAN_PROBE_SCAN &&

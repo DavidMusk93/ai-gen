@@ -16,12 +16,17 @@ const char *aigen_plan_kind_name(aigen_plan_kind kind) {
     return "probe_scan";
   case AIGEN_PLAN_Q6:
     return "q6";
+  case AIGEN_PLAN_Q1X_OPEN:
+    return "q1x_open";
   }
   return "unknown";
 }
 
 int aigen_plan_kind_is_diagnostic(aigen_plan_kind kind) {
-  return kind == AIGEN_PLAN_PROBE_SCAN;
+  /* The probe isolates a cost inside one plan; the open-domain plan measures
+   * one plan against its closed-domain twin. Neither is a ranked candidate:
+   * there is nothing of the same shape to compare against. */
+  return kind == AIGEN_PLAN_PROBE_SCAN || kind == AIGEN_PLAN_Q1X_OPEN;
 }
 
 int aigen_plan_kind_parse(const char *name, aigen_plan_kind *out) {
@@ -37,6 +42,8 @@ int aigen_plan_kind_parse(const char *name, aigen_plan_kind *out) {
     *out = AIGEN_PLAN_PROBE_SCAN;
   else if (strcmp(name, "q6") == 0)
     *out = AIGEN_PLAN_Q6;
+  else if (strcmp(name, "q1x_open") == 0)
+    *out = AIGEN_PLAN_Q1X_OPEN;
   else
     return 0;
   return 1;
@@ -110,6 +117,20 @@ aigen_plan aigen_plan_build(aigen_plan_kind kind) {
                          : kind == AIGEN_PLAN_PROBE_SCAN ? 6
                                                          : 8;
   plan.strategy = AIGEN_STRATEGY_SCALAR;
+  if (kind == AIGEN_PLAN_Q1X_OPEN) {
+    /* Same columns as q1x, but the domains are undeclared. */
+    plan.group_keys[0].values = NULL;
+    plan.group_keys[0].value_count = 0;
+    plan.group_keys[1].values = NULL;
+    plan.group_keys[1].value_count = 0;
+    plan.group_keys[2].column = "l_shipinstruct";
+    plan.group_keys[2].values = NULL;
+    plan.group_keys[2].value_count = 0;
+    plan.group_key_count = 3;
+    plan.group_capacity = 62;
+    plan.strategy = AIGEN_STRATEGY_HASH_GROUP;
+    return plan;
+  }
   if (kind == AIGEN_PLAN_Q6) {
     /* Q6 keeps about 1.9% of the rows: a date range, a discount band and a
      * quantity bound, with one aggregate and no group. This is the plan shape

@@ -45,6 +45,8 @@ const char *aigen_strategy_name(aigen_strategy strategy) {
     return "pipelined";
   case AIGEN_STRATEGY_VEC4:
     return "vec4";
+  case AIGEN_STRATEGY_HASH_GROUP:
+    return "hash_group";
   }
   return "unknown";
 }
@@ -78,6 +80,10 @@ int aigen_strategy_parse(const char *name, aigen_strategy *out) {
   }
   if (strcmp(name, "vec4") == 0) {
     *out = AIGEN_STRATEGY_VEC4;
+    return 1;
+  }
+  if (strcmp(name, "hash_group") == 0) {
+    *out = AIGEN_STRATEGY_HASH_GROUP;
     return 1;
   }
   return 0;
@@ -180,6 +186,7 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
                                  size_t errlen) {
   uint32_t domain = 1;
   size_t index;
+  int open_domain = 0;
 
   if (plan == NULL || dataset == NULL || layout == NULL)
     return fail(err, errlen, "plan, dataset and layout are required");
@@ -232,8 +239,26 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
       return fail(err, errlen, "dataset has no group-key column");
     if (column->type != AIGEN_TYPE_I8)
       return fail(err, errlen, "group keys must be i8 columns");
-    if (key->values == NULL || key->value_count == 0 ||
-        key->value_count > 16)
+    if (key->value_count == 0) {
+      /* Open domain: only the hash strategy can group it, and the table lives
+       * in the kernel ABI (64 slots, one reserved as the empty marker). */
+      if (plan->strategy != AIGEN_STRATEGY_HASH_GROUP)
+        return fail(err, errlen,
+                    "a group key without a declared domain requires the "
+                    "hash_group strategy");
+      if (key->values != NULL)
+        return fail(err, errlen,
+                    "an open group key must not declare values");
+      open_domain = 1;
+      /* The key column still has to reach the layout: the kernel reads it. */
+      if (add_column(layout, dataset, key->column, err, errlen) != AIGEN_OK)
+        return AIGEN_INVALID;
+      continue;
+    }
+    if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP)
+      return fail(err, errlen,
+                  "hash_group is for open domains; this key declares values");
+    if (key->values == NULL || key->value_count > 16)
       return fail(err, errlen, "group key needs 1..16 declared values");
     /* Values must be distinct: a repeated value would give two codes for one
      * byte and make the group index ambiguous. */
@@ -257,6 +282,27 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
       return AIGEN_INVALID;
   }
 
+  if (open_domain) {
+    /* The table is the ABI array; one slot is the empty marker, and the
+     * branchless strategies need one more for discarded rows. */
+    if (plan->group_capacity == 0 || plan->group_capacity > AIGEN_MAX_GROUPS - 2)
+      return fail(err, errlen,
+                  "an open-domain plan needs a table capacity in 1..62");
+    if (plan->strategy == AIGEN_STRATEGY_MASKED_SIMD ||
+        plan->strategy == AIGEN_STRATEGY_PREFILTER ||
+        plan->strategy == AIGEN_STRATEGY_PIPELINED)
+      return fail(err, errlen,
+                  "this strategy has no open-domain implementation");
+    for (index = 0; index < plan->aggregate_count; ++index) {
+      const aigen_aggregate *aggregate = &plan->aggregates[index];
+      if (aggregate->kind == AIGEN_AGG_COUNT)
+        continue;
+      if (walk_expr(aggregate->value, layout, dataset, 0, err, errlen) !=
+          AIGEN_OK)
+        return AIGEN_INVALID;
+    }
+    return AIGEN_OK;
+  }
   if (plan->group_key_count == 0)
     domain = 1;
   if (plan->group_capacity < domain)
@@ -358,6 +404,17 @@ static double evaluate(const aigen_expr *expr, const aigen_column_layout *layout
   }
 }
 
+/* Pack up to four one-byte key columns into a table key. Zero is the empty
+ * marker, so a packed zero is remapped; collision with a real key is possible
+ * only if that key is 0xFFFFFFFF, which a byte string cannot produce. */
+uint32_t aigen_key_pack(const aigen_plan *plan, const unsigned char *bytes) {
+  uint32_t key = 0;
+  size_t index;
+  for (index = 0; index < plan->group_key_count; ++index)
+    key |= (uint32_t)bytes[index] << (8 * index);
+  return key == 0 ? 0xFFFFFFFFu : key;
+}
+
 /* Evaluate one predicate for one row, using the column's own type. */
 static int predicate_holds(const aigen_column *column,
                            const aigen_dataset *dataset,
@@ -390,6 +447,99 @@ static int predicate_holds(const aigen_column *column,
   return 0;
 }
 
+/* Open-domain reference: a linear-probed table over observed keys, exactly the
+ * semantics the generated kernel implements, then sorted by key. */
+static aigen_status reference_open(const aigen_plan *plan,
+                                   const aigen_dataset *dataset,
+                                   aigen_column_layout *layout,
+                                   aigen_result *out) {
+  uint32_t keys[AIGEN_MAX_GROUPS] = {0};
+  double sums[AIGEN_MAX_GROUPS][AIGEN_MAX_AGGREGATES] = {{0}};
+  uint64_t counts[AIGEN_MAX_GROUPS] = {0};
+  const uint32_t capacity = plan->group_capacity;
+  unsigned char key_bytes[AIGEN_MAX_GROUP_KEYS];
+  uint64_t row;
+
+  for (row = 0; row < dataset->rows; ++row) {
+    uint32_t key;
+    uint32_t slot;
+    size_t index;
+    int keep = 1;
+    for (index = 0; index < layout->predicate_count; ++index)
+      if (!predicate_holds(layout->columns[index], dataset,
+                           &plan->predicates[index], row)) {
+        keep = 0;
+        break;
+      }
+    if (!keep)
+      continue;
+    for (index = 0; index < plan->group_key_count; ++index) {
+      size_t column;
+      for (column = 0; column < layout->count; ++column)
+        if (strcmp(layout->columns[column]->name,
+                   plan->group_keys[index].column) == 0) {
+          key_bytes[index] =
+              ((const unsigned char *)
+                   aigen_column_bytes(dataset, layout->columns[column]))[row];
+          break;
+        }
+    }
+    key = aigen_key_pack(plan, key_bytes);
+    slot = key % capacity;
+    while (keys[slot] != 0 && keys[slot] != key)
+      slot = (slot + 1) % capacity;
+    if (keys[slot] == 0) {
+      keys[slot] = key;
+      counts[slot] = 0;
+      for (index = 0; index < AIGEN_MAX_AGGREGATES; ++index)
+        sums[slot][index] = 0.0;
+    }
+    counts[slot] += 1;
+    for (index = 0; index < plan->aggregate_count; ++index) {
+      const aigen_aggregate *aggregate = &plan->aggregates[index];
+      if (aggregate->kind == AIGEN_AGG_COUNT)
+        continue;
+      sums[slot][index] += evaluate(aggregate->value, layout, dataset, row);
+    }
+  }
+
+  out->group_count = 0;
+  out->grouped_rows = 0;
+  {
+    uint32_t slot;
+    for (slot = 0; slot < capacity; ++slot) {
+      aigen_group_result entry;
+      if (keys[slot] == 0)
+        continue;
+      memset(&entry, 0, sizeof entry);
+      entry.group = out->group_count;
+      entry.key = keys[slot];
+      entry.count = counts[slot];
+      memcpy(entry.sums, sums[slot], sizeof entry.sums);
+      out->rows[out->group_count++] = entry;
+      out->grouped_rows += counts[slot];
+    }
+  }
+  /* Canonical order: by key, so a digest does not depend on table layout, and
+   * the row index is the group number on both sides of the comparison. */
+  {
+    uint32_t left;
+    for (left = 0; left + 1 < out->group_count; ++left) {
+      uint32_t right;
+      for (right = left + 1; right < out->group_count; ++right) {
+        if (out->rows[right].key < out->rows[left].key) {
+          aigen_group_result swap = out->rows[left];
+          out->rows[left] = out->rows[right];
+          out->rows[right] = swap;
+        }
+      }
+    }
+    for (left = 0; left < out->group_count; ++left)
+      out->rows[left].group = left;
+  }
+  return AIGEN_OK;
+}
+
 aigen_status aigen_reference_run(const aigen_plan *plan,
                                  const aigen_dataset *dataset,
                                  aigen_result *out, char *err, size_t errlen) {
@@ -405,6 +555,8 @@ aigen_status aigen_reference_run(const aigen_plan *plan,
   status = aigen_plan_validate(plan, dataset, &layout, err, errlen);
   if (status != AIGEN_OK)
     return status;
+  if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP)
+    return reference_open(plan, dataset, &layout, out);
 
   for (row = 0; row < dataset->rows; ++row) {
     uint32_t group;
@@ -462,6 +614,7 @@ aigen_status aigen_reference_run(const aigen_plan *plan,
         continue;
       if (write != read)
         out->rows[write] = out->rows[read];
+      out->rows[write].key = out->rows[write].group;
       write += 1;
     }
     out->group_count = write;
@@ -479,6 +632,7 @@ int aigen_result_close(const aigen_result *a, const aigen_result *b,
     return 0;
   for (index = 0; index < a->group_count; ++index) {
     if (a->rows[index].group != b->rows[index].group ||
+        a->rows[index].key != b->rows[index].key ||
         a->rows[index].count != b->rows[index].count)
       return 0;
     for (slot = 0; slot < AIGEN_MAX_AGGREGATES; ++slot) {
@@ -514,6 +668,8 @@ uint64_t aigen_result_digest(const aigen_result *result) {
   for (index = 0; index < result->group_count; ++index) {
     hash = fnv1a64(hash, &result->rows[index].group,
                    sizeof result->rows[index].group);
+    hash = fnv1a64(hash, &result->rows[index].key,
+                   sizeof result->rows[index].key);
     hash = fnv1a64(hash, &result->rows[index].count,
                    sizeof result->rows[index].count);
     hash = fnv1a64(hash, result->rows[index].sums,

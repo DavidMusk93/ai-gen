@@ -112,7 +112,9 @@ typedef struct {
  * counted in `ungrouped` by the reference aggregator. */
 typedef struct {
   const char *column;
-  const char *values; /* e.g. "F" or "ANR" */
+  /* Declared domain: the byte values this key may take. NULL with value_count
+   * == 0 declares an *open* domain, which requires the hash strategy. */
+  const char *values;
   size_t value_count;
 } aigen_group_key;
 
@@ -146,7 +148,12 @@ typedef enum {
    * update sums[slot][0..3] with a single unaligned load/add/store, then handle
    * any remaining aggregates scalar. Targets the accumulator traffic the cost
    * split says dominates: four RMWs become one. */
-  AIGEN_STRATEGY_VEC4 = 7
+  AIGEN_STRATEGY_VEC4 = 7,
+  /* Open-domain grouping: the group keys declare no domain, so the kernel packs
+   * them into a 32-bit key and linear-probes a table held in the ABI struct.
+   * This is the boundary case -- the closed-domain strategies get their speed
+   * from knowing the domain at compile time. */
+  AIGEN_STRATEGY_HASH_GROUP = 8
 } aigen_strategy;
 
 const char *aigen_strategy_name(aigen_strategy strategy);
@@ -188,6 +195,9 @@ typedef struct {
 
 typedef struct {
   uint32_t group;
+  /* Canonical key of the group: the closed-domain index, or the packed key for
+   * an open domain. Results are compared and digested in key order. */
+  uint32_t key;
   uint64_t count;
   double sums[AIGEN_MAX_AGGREGATES]; /* AVG slots hold the sum; divide by count */
 } aigen_group_result;

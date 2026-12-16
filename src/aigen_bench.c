@@ -83,6 +83,9 @@ static void result_from_io(const aigen_kernel_io *io, const aigen_plan *plan,
     if (io->seen[group] == 0)
       continue;
     out->rows[write].group = group;
+    out->rows[write].key = plan->strategy == AIGEN_STRATEGY_HASH_GROUP
+                                ? io->keys[group]
+                                : group;
     out->rows[write].count = io->counts[group];
     out->grouped_rows += io->counts[group];
     for (slot = 0; slot < AIGEN_MAX_AGGREGATES; ++slot)
@@ -90,6 +93,27 @@ static void result_from_io(const aigen_kernel_io *io, const aigen_plan *plan,
     write += 1;
   }
   out->group_count = write;
+  /* Open-domain tables return groups in probe order; sort by key so the digest
+   * and the comparison do not depend on table layout. A closed-domain result is
+   * already in key order, and its group field is the declared index. */
+  if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP) {
+    uint32_t left;
+    for (left = 0; left + 1 < out->group_count; ++left) {
+      uint32_t right;
+      for (right = left + 1; right < out->group_count; ++right)
+        if (out->rows[right].key < out->rows[left].key) {
+          aigen_group_result swap = out->rows[left];
+          out->rows[left] = out->rows[right];
+          out->rows[right] = swap;
+        }
+    }
+    /* Canonical numbering: after sorting by key, the row index is the group. */
+    {
+      uint32_t row_index;
+      for (row_index = 0; row_index < out->group_count; ++row_index)
+        out->rows[row_index].group = row_index;
+    }
+  }
 }
 
 static int cmp_u64(const void *a, const void *b) {
@@ -255,10 +279,31 @@ int main(int argc, char **argv) {
               oracle.rows[group].sums[0]);
   }
   if (!compare_results(&oracle, &jitted, 1e-9)) {
+    uint32_t mismatch_index;
     fprintf(stderr,
             "MISMATCH: oracle groups=%u rows=%llu, kernel groups=%u rows=%llu\n",
             oracle.group_count, (unsigned long long)oracle.grouped_rows,
             jitted.group_count, (unsigned long long)jitted.grouped_rows);
+    for (mismatch_index = 0;
+         mismatch_index < oracle.group_count &&
+         mismatch_index < jitted.group_count; ++mismatch_index) {
+      const aigen_group_result *left = &oracle.rows[mismatch_index];
+      const aigen_group_result *right = &jitted.rows[mismatch_index];
+      if (left->group != right->group || left->key != right->key ||
+          left->count != right->count ||
+          left->sums[0] != right->sums[0] ||
+          left->sums[1] != right->sums[1]) {
+        fprintf(stderr,
+                "  row %u: oracle group=%u key=%u count=%llu sums=[%.3f,%.3f] "
+                "vs kernel group=%u key=%u count=%llu sums=[%.3f,%.3f]\n",
+                mismatch_index, left->group, left->key,
+                (unsigned long long)left->count, left->sums[0], left->sums[1],
+                right->group, right->key,
+                (unsigned long long)right->count, right->sums[0],
+                right->sums[1]);
+        break;
+      }
+    }
     jitkit_destroy(engine, NULL, err, sizeof err);
     aigen_dataset_close(&dataset);
     return 3;
