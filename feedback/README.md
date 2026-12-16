@@ -36,4 +36,5 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0005](0005-vec4-and-margin-rule.md)              | vec4: the cost split named the bottleneck, the candidate that attacked it won  | done   |
 | [0006](0006-per-plan-decisions-and-plan-space.md) | Decisions are per plan; broadening the plan space found a 41.7% win            | done   |
 | [0007](0007-open-domain-and-the-moat.md)          | Open-domain grouping works, and the closed domain turns out not to be the moat | done   |
-| [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4 closes the open-domain gap, and the domain costs ±4%                 | done   |
+| [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4 closes the open-domain gap, and the domain costs +-4%                | done   |
+| [0009](0009-block-pruning-and-layout.md)          | Block pruning pays 1.7x on clustered data and nothing on unclustered           | done   |

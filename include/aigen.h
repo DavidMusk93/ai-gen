@@ -28,8 +28,8 @@ typedef enum {
   AIGEN_MISMATCH = 6
 } aigen_status;
 
-/* The dataset is an mmap'able columnar file: a header, one descriptor per
- * column, then 64-byte aligned payloads. See docs/dataset-format.md. */
+/* ---------------------------------------------------------------- dataset */
+
 typedef enum {
   AIGEN_TYPE_F64 = 1,
   AIGEN_TYPE_I32 = 2,
@@ -65,11 +65,25 @@ aigen_status aigen_dataset_open(const char *path, aigen_dataset *out,
                                 char *err, size_t errlen);
 void aigen_dataset_close(aigen_dataset *dataset);
 
-/* Locate a column by name. Returns NULL when it is absent. */
 const aigen_column *aigen_dataset_column(const aigen_dataset *dataset,
                                          const char *name);
 const void *aigen_column_bytes(const aigen_dataset *dataset,
                                const aigen_column *column);
+
+/* Per-block bounds for one column, built at load time: the manifest a columnar
+ * engine ships with the data. `mins`/`maxs` are element_size * block_count bytes
+ * cast to the column's type. Free with aigen_block_bounds_free. */
+typedef struct {
+  void *mins;
+  void *maxs;
+  size_t block_count;
+  size_t block_size;
+} aigen_block_bounds;
+
+int aigen_dataset_block_bounds(const aigen_dataset *dataset,
+                               const aigen_column *column, size_t block_size,
+                               aigen_block_bounds *out);
+void aigen_block_bounds_free(aigen_block_bounds *bounds);
 
 /* ---------------------------------------------------------------- the plan */
 
@@ -79,10 +93,8 @@ typedef enum {
   AIGEN_AGG_AVG = 3
 } aigen_aggregate_kind;
 
-/* A small expression tree over dataset columns. It exists so a plan can say
- * `sum(price * (1 - discount))` without the generator learning SQL: the tree
- * is the plan's whole arithmetic surface, and an unsupported node is refused
- * during validation rather than during codegen. */
+/* A small expression tree over dataset columns, so a plan can say
+ * `sum(price * (1 - discount))` without the generator learning SQL. */
 typedef enum {
   AIGEN_EXPR_COLUMN = 1,
   AIGEN_EXPR_CONST = 2,
@@ -107,64 +119,13 @@ typedef struct {
 
 /* A group key is an i8 column plus the byte values it may take. The position of
  * a value in `values` is its code, so the group index is
- * code[0] + domain[0] * code[1] + ... -- a tight, cache-sized table instead of a
- * 256-way scatter. A row whose key is not in `values` is not a group and is
- * counted in `ungrouped` by the reference aggregator. */
+ * code[0] + domain[0] * code[1] + ... A key with value_count == 0 declares an
+ * *open* domain, which the hash strategies handle by packing and probing. */
 typedef struct {
   const char *column;
-  /* Declared domain: the byte values this key may take. NULL with value_count
-   * == 0 declares an *open* domain, which requires the hash strategy. */
   const char *values;
   size_t value_count;
 } aigen_group_key;
-
-/* Code generation strategies. Each one is a real candidate, not a knob for its
- * own sake: the auto-bench tool compiles them all against the same plan and
- * dataset and the receipt decides which one ships. */
-typedef enum {
-  /* One row per iteration, branch out of the row on a failed predicate or an
-   * out-of-domain key. */
-  AIGEN_STRATEGY_SCALAR = 1,
-  /* One row per iteration, no branch on row data: predicates and invalid keys
-   * are turned into selects that write into a discarded slot. */
-  AIGEN_STRATEGY_BRANCHLESS = 2,
-  /* Four rows per iteration, branchless accumulation, loop bound guarded so a
-   * tail cannot read past the last row. */
-  AIGEN_STRATEGY_UNROLL4 = 3,
-  /* Four rows per iteration as a vector of group indices, then one masked
-   * accumulation per group: no scatter, but the work is proportional to
-   * capacity x aggregates per four rows instead of aggregates per row. */
-  AIGEN_STRATEGY_MASKED_SIMD = 4,
-  /* Two passes per chunk: compact surviving (row, group) pairs into a stack
-   * buffer, then accumulate densely with no predicate and no group computation.
-   * The 20-25% the branchless strategies spend on discarded rows is the target;
-   * at high filter selectivity the compaction itself is the cost. */
-  AIGEN_STRATEGY_PREFILTER = 5,
-  /* Two accumulator blocks, alternating by row parity, merged at the end. Rows
-   * that share a group otherwise form one store-to-load chain; two blocks put
-   * two iterations between a store and the load that depends on it. */
-  AIGEN_STRATEGY_PIPELINED = 6,
-  /* Pack the first four aggregate values of a row into one <4 x double> and
-   * update sums[slot][0..3] with a single unaligned load/add/store, then handle
-   * any remaining aggregates scalar. Targets the accumulator traffic the cost
-   * split says dominates: four RMWs become one. */
-  AIGEN_STRATEGY_VEC4 = 7,
-  /* Open-domain grouping: the group keys declare no domain, so the kernel packs
-   * them into a 32-bit key and linear-probes a table held in the ABI struct.
-   * This is the boundary case -- the closed-domain strategies get their speed
-   * from knowing the domain at compile time. */
-  AIGEN_STRATEGY_HASH_GROUP = 8,
-  /* Open-domain grouping with the vector accumulator: identical probing, one
-   * <4 x double> RMW for the first four aggregates instead of four scalar ones.
-   * Without it, a measured "hashing overhead" is really a missing vec4. */
-  AIGEN_STRATEGY_HASH_VEC4 = 9
-} aigen_strategy;
-
-const char *aigen_strategy_name(aigen_strategy strategy);
-/* True for the open-domain strategies: they group by packed key, so results are
- * canonicalised by key rather than by declared index. */
-int aigen_strategy_is_hash(aigen_strategy strategy);
-int aigen_strategy_parse(const char *name, aigen_strategy *out);
 
 typedef enum {
   AIGEN_CMP_LE = 1,
@@ -175,14 +136,33 @@ typedef enum {
 } aigen_comparison;
 
 /* One predicate on one column. Integer columns compare against `value_int`,
- * f64 columns against `value_f64`; keeping both fields explicit means the plan
- * cannot silently compare a double as a truncated integer. */
+ * f64 columns against `value_f64`; keeping both explicit means a plan cannot
+ * silently compare a double as a truncated integer. */
 typedef struct {
   const char *column;
   aigen_comparison op;
   int64_t value_int;
   double value_f64;
 } aigen_predicate;
+
+/* Code generation strategies. Each is a candidate the auto-bench measures. */
+typedef enum {
+  AIGEN_STRATEGY_SCALAR = 1,
+  AIGEN_STRATEGY_BRANCHLESS = 2,
+  AIGEN_STRATEGY_UNROLL4 = 3,
+  AIGEN_STRATEGY_MASKED_SIMD = 4,
+  AIGEN_STRATEGY_PREFILTER = 5,
+  AIGEN_STRATEGY_PIPELINED = 6,
+  AIGEN_STRATEGY_VEC4 = 7,
+  AIGEN_STRATEGY_HASH_GROUP = 8,
+  AIGEN_STRATEGY_HASH_VEC4 = 9
+} aigen_strategy;
+
+const char *aigen_strategy_name(aigen_strategy strategy);
+/* True for the open-domain strategies: they group by packed key, so results are
+ * canonicalised by key rather than by declared index. */
+int aigen_strategy_is_hash(aigen_strategy strategy);
+int aigen_strategy_parse(const char *name, aigen_strategy *out);
 
 /* A plan: predicates, group keys and aggregates. All predicates are conjunctive;
  * a plan with no group keys produces one group (a plain aggregate). */
@@ -193,10 +173,11 @@ typedef struct {
   size_t group_key_count;
   aigen_aggregate aggregates[AIGEN_MAX_AGGREGATES];
   size_t aggregate_count;
-  /* Declared size of the group domain: code[0] + domain[0] * code[1] + ... must
-   * stay below it. A wrong value is a plan error, not a codegen surprise. */
+  /* Declared size of the group domain (closed) or of the hash table (open). */
   uint32_t group_capacity;
-  /* How the generator lays the row loop out. */
+  /* Emit a block-level prune in front of the row loop: a block whose bounds
+   * cannot satisfy a predicate is skipped without touching its rows. */
+  int block_skip;
   aigen_strategy strategy;
 } aigen_plan;
 
@@ -216,15 +197,28 @@ typedef struct {
   aigen_group_result rows[AIGEN_MAX_GROUPS];
 } aigen_result;
 
-/* Column order the generated kernel receives: the filter column first, then
- * every column referenced by group keys and aggregate expressions in first-use
- * order. The generator and the harness both take it from here. */
+/* Column order the generated kernel receives: predicates first (in plan order),
+ * then group keys and aggregate columns in first-use order. */
 typedef struct {
   const aigen_column *columns[AIGEN_MAX_COLUMNS];
   size_t count;
-  /* columns[0 .. predicate_count-1] are the predicate columns, in plan order. */
   size_t predicate_count;
 } aigen_column_layout;
+
+/* Fraction of blocks whose [min,max] can satisfy one predicate. This is the
+ * quantity that decides whether block pruning can pay: a predicate with uniform
+ * values passes every block, and an AND with such a predicate leaves nothing to
+ * skip. */
+typedef struct {
+  size_t blocks;
+  size_t blocks_may_match;
+} aigen_block_selectivity;
+
+int aigen_block_selectivity_of(const aigen_dataset *dataset,
+                               const aigen_column *column,
+                               const aigen_predicate *predicate,
+                               size_t block_size,
+                               aigen_block_selectivity *out);
 
 /* Validate a plan against a dataset and produce the column layout. */
 aigen_status aigen_plan_validate(const aigen_plan *plan,
@@ -232,33 +226,32 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
                                  aigen_column_layout *layout, char *err,
                                  size_t errlen);
 
-/* Map one row's key bytes to its group index, or UINT32_MAX when a key value is
- * outside the declared domain. Exposed so the reference aggregator and the
- * generator share one definition. */
+/* Map one row's declared key bytes to its group index, or UINT32_MAX when a key
+ * value is outside the domain. */
 uint32_t aigen_group_index(const aigen_plan *plan, const unsigned char *bytes);
+
+/* Pack open-domain key bytes into a table key (0 is reserved as "empty"). */
+uint32_t aigen_key_pack(const aigen_plan *plan, const unsigned char *bytes);
 
 /* ------------------------------------------------------------- reference */
 
-/* Plain C aggregator over the same plan and dataset. It is the oracle: the
- * generated kernel must produce the same numbers, and a benchmark that cannot
- * show that is not a measurement. */
+/* Plain C aggregator over the same plan and dataset: the oracle the generated
+ * kernel must match before any timer starts. */
 aigen_status aigen_reference_run(const aigen_plan *plan,
                                  const aigen_dataset *dataset,
                                  aigen_result *out, char *err, size_t errlen);
 
-/* Do two results agree? Group set and counts must match exactly; sums are
+/* Do two results agree? Group set, keys and counts must match exactly; sums are
  * compared with a relative tolerance because a vectorized summation is allowed
- * to reassociate -- a bit-identical digest is the wrong gate for that, and
- * requiring it would reject a correct candidate for being written differently. */
+ * to reassociate. */
 int aigen_result_close(const aigen_result *a, const aigen_result *b,
                        double relative_tolerance);
 
-/* FNV-1a 64 over the result's canonical byte form (group_count + per-group
- * count and sums), for cross-engine digests. */
+/* FNV-1a 64 over the result's canonical byte form. */
 uint64_t aigen_result_digest(const aigen_result *result);
 
-/* Name of an aggregate/expression node, for reports and refusals. */
 const char *aigen_aggregate_name(aigen_aggregate_kind kind);
+const char *aigen_comparison_name(aigen_comparison op);
 const char *aigen_expr_name(aigen_expr_kind kind);
 
 #ifdef __cplusplus

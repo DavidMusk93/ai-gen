@@ -164,6 +164,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0006-per-plan-decisions-and-plan-space.md \
        feedback/0007-open-domain-and-the-moat.md \
        feedback/0008-hash-vec4-and-domain-cost.md \
+       feedback/0009-block-pruning-and-layout.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

@@ -182,6 +182,172 @@ const aigen_column *aigen_dataset_column(const aigen_dataset *dataset,
   return NULL;
 }
 
+/* Block bounds: one (min, max) pair per block, computed by one pass over the
+ * column. This is the manifest a columnar engine would ship with the data; here
+ * it is built at load time so the timed region stays a pure scan. */
+int aigen_dataset_block_bounds(const aigen_dataset *dataset,
+                               const aigen_column *column, size_t block_size,
+                               aigen_block_bounds *out) {
+  const size_t blocks =
+      dataset != NULL && block_size != 0
+          ? (size_t)((dataset->rows + block_size - 1) / block_size)
+          : 0;
+  const void *bytes;
+  size_t block;
+
+  if (dataset == NULL || column == NULL || out == NULL || blocks == 0)
+    return 0;
+  if (column->type != AIGEN_TYPE_F64 && column->type != AIGEN_TYPE_I32)
+    return 0;
+  memset(out, 0, sizeof *out);
+  bytes = aigen_column_bytes(dataset, column);
+  out->block_count = blocks;
+  out->block_size = block_size;
+  if (column->type == AIGEN_TYPE_F64) {
+    double *mins = malloc(blocks * sizeof *mins);
+    double *maxs = malloc(blocks * sizeof *maxs);
+    const double *values = bytes;
+    if (mins == NULL || maxs == NULL) {
+      free(mins);
+      free(maxs);
+      return 0;
+    }
+    for (block = 0; block < blocks; ++block) {
+      const size_t first = block * block_size;
+      const size_t last = first + block_size <= dataset->rows
+                              ? first + block_size
+                              : (size_t)dataset->rows;
+      double low = values[first];
+      double high = values[first];
+      size_t row;
+      for (row = first + 1; row < last; ++row) {
+        if (values[row] < low)
+          low = values[row];
+        if (values[row] > high)
+          high = values[row];
+      }
+      mins[block] = low;
+      maxs[block] = high;
+    }
+    out->mins = mins;
+    out->maxs = maxs;
+    return 1;
+  }
+  {
+    int32_t *mins = malloc(blocks * sizeof *mins);
+    int32_t *maxs = malloc(blocks * sizeof *maxs);
+    const int32_t *values = bytes;
+    if (mins == NULL || maxs == NULL) {
+      free(mins);
+      free(maxs);
+      return 0;
+    }
+    for (block = 0; block < blocks; ++block) {
+      const size_t first = block * block_size;
+      const size_t last = first + block_size <= dataset->rows
+                              ? first + block_size
+                              : (size_t)dataset->rows;
+      int32_t low = values[first];
+      int32_t high = values[first];
+      size_t row;
+      for (row = first + 1; row < last; ++row) {
+        if (values[row] < low)
+          low = values[row];
+        if (values[row] > high)
+          high = values[row];
+      }
+      mins[block] = low;
+      maxs[block] = high;
+    }
+    out->mins = mins;
+    out->maxs = maxs;
+    return 1;
+  }
+}
+
+int aigen_block_selectivity_of(const aigen_dataset *dataset,
+                               const aigen_column *column,
+                               const aigen_predicate *predicate,
+                               size_t block_size,
+                               aigen_block_selectivity *out) {
+  aigen_block_bounds bounds;
+  size_t block;
+
+  if (out == NULL)
+    return 0;
+  out->blocks = 0;
+  out->blocks_may_match = 0;
+  if (!aigen_dataset_block_bounds(dataset, column, block_size, &bounds))
+    return 0;
+  out->blocks = bounds.block_count;
+  for (block = 0; block < bounds.block_count; ++block) {
+    if (column->type == AIGEN_TYPE_F64) {
+      const double low = ((const double *)bounds.mins)[block];
+      const double high = ((const double *)bounds.maxs)[block];
+      const double bound = predicate->value_f64;
+      switch (predicate->op) {
+      case AIGEN_CMP_LE:
+        if (low > bound)
+          continue;
+        break;
+      case AIGEN_CMP_LT:
+        if (low >= bound)
+          continue;
+        break;
+      case AIGEN_CMP_GE:
+        if (high < bound)
+          continue;
+        break;
+      case AIGEN_CMP_GT:
+        if (high <= bound)
+          continue;
+        break;
+      default:
+        if (high < bound || low > bound)
+          continue;
+        break;
+      }
+    } else {
+      const int32_t low = ((const int32_t *)bounds.mins)[block];
+      const int32_t high = ((const int32_t *)bounds.maxs)[block];
+      const int64_t bound = predicate->value_int;
+      switch (predicate->op) {
+      case AIGEN_CMP_LE:
+        if ((int64_t)low > bound)
+          continue;
+        break;
+      case AIGEN_CMP_LT:
+        if ((int64_t)low >= bound)
+          continue;
+        break;
+      case AIGEN_CMP_GE:
+        if ((int64_t)high < bound)
+          continue;
+        break;
+      case AIGEN_CMP_GT:
+        if ((int64_t)high <= bound)
+          continue;
+        break;
+      default:
+        if ((int64_t)high < bound || (int64_t)low > bound)
+          continue;
+        break;
+      }
+    }
+    out->blocks_may_match += 1;
+  }
+  aigen_block_bounds_free(&bounds);
+  return 1;
+}
+
+void aigen_block_bounds_free(aigen_block_bounds *bounds) {
+  if (bounds == NULL)
+    return;
+  free(bounds->mins);
+  free(bounds->maxs);
+  memset(bounds, 0, sizeof *bounds);
+}
+
 const void *aigen_column_bytes(const aigen_dataset *dataset,
                                const aigen_column *column) {
   if (dataset == NULL || column == NULL || dataset->mapping == NULL)

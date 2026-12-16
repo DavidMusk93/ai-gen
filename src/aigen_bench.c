@@ -134,6 +134,8 @@ int main(int argc, char **argv) {
   aigen_result oracle;
   aigen_result jitted;
   aigen_kernel_io io;
+  aigen_block_bounds bounds[AIGEN_MAX_COLUMNS];
+  size_t bounds_used = 0;
   jitkit_config config;
   jitkit_engine *engine = NULL;
   jitkit_ledger ledger;
@@ -188,6 +190,10 @@ int main(int argc, char **argv) {
   }
   plan = aigen_plan_build(plan_kind);
   plan.strategy = strategy;
+  /* Measurement knob: force block pruning on or off for any plan, so its value
+   * can be priced without inventing a second plan kind per query. */
+  if (getenv("AIGEN_BLOCK_SKIP") != NULL)
+    plan.block_skip = atoi(getenv("AIGEN_BLOCK_SKIP")) != 0;
   if (aigen_plan_validate(&plan, &dataset, &layout, err, sizeof err) !=
       AIGEN_OK) {
     fprintf(stderr, "plan: %s\n", err);
@@ -263,6 +269,20 @@ int main(int argc, char **argv) {
   io.column_count = (int32_t)layout.count;
   for (index = 0; index < layout.count; ++index)
     io.columns[index] = aigen_column_bytes(&dataset, layout.columns[index]);
+  /* Block bounds are part of the load, not the measurement: the timed region
+   * only reads them. */
+  memset(bounds, 0, sizeof bounds);
+  io.block_size = 1024;
+  for (index = 0; index < layout.predicate_count; ++index) {
+    if (aigen_dataset_block_bounds(&dataset, layout.columns[index],
+                                   (size_t)io.block_size,
+                                   &bounds[bounds_used])) {
+      io.block_mins[index] = bounds[bounds_used].mins;
+      io.block_maxs[index] = bounds[bounds_used].maxs;
+      io.block_count = (int64_t)bounds[bounds_used].block_count;
+      bounds_used += 1;
+    }
+  }
   kernel(&io);
   result_from_io(&io, &plan, &jitted);
   if (getenv("AIGEN_DEBUG") != NULL) {
@@ -388,6 +408,103 @@ int main(int argc, char **argv) {
       status = 1;
     }
   }
+  if (getenv("AIGEN_BLOCK_STATS") != NULL) {
+    size_t predicate_index;
+    aigen_block_bounds first_bounds;
+    int have_bounds = 0;
+    for (predicate_index = 0; predicate_index < layout.predicate_count;
+         ++predicate_index) {
+      aigen_block_selectivity stats;
+      if (aigen_block_selectivity_of(&dataset, layout.columns[predicate_index],
+                                     &plan.predicates[predicate_index],
+                                     (size_t)io.block_size, &stats))
+        fprintf(stderr, "block-stats %s %s: %zu of %zu blocks (%.1f%%)\n",
+                layout.columns[predicate_index]->name,
+                aigen_comparison_name(plan.predicates[predicate_index].op),
+                stats.blocks_may_match, stats.blocks,
+                stats.blocks ? 100.0 * (double)stats.blocks_may_match /
+                                   (double)stats.blocks
+                             : 0.0);
+    }
+    /* The conjunction is what the kernel evaluates: a predicate that passes
+     * every block on its own can still be neutralised by its partner. */
+    if (layout.predicate_count > 0 &&
+        aigen_dataset_block_bounds(&dataset, layout.columns[0],
+                                   (size_t)io.block_size, &first_bounds)) {
+      size_t block;
+      size_t pass = 0;
+      have_bounds = 1;
+      for (block = 0; block < first_bounds.block_count; ++block) {
+        int may = 1;
+        size_t predicate_index;
+        for (predicate_index = 0; predicate_index < layout.predicate_count;
+             ++predicate_index) {
+          aigen_block_bounds bounds;
+          if (!aigen_dataset_block_bounds(&dataset,
+                                          layout.columns[predicate_index],
+                                          (size_t)io.block_size, &bounds))
+            continue;
+          if (layout.columns[predicate_index]->type == AIGEN_TYPE_F64) {
+            const double low = ((const double *)bounds.mins)[block];
+            const double high = ((const double *)bounds.maxs)[block];
+            const double bound = plan.predicates[predicate_index].value_f64;
+            switch (plan.predicates[predicate_index].op) {
+            case AIGEN_CMP_LE:
+              may = may && low <= bound;
+              break;
+            case AIGEN_CMP_LT:
+              may = may && low < bound;
+              break;
+            case AIGEN_CMP_GE:
+              may = may && high >= bound;
+              break;
+            case AIGEN_CMP_GT:
+              may = may && high > bound;
+              break;
+            default:
+              may = may && high >= bound && low <= bound;
+              break;
+            }
+          } else {
+            const int32_t low = ((const int32_t *)bounds.mins)[block];
+            const int32_t high = ((const int32_t *)bounds.maxs)[block];
+            const int64_t bound = plan.predicates[predicate_index].value_int;
+            switch (plan.predicates[predicate_index].op) {
+            case AIGEN_CMP_LE:
+              may = may && (int64_t)low <= bound;
+              break;
+            case AIGEN_CMP_LT:
+              may = may && (int64_t)low < bound;
+              break;
+            case AIGEN_CMP_GE:
+              may = may && (int64_t)high >= bound;
+              break;
+            case AIGEN_CMP_GT:
+              may = may && (int64_t)high > bound;
+              break;
+            default:
+              may = may && (int64_t)high >= bound && (int64_t)low <= bound;
+              break;
+            }
+          }
+          aigen_block_bounds_free(&bounds);
+          if (!may)
+            break;
+        }
+        if (may)
+          pass += 1;
+      }
+      fprintf(stderr, "block-stats conjunction: %zu of %zu blocks (%.1f%%)\n",
+              pass, first_bounds.block_count,
+              first_bounds.block_count
+                  ? 100.0 * (double)pass / (double)first_bounds.block_count
+                  : 0.0);
+    }
+    if (have_bounds)
+      aigen_block_bounds_free(&first_bounds);
+  }
+  for (index = 0; index < bounds_used; ++index)
+    aigen_block_bounds_free(&bounds[index]);
   aigen_dataset_close(&dataset);
   return status;
 }

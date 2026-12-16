@@ -22,6 +22,13 @@ typedef struct {
   int64_t rows;
   int64_t column_count;
   const void *columns[AIGEN_MAX_COLUMNS];
+  /* Per-block bounds for block pruning, aligned with columns[]. Built by the
+   * harness at load time (outside the timed region), exactly as a columnar
+   * engine prepares manifests. NULL disables pruning for that column. */
+  int64_t block_size;
+  int64_t block_count;
+  const void *block_mins[AIGEN_MAX_COLUMNS];
+  const void *block_maxs[AIGEN_MAX_COLUMNS];
 
   /* outputs */
   uint32_t group_count;

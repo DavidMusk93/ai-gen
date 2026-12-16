@@ -37,10 +37,20 @@ typedef enum {
   /* The same three keys as q1x, declared as an *open* domain: the generator
    * cannot index a group, it must pack a key and hash. This is the boundary
    * case for the closed-domain advantage. */
-  AIGEN_PLAN_Q1X_OPEN = 5
+  AIGEN_PLAN_Q1X_OPEN = 5,
+  /* A heavy multi-expression aggregate over the same selective predicate, with
+   * block pruning enabled: the scan cost is replaced by a few block tests, so
+   * the arithmetic is what the measurement sees. */
+  AIGEN_PLAN_Q6_WIDE = 6,
+  /* The same query without block pruning, so the grid can price pruning. */
+  AIGEN_PLAN_Q6_WIDE_NOPRUNE = 7,
+  /* The q1 aggregate shape behind a single narrow date range: the predicate is
+   * cluster-aligned with the row order, which is the case where block pruning
+   * has something to skip. */
+  AIGEN_PLAN_Q1_DATE = 8
 } aigen_plan_kind;
 
-#define AIGEN_PLAN_KIND_COUNT 6
+#define AIGEN_PLAN_KIND_COUNT 9
 
 const char *aigen_plan_kind_name(aigen_plan_kind kind);
 

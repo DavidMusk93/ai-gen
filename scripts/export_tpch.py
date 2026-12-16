@@ -66,7 +66,7 @@ def plan_layout(rows):
     return payload_offset, offsets, cursor
 
 
-def export_binary(con, path, rows, chunk_rows=200000):
+def export_binary(con, path, rows, chunk_rows=200000, cluster=None):
     """Stream one column at a time into the container.
 
     SF1 has 6,001,215 rows; materialising every column as Python objects costs
@@ -89,7 +89,11 @@ def export_binary(con, path, rows, chunk_rows=200000):
         out.truncate(total)
 
         for index, (name, expr, kind) in enumerate(COLUMNS):
-            cursor = con.execute(f"SELECT {expr} FROM lineitem")
+            # A clustered layout is a data decision, not a query decision: the
+            # engine that ships per-block bounds expects the rows to arrive in
+            # an order where those bounds are worth having.
+            order = f" ORDER BY {cluster}" if cluster else ""
+            cursor = con.execute(f"SELECT {expr} FROM lineitem{order}")
             written = 0
             out.seek(offsets[index])
             while True:
@@ -126,11 +130,13 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--parquet")
     parser.add_argument("--database", default=":memory:")
+    parser.add_argument("--cluster", default=None,
+                        help="ORDER BY this column in every column export")
     args = parser.parse_args()
 
     con = duckdb.connect(args.database)
     rows = load_table(con, args.scale)
-    total = export_binary(con, args.out, rows)
+    total = export_binary(con, args.out, rows, cluster=args.cluster)
     message = f"binary: {args.out} rows={rows} bytes={total[1]}"
     if args.parquet:
         export_parquet(con, args.parquet)

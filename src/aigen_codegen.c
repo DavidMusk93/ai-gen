@@ -964,6 +964,205 @@ static void emit_loop_hash(Generator *g) {
   LLVMPositionBuilderAtEnd(g->builder, done);
 }
 
+/* ---- block pruning -------------------------------------------------------
+ *
+ * A columnar engine ships per-block bounds with its data; the harness builds the
+ * same manifest at load time. The generator emits a block loop in front of the
+ * row loop: a block whose bounds cannot satisfy a predicate is skipped without
+ * touching any of its rows. The row-level predicate is still evaluated inside a
+ * surviving block -- pruning is an optimisation, never a correctness shortcut.
+ */
+
+/* "This block may contain a matching row for predicate i." Null metadata means
+ * unknown, which must mean "may match". */
+static LLVMValueRef emit_block_may_match(Generator *g, size_t predicate_index,
+                                         LLVMValueRef block) {
+  const aigen_predicate *predicate = &g->plan->predicates[predicate_index];
+  const aigen_column *column = g->layout->columns[predicate_index];
+  const size_t mins_offset = offsetof(aigen_kernel_io, block_mins);
+  const size_t maxs_offset = offsetof(aigen_kernel_io, block_maxs);
+  LLVMValueRef mins_slot =
+      field_ptr(g, mins_offset + predicate_index * sizeof(void *));
+  LLVMValueRef maxs_slot =
+      field_ptr(g, maxs_offset + predicate_index * sizeof(void *));
+  LLVMValueRef mins = LLVMBuildLoad2(
+      g->builder, LLVMPointerType(type_i8(g), 0), mins_slot, "mins");
+  LLVMValueRef maxs = LLVMBuildLoad2(
+      g->builder, LLVMPointerType(type_i8(g), 0), maxs_slot, "maxs");
+  LLVMValueRef result;
+
+  if (column->type == AIGEN_TYPE_F64) {
+    LLVMValueRef min_pointer = LLVMBuildInBoundsGEP2(
+        g->builder, type_f64(g),
+        LLVMBuildBitCast(g->builder, mins, LLVMPointerType(type_f64(g), 0), ""),
+        &block, 1, "");
+    LLVMValueRef max_pointer = LLVMBuildInBoundsGEP2(
+        g->builder, type_f64(g),
+        LLVMBuildBitCast(g->builder, maxs, LLVMPointerType(type_f64(g), 0), ""),
+        &block, 1, "");
+    LLVMValueRef low = LLVMBuildLoad2(g->builder, type_f64(g), min_pointer, "");
+    LLVMValueRef high = LLVMBuildLoad2(g->builder, type_f64(g), max_pointer, "");
+    LLVMValueRef bound = const_f64(g, predicate->value_f64);
+    switch (predicate->op) {
+    case AIGEN_CMP_LE:
+      result = LLVMBuildFCmp(g->builder, LLVMRealOLE, low, bound, "");
+      break;
+    case AIGEN_CMP_LT:
+      result = LLVMBuildFCmp(g->builder, LLVMRealOLT, low, bound, "");
+      break;
+    case AIGEN_CMP_GE:
+      result = LLVMBuildFCmp(g->builder, LLVMRealOGE, high, bound, "");
+      break;
+    case AIGEN_CMP_GT:
+      result = LLVMBuildFCmp(g->builder, LLVMRealOGT, high, bound, "");
+      break;
+    default:
+      result = LLVMBuildAnd(
+          g->builder, LLVMBuildFCmp(g->builder, LLVMRealOLE, low, bound, ""),
+          LLVMBuildFCmp(g->builder, LLVMRealOGE, high, bound, ""), "");
+      break;
+    }
+  } else {
+    LLVMValueRef min_pointer = LLVMBuildInBoundsGEP2(
+        g->builder, type_i32(g),
+        LLVMBuildBitCast(g->builder, mins, LLVMPointerType(type_i32(g), 0), ""),
+        &block, 1, "");
+    LLVMValueRef max_pointer = LLVMBuildInBoundsGEP2(
+        g->builder, type_i32(g),
+        LLVMBuildBitCast(g->builder, maxs, LLVMPointerType(type_i32(g), 0), ""),
+        &block, 1, "");
+    LLVMValueRef low = LLVMBuildLoad2(g->builder, type_i32(g), min_pointer, "");
+    LLVMValueRef high = LLVMBuildLoad2(g->builder, type_i32(g), max_pointer, "");
+    LLVMValueRef low64 = LLVMBuildSExt(g->builder, low, type_i64(g), "");
+    LLVMValueRef high64 = LLVMBuildSExt(g->builder, high, type_i64(g), "");
+    LLVMValueRef bound = const_i64(g, predicate->value_int);
+    switch (predicate->op) {
+    case AIGEN_CMP_LE:
+      result = LLVMBuildICmp(g->builder, LLVMIntSLE, low64, bound, "");
+      break;
+    case AIGEN_CMP_LT:
+      result = LLVMBuildICmp(g->builder, LLVMIntSLT, low64, bound, "");
+      break;
+    case AIGEN_CMP_GE:
+      result = LLVMBuildICmp(g->builder, LLVMIntSGE, high64, bound, "");
+      break;
+    case AIGEN_CMP_GT:
+      result = LLVMBuildICmp(g->builder, LLVMIntSGT, high64, bound, "");
+      break;
+    default:
+      result = LLVMBuildAnd(
+          g->builder, LLVMBuildICmp(g->builder, LLVMIntSLE, low64, bound, ""),
+          LLVMBuildICmp(g->builder, LLVMIntSGE, high64, bound, ""), "");
+      break;
+    }
+  }
+  {
+    LLVMValueRef unknown = LLVMBuildICmp(
+        g->builder, LLVMIntEQ, mins,
+        LLVMConstPointerNull(LLVMPointerType(type_i8(g), 0)), "no.bounds");
+    return LLVMBuildSelect(g->builder, unknown,
+                           LLVMConstInt(LLVMInt1TypeInContext(g->context), 1, 0),
+                           result, "may.match");
+  }
+}
+
+/* Block-pruned loop: outer block loop with a bounds test, inner row loop that is
+ * the ordinary branchy body. */
+static int emit_loop_pruned(Generator *g) {
+  const size_t block_size_offset = offsetof(aigen_kernel_io, block_size);
+  const size_t block_count_offset = offsetof(aigen_kernel_io, block_count);
+  LLVMBasicBlockRef entry = LLVMGetInsertBlock(g->builder);
+  LLVMBasicBlockRef blocks =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "blocks");
+  LLVMBasicBlockRef check =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "block.check");
+  LLVMBasicBlockRef block_body =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "block.body");
+  LLVMBasicBlockRef rows =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "rows");
+  LLVMBasicBlockRef row_body =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "row");
+  LLVMBasicBlockRef row_next =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "row.next");
+  LLVMBasicBlockRef next =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "block.next");
+  LLVMBasicBlockRef done =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "done");
+  LLVMValueRef zero = const_i64(g, 0);
+  LLVMValueRef block_size;
+  LLVMValueRef block_count;
+  LLVMValueRef block;
+  LLVMValueRef more;
+  LLVMValueRef may_match;
+  LLVMValueRef first_row;
+  LLVMValueRef last_row;
+  LLVMValueRef row;
+  LLVMValueRef row_more;
+  size_t index;
+
+  block_size = LLVMBuildLoad2(
+      g->builder, type_i64(g),
+      typed(g, field_ptr(g, block_size_offset), type_i64(g)), "block.size");
+  block_count = LLVMBuildLoad2(
+      g->builder, type_i64(g),
+      typed(g, field_ptr(g, block_count_offset), type_i64(g)), "block.count");
+
+  LLVMBuildBr(g->builder, blocks);
+  LLVMPositionBuilderAtEnd(g->builder, blocks);
+  block = LLVMBuildPhi(g->builder, type_i64(g), "b");
+  more = LLVMBuildICmp(g->builder, LLVMIntULT, block, block_count, "");
+  LLVMBuildCondBr(g->builder, more, check, done);
+
+  LLVMPositionBuilderAtEnd(g->builder, check);
+  may_match = NULL;
+  for (index = 0; index < g->layout->predicate_count; ++index) {
+    LLVMValueRef term = emit_block_may_match(g, index, block);
+    if (term == NULL)
+      return 0;
+    may_match = may_match == NULL ? term
+                                  : LLVMBuildAnd(g->builder, may_match, term, "");
+  }
+  LLVMBuildCondBr(g->builder, may_match, block_body, next);
+
+  LLVMPositionBuilderAtEnd(g->builder, block_body);
+  first_row = LLVMBuildMul(g->builder, block, block_size, "first.row");
+  last_row = LLVMBuildAdd(g->builder, first_row, block_size, "last.row");
+  last_row = LLVMBuildSelect(
+      g->builder,
+      LLVMBuildICmp(g->builder, LLVMIntULT, last_row, g->rows, ""), last_row,
+      g->rows, "last.clamped");
+  LLVMBuildBr(g->builder, rows);
+
+  LLVMPositionBuilderAtEnd(g->builder, rows);
+  row = LLVMBuildPhi(g->builder, type_i64(g), "i");
+  row_more = LLVMBuildICmp(g->builder, LLVMIntULT, row, last_row, "");
+  LLVMBuildCondBr(g->builder, row_more, row_body, next);
+
+  LLVMPositionBuilderAtEnd(g->builder, row_body);
+  if (!emit_row_branchy(g, row, row_next))
+    return 0;
+
+  LLVMPositionBuilderAtEnd(g->builder, row_next);
+  {
+    LLVMValueRef following = LLVMBuildAdd(g->builder, row, const_i64(g, 1), "");
+    LLVMBuildBr(g->builder, rows);
+    LLVMAddIncoming(row, &first_row, &block_body, 1);
+    LLVMAddIncoming(row, &following, &row_next, 1);
+  }
+
+  LLVMPositionBuilderAtEnd(g->builder, next);
+  {
+    LLVMValueRef following =
+        LLVMBuildAdd(g->builder, block, const_i64(g, 1), "b.next");
+    LLVMBuildBr(g->builder, blocks);
+    LLVMAddIncoming(block, &zero, &entry, 1);
+    LLVMAddIncoming(block, &following, &next, 1);
+  }
+
+  LLVMPositionBuilderAtEnd(g->builder, done);
+  return 1;
+}
+
 /* A row loop. `step` rows are emitted per iteration; `start` is the first index
  * (0 for the main loop, the main loop's exit index for a tail). Returns the exit
  * block and the index value there, so a tail loop can continue from it without
@@ -1237,7 +1436,19 @@ LLVMModuleRef aigen_codegen_build(const aigen_plan *plan,
       "rows");
   LLVMSetAlignment(g.rows, 8);
 
-  if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP ||
+  if (plan->block_skip && plan->strategy != AIGEN_STRATEGY_HASH_GROUP &&
+      plan->strategy != AIGEN_STRATEGY_HASH_VEC4 &&
+      plan->strategy != AIGEN_STRATEGY_PREFILTER &&
+      plan->strategy != AIGEN_STRATEGY_MASKED_SIMD) {
+    if (!emit_loop_pruned(&g)) {
+      LLVMDisposeBuilder(g.builder);
+      LLVMDisposeModule(g.module);
+      if (error != NULL)
+        *error = g.error != NULL ? g.error : "block-pruned loop emission failed";
+      return NULL;
+    }
+    emit_finalize(&g);
+  } else if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP ||
       plan->strategy == AIGEN_STRATEGY_HASH_VEC4) {
     emit_loop_hash(&g);
     if (g.error != NULL) {

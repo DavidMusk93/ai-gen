@@ -61,6 +61,8 @@ typedef struct {
   jitkit_engine *engine;
   aigen_kernel_fn kernel;
   aigen_kernel_io io;
+  aigen_block_bounds bounds[AIGEN_MAX_COLUMNS];
+  size_t bounds_used;
   uint64_t digest;
   uint64_t object_bytes;
   uint64_t compile_cpu_ns;
@@ -180,6 +182,22 @@ static void prepare(Candidate *candidate, const aigen_dataset *dataset,
   for (index = 0; index < layout.count; ++index)
     candidate->io.columns[index] =
         aigen_column_bytes(dataset, layout.columns[index]);
+  memset(candidate->bounds, 0, sizeof candidate->bounds);
+  candidate->bounds_used = 0;
+  candidate->io.block_size = 1024;
+  for (index = 0; index < layout.predicate_count; ++index) {
+    if (aigen_dataset_block_bounds(dataset, layout.columns[index],
+                                   (size_t)candidate->io.block_size,
+                                   &candidate->bounds[candidate->bounds_used])) {
+      candidate->io.block_mins[index] =
+          candidate->bounds[candidate->bounds_used].mins;
+      candidate->io.block_maxs[index] =
+          candidate->bounds[candidate->bounds_used].maxs;
+      candidate->io.block_count =
+          (int64_t)candidate->bounds[candidate->bounds_used].block_count;
+      candidate->bounds_used += 1;
+    }
+  }
 
   candidate->kernel(&candidate->io);
   memset(&produced, 0, sizeof produced);
@@ -619,9 +637,14 @@ int main(int argc, char **argv) {
   } else {
     decision = have_winner ? 0 : 2;
   }
-  for (index = 0; index < candidate_count; ++index)
+  for (index = 0; index < candidate_count; ++index) {
+    size_t bound_index;
     if (candidates[index].engine != NULL)
       jitkit_destroy(candidates[index].engine, NULL, err, sizeof err);
+    for (bound_index = 0; bound_index < candidates[index].bounds_used;
+         ++bound_index)
+      aigen_block_bounds_free(&candidates[index].bounds[bound_index]);
+  }
   aigen_dataset_close(&dataset);
   return decision;
 }

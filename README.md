@@ -69,6 +69,26 @@ supposed to make.
 | `q6`         | 4 predicates, 1 aggregate, 4.2% selective, no group | whether the strategy verdicts hold when the predicate is selective |
 | `probe_scan` | same scan as `q1_noavg`, COUNT only                 | cost split (never ranked)                                          |
 
+## Where the filter actually saves work
+
+Pruning is only as good as the data layout:
+
+| Layout (SF1)                 | blocks that may match | no pruning              | pruning      | effect                |
+| ---------------------------- | --------------------: | ----------------------: | -----------: | --------------------: |
+| unclustered (orderkey order) | 100%                  | 77.4-79.4 ms (SF2, 12M) | 77.4-82.1 ms | none / slightly worse |
+| clustered by ship date       | 15.2%                 | 16.04 ms                | 9.36 ms      | **1.71x**             |
+
+And the same query against DuckDB, which is the uncomfortable half:
+
+| Dataset               | ai-gen   | DuckDB   | ratio           |
+| --------------------- | -------: | -------: | --------------: |
+| SF1 clustered         | 9.30 ms  | 40.18 ms | 4.32x faster    |
+| SF2 unclustered (12M) | 80.39 ms | 70.12 ms | 0.87x -- slower |
+
+`AIGEN_BLOCK_STATS=1` prints per-predicate and conjunction block selectivity, so
+the kernel's behaviour is predicted by a number rather than explained after the
+fact.
+
 ## The loop that chooses the kernel
 
 The direction is not chosen by a reviewer. `aigen_autobench` measures the cross

@@ -100,6 +100,22 @@ int aigen_strategy_parse(const char *name, aigen_strategy *out) {
   return 0;
 }
 
+const char *aigen_comparison_name(aigen_comparison op) {
+  switch (op) {
+  case AIGEN_CMP_LE:
+    return "<=";
+  case AIGEN_CMP_LT:
+    return "<";
+  case AIGEN_CMP_GE:
+    return ">=";
+  case AIGEN_CMP_GT:
+    return ">";
+  case AIGEN_CMP_EQ:
+    return "==";
+  }
+  return "?";
+}
+
 const char *aigen_expr_name(aigen_expr_kind kind) {
   switch (kind) {
   case AIGEN_EXPR_COLUMN:

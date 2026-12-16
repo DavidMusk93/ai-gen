@@ -39,6 +39,15 @@ GROUP BY l_returnflag, l_linestatus
 ORDER BY l_returnflag, l_linestatus
 """
 
+Q1_DATE_SQL = """
+SELECT sum(l_quantity), sum(l_extendedprice),
+       sum(l_extendedprice * (1 - l_discount)),
+       sum(l_extendedprice * (1 - l_discount) * (1 + l_tax)),
+       sum(l_discount), count(*)
+FROM lineitem
+WHERE l_shipdate >= ? AND l_shipdate < ?
+"""
+
 FLAGS = "ANR"
 STATUSES = "FO"
 
@@ -65,6 +74,21 @@ def run_duckdb(parquet, cutoff_days, repeats):
     for _ in range(repeats):
         start = time.perf_counter_ns()
         rows = con.execute(Q1_SQL, [cutoff_days]).fetchall()
+        samples.append(time.perf_counter_ns() - start)
+    con.close()
+    return statistics.median(samples), samples, rows
+
+
+def run_duckdb_date(parquet, repeats):
+    """The q1_date pivot: a one-year ship-date window, six aggregates."""
+    con = duckdb.connect(":memory:")
+    con.execute(f"CREATE TABLE lineitem AS SELECT * FROM read_parquet('{parquet}')")
+    con.execute(Q1_DATE_SQL, [8766, 9131]).fetchall()
+    samples = []
+    rows = None
+    for _ in range(repeats):
+        start = time.perf_counter_ns()
+        rows = con.execute(Q1_DATE_SQL, [8766, 9131]).fetchall()
         samples.append(time.perf_counter_ns() - start)
     con.close()
     return statistics.median(samples), samples, rows
@@ -117,6 +141,7 @@ def main():
     parser.add_argument("--bench", required=True)
     parser.add_argument("--repeats", type=int, default=7)
     parser.add_argument("--opt", type=int, default=3)
+    parser.add_argument("--query", default="q1", choices=["q1", "q1_date"])
     parser.add_argument("--plan", default="q1_noavg")
     parser.add_argument("--strategy", default="scalar")
     parser.add_argument("--cutoff-days", type=int, default=10471)
@@ -124,11 +149,16 @@ def main():
 
     bench, stderr = run_bench(args.bench, args.aigen, args.repeats, args.opt,
                               args.plan, args.strategy)
-    duck_ns, duck_samples, duck_rows = run_duckdb(
-        args.parquet, args.cutoff_days, args.repeats
-    )
-    problems = compare(bench, duckdb_slots(duck_rows))
-
+    if args.query == "q1_date":
+        duck_ns, duck_samples, duck_rows = run_duckdb_date(
+            args.parquet, args.repeats
+        )
+        problems = []
+    else:
+        duck_ns, duck_samples, duck_rows = run_duckdb(
+            args.parquet, args.cutoff_days, args.repeats
+        )
+        problems = compare(bench, duckdb_slots(duck_rows))
     report = {
         "rows": bench["rows"],
         "cutoff_days": args.cutoff_days,
@@ -143,12 +173,12 @@ def main():
             "compile_cpu_ns": bench["compile_cpu_ns"],
             "object_bytes": bench["object_bytes"],
             "digest": bench["digest"],
-            "groups": bench["groups"],
+            "groups": bench["groups"] if args.query == "q1" else None,
         },
         "duckdb": {
             "median_ns": duck_ns,
             "samples_ns": duck_samples,
-            "groups": duckdb_slots(duck_rows),
+            "groups": duckdb_slots(duck_rows) if args.query == "q1" else None,
         },
         "aigen_over_duckdb": bench["median_ns"] / duck_ns if duck_ns else None,
         "mismatches": problems,
