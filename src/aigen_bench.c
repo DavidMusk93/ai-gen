@@ -83,9 +83,8 @@ static void result_from_io(const aigen_kernel_io *io, const aigen_plan *plan,
     if (io->seen[group] == 0)
       continue;
     out->rows[write].group = group;
-    out->rows[write].key = plan->strategy == AIGEN_STRATEGY_HASH_GROUP
-                                ? io->keys[group]
-                                : group;
+    out->rows[write].key =
+        aigen_strategy_is_hash(plan->strategy) ? io->keys[group] : group;
     out->rows[write].count = io->counts[group];
     out->grouped_rows += io->counts[group];
     for (slot = 0; slot < AIGEN_MAX_AGGREGATES; ++slot)
@@ -96,7 +95,7 @@ static void result_from_io(const aigen_kernel_io *io, const aigen_plan *plan,
   /* Open-domain tables return groups in probe order; sort by key so the digest
    * and the comparison do not depend on table layout. A closed-domain result is
    * already in key order, and its group field is the declared index. */
-  if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP) {
+  if (aigen_strategy_is_hash(plan->strategy)) {
     uint32_t left;
     for (left = 0; left + 1 < out->group_count; ++left) {
       uint32_t right;
@@ -269,9 +268,11 @@ int main(int argc, char **argv) {
   if (getenv("AIGEN_DEBUG") != NULL) {
     uint32_t group;
     for (group = 0; group < plan.group_capacity; ++group)
-      fprintf(stderr, "debug io group %u seen=%u count=%llu sum0=%.4f\n", group,
-              io.seen[group], (unsigned long long)io.counts[group],
-              io.sums[group][0]);
+      if (io.seen[group] != 0)
+        fprintf(stderr,
+                "debug io slot %u seen=%u key=%u count=%llu sum0=%.4f\n",
+                group, io.seen[group], io.keys[group],
+                (unsigned long long)io.counts[group], io.sums[group][0]);
     for (group = 0; group < oracle.group_count; ++group)
       fprintf(stderr, "debug oracle group %u count=%llu sum0=%.4f\n",
               oracle.rows[group].group,

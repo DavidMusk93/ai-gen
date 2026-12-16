@@ -943,8 +943,12 @@ static void emit_loop_hash(Generator *g) {
   LLVMBuildBr(g->builder, accumulator);
 
   LLVMPositionBuilderAtEnd(g->builder, accumulator);
-  if (!emit_accumulate_scaled(g, slot_phi, index, NULL))
+  if (g->plan->strategy == AIGEN_STRATEGY_HASH_VEC4) {
+    if (!emit_accumulate_vec4(g, slot_phi, index))
+      return;
+  } else if (!emit_accumulate_scaled(g, slot_phi, index, NULL)) {
     return;
+  }
   emit_count(g, slot_phi, const_i64(g, 1));
   LLVMBuildBr(g->builder, next);
 
@@ -1233,7 +1237,8 @@ LLVMModuleRef aigen_codegen_build(const aigen_plan *plan,
       "rows");
   LLVMSetAlignment(g.rows, 8);
 
-  if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP) {
+  if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP ||
+      plan->strategy == AIGEN_STRATEGY_HASH_VEC4) {
     emit_loop_hash(&g);
     if (g.error != NULL) {
       LLVMDisposeBuilder(g.builder);

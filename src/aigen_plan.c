@@ -29,6 +29,11 @@ const char *aigen_aggregate_name(aigen_aggregate_kind kind) {
   return "unknown";
 }
 
+int aigen_strategy_is_hash(aigen_strategy strategy) {
+  return strategy == AIGEN_STRATEGY_HASH_GROUP ||
+         strategy == AIGEN_STRATEGY_HASH_VEC4;
+}
+
 const char *aigen_strategy_name(aigen_strategy strategy) {
   switch (strategy) {
   case AIGEN_STRATEGY_SCALAR:
@@ -47,6 +52,8 @@ const char *aigen_strategy_name(aigen_strategy strategy) {
     return "vec4";
   case AIGEN_STRATEGY_HASH_GROUP:
     return "hash_group";
+  case AIGEN_STRATEGY_HASH_VEC4:
+    return "hash_vec4";
   }
   return "unknown";
 }
@@ -84,6 +91,10 @@ int aigen_strategy_parse(const char *name, aigen_strategy *out) {
   }
   if (strcmp(name, "hash_group") == 0) {
     *out = AIGEN_STRATEGY_HASH_GROUP;
+    return 1;
+  }
+  if (strcmp(name, "hash_vec4") == 0) {
+    *out = AIGEN_STRATEGY_HASH_VEC4;
     return 1;
   }
   return 0;
@@ -242,10 +253,11 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
     if (key->value_count == 0) {
       /* Open domain: only the hash strategy can group it, and the table lives
        * in the kernel ABI (64 slots, one reserved as the empty marker). */
-      if (plan->strategy != AIGEN_STRATEGY_HASH_GROUP)
+      if (plan->strategy != AIGEN_STRATEGY_HASH_GROUP &&
+          plan->strategy != AIGEN_STRATEGY_HASH_VEC4)
         return fail(err, errlen,
-                    "a group key without a declared domain requires the "
-                    "hash_group strategy");
+                    "a group key without a declared domain requires a hash "
+                    "strategy");
       if (key->values != NULL)
         return fail(err, errlen,
                     "an open group key must not declare values");
@@ -255,9 +267,11 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
         return AIGEN_INVALID;
       continue;
     }
-    if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP)
+    if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP ||
+        plan->strategy == AIGEN_STRATEGY_HASH_VEC4)
       return fail(err, errlen,
-                  "hash_group is for open domains; this key declares values");
+                  "the hash strategies are for open domains; this key "
+                  "declares values");
     if (key->values == NULL || key->value_count > 16)
       return fail(err, errlen, "group key needs 1..16 declared values");
     /* Values must be distinct: a repeated value would give two codes for one
@@ -326,7 +340,8 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
       plan->strategy != AIGEN_STRATEGY_MASKED_SIMD &&
       plan->strategy != AIGEN_STRATEGY_PREFILTER &&
       plan->strategy != AIGEN_STRATEGY_PIPELINED &&
-      plan->strategy != AIGEN_STRATEGY_VEC4)
+      plan->strategy != AIGEN_STRATEGY_VEC4 &&
+      plan->strategy != AIGEN_STRATEGY_HASH_VEC4)
     return fail(err, errlen, "unknown code generation strategy");
 
   for (index = 0; index < plan->aggregate_count; ++index) {
@@ -555,7 +570,7 @@ aigen_status aigen_reference_run(const aigen_plan *plan,
   status = aigen_plan_validate(plan, dataset, &layout, err, errlen);
   if (status != AIGEN_OK)
     return status;
-  if (plan->strategy == AIGEN_STRATEGY_HASH_GROUP)
+  if (aigen_strategy_is_hash(plan->strategy))
     return reference_open(plan, dataset, &layout, out);
 
   for (row = 0; row < dataset->rows; ++row) {

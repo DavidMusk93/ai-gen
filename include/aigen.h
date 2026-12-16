@@ -153,10 +153,17 @@ typedef enum {
    * them into a 32-bit key and linear-probes a table held in the ABI struct.
    * This is the boundary case -- the closed-domain strategies get their speed
    * from knowing the domain at compile time. */
-  AIGEN_STRATEGY_HASH_GROUP = 8
+  AIGEN_STRATEGY_HASH_GROUP = 8,
+  /* Open-domain grouping with the vector accumulator: identical probing, one
+   * <4 x double> RMW for the first four aggregates instead of four scalar ones.
+   * Without it, a measured "hashing overhead" is really a missing vec4. */
+  AIGEN_STRATEGY_HASH_VEC4 = 9
 } aigen_strategy;
 
 const char *aigen_strategy_name(aigen_strategy strategy);
+/* True for the open-domain strategies: they group by packed key, so results are
+ * canonicalised by key rather than by declared index. */
+int aigen_strategy_is_hash(aigen_strategy strategy);
 int aigen_strategy_parse(const char *name, aigen_strategy *out);
 
 typedef enum {

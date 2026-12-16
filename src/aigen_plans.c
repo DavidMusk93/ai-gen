@@ -26,7 +26,7 @@ int aigen_plan_kind_is_diagnostic(aigen_plan_kind kind) {
   /* The probe isolates a cost inside one plan; the open-domain plan measures
    * one plan against its closed-domain twin. Neither is a ranked candidate:
    * there is nothing of the same shape to compare against. */
-  return kind == AIGEN_PLAN_PROBE_SCAN || kind == AIGEN_PLAN_Q1X_OPEN;
+  return kind == AIGEN_PLAN_PROBE_SCAN;
 }
 
 int aigen_plan_kind_parse(const char *name, aigen_plan_kind *out) {

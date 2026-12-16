@@ -31,12 +31,10 @@ NEXT_ROUNDS = 15
 UNIMPLEMENTED = {
     "vec8_accumulate": "two <4 x double> accumulator updates per row so an "
                        "eight-aggregate plan costs two RMWs; the lever that "
-                       "made vec4 win, applied to the wider plan",
-    "hash_group_vec4": "open-domain grouping with the vector accumulator: the "
-                       "hash kernel currently accumulates scalar while the "
-                       "closed-domain winner accumulates four at a time, so part "
-                       "of any measured hashing overhead is really a missing "
-                       "vec4 in the hash path",
+                       "made vec4 win, applied to the widest plan",
+    "prefilter_vec4": "the compaction strategy still accumulates scalar in its "
+                      "second pass; q6's winner is prefilter, so giving it vec4 "
+                      "is the same lever applied once more",
 }
 
 
@@ -152,28 +150,29 @@ def main():
         })
 
     # The domain boundary: the same query with declared domains versus open
-    # domains. This is the one comparison the closed-domain strategies cannot
-    # make from inside their own plan.
+    # domains, compared with the *same* accumulation style on both sides. Two
+    # pairwise numbers, because "hashing costs X%" is only meaningful when the
+    # rest of the kernel is held constant.
     domain_split = []
-    diagnostics = {c["plan"]: c for c in diagnostic}
-    if rows and "q1x_open" in diagnostics and "q1x" in full:
-        # Compare against the closed-domain plan measured the same way: scalar
-        # accumulation on both sides, so the delta is hashing and not vec4.
-        closed = next((c for c in eligible
-                       if c["plan"] == "q1x" and c["strategy"] == "scalar"),
-                      full["q1x"])
-        opened = diagnostics["q1x_open"]
+    closed_by_strategy = {c["strategy"]: c for c in eligible if c["plan"] == "q1x"}
+    open_by_strategy = {c["strategy"]: c for c in eligible
+                        if c["plan"] == "q1x_open"}
+    for closed_style, open_style in (("scalar", "hash_group"),
+                                     ("vec4", "hash_vec4")):
+        closed = closed_by_strategy.get(closed_style)
+        opened = open_by_strategy.get(open_style)
+        if not rows or closed is None or opened is None:
+            continue
         closed_ns = closed["median_ns"] / rows
         open_ns = opened["median_ns"] / rows
         domain_split.append({
+            "accumulation": closed_style,
             "rows": rows,
             "closed_domain_ns_per_row": round(closed_ns, 3),
             "open_domain_ns_per_row": round(open_ns, 3),
             "hashing_overhead_per_row": round(open_ns - closed_ns, 3),
             "overhead_percent": round(100.0 * (open_ns - closed_ns) / closed_ns, 1)
             if closed_ns else None,
-            "note": "what the generator pays when the group domain is not known "
-                    "at compile time",
         })
 
     implemented = {c["strategy"] for c in eligible}
@@ -267,8 +266,9 @@ def main():
               f"{entry['aggregate_accumulation_ns_per_row']} ns/row "
               f"({entry['share_of_full_plan_percent']}%)")
     for entry in domain_split:
-        print(f"  domain closed {entry['closed_domain_ns_per_row']} ns/row vs "
-              f"open {entry['open_domain_ns_per_row']} ns/row -> hashing "
+        print(f"  domain [{entry['accumulation']}] closed "
+              f"{entry['closed_domain_ns_per_row']} ns/row vs open "
+              f"{entry['open_domain_ns_per_row']} ns/row -> hashing "
               f"{entry['hashing_overhead_per_row']} ns/row "
               f"({entry['overhead_percent']}%)")
     for gap in gaps:

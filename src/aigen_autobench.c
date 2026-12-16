@@ -191,7 +191,7 @@ static void prepare(Candidate *candidate, const aigen_dataset *dataset,
         continue;
       produced.rows[write].group = group;
       produced.rows[write].key =
-          candidate->strategy == AIGEN_STRATEGY_HASH_GROUP
+          aigen_strategy_is_hash(candidate->strategy)
               ? candidate->io.keys[group]
               : group;
       produced.rows[write].count = candidate->io.counts[group];
@@ -202,7 +202,7 @@ static void prepare(Candidate *candidate, const aigen_dataset *dataset,
     }
     produced.group_count = write;
   }
-  if (candidate->strategy == AIGEN_STRATEGY_HASH_GROUP) {
+  if (aigen_strategy_is_hash(candidate->strategy)) {
     uint32_t left;
     for (left = 0; left + 1 < produced.group_count; ++left) {
       uint32_t right;
@@ -254,7 +254,7 @@ int main(int argc, char **argv) {
   static const aigen_strategy kStrategies[] = {
       AIGEN_STRATEGY_SCALAR,     AIGEN_STRATEGY_VEC4,
       AIGEN_STRATEGY_PIPELINED,  AIGEN_STRATEGY_PREFILTER,
-      AIGEN_STRATEGY_HASH_GROUP};
+      AIGEN_STRATEGY_HASH_GROUP, AIGEN_STRATEGY_HASH_VEC4};
   static const int kOptLevels[] = {2, 3};
   char err[512] = {0};
   size_t index;
@@ -330,8 +330,11 @@ int main(int argc, char **argv) {
         {
           const int open = plan.group_key_count > 0 &&
                            plan.group_keys[0].value_count == 0;
-          if (open != (kStrategies[strategy_index] ==
-                       AIGEN_STRATEGY_HASH_GROUP))
+          const int hash = kStrategies[strategy_index] ==
+                               AIGEN_STRATEGY_HASH_GROUP ||
+                           kStrategies[strategy_index] ==
+                               AIGEN_STRATEGY_HASH_VEC4;
+          if (open != hash)
             continue;
         }
         /* The probe plan exists to isolate cost; measuring it under two
