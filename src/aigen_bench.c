@@ -1,0 +1,391 @@
+/* Benchmark harness: load, generate, compile, verify, time.
+ *
+ * Flow:
+ *   dataset -> plan validation -> column layout
+ *           -> reference aggregation (the oracle, timed once)
+ *           -> LLVM module -> jitkit lane -> kernel pointer
+ *           -> result comparison (must match the oracle)
+ *           -> K timed kernel runs (same buffers, same process)
+ *
+ * Everything is reported as one JSON line so a comparison script can read it
+ * without parsing prose, plus a short human summary on stderr.
+ */
+
+#include "aigen.h"
+
+#include <llvm-c/Core.h>
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "aigen_codegen.h"
+#include "aigen_kernel.h"
+#include "jitkit.h"
+#include "jitkit_ir.h"
+
+static uint64_t now_ns(void) {
+  struct timespec value;
+  clock_gettime(CLOCK_MONOTONIC, &value);
+  return (uint64_t)value.tv_sec * 1000000000ull + (uint64_t)value.tv_nsec;
+}
+
+static void usage(void) {
+  fprintf(stderr,
+          "usage: aigen_bench <dataset> [repeats] [--opt N] [--plan q1]\n"
+          "  dataset   columnar file produced by scripts/export_tpch.py\n"
+          "  repeats   timed kernel runs (default 7)\n"
+          "  --opt N   jitkit optimization level 0..3 (default 3)\n");
+}
+
+/* TPC-H Q1 as a plan: shipdate <= threshold, group by returnflag/linestatus,
+ * eight aggregates including two expression trees. Dates are stored as days
+ * since 1970-01-01; the TPC-H Q1 cutoff is 1998-09-02. */
+static aigen_plan q1_plan(void) {
+  static const aigen_expr one = {.kind = AIGEN_EXPR_CONST, .constant = 1.0};
+  static const aigen_expr price = {.kind = AIGEN_EXPR_COLUMN,
+                                   .column = "l_extendedprice"};
+  static const aigen_expr discount = {.kind = AIGEN_EXPR_COLUMN,
+                                      .column = "l_discount"};
+  static const aigen_expr tax = {.kind = AIGEN_EXPR_COLUMN,
+                                 .column = "l_tax"};
+  static const aigen_expr quantity = {.kind = AIGEN_EXPR_COLUMN,
+                                      .column = "l_quantity"};
+  static aigen_expr minus_discount;
+  static aigen_expr disc_price;
+  static aigen_expr charge;
+  static aigen_expr one_plus_tax_node;
+  static aigen_plan plan;
+
+  /* (1 - discount) */
+  one_plus_tax_node.kind = AIGEN_EXPR_ADD;
+  one_plus_tax_node.left = &one;
+  one_plus_tax_node.right = &tax;
+  minus_discount.kind = AIGEN_EXPR_SUB;
+  minus_discount.left = &one;
+  minus_discount.right = &discount;
+  /* price * (1 - discount) */
+  disc_price.kind = AIGEN_EXPR_MUL;
+  disc_price.left = &price;
+  disc_price.right = &minus_discount;
+  /* price * (1 - discount) * (1 + tax) */
+  charge.kind = AIGEN_EXPR_MUL;
+  charge.left = &disc_price;
+  charge.right = &one_plus_tax_node;
+
+  memset(&plan, 0, sizeof plan);
+  plan.filter_column = "l_shipdate";
+  plan.filter_max = 10471; /* 1998-09-02 as days since 1970-01-01 */
+  plan.group_keys[0].column = "l_returnflag";
+  plan.group_keys[0].values = "ANR";
+  plan.group_keys[0].value_count = 3;
+  plan.group_keys[1].column = "l_linestatus";
+  plan.group_keys[1].values = "FO";
+  plan.group_keys[1].value_count = 2;
+  plan.group_key_count = 2;
+  plan.group_capacity = 6;
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &quantity;
+  plan.aggregates[1].kind = AIGEN_AGG_SUM;
+  plan.aggregates[1].value = &price;
+  plan.aggregates[2].kind = AIGEN_AGG_SUM;
+  plan.aggregates[2].value = &disc_price;
+  plan.aggregates[3].kind = AIGEN_AGG_SUM;
+  plan.aggregates[3].value = &charge;
+  plan.aggregates[4].kind = AIGEN_AGG_SUM;
+  plan.aggregates[4].value = &discount;
+  plan.aggregates[5].kind = AIGEN_AGG_COUNT;
+  plan.aggregates[6].kind = AIGEN_AGG_AVG;
+  plan.aggregates[6].value = &quantity;
+  plan.aggregates[7].kind = AIGEN_AGG_AVG;
+  plan.aggregates[7].value = &discount;
+  plan.aggregate_count = 8;
+  return plan;
+}
+
+/* Compare the generated result with the oracle. Floats are compared with a
+ * relative tolerance because the two summations are allowed to be reassociated
+ * by the optimizer at O2/O3, and a tolerance that hides a wrong row would be
+ * caught by the count/group fields, which are exact. */
+static int compare_results(const aigen_result *oracle, const aigen_result *jit,
+                           double tolerance) {
+  uint32_t index;
+  size_t slot;
+  if (oracle->group_count != jit->group_count ||
+      oracle->grouped_rows != jit->grouped_rows)
+    return 0;
+  for (index = 0; index < oracle->group_count; ++index) {
+    if (oracle->rows[index].group != jit->rows[index].group ||
+        oracle->rows[index].count != jit->rows[index].count)
+      return 0;
+    for (slot = 0; slot < AIGEN_MAX_AGGREGATES; ++slot) {
+      const double a = oracle->rows[index].sums[slot];
+      const double b = jit->rows[index].sums[slot];
+      const double scale = fabs(a) > fabs(b) ? fabs(a) : fabs(b);
+      if (fabs(a - b) > tolerance * (scale > 0.0 ? scale : 1.0))
+        return 0;
+    }
+  }
+  return 1;
+}
+
+/* Result from the kernel's io struct, restricted to the observed groups. */
+static void result_from_io(const aigen_kernel_io *io, const aigen_plan *plan,
+                           aigen_result *out) {
+  uint32_t group;
+  uint32_t write = 0;
+  memset(out, 0, sizeof *out);
+  for (group = 0; group < plan->group_capacity; ++group) {
+    size_t slot;
+    if (io->seen[group] == 0)
+      continue;
+    out->rows[write].group = group;
+    out->rows[write].count = io->counts[group];
+    out->grouped_rows += io->counts[group];
+    for (slot = 0; slot < AIGEN_MAX_AGGREGATES; ++slot)
+      out->rows[write].sums[slot] = io->sums[group][slot];
+    write += 1;
+  }
+  out->group_count = write;
+}
+
+static int cmp_u64(const void *a, const void *b) {
+  const uint64_t x = *(const uint64_t *)a;
+  const uint64_t y = *(const uint64_t *)b;
+  return x < y ? -1 : (x > y ? 1 : 0);
+}
+
+int main(int argc, char **argv) {
+  const char *dataset_path = NULL;
+  int repeats = 7;
+  int opt_level = 3;
+  int argument;
+  aigen_dataset dataset;
+  aigen_plan plan;
+  aigen_column_layout layout;
+  aigen_result oracle;
+  aigen_result jitted;
+  aigen_kernel_io io;
+  jitkit_config config;
+  jitkit_engine *engine = NULL;
+  jitkit_ledger ledger;
+  LLVMContextRef context;
+  LLVMModuleRef module;
+  aigen_kernel_fn kernel = NULL;
+  const char *generator_problem = NULL;
+  char err[512] = {0};
+  uint64_t *samples;
+  uint64_t reference_ns = 0;
+  uint64_t column_bytes = 0;
+  size_t index;
+  int run;
+  int status = 0;
+
+  for (argument = 1; argument < argc; ++argument) {
+    if (strcmp(argv[argument], "--opt") == 0 && argument + 1 < argc) {
+      opt_level = atoi(argv[++argument]);
+    } else if (strcmp(argv[argument], "--plan") == 0 && argument + 1 < argc) {
+      ++argument; /* only `q1` exists today; --plan gates the spelling */
+    } else if (argv[argument][0] == '-') {
+      usage();
+      return 2;
+    } else if (dataset_path == NULL) {
+      dataset_path = argv[argument];
+    } else {
+      repeats = atoi(argv[argument]);
+    }
+  }
+  if (dataset_path == NULL) {
+    usage();
+    return 2;
+  }
+  if (opt_level < 0 || opt_level > 3)
+    opt_level = 3;
+  if (repeats < 1)
+    repeats = 1;
+
+  if (aigen_dataset_open(dataset_path, &dataset, err, sizeof err) != AIGEN_OK) {
+    fprintf(stderr, "dataset: %s\n", err);
+    return 1;
+  }
+  plan = q1_plan();
+  if (aigen_plan_validate(&plan, &dataset, &layout, err, sizeof err) !=
+      AIGEN_OK) {
+    fprintf(stderr, "plan: %s\n", err);
+    aigen_dataset_close(&dataset);
+    return 1;
+  }
+  for (index = 0; index < layout.count; ++index)
+    column_bytes += layout.columns[index]->bytes;
+
+  {
+    const uint64_t start = now_ns();
+    if (aigen_reference_run(&plan, &dataset, &oracle, err, sizeof err) !=
+        AIGEN_OK) {
+      fprintf(stderr, "reference: %s\n", err);
+      aigen_dataset_close(&dataset);
+      return 1;
+    }
+    reference_ns = now_ns() - start;
+  }
+
+  /* Compile the plan. */
+  memset(&config, 0, sizeof config);
+  config.max_object_bytes = 4u << 20;
+  config.opt_level = opt_level;
+  if (jitkit_create(&config, &engine, err, sizeof err) != JITKIT_OK) {
+    fprintf(stderr, "jitkit_create: %s\n", err);
+    aigen_dataset_close(&dataset);
+    return 1;
+  }
+  context = LLVMContextCreate();
+  module = aigen_codegen_build(&plan, &layout, context, &generator_problem);
+  if (module == NULL) {
+    fprintf(stderr, "codegen: %s\n",
+            generator_problem != NULL ? generator_problem : "unknown");
+    jitkit_destroy(engine, NULL, err, sizeof err);
+    LLVMContextDispose(context);
+    aigen_dataset_close(&dataset);
+    return 1;
+  }
+  if (getenv("AIGEN_DUMP_IR") != NULL) {
+    char *text = LLVMPrintModuleToString(module);
+    fprintf(stderr, "%s\n", text);
+    LLVMDisposeMessage(text);
+  }
+  if (jitkit_add_module(engine, module, err, sizeof err) != JITKIT_OK) {
+    fprintf(stderr, "jitkit_add_module: %s\n", err);
+    LLVMDisposeModule(module);
+    LLVMContextDispose(context);
+    jitkit_destroy(engine, NULL, err, sizeof err);
+    aigen_dataset_close(&dataset);
+    return 1;
+  }
+  LLVMDisposeModule(module);
+  LLVMContextDispose(context);
+
+  {
+    void *entry = NULL;
+    if (jitkit_lookup(engine, "aigen_kernel", &entry, err, sizeof err) !=
+        JITKIT_OK) {
+      fprintf(stderr, "jitkit_lookup: %s\n", err);
+      jitkit_destroy(engine, NULL, err, sizeof err);
+      aigen_dataset_close(&dataset);
+      return 1;
+    }
+    kernel = (aigen_kernel_fn)entry;
+  }
+  memset(&ledger, 0, sizeof ledger);
+  jitkit_ledger_read(engine, &ledger);
+
+  /* One untimed run to check the kernel against the oracle. */
+  memset(&io, 0, sizeof io);
+  io.rows = (int64_t)dataset.rows;
+  io.filter_max = (int32_t)plan.filter_max;
+  io.column_count = (int32_t)layout.count;
+  for (index = 0; index < layout.count; ++index)
+    io.columns[index] = aigen_column_bytes(&dataset, layout.columns[index]);
+  kernel(&io);
+  result_from_io(&io, &plan, &jitted);
+  if (getenv("AIGEN_DEBUG") != NULL) {
+    uint32_t group;
+    for (group = 0; group < plan.group_capacity; ++group)
+      fprintf(stderr, "debug io group %u seen=%u count=%llu sum0=%.4f\n", group,
+              io.seen[group], (unsigned long long)io.counts[group],
+              io.sums[group][0]);
+    for (group = 0; group < oracle.group_count; ++group)
+      fprintf(stderr, "debug oracle group %u count=%llu sum0=%.4f\n",
+              oracle.rows[group].group,
+              (unsigned long long)oracle.rows[group].count,
+              oracle.rows[group].sums[0]);
+  }
+  if (!compare_results(&oracle, &jitted, 1e-9)) {
+    fprintf(stderr,
+            "MISMATCH: oracle groups=%u rows=%llu, kernel groups=%u rows=%llu\n",
+            oracle.group_count, (unsigned long long)oracle.grouped_rows,
+            jitted.group_count, (unsigned long long)jitted.grouped_rows);
+    jitkit_destroy(engine, NULL, err, sizeof err);
+    aigen_dataset_close(&dataset);
+    return 3;
+  }
+
+  samples = calloc((size_t)repeats, sizeof *samples);
+  if (samples == NULL) {
+    fprintf(stderr, "out of memory\n");
+    jitkit_destroy(engine, NULL, err, sizeof err);
+    aigen_dataset_close(&dataset);
+    return 1;
+  }
+  for (run = 0; run < repeats; ++run) {
+    const uint64_t start = now_ns();
+    kernel(&io);
+    samples[run] = now_ns() - start;
+  }
+  qsort(samples, (size_t)repeats, sizeof *samples, cmp_u64);
+
+  {
+    const uint64_t best = samples[0];
+    const uint64_t median = samples[repeats / 2];
+    const double ns_per_row = (double)median / (double)dataset.rows;
+    const double rows_per_second =
+        (double)dataset.rows * 1e9 / (double)(median > 0 ? median : 1);
+    const double input_gb_per_second =
+        (double)column_bytes * 1e9 / (double)(median > 0 ? median : 1) / 1e9;
+
+    printf("{\"schema\":1,\"plan\":\"q1\",\"opt_level\":%d,\"rows\":%llu,"
+           "\"reference_ns\":%llu,"
+           "\"columns\":%zu,\"input_bytes\":%llu,"
+           "\"best_ns\":%llu,\"median_ns\":%llu,\"ns_per_row\":%.4f,"
+           "\"rows_per_second\":%.1f,\"input_gb_per_second\":%.3f,"
+           "\"group_count\":%u,\"grouped_rows\":%llu,"
+           "\"digest\":\"%016llx\",\"object_bytes\":%llu,"
+           "\"compile_cpu_ns\":%llu,\"mapping_live\":%llu,\"groups\":[",
+           opt_level, (unsigned long long)dataset.rows,
+           (unsigned long long)reference_ns, layout.count,
+           (unsigned long long)column_bytes, (unsigned long long)best,
+           (unsigned long long)median, ns_per_row, rows_per_second,
+           input_gb_per_second, jitted.group_count,
+           (unsigned long long)jitted.grouped_rows,
+           (unsigned long long)aigen_result_digest(&jitted),
+           (unsigned long long)ledger.generated_bytes,
+           (unsigned long long)ledger.compile_cpu_ns,
+           (unsigned long long)ledger.mapping_live);
+    for (index = 0; index < jitted.group_count; ++index) {
+      size_t slot;
+      printf("%s{\"group\":%u,\"count\":%llu,\"sums\":[", index == 0 ? "" : ",",
+             jitted.rows[index].group,
+             (unsigned long long)jitted.rows[index].count);
+      for (slot = 0; slot < AIGEN_MAX_AGGREGATES; ++slot)
+        printf("%s%.17g", slot == 0 ? "" : ",", jitted.rows[index].sums[slot]);
+      printf("]}");
+    }
+    printf("]}\n");
+    fprintf(stderr,
+            "aigen: %s rows=%llu opt=O%d median=%.3f ms (%.3f ns/row, "
+            "%.2f GB/s input) compile=%.1f ms object=%llu B groups=%u\n",
+            dataset_path, (unsigned long long)dataset.rows, opt_level,
+            (double)median / 1e6, ns_per_row, input_gb_per_second,
+            (double)ledger.compile_cpu_ns / 1e6,
+            (unsigned long long)ledger.generated_bytes, jitted.group_count);
+    for (index = 0; index < jitted.group_count; ++index) {
+      fprintf(stderr, "  group %u: count=%llu sum_qty=%.4f sum_charge=%.4f\n",
+              jitted.rows[index].group,
+              (unsigned long long)jitted.rows[index].count,
+              jitted.rows[index].sums[0], jitted.rows[index].sums[3]);
+    }
+  }
+
+  free(samples);
+  {
+    jitkit_ledger final_counts;
+    memset(&final_counts, 0, sizeof final_counts);
+    if (jitkit_destroy(engine, &final_counts, err, sizeof err) != JITKIT_OK) {
+      fprintf(stderr, "jitkit_destroy: %s\n", err);
+      status = 1;
+    }
+  }
+  aigen_dataset_close(&dataset);
+  return status;
+}

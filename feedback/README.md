@@ -1,0 +1,32 @@
+# feedback/
+
+Numbered design notes: one file per decision, proposal, measurement, or rejected
+idea, in the order it was written. The convention matches the other members of
+this family -- a `feedback/NNNN-slug.md` file with front-matter and a fixed
+section shape, so a reader can tell at a glance what was decided, on what
+evidence, and what is still open.
+
+```text
+---
+id: "0001"
+title: "..."
+status: done            # proposal | in-progress | done | rejected
+priority: P1 | P2 | P3
+area: [plan, codegen, perf, tools, ...]
+created: YYYY-MM-DD
+updated: YYYY-MM-DD
+target_gain: "..."
+compat: "..."
+---
+```
+
+Sections: **Summary**, **Architecture / Flow**, **Code targets**, **Verification
+gates**, **Decision log**. A rejected proposal keeps the same file and flips
+`status` to `rejected` with the measurement that killed it in the decision log --
+deleting it would lose the reason.
+
+A note is the durable record of *why*; the commit message records *what*.
+
+| #                             | Title                                                                   | Status |
+| ----------------------------- | ----------------------------------------------------------------------- | ------ |
+| [0001](0001-milestone-one.md) | Milestone one: TPC-H Q1 from a plan, 12.24 ns/row, 6.2x DuckDB on SF0.1 | done   |

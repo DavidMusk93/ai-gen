@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  gates:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LLVM 14 development files
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-14-dev
+
+      - name: Public-tree privacy gate
+        run: python3 scripts/check-public-tree.py
+
+      - name: Plan and oracle gates
+        run: make test
+
+      - name: Build the harness against the jitkit lane
+        run: |
+          git clone --depth 1 https://github.com/DavidMusk93/jitkit.git ../jitkit
+          make -C ../jitkit LLVM_ROOT=/usr/lib/llvm-14 build/libjitkit.a
+          make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit build/aigen_bench
+
+      - name: A missing lane must fail the build, not skip it
+        run: |
+          if make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=/nonexistent build/aigen_bench; then
+            echo "build succeeded without the lane"; exit 1
+          fi
+          echo "build refused the missing lane, as required"

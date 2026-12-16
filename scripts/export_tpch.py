@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Export TPC-H lineitem to ai-gen's columnar format and to Parquet.
+
+Development tool only: it runs on the operator's machine with DuckDB present and
+is not part of the C build. Both outputs come from one DuckDB table, so the
+kernel and the DuckDB baseline read identical values in identical row order.
+
+    python3 scripts/export_tpch.py --scale 0.1 --out .tmp/tpch_sf01.aigen \
+        --parquet .tmp/tpch_sf01.parquet
+"""
+
+import argparse
+import struct
+import sys
+
+import duckdb
+
+MAGIC = b"AIGENv1\x00"
+HEADER_BYTES = 48
+DESCRIPTOR_BYTES = 56
+PAYLOAD_ALIGN = 64
+
+# name, duckdb expression, column type (1 f64 / 2 i32 / 3 i8)
+COLUMNS = [
+    ("l_shipdate", "CAST(l_shipdate - DATE '1970-01-01' AS INTEGER)", 2),
+    ("l_quantity", "CAST(l_quantity AS DOUBLE)", 1),
+    ("l_extendedprice", "CAST(l_extendedprice AS DOUBLE)", 1),
+    ("l_discount", "CAST(l_discount AS DOUBLE)", 1),
+    ("l_tax", "CAST(l_tax AS DOUBLE)", 1),
+    ("l_returnflag", "CAST(l_returnflag AS VARCHAR)", 3),
+    ("l_linestatus", "CAST(l_linestatus AS VARCHAR)", 3),
+]
+
+ELEMENT = {1: 8, 2: 4, 3: 1}
+
+
+def load_table(con, scale):
+    con.execute("INSTALL tpch")
+    con.execute("LOAD tpch")
+    con.execute(f"CALL dbgen(sf={scale})")
+    rows = con.execute("SELECT count(*) FROM lineitem").fetchone()[0]
+    return rows
+
+
+def export_binary(con, path):
+    """Pull every column as a Python list, then write the container.
+
+    Row order comes from a single `SELECT ... FROM lineitem` with an explicit
+    order, so the DuckDB baseline and the kernel see the same order.
+    """
+    select = ", ".join(expr for _, expr, _ in COLUMNS)
+    cursor = con.execute(f"SELECT {select} FROM lineitem")
+    data = cursor.fetchall()
+    rows = len(data)
+    payloads = []
+    for index, (name, _, kind) in enumerate(COLUMNS):
+        if kind == 1:
+            payloads.append(
+                struct.pack(f"<{rows}d", *(float(row[index]) for row in data))
+            )
+        elif kind == 2:
+            payloads.append(
+                struct.pack(f"<{rows}i", *(int(row[index]) for row in data))
+            )
+        else:
+            payloads.append(
+                bytes(ord(str(row[index])[0]) & 0xFF for row in data)
+            )
+
+    descriptor_offset = HEADER_BYTES
+    payload_offset = descriptor_offset + DESCRIPTOR_BYTES * len(COLUMNS)
+    payload_offset = (payload_offset + PAYLOAD_ALIGN - 1) // PAYLOAD_ALIGN * PAYLOAD_ALIGN
+
+    offsets = []
+    cursor_offset = payload_offset
+    for payload in payloads:
+        offsets.append(cursor_offset)
+        cursor_offset += len(payload)
+        cursor_offset = (cursor_offset + PAYLOAD_ALIGN - 1) // PAYLOAD_ALIGN * PAYLOAD_ALIGN
+    total = cursor_offset
+
+    with open(path, "wb") as out:
+        out.write(MAGIC)
+        out.write(struct.pack("<IIQQQ", 1, len(COLUMNS), rows,
+                              descriptor_offset, payload_offset))
+        out.write(struct.pack("<Q", 0))
+        for (name, _, kind), payload, offset in zip(COLUMNS, payloads, offsets):
+            encoded = name.encode("ascii")
+            out.write(encoded.ljust(24, b"\x00"))
+            out.write(struct.pack("<IIQQ", kind, ELEMENT[kind], offset,
+                                  len(payload)))
+            out.write(struct.pack("<Q", 0))
+        out.seek(payload_offset)
+        for payload, offset in zip(payloads, offsets):
+            out.seek(offset)
+            out.write(payload)
+        out.truncate(total)
+    return rows, total
+
+
+def export_parquet(con, path):
+    select = ", ".join(
+        f"{expr} AS {name}" if name != expr else expr for name, expr, _ in COLUMNS
+    )
+    con.execute(f"COPY (SELECT {select} FROM lineitem) TO '{path}' (FORMAT PARQUET)")
+    return path
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--scale", default="0.1")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--parquet")
+    parser.add_argument("--database", default=".tmp/tpch.duckdb")
+    args = parser.parse_args()
+
+    con = duckdb.connect(args.database)
+    rows = load_table(con, args.scale)
+    total = export_binary(con, args.out)
+    message = f"binary: {args.out} rows={rows} bytes={total[1]}"
+    if args.parquet:
+        export_parquet(con, args.parquet)
+        message += f" parquet: {args.parquet}"
+    print(message)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

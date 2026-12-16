@@ -1,0 +1,145 @@
+# ai-gen: plan-driven code generation for data-flow kernels.
+#
+# Pure C. The generator, the oracle and the harness are C11; the only non-C
+# dependency is jitkit's lane, which links libLLVM through LLVM's C API.
+#
+# Development correctness runs under Fil-C for every file that does not link
+# LLVM (`make test-filc`); release objects are built by Zig's bundled Clang
+# (`make release`). This mirrors jitkit's contract on purpose: the two
+# repositories are developed with one toolchain story.
+
+CC        ?= cc
+ZIG       ?= zig
+FILCC     ?= filcc
+PYTHON    ?= python3
+
+JITKIT_DIR ?= ../jitkit
+LLVM_ROOT  ?=
+LLVM_MAJOR := 14
+LLVM_LIB   ?= $(firstword $(wildcard $(LLVM_ROOT)/lib/libLLVM-$(LLVM_MAJOR).so \
+                                      $(LLVM_ROOT)/lib64/libLLVM-$(LLVM_MAJOR).so))
+
+CFLAGS ?= -O2 -g -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror
+INC    := -Iinclude -I$(JITKIT_DIR)/include -isystem $(LLVM_ROOT)/include
+LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
+          $(JITKIT_DIR)/build/libjitkit.a
+
+.PHONY: all check-env test test-filc test-asan corpus generate compare \
+        lint-public lint-docs hooks clean
+
+all: build/aigen_bench
+
+check-env:
+	@test -n "$(LLVM_ROOT)" || { echo "set LLVM_ROOT=<llvm 14 with llvm-c headers>"; exit 2; }
+	@test -f "$(LLVM_ROOT)/include/llvm-c/Core.h" || { echo "$(LLVM_ROOT) has no LLVM C headers"; exit 2; }
+	@test -n "$(LLVM_LIB)" || { echo "$(LLVM_ROOT) has no libLLVM-$(LLVM_MAJOR).so"; exit 2; }
+	@test -f "$(JITKIT_DIR)/build/libjitkit.a" || { \
+	  echo "build the lane first: make -C $(JITKIT_DIR) LLVM_ROOT=$(LLVM_ROOT)"; exit 2; }
+
+build:
+	@mkdir -p build
+
+build/aigen_data.o: src/aigen_data.c include/aigen.h | build
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
+build/aigen_plan.o: src/aigen_plan.c include/aigen.h | build
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
+build/aigen_codegen.o: src/aigen_codegen.c include/aigen.h include/aigen_codegen.h include/aigen_kernel.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+build/aigen_bench.o: src/aigen_bench.c include/aigen.h include/aigen_codegen.h include/aigen_kernel.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+build/aigen_bench: build/aigen_bench.o build/aigen_codegen.o build/aigen_plan.o build/aigen_data.o
+	$(CC) $^ $(LD) -o $@
+
+# --- gates -------------------------------------------------------------------
+
+build/test_plan.o: tests/test_plan.c include/aigen.h | build
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
+build/test_plan: build/test_plan.o build/aigen_plan.o build/aigen_data.o
+	$(CC) $^ -o $@
+
+test: build/test_plan
+	./build/test_plan
+
+# Fil-C gates every translation unit that does not link LLVM: the dataset
+# validator, the plan/oracle and their test.
+test-filc:
+	@command -v $(FILCC) >/dev/null 2>&1 || { echo "filcc not found (set FILCC)"; exit 2; }
+	@mkdir -p build/filc
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  -c tests/test_plan.c -o build/filc/test_plan.o
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  -c src/aigen_plan.c -o build/filc/aigen_plan.o
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  -c src/aigen_data.c -o build/filc/aigen_data.o
+	$(FILCC) build/filc/test_plan.o build/filc/aigen_plan.o \
+	  build/filc/aigen_data.o -o build/filc/test_plan
+	./build/filc/test_plan
+
+test-asan: check-env
+	@mkdir -p build/asan
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L $(INC) -c src/aigen_codegen.c -o build/asan/aigen_codegen.o
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L $(INC) -c src/aigen_bench.c -o build/asan/aigen_bench.o
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L -Iinclude -c src/aigen_plan.c -o build/asan/aigen_plan.o
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L -Iinclude -c src/aigen_data.c -o build/asan/aigen_data.o
+	$(CC) -fsanitize=address,undefined build/asan/aigen_bench.o \
+	  build/asan/aigen_codegen.o build/asan/aigen_plan.o build/asan/aigen_data.o \
+	  $(LD) -o build/asan/aigen_bench
+	@echo "asan build ready: .tmp/tpch_sf01.aigen + build/asan/aigen_bench"
+
+# --- corpus ------------------------------------------------------------------
+
+corpus: .tmp/tpch_sf01.aigen
+
+.tmp/tpch_sf01.aigen: scripts/export_tpch.py
+	@mkdir -p .tmp
+	$(PYTHON) scripts/export_tpch.py --scale 0.1 --out .tmp/tpch_sf01.aigen \
+	  --parquet .tmp/tpch_sf01.parquet
+
+generate: corpus
+
+compare: build/aigen_bench corpus
+	$(PYTHON) scripts/compare_duckdb.py --aigen .tmp/tpch_sf01.aigen \
+	  --parquet .tmp/tpch_sf01.parquet --bench ./build/aigen_bench
+
+# --- repository gates --------------------------------------------------------
+
+lint-public:
+	@python3 scripts/check-public-tree.py
+
+MD_LINT ?= md-lint
+DOCS = README.md docs/dataset-format.md feedback/README.md \
+       feedback/0001-milestone-one.md \
+       docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
+
+lint-docs:
+	@command -v $(MD_LINT) >/dev/null 2>&1 || { echo "md-lint not found (set MD_LINT)"; exit 2; }
+	$(MD_LINT) check $(DOCS)
+	$(MD_LINT) format $(DOCS) --check
+
+hooks:
+	git config core.hooksPath .githooks
+	@echo "hooks installed: .githooks/pre-commit runs lint-public and lint-docs"
+
+release: check-env
+	@command -v $(ZIG) >/dev/null 2>&1 || { echo "zig not found (set ZIG)"; exit 2; }
+	@mkdir -p build/release
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -ffile-prefix-map=$(CURDIR)=. \
+	  $(INC) -c src/aigen_codegen.c -o build/release/aigen_codegen.o
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -ffile-prefix-map=$(CURDIR)=. \
+	  $(INC) -c src/aigen_bench.c -o build/release/aigen_bench.o
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -Iinclude -c src/aigen_plan.c -o build/release/aigen_plan.o
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -Iinclude -c src/aigen_data.c -o build/release/aigen_data.o
+	$(ZIG) cc build/release/*.o $(LD) -o build/release/aigen_bench
+	@echo "release: build/release/aigen_bench"
+
+clean:
+	rm -rf build dist
