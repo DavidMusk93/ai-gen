@@ -10,6 +10,7 @@
 
 #include <llvm-c/Core.h>
 
+#include <math.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -357,6 +358,226 @@ static int run_variant(uint32_t capacity, uint32_t partitions, int *exact,
                                 errlen);
 }
 
+
+/* Private tables (S4 in scripts/formal_join.py): one full table per worker, a
+ * disjoint probe row window each, merged by key. The kernel starts each scan at
+ * the window's first row, so the union of the windows is the whole input. */
+static int compare_window_keys(const void *left, const void *right) {
+  const aigen_join_group *a = left;
+  const aigen_join_group *b = right;
+  if (a->key < b->key)
+    return -1;
+  if (a->key > b->key)
+    return 1;
+  return 0;
+}
+
+static int run_private(uint32_t capacity, uint32_t workers, int *exact,
+                       int *groups_out, char *err, size_t errlen) {
+  const char *build_path = "build/test_join_kernel_build.aigen";
+  const char *probe_path = "build/test_join_kernel_probe.aigen";
+  aigen_dataset build;
+  aigen_dataset probe;
+  aigen_join_plan plan;
+  aigen_join_layout layout;
+  aigen_join_group *reference = NULL;
+  aigen_join_group *merged = NULL;
+  aigen_join_group *theirs = NULL;
+  aigen_join_stats stats;
+  jitkit_config config;
+  jitkit_engine *engine = NULL;
+  LLVMContextRef context;
+  LLVMModuleRef module;
+  const char *problem = NULL;
+  void *entry = NULL;
+  uint32_t *keys = NULL;
+  double *sums = NULL;
+  uint64_t *counts = NULL;
+  int32_t *carried = NULL;
+  size_t merged_count = 0;
+  size_t theirs_count = 0;
+  size_t index;
+  uint32_t worker;
+  int mismatches = 0;
+
+  *exact = 0;
+  *groups_out = 0;
+  plan = plan_for(capacity, workers);
+  plan.no_key_partition = 1; /* each worker owns a whole table */
+
+  if (aigen_dataset_open(build_path, &build, err, errlen) != AIGEN_OK ||
+      aigen_dataset_open(probe_path, &probe, err, errlen) != AIGEN_OK)
+    return 0;
+  if (aigen_join_validate(&plan, &build, &probe, &layout, err, errlen) !=
+      AIGEN_OK)
+    return 0;
+
+  reference = calloc(capacity, sizeof *reference);
+  merged = calloc((size_t)capacity * workers, sizeof *merged);
+  theirs = calloc(capacity, sizeof *theirs);
+  keys = calloc((size_t)capacity * workers, sizeof *keys);
+  sums = calloc((size_t)capacity * workers * AIGEN_JOIN_MAX_AGGS, sizeof *sums);
+  counts = calloc((size_t)capacity * workers, sizeof *counts);
+  carried = calloc((size_t)capacity * workers * AIGEN_JOIN_MAX_CARRIED,
+                   sizeof *carried);
+  if (reference == NULL || merged == NULL || theirs == NULL || keys == NULL ||
+      sums == NULL || counts == NULL || carried == NULL)
+    return 0;
+
+  {
+    aigen_join_plan oracle = plan;
+    oracle.partition_count = 1;
+    oracle.no_key_partition = 0;
+    if (aigen_join_reference(&oracle, &build, &probe, reference, &stats, err,
+                             errlen) != AIGEN_OK)
+      return 0;
+  }
+
+  memset(&config, 0, sizeof config);
+  config.max_object_bytes = 4u << 20;
+  config.opt_level = 3;
+  if (jitkit_create(&config, &engine, err, errlen) != JITKIT_OK)
+    return 0;
+  publish_runtime_symbols(engine, err, errlen);
+  context = LLVMContextCreate();
+  module = aigen_join_codegen_build(&plan, &layout, context, &problem);
+  if (module == NULL ||
+      jitkit_add_module(engine, module, err, errlen) != JITKIT_OK ||
+      jitkit_lookup(engine, "aigen_join_kernel", &entry, err, errlen) !=
+          JITKIT_OK) {
+    if (module != NULL)
+      LLVMDisposeModule(module);
+    LLVMContextDispose(context);
+    jitkit_destroy(engine, NULL, err, errlen);
+    return 0;
+  }
+  LLVMDisposeModule(module);
+  LLVMContextDispose(context);
+
+  for (worker = 0; worker < workers; ++worker) {
+    aigen_join_io io;
+    const int64_t per = (int64_t)(probe.rows / workers);
+    memset(&io, 0, sizeof io);
+    io.build_rows = (int64_t)build.rows;
+    io.probe_rows = (int64_t)probe.rows;
+    io.build_key = aigen_column_bytes(&build, layout.build_key);
+    io.probe_key = aigen_column_bytes(&probe, layout.probe_key);
+    io.table_capacity = capacity;
+    io.run_build = 1;
+    io.run_probe = 1;
+    io.partition_count = workers;
+    io.partition_index = worker;
+    io.row_begin = (int64_t)worker * per;
+    io.row_end = worker + 1 == workers ? (int64_t)probe.rows
+                                       : io.row_begin + per;
+    io.keys = keys + (size_t)worker * capacity;
+    io.sums = sums + (size_t)worker * capacity * AIGEN_JOIN_MAX_AGGS;
+    io.counts = counts + (size_t)worker * capacity;
+    io.carried = carried + (size_t)worker * capacity * AIGEN_JOIN_MAX_CARRIED;
+    for (index = 0; index < layout.build_predicate_count; ++index)
+      io.build_predicate_columns[index] =
+          aigen_column_bytes(&build, layout.build_predicates[index]);
+    for (index = 0; index < layout.probe_predicate_count; ++index)
+      io.probe_predicate_columns[index] =
+          aigen_column_bytes(&probe, layout.probe_predicates[index]);
+    for (index = 0; index < layout.carried_count; ++index)
+      io.carried_columns[index] =
+          aigen_column_bytes(&build, layout.carried[index]);
+    for (index = 0; index < layout.probe_column_count; ++index)
+      io.probe_columns[index] =
+          aigen_column_bytes(&probe, layout.probe_columns[index]);
+    ((void (*)(aigen_join_io *))entry)(&io);
+  }
+
+  for (worker = 0; worker < workers; ++worker) {
+    const size_t base = (size_t)worker * capacity;
+    for (index = 0; index < capacity; ++index) {
+      if (keys[base + index] == 0)
+        continue;
+      merged[merged_count].key = (int32_t)keys[base + index];
+      merged[merged_count].count = counts[base + index];
+      memcpy(merged[merged_count].sums,
+             &sums[(base + index) * AIGEN_JOIN_MAX_AGGS],
+             sizeof merged[merged_count].sums);
+      memcpy(merged[merged_count].carried,
+             &carried[(base + index) * AIGEN_JOIN_MAX_CARRIED],
+             sizeof merged[merged_count].carried);
+      merged_count += 1;
+    }
+  }
+  qsort(merged, merged_count, sizeof *merged, compare_window_keys);
+  if (merged_count > 0) {
+    size_t write = 0;
+    size_t read;
+    for (read = 1; read < merged_count; ++read) {
+      if (merged[read].key == merged[write].key) {
+        size_t aggregate;
+        merged[write].count += merged[read].count;
+        for (aggregate = 0; aggregate < AIGEN_JOIN_MAX_AGGS; ++aggregate)
+          merged[write].sums[aggregate] += merged[read].sums[aggregate];
+      } else {
+        write += 1;
+        merged[write] = merged[read];
+      }
+    }
+    merged_count = write + 1;
+  }
+  for (index = 0; index < capacity; ++index)
+    if (reference[index].key != 0)
+      theirs[theirs_count++] = reference[index];
+  qsort(theirs, theirs_count, sizeof *theirs, compare_window_keys);
+
+  if (merged_count != theirs_count) {
+    printf("  private workers=%u: %zu groups vs %zu expected\n", workers,
+           merged_count, theirs_count);
+    mismatches += 1;
+  }
+  {
+    size_t left = 0;
+    size_t right = 0;
+    while (left < merged_count && right < theirs_count) {
+      if (merged[left].key != theirs[right].key) {
+        if (mismatches < 4)
+          printf("  key %d vs %d\n", merged[left].key, theirs[right].key);
+        mismatches += 1;
+        left += 1;
+        right += 1;
+        continue;
+      }
+      {
+        const double expected = theirs[right].sums[0];
+        const double actual = merged[left].sums[0];
+        const double scale =
+            fabs(expected) > fabs(actual) ? fabs(expected) : fabs(actual);
+        if (merged[left].count != theirs[right].count ||
+            fabs(expected - actual) > 1e-9 * (scale > 0.0 ? scale : 1.0)) {
+          if (mismatches < 4)
+            printf("  key %d: count %llu vs %llu, sum %.6f vs %.6f\n",
+                   merged[left].key, (unsigned long long)merged[left].count,
+                   (unsigned long long)theirs[right].count, actual, expected);
+          mismatches += 1;
+        }
+      }
+      left += 1;
+      right += 1;
+    }
+  }
+
+  *groups_out = (int)merged_count;
+  *exact = mismatches == 0;
+  free(reference);
+  free(merged);
+  free(theirs);
+  free(keys);
+  free(sums);
+  free(counts);
+  free(carried);
+  jitkit_destroy(engine, NULL, err, errlen);
+  aigen_dataset_close(&build);
+  aigen_dataset_close(&probe);
+  return 1;
+}
+
 int main(void) {
   char err[512] = {0};
   int exact = 0;
@@ -416,6 +637,23 @@ int main(void) {
       failures += 1;
     } else {
       printf("case batch=8 partitions=2: %d groups exact\n", groups);
+    }
+  }
+
+  /* Private tables: one full table per worker over a disjoint row window, merged
+   * by key. S4: the union of the windows is the whole input, exactly once. */
+  {
+    uint32_t workers;
+    for (workers = 1; workers <= 4; workers *= 2) {
+      alarm(30);
+      CHECK(run_private(4096, workers, &exact, &groups, err, sizeof err), err);
+      alarm(0);
+      if (!exact) {
+        printf("FAIL private workers=%u: differs from reference\n", workers);
+        failures += 1;
+      } else {
+        printf("case private workers=%u: %d groups exact\n", workers, groups);
+      }
     }
   }
 

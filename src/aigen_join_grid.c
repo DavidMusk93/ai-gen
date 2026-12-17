@@ -93,7 +93,9 @@ static void publish_runtime_symbols(jitkit_engine *engine, char *err,
   (void)jitkit_add_host_symbol(engine, "memcpy", (void *)&memcpy, err, errlen);
 }
 
-static int compare_groups(const void *left, const void *right) {
+/* Key order. `compare_groups` orders by aggregate value and is only for digests,
+ * so it must not be used to merge or compare group sets. */
+static int compare_keys(const void *left, const void *right) {
   const aigen_join_group *a = left;
   const aigen_join_group *b = right;
   if (a->key < b->key)
@@ -102,6 +104,7 @@ static int compare_groups(const void *left, const void *right) {
     return 1;
   return 0;
 }
+
 
 static void *worker_main(void *argument) {
   GridWorker *worker = argument;
@@ -315,7 +318,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
       }
       /* Coalesce partial aggregates from private tables: sort by key, then add
        * equal keys. Counts stay exact; sums are added in table order. */
-      qsort(mine, mine_count, sizeof *mine, compare_groups);
+      qsort(mine, mine_count, sizeof *mine, compare_keys);
       if (mine_count > 0) {
         size_t write = 0;
         size_t read;
@@ -336,8 +339,8 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
         if (reference[index].key != 0)
           theirs[theirs_count++] = reference[index];
     }
-    qsort(mine, mine_count, sizeof *mine, compare_groups);
-    qsort(theirs, theirs_count, sizeof *theirs, compare_groups);
+    qsort(mine, mine_count, sizeof *mine, compare_keys);
+    qsort(theirs, theirs_count, sizeof *theirs, compare_keys);
     if (mine_count != theirs_count)
       mismatches += 1;
     while (left < mine_count && right < theirs_count) {
@@ -348,9 +351,17 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
         mismatches += 1;
         right += 1;
       } else {
-        if (mine[left].count != theirs[right].count ||
-            mine[left].sums[0] != theirs[right].sums[0])
-          mismatches += 1;
+        /* Counts exact; sums with a relative tolerance, because a private-table
+         * arm adds per-window partials while the reference adds in row order. */
+        {
+          const double expected = theirs[right].sums[0];
+          const double actual = mine[left].sums[0];
+          const double scale =
+              fabs(expected) > fabs(actual) ? fabs(expected) : fabs(actual);
+          if (mine[left].count != theirs[right].count ||
+              fabs(expected - actual) > 1e-9 * (scale > 0.0 ? scale : 1.0))
+            mismatches += 1;
+        }
         left += 1;
         right += 1;
       }
@@ -373,7 +384,9 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
       {"baseline", 0, 0, 1, 1, 0, 0},
       {"parallel2", 0, 0, 2, 1, 0, 0},
+      {"parallel2+private", 0, 0, 2, 1, 0, 1},
       {"parallel4", 0, 0, 4, 1, 0, 0},
+      {"parallel4+private", 0, 0, 4, 1, 0, 1},
       {"parallel2+split_scan", 0, 0, 2, 1, 1, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];

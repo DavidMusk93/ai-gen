@@ -441,6 +441,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   LLVMBasicBlockRef build_occupied;
   LLVMBasicBlockRef build_next;
   LLVMBasicBlockRef latch;
+  LLVMBasicBlockRef probe_start;
   LLVMBasicBlockRef probe_rows;
   LLVMBasicBlockRef probe_body;
   LLVMBasicBlockRef probe_key;
@@ -457,6 +458,8 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   LLVMValueRef capacity_value = NULL;
   LLVMValueRef build_index = NULL;
   LLVMValueRef probe_index = NULL;
+  LLVMValueRef window_low = NULL;
+  LLVMValueRef window_high = NULL;
   LLVMValueRef slot = NULL;
 
   if (plan == NULL || layout == NULL || context == NULL) {
@@ -498,6 +501,8 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   build_key = LLVMAppendBasicBlockInContext(context, g.function, "build.key");
   build_next = LLVMAppendBasicBlockInContext(context, g.function, "build.next");
   latch = LLVMAppendBasicBlockInContext(context, g.function, "latch");
+  probe_start =
+      LLVMAppendBasicBlockInContext(context, g.function, "probe.start");
   probe_rows = LLVMAppendBasicBlockInContext(context, g.function, "probe.rows");
   probe_body = LLVMAppendBasicBlockInContext(context, g.function, "probe.row");
   probe_key = LLVMAppendBasicBlockInContext(context, g.function, "probe.key");
@@ -605,8 +610,29 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   }
 
   /* ---- probe side ------------------------------------------------------- */
+  /* S4 (scripts/formal_join.py): the row window decides which rows a worker
+   * sees, so the scan starts at the window's first row. Starting at zero and
+   * skipping inside the body makes a worker whose window begins later exit on
+   * its first compare and contribute nothing. The window is computed in a block
+   * that dominates the loop header, so its value can seed the loop phi. */
   LLVMPositionBuilderAtEnd(g.builder, latch);
-  LLVMBuildBr(g.builder, probe_rows);
+  LLVMBuildBr(g.builder, probe_start);
+  LLVMPositionBuilderAtEnd(g.builder, probe_start);
+  {
+    LLVMValueRef begin = LLVMBuildLoad2(
+        g.builder, t_i64(&g),
+        typed(&g, field(&g, offsetof(aigen_join_io, row_begin)), t_i64(&g)),
+        "row.begin");
+    LLVMValueRef end = LLVMBuildLoad2(
+        g.builder, t_i64(&g),
+        typed(&g, field(&g, offsetof(aigen_join_io, row_end)), t_i64(&g)),
+        "row.end");
+    LLVMValueRef bounded = LLVMBuildICmp(g.builder, LLVMIntNE, end, zero, "");
+    window_low = LLVMBuildSelect(g.builder, bounded, begin, zero, "window.low");
+    window_high =
+        LLVMBuildSelect(g.builder, bounded, end, probe_rows_value, "window.high");
+    LLVMBuildBr(g.builder, probe_rows);
+  }
 
   /* Batched probe: `plan->batch` rows per iteration. Phase one computes the
    * key and slot for every lane and issues the prefetches; phase two resolves
@@ -632,7 +658,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     probe_index = LLVMBuildPhi(g.builder, t_i64(&g), "pi");
     {
       LLVMValueRef more = LLVMBuildICmp(g.builder, LLVMIntULT, probe_index,
-                                        probe_rows_value, "");
+                                        window_high, "");
       LLVMBuildCondBr(g.builder, more, probe_body, count_loop);
     }
 
@@ -650,8 +676,9 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     sums_base = pointer_slot(&g, offsetof(aigen_join_io, sums), 0);
     for (lane = 0; lane < lanes; ++lane) {
       LLVMValueRef row = LLVMBuildAdd(g.builder, probe_index, c_i64(&g, lane), "");
-      LLVMValueRef range = LLVMBuildICmp(g.builder, LLVMIntULT, row,
-                                         probe_rows_value, "");
+      /* A lane past the window end belongs to no worker: skip it (S3). */
+      LLVMValueRef range =
+          LLVMBuildICmp(g.builder, LLVMIntULT, row, window_high, "");
       LLVMValueRef safe = LLVMBuildSelect(g.builder, range, row, probe_index, "");
       LLVMValueRef raw =
           column_value(&g, probe_keys_base, safe, t_i32(&g), 4);
@@ -757,7 +784,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
       LLVMValueRef following = LLVMBuildAdd(
           g.builder, probe_index, c_i64(&g, lanes), "pi.next");
       LLVMBuildBr(g.builder, probe_rows);
-      LLVMAddIncoming(probe_index, &zero, &latch, 1);
+      LLVMAddIncoming(probe_index, &window_low, &probe_start, 1);
       LLVMAddIncoming(probe_index, &following, &probe_next, 1);
     }
     /* probe_key is unreachable in batched mode; terminate it so the module
@@ -775,28 +802,10 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         g.builder, t_i64(&g),
         typed(&g, field(&g, offsetof(aigen_join_io, run_probe)), t_i64(&g)),
         "run.probe");
-    /* Row-range diagnostic: an explicit [begin, end) narrows the scan without
-     * changing anything else, so the time difference is the duplicated scan. */
-    LLVMValueRef begin = LLVMBuildLoad2(
-        g.builder, t_i64(&g),
-        typed(&g, field(&g, offsetof(aigen_join_io, row_begin)), t_i64(&g)),
-        "row.begin");
-    LLVMValueRef end = LLVMBuildLoad2(
-        g.builder, t_i64(&g),
-        typed(&g, field(&g, offsetof(aigen_join_io, row_end)), t_i64(&g)),
-        "row.end");
-    LLVMValueRef bounded = LLVMBuildICmp(g.builder, LLVMIntNE, end, zero, "");
-    LLVMValueRef low = LLVMBuildSelect(
-        g.builder, bounded, begin, zero, "low");
-    LLVMValueRef high =
-        LLVMBuildSelect(g.builder, bounded, end, probe_rows_value, "high");
     LLVMValueRef more = LLVMBuildAnd(
         g.builder,
         LLVMBuildICmp(g.builder, LLVMIntNE, run_probe, zero, ""),
-        LLVMBuildAnd(
-            g.builder,
-            LLVMBuildICmp(g.builder, LLVMIntUGE, probe_index, low, ""),
-            LLVMBuildICmp(g.builder, LLVMIntULT, probe_index, high, ""), ""),
+        LLVMBuildICmp(g.builder, LLVMIntULT, probe_index, window_high, ""),
         "probe.more");
     LLVMBuildCondBr(g.builder, more, probe_body, count_loop);
   }
@@ -847,7 +856,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         LLVMValueRef next_row = LLVMBuildAdd(g.builder, probe_index,
                                              c_i64(&g, step), "");
         LLVMValueRef in_range =
-            LLVMBuildICmp(g.builder, LLVMIntULT, next_row, probe_rows_value, "");
+            LLVMBuildICmp(g.builder, LLVMIntULT, next_row, window_high, "");
         LLVMValueRef safe_row =
             LLVMBuildSelect(g.builder, in_range, next_row, probe_index, "");
         LLVMValueRef next_key = LLVMBuildSExt(
@@ -942,7 +951,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     LLVMValueRef following =
         LLVMBuildAdd(g.builder, probe_index, one, "pi.next");
     LLVMBuildBr(g.builder, probe_rows);
-    LLVMAddIncoming(probe_index, &zero, &latch, 1);
+    LLVMAddIncoming(probe_index, &window_low, &probe_start, 1);
     LLVMAddIncoming(probe_index, &following, &probe_next, 1);
   }
 
