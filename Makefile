@@ -242,7 +242,8 @@ lint-public:
 	@python3 scripts/check-public-tree.py
 
 MD_LINT ?= md-lint
-DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
+DOCS = README.md AGENTS.md docs/dataset-format.md \
+       docs/receipts/handoff-2026-12-17.md feedback/README.md \
        feedback/0001-milestone-one.md feedback/0002-autonomy-loop.md \
        feedback/0003-masked-simd-and-tolerance.md \
        feedback/0004-prefilter-and-cost-split.md \
