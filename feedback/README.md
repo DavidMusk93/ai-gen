@@ -41,3 +41,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0010](0010-local-partial-stage.md)               | A second operator stage: block-local accumulation              | done   |
 | [0011](0011-join-pipeline.md)                     | The join pipeline as a reference                               | done   |
 | [0012](0012-join-kernel.md)                       | The join kernel exists and is exact; at SF1 it loses to DuckDB | done   |
+| [0048](0048-physical-duckdb2-baseline.md)         | Physical-host baseline against DuckDB 2.0.1                    | done   |

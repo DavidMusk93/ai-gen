@@ -142,6 +142,11 @@ test: verify build/test_plan build/test_join
 	./build/test_plan
 	./build/test_join
 
+# Optional comparison tooling requires the operator's DuckDB Python environment.
+.PHONY: test-compare-q3
+test-compare-q3:
+	$(PYTHON) tests/test_compare_q3.py
+
 test-lane: check-env test build/aigen_bench build/aigen_autobench \
            build/aigen_join_bench build/test_join_kernel build/test_join_policy
 	./build/test_join_policy
@@ -290,6 +295,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0045-order-preserving-slot.md \
        feedback/0046-probe-decomposition.md \
        feedback/0047-batched-phase-gate-bug.md \
+       feedback/0048-physical-duckdb2-baseline.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

@@ -14,8 +14,11 @@ pipeline's *semantics* now and gives the number the kernel has to beat later.
 """
 
 import argparse
+import hashlib
 import json
 import os
+import platform
+import re
 import statistics
 import subprocess
 import sys
@@ -40,15 +43,49 @@ LIMIT 10
 
 def candidate_workers(candidate):
     """Slot-range owners for a grid candidate name (the number in the name)."""
-    if candidate is None:
+    if candidate is None or candidate == "baseline":
         return 1
-    for digits in ("2", "4"):
-        if digits in candidate:
-            return int(digits)
-    return 1
+    match = re.match(r"(?:shared|parallel)([24])(?:_|\+|$)", candidate)
+    if match is None:
+        raise ValueError(f"unknown owner count for candidate {candidate}")
+    return int(match.group(1))
 
 
-def bench_once(binary, orders, lineitem, capacity, candidate=None):
+def check_parallelism(candidate, threads):
+    workers = candidate_workers(candidate)
+    if workers != threads:
+        raise ValueError(f"kernel has {workers} workers, DuckDB has {threads} threads")
+
+
+def paired_stats(ours, theirs):
+    def relative_mad(values):
+        center = statistics.median(values)
+        return statistics.median(abs(value - center) for value in values) / center
+
+    ratios = [left / right for left, right in zip(ours, theirs)]
+    return {
+        "ratios": ratios,
+        "median_ratio": statistics.median(ratios),
+        "aigen_wins": sum(left < right for left, right in zip(ours, theirs)),
+        "aigen_relative_mad": relative_mad(ours),
+        "duckdb_relative_mad": relative_mad(theirs),
+    }
+
+
+def host_info():
+    cpu_model = platform.machine()
+    with open("/proc/cpuinfo") as handle:
+        for line in handle:
+            if line.startswith("model name"):
+                cpu_model = line.split(":", 1)[1].strip()
+                break
+    return {"hostname": "benchmark-host", "cpu_model": cpu_model,
+            "logical_cpus": os.cpu_count(),
+            "affinity": sorted(os.sched_getaffinity(0)),
+            "kernel": platform.release()}
+
+
+def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9203):
     """One measured kernel pass, no internal repeats, so the pairing loop owns the
     repetitions.
 
@@ -63,7 +100,8 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None):
         receipt_path = os.path.join(os.path.dirname(binary), "compare-q3-kernel.json")
         env["JOIN_GRID_RECEIPT"] = receipt_path
         output = subprocess.run(
-            [binary, orders, lineitem, "--capacity", str(capacity)],
+            [binary, orders, lineitem, "--capacity", str(capacity),
+             "--cutoff-days", str(cutoff_days)],
             capture_output=True, text=True, check=False, env=env,
         )
         if output.returncode != 0:
@@ -78,7 +116,8 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None):
                         "groups": None, "kernel_answer": ""}
         raise SystemExit(f"grid receipt has no candidate {candidate}")
     output = subprocess.run(
-        [binary, orders, lineitem, "--capacity", str(capacity), "--repeats", "1"],
+        [binary, orders, lineitem, "--capacity", str(capacity), "--repeats", "1",
+         "--cutoff-days", str(cutoff_days)],
         capture_output=True, text=True, check=False,
     )
     if output.returncode != 0:
@@ -145,6 +184,14 @@ def main():
                         help="measure this grid candidate (for example "
                              "parallel2) instead of the single-partition bench")
     args = parser.parse_args()
+    try:
+        check_parallelism(args.kernel_candidate, args.threads)
+    except ValueError as problem:
+        parser.error(str(problem))
+    if args.repeats < 3:
+        parser.error("at least three paired rounds are required")
+    host = host_info()
+    load_samples = [os.getloadavg()[0]]
 
     # Paired cross-engine rounds: alternate the two arms so host drift lands on
     # both, and report medians with each arm's own MAD. Single pairs measured
@@ -168,13 +215,14 @@ def main():
             if step == "bench":
                 bench_last = bench_once(args.bench, args.orders, args.lineitem,
                                         args.capacity,
-                                        args.kernel_candidate)
+                                        args.kernel_candidate, args.cutoff_days)
                 ours.append(bench_last["kernel_median_ns"])
             else:
                 elapsed, duck_rows = duckdb_once(con, Q3_SQL,
                                                  [args.cutoff_days,
                                                   args.cutoff_days])
                 theirs.append(elapsed)
+        load_samples.append(os.getloadavg()[0])
     con.close()
     bench = bench_last
 
@@ -206,9 +254,35 @@ def main():
 
     duck_ns = median(theirs)
     ours_ns = median(ours)
+    stats = paired_stats(ours, theirs)
+    quiet = max(load_samples) < host["logical_cpus"] / 2
+    stable = max(stats["aigen_relative_mad"], stats["duckdb_relative_mad"]) <= 0.10
+    with open(args.bench, "rb") as handle:
+        binary_sha256 = hashlib.sha256(handle.read()).hexdigest()
 
     report = {
+        "schema": 1,
         "query": "q3",
+        "host": {**host, "load1_samples": load_samples, "quiet": quiet},
+        "engine_config": {
+            "duckdb_version": duckdb.__version__,
+            "aigen_binary_sha256": binary_sha256,
+            "kernel_candidate": args.kernel_candidate or "baseline",
+            "aigen_workers": workers,
+            "duckdb_threads": args.threads,
+            "capacity": args.capacity,
+            "cutoff_days": args.cutoff_days,
+            "memory_limit": args.memory_limit,
+            "preserve_insertion_order": False,
+        },
+        "protocol": {"paired_rounds": args.repeats,
+                     "grid_visits_per_arm": 3 if args.kernel_candidate else 1,
+                     "max_relative_mad": 0.10, "margin_percent": 3.0,
+                     "pairing": "forward on even rounds, reversed on odd"},
+        "paired": stats,
+        "measurement_status": "qualified" if quiet and stable else "unresolved",
+        "datasets": {"orders": os.path.basename(args.orders),
+                     "lineitem": os.path.basename(args.lineitem)},
         "aigen": {
             "arm": "kernel",
             "median_ns": ours_ns,
@@ -221,6 +295,7 @@ def main():
             "object_bytes": bench.get("object_bytes"),
         },
         "duckdb": {
+            "version": duckdb.__version__,
             "median_ns": duck_ns,
             "samples_ns": theirs,
             "threads": args.threads,

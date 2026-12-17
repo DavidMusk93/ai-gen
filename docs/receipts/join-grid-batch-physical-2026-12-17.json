@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "tool": "aigen_join_grid",
+  "dataset": "ord_sf1.aigen + li_sf1j.aigen",
+  "rows": 1500000,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "candidates": [
+    {
+      "plan": "q3",
+      "strategy": "shared4_slots_lowhash",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "eligible": true,
+      "median_ns": 26564303,
+      "best_ns": 25880821,
+      "relative_mad": 0.0147,
+      "digest": "0000000000000000",
+      "object_bytes": 1872,
+      "compile_cpu_ns": 24945189,
+      "rejection": "",
+      "samples_ns": [
+        25880821,
+        26122571,
+        26173223,
+        26174494,
+        26179410,
+        26281019,
+        26403956,
+        26447602,
+        26481412,
+        26519709,
+        26564303,
+        26855967,
+        26893349,
+        28973159,
+        32857104,
+        37098628,
+        43066209,
+        46893780,
+        47647747,
+        48358580,
+        54652164
+      ]
+    },
+    {
+      "plan": "q3",
+      "strategy": "shared4_slots_lowhash_b8",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "eligible": true,
+      "median_ns": 26809519,
+      "best_ns": 26408013,
+      "relative_mad": 0.0134,
+      "digest": "0000000000000000",
+      "object_bytes": 3696,
+      "compile_cpu_ns": 56852206,
+      "rejection": "",
+      "samples_ns": [
+        26408013,
+        26438124,
+        26449320,
+        26450957,
+        26477345,
+        26480624,
+        26598999,
+        26630392,
+        26746341,
+        26799885,
+        26809519,
+        26818736,
+        26847732,
+        27309123,
+        31824463,
+        37562337,
+        41166449,
+        49247801,
+        49312855,
+        52447261,
+        61912871
+      ]
+    }
+  ],
+  "winner": null,
+  "decision": "measured",
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64",
+    "load1_samples": [
+      3.34,
+      3.63
+    ],
+    "quiet": true
+  },
+  "engine_config": {
+    "aigen": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "jitkit": "9546554",
+    "compiler": "gcc 12.2.0",
+    "llvm": "14.0.6",
+    "cflags": "-O2 -g -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror",
+    "jit_opt_level": 3,
+    "duckdb_version": "2.0.1",
+    "aigen_binary_sha256": "cbff3b49a06fa2c20f2093a5b26c461ae0b8266ff571008800da80220efc65d8",
+    "lane_sha256": "eb444db79283a746ab8876ccb9e2bba583ca59709d41753606349f97b156ae02",
+    "capacity": 2097152,
+    "workers": 4
+  },
+  "dataset_sha256": {
+    "orders": "7a651ac98167be5a5c25899a00e0f472edec668ee832bde762f0f527c2af309c",
+    "lineitem": "b62ab560466fc9bd526b23247d8ec798bed9dd1b0f692aa9c3367548ccf3e42e"
+  }
+}

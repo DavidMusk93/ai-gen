@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64",
+    "load1_samples": [
+      3.34,
+      3.63
+    ],
+    "quiet": true
+  },
+  "engine_config": {
+    "aigen": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "jitkit": "9546554",
+    "compiler": "gcc 12.2.0",
+    "llvm": "14.0.6",
+    "cflags": "-O2 -g -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror",
+    "jit_opt_level": 3,
+    "duckdb_version": "2.0.1",
+    "aigen_binary_sha256": "cbff3b49a06fa2c20f2093a5b26c461ae0b8266ff571008800da80220efc65d8",
+    "lane_sha256": "eb444db79283a746ab8876ccb9e2bba583ca59709d41753606349f97b156ae02"
+  },
+  "scope": "whole process, includes oracle, JIT, preparation and 21 timed grid visits; not probe-only",
+  "command": "JOIN_GRID_ROUNDS=21 JOIN_GRID_ONLY=shared4_slots_lowhash taskset -c 16-19 perf stat aigen_join_bench ord_sf1.aigen li_sf1j.aigen --capacity 2097152",
+  "events": {
+    "task_clock_ms": 2963.11,
+    "cycles": 8886341383,
+    "instructions": 11662970212,
+    "cache_references": 265635825,
+    "cache_misses": 41662976,
+    "branches": 2539948831,
+    "branch_misses": 108319467
+  },
+  "event_running_percent": 100.0,
+  "process_exit_code": 0,
+  "dataset_sha256": {
+    "orders": "7a651ac98167be5a5c25899a00e0f472edec668ee832bde762f0f527c2af309c",
+    "lineitem": "b62ab560466fc9bd526b23247d8ec798bed9dd1b0f692aa9c3367548ccf3e42e"
+  }
+}
