@@ -11,6 +11,7 @@
 #include <llvm-c/Core.h>
 
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,13 +28,22 @@ typedef struct {
   const char *name;
   int runtime_filter;
   int prefetch_distance;
+  uint32_t partitions;
 } GridSpec;
+
+/* One worker per partition: the kernel reads its partition index from the io it
+ * is handed, so a single compiled module serves every partition. */
+typedef struct {
+  void (*kernel)(aigen_join_io *);
+  aigen_join_io *io;
+} GridWorker;
 
 typedef struct {
   GridSpec spec;
   jitkit_engine *engine;
   void (*kernel)(aigen_join_io *);
-  aigen_join_io io;
+  aigen_join_io io[8];
+  pthread_t threads[8];
   uint32_t *keys;
   double *sums;
   uint64_t *counts;
@@ -88,6 +98,37 @@ static int compare_groups(const void *left, const void *right) {
   return 0;
 }
 
+static void *worker_main(void *argument) {
+  GridWorker *worker = argument;
+  worker->kernel(worker->io);
+  return NULL;
+}
+
+/* Run every partition, in threads when there is more than one. Wall-clock time
+ * is what a system-level comparison measures, so threads are joined before the
+ * timer stops. */
+static void run_candidate(GridCandidate *candidate) {
+  const uint32_t partitions = candidate->spec.partitions > 0
+                                  ? candidate->spec.partitions
+                                  : 1;
+  uint32_t partition;
+  if (partitions == 1 || getenv("JOIN_SERIAL") != NULL) {
+    /* Serial mode exists to isolate a partitioning bug from a threading bug:
+     * the same slices, run one after another. */
+    for (partition = 0; partition < partitions; ++partition)
+      candidate->kernel(&candidate->io[partition]);
+    return;
+  }
+  for (partition = 0; partition < partitions; ++partition) {
+    GridWorker *worker = calloc(1, sizeof *worker);
+    worker->kernel = candidate->kernel;
+    worker->io = &candidate->io[partition];
+    pthread_create(&candidate->threads[partition], NULL, worker_main, worker);
+  }
+  for (partition = 0; partition < partitions; ++partition)
+    pthread_join(candidate->threads[partition], NULL);
+}
+
 /* Compile one candidate and verify it against the reference before timing. */
 static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
                    const aigen_join_layout *layout, const aigen_dataset *build,
@@ -105,6 +146,20 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
 
   plan.runtime_filter = candidate->spec.runtime_filter;
   plan.prefetch_distance = candidate->spec.prefetch_distance;
+  /* Each partition owns its own table slice, and the generated mask must match
+   * that slice, not the sum of all slices: baking the full capacity would let a
+   * partition index past its own allocation. */
+  {
+    const uint32_t partitions = candidate->spec.partitions > 0
+                                    ? candidate->spec.partitions
+                                    : 1;
+    plan.table_capacity = capacity / partitions;
+    plan.partition_count = partitions;
+    if (getenv("JOIN_DEBUG") != NULL)
+      fprintf(stderr, "prepare %s: partitions=%u plan.capacity=%u per=%u\n",
+              candidate->spec.name, partitions, plan.table_capacity,
+              capacity / partitions);
+  }
   memset(&config, 0, sizeof config);
   config.max_object_bytes = 4u << 20;
   config.opt_level = 3;
@@ -147,36 +202,52 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     return 0;
   }
 
-  memset(&candidate->io, 0, sizeof candidate->io);
-  candidate->io.build_rows = (int64_t)build->rows;
-  candidate->io.probe_rows = (int64_t)probe->rows;
-  candidate->io.build_key = aigen_column_bytes(build, layout->build_key);
-  candidate->io.probe_key = aigen_column_bytes(probe, layout->probe_key);
-  candidate->io.table_capacity = capacity;
-  candidate->io.run_build = 1;
-  candidate->io.run_probe = 1;
-  candidate->io.bloom = candidate->bloom;
-  candidate->io.bloom_bits = plan.bloom_bits;
-  candidate->io.runtime_filter = candidate->spec.runtime_filter;
-  candidate->io.keys = candidate->keys;
-  candidate->io.sums = candidate->sums;
-  candidate->io.counts = candidate->counts;
-  candidate->io.carried = candidate->carried;
-  for (index = 0; index < layout->build_predicate_count; ++index)
-    candidate->io.build_predicate_columns[index] =
-        aigen_column_bytes(build, layout->build_predicates[index]);
-  for (index = 0; index < layout->probe_predicate_count; ++index)
-    candidate->io.probe_predicate_columns[index] =
-        aigen_column_bytes(probe, layout->probe_predicates[index]);
-  for (index = 0; index < layout->carried_count; ++index)
-    candidate->io.carried_columns[index] =
-        aigen_column_bytes(build, layout->carried[index]);
-  for (index = 0; index < layout->probe_column_count; ++index)
-    candidate->io.probe_columns[index] =
-        aigen_column_bytes(probe, layout->probe_columns[index]);
+  /* One io per partition, each owning a disjoint slice of the same table, so the
+   * total footprint is unchanged by partitioning. */
+  {
+    const uint32_t partitions = candidate->spec.partitions > 0
+                                    ? candidate->spec.partitions
+                                    : 1;
+    const uint32_t per_capacity = capacity / partitions;
+    uint32_t partition;
+    for (partition = 0; partition < partitions; ++partition) {
+      aigen_join_io *io = &candidate->io[partition];
+      memset(io, 0, sizeof *io);
+      io->build_rows = (int64_t)build->rows;
+      io->probe_rows = (int64_t)probe->rows;
+      io->build_key = aigen_column_bytes(build, layout->build_key);
+      io->probe_key = aigen_column_bytes(probe, layout->probe_key);
+      io->table_capacity = per_capacity;
+      io->run_build = 1;
+      io->run_probe = 1;
+      io->runtime_filter = candidate->spec.runtime_filter;
+      io->bloom = candidate->bloom;
+      io->bloom_bits = plan.bloom_bits;
+      io->partition_index = partition;
+      io->partition_count = partitions;
+      io->keys = candidate->keys + (size_t)partition * per_capacity;
+      io->sums = candidate->sums + (size_t)partition * per_capacity *
+                                     AIGEN_JOIN_MAX_AGGS;
+      io->counts = candidate->counts + (size_t)partition * per_capacity;
+      io->carried = candidate->carried + (size_t)partition * per_capacity *
+                                           AIGEN_JOIN_MAX_CARRIED;
+      for (index = 0; index < layout->build_predicate_count; ++index)
+        io->build_predicate_columns[index] =
+            aigen_column_bytes(build, layout->build_predicates[index]);
+      for (index = 0; index < layout->probe_predicate_count; ++index)
+        io->probe_predicate_columns[index] =
+            aigen_column_bytes(probe, layout->probe_predicates[index]);
+      for (index = 0; index < layout->carried_count; ++index)
+        io->carried_columns[index] =
+            aigen_column_bytes(build, layout->carried[index]);
+      for (index = 0; index < layout->probe_column_count; ++index)
+        io->probe_columns[index] =
+            aigen_column_bytes(probe, layout->probe_columns[index]);
+    }
+  }
 
-  /* Exactness first: dense + sort both sides, merge-compare. */
-  candidate->kernel(&candidate->io);
+  /* Exactness first: run every partition, then merge and compare. */
+  run_candidate(candidate);
   {
     aigen_join_group *mine = malloc((size_t)capacity * sizeof *mine);
     aigen_join_group *theirs = malloc((size_t)capacity * sizeof *theirs);
@@ -232,9 +303,9 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0},    {"filter", 1, 0},    {"prefetch2", 0, 2},
-      {"prefetch4", 0, 4},   {"filter+prefetch2", 1, 2},
-      {"filter+prefetch4", 1, 4},
+      {"baseline", 0, 0, 1},   {"parallel2", 0, 0, 2},
+      {"parallel4", 0, 0, 4},  {"filter", 1, 0, 1},
+      {"parallel4+filter", 1, 0, 4}, {"prefetch2", 0, 2, 1},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;
@@ -268,7 +339,24 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   }
 
   for (index = 0; index < GRID_CANDIDATES; ++index) {
+    /* JOIN_GRID_ONLY=baseline,parallel4 narrows the set: on a memory-tight host,
+     * six candidates each holding a table is what pushes the machine into swap,
+     * and a swap-bound round cannot decide anything. */
+    const char *only = getenv("JOIN_GRID_ONLY");
     candidates[index].spec = kSpecs[index];
+    if (only != NULL) {
+      char needle[64];
+      snprintf(needle, sizeof needle, ",%s,", kSpecs[index].name);
+      {
+        char haystack[256];
+        snprintf(haystack, sizeof haystack, ",%s,", only);
+        if (strstr(haystack, needle) == NULL) {
+          candidates[index].spec.partitions = 0; /* skipped below */
+        }
+      }
+    }
+    if (candidates[index].spec.partitions == 0)
+      continue;
     if (!prepare(&candidates[index], base_plan, layout, build, probe, reference,
                  capacity, err, sizeof err)) {
       /* A candidate that fails is reported, not removed: its rejection is part
@@ -294,8 +382,7 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
       memset(candidate->counts, 0, (size_t)capacity * sizeof *candidate->counts);
       memset(candidate->sums, 0,
              (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *candidate->sums);
-      memset(candidate->bloom, 0, candidate->io.bloom_bits / 8);
-      candidate->kernel(&candidate->io);
+      run_candidate(candidate);
       candidate->samples[candidate->sample_count++] = now_ns() - started;
     }
   }
@@ -343,6 +430,8 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   for (index = 0; index < GRID_CANDIDATES; ++index) {
     GridCandidate *candidate = &candidates[index];
     uint32_t sample;
+    if (candidate->spec.partitions == 0)
+      continue;
     fprintf(receipt,
             "  {\"plan\":\"q3\",\"strategy\":\"%s\",\"opt_level\":3,"
             "\"prepared\":%s,\"exact\":%s,\"eligible\":%s,"

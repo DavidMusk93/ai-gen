@@ -221,6 +221,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0017-join-grid.md \
        feedback/0018-align-engine-configuration.md \
        feedback/0019-resource-contract.md \
+       feedback/0020-parallel-join-harness.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

@@ -1,0 +1,13 @@
+{"schema":1,"tool":"aigen_join_grid",
+ "dataset":".tmp/ord_sf01.aigen + .tmp/li_sf01.aigen","rows":150000,
+ "protocol":{"rounds":9,"margin_percent":3.00,"max_relative_mad":0.100,"pairing":"one visit per candidate per round, forward on even rounds and reversed on odd rounds"},
+ "candidates":[
+  {"plan":"q3","strategy":"baseline","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":11743025,"best_ns":8720512,"relative_mad":0.0675,"digest":"0000000000000000","object_bytes":1616,"compile_cpu_ns":39074702,"rejection":"","samples_ns":[8720512,9070857,9856036,11710411,11743025,11745475,12374592,12535434,13312846]},
+  {"plan":"q3","strategy":"parallel2","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":18430138,"best_ns":9115886,"relative_mad":0.0526,"digest":"0000000000000000","object_bytes":1648,"compile_cpu_ns":95020401,"rejection":"","samples_ns":[9115886,9433541,16476497,18112547,18430138,18452405,19177718,19398648,21035078]},
+  {"plan":"q3","strategy":"parallel4","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":15063046,"best_ns":12784057,"relative_mad":0.0323,"digest":"0000000000000000","object_bytes":1648,"compile_cpu_ns":37354258,"rejection":"","samples_ns":[12784057,14336247,14547421,14615891,15063046,15438783,15441259,15548966,20091228]},
+  {"plan":"q3","strategy":"filter","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":13787934,"best_ns":13141893,"relative_mad":0.0433,"digest":"0000000000000000","object_bytes":1792,"compile_cpu_ns":41457150,"rejection":"","samples_ns":[13141893,13190424,13696097,13701117,13787934,14351183,14812036,23802617,33534151]},
+  {"plan":"q3","strategy":"parallel4+filter","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":16071793,"best_ns":15203353,"relative_mad":0.0540,"digest":"0000000000000000","object_bytes":1840,"compile_cpu_ns":42525033,"rejection":"","samples_ns":[15203353,15300323,15505930,15758187,16071793,18668849,20403582,20442788,21167579]},
+  {"plan":"q3","strategy":"prefetch2","opt_level":3,"prepared":true,"exact":true,"eligible":false,"median_ns":14813541,"best_ns":10378648,"relative_mad":0.1386,"digest":"0000000000000000","object_bytes":1712,"compile_cpu_ns":39786007,"rejection":"relMAD 0.139 above 0.100","samples_ns":[10378648,11930740,12760879,14163658,14813541,15318866,15913379,29770604,31593255]}
+ ],
+ "winner":null,
+ "decision":"measured"}
