@@ -243,6 +243,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0022-model-before-measurement.md \
        feedback/0023-rn-measurement-and-open-defect.md \
        feedback/0024-parallel-vs-duckdb.md \
+       feedback/0025-cc-is-the-measurement-host.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:
