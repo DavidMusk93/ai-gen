@@ -22,7 +22,7 @@ typedef enum {
   FLOW_MUL
 } aigen_flow_op;
 typedef enum { FLOW_LT, FLOW_LE, FLOW_GE } aigen_flow_cmp;
-typedef enum { FLOW_DIRECT, FLOW_MASKED } aigen_flow_strategy;
+typedef enum { FLOW_DIRECT, FLOW_MASKED, FLOW_PACKED } aigen_flow_strategy;
 typedef struct {
   aigen_flow_op op;
   unsigned a, b;
@@ -60,7 +60,8 @@ typedef struct {
 typedef struct {
   uint64_t rows;
   const void *input[8];
-  aigen_flow_result result;
+  /* Packed eight-lane vectors address each group's sum row as one vector. */
+  _Alignas(64) aigen_flow_result result;
 } aigen_flow_io;
 typedef void (*aigen_flow_fn)(aigen_flow_io *);
 

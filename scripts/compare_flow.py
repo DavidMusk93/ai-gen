@@ -58,8 +58,8 @@ def main():
     if len(carried) != 1 or len(plan["per_plan"]) != 1 or not plan["per_plan"][0]["resolved"]:
         raise SystemExit("flow comparison requires one resolved planner-selected candidate")
     query, strategy, level = carried[0].split("/")
-    if query != "q1_flow" or strategy not in {"direct", "masked"} or level != "O3":
-        raise SystemExit("flow comparison requires a Q1 direct/masked O3 plan")
+    if query != "q1_flow" or strategy not in {"direct", "masked", "packed"} or level != "O3":
+        raise SystemExit("flow comparison requires a Q1 direct/masked/packed O3 plan")
     binary = args.binary.resolve()
     metadata = identity(binary, args.input, args.core)
     os.sched_setaffinity(0, {args.core})

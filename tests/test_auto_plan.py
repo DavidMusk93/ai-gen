@@ -82,6 +82,30 @@ class MarginContract(unittest.TestCase):
         self.assertIn("scripts/bench_q6.py", plan["next"]["command"])
         self.assertFalse(plan["gaps"])
 
+    def test_flow_grid_carries_packed_and_preserves_strategy_list(self):
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = pathlib.Path(directory) / "receipt.json"
+            output = pathlib.Path(directory) / "plan.json"
+            candidates = []
+            for name, time_ns in (("direct", 1000), ("packed", 900)):
+                candidates.append({
+                    "plan": "q1_flow", "strategy": name, "opt_level": 3,
+                    "prepared": True, "eligible": True, "exact": True,
+                    "timed_protocol_verified": True, "destroy_mapping_growth": 0,
+                    "median_ns": time_ns, "relative_mad": 0.001,
+                    "compile_cpu_ns": 10, "object_bytes": 100})
+            receipt.write_text(json.dumps({
+                "tool": "aigen_flow_grid", "rows": 100, "host_quiet": {"verified": True},
+                "protocol": {"margin_percent": 1, "order": "alternating paired",
+                             "live_lanes": 1, "strategies": ["direct", "packed"]},
+                "candidates": candidates}))
+            result = subprocess.run([sys.executable, str(SCRIPT), "--receipt", str(receipt),
+                                     "--out", str(output)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(output.read_text())
+            self.assertEqual(plan["carried_forward"], ["q1_flow/packed/O3"])
+            self.assertIn("--strategies direct,packed", plan["next"]["command"])
+
 
 if __name__ == "__main__":
     unittest.main()

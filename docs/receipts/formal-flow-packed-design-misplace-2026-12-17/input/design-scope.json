@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "subject": "Exact fixed-domain grouped integer pipeline with complete batches and packed lanes",
+  "claim": "design-only",
+  "bounds": {"rows": 7, "batch_rows": 2, "groups": 6, "lanes": 8, "workers": 1},
+  "properties": ["TypeOK", "DirectPrefix", "MaskedPrefix", "DirectComplete", "SameGroups", "PackedPrefix", "PackedComplete", "SamePacked"],
+  "assumptions": ["Immutable unsigned input", "No integer overflow", "One owned accumulator per strategy", "Each batch is one finite transition; row updates preserve input order", "Unused packed lanes remain zero"],
+  "excluded": ["LLVM correctness", "Memory safety", "File parsing", "Performance", "Liveness", "Concurrency", "General expression semantics and floating point finalization"],
+  "source_files": [],
+  "mutations": ["DropTail loses selected row 7", "AliasStride replaces group radix 2 with 1", "DropMask accumulates ineligible row 6", "MisplaceLane swaps price and count lanes"]
+}
