@@ -89,6 +89,20 @@ And the same query against DuckDB, which is the uncomfortable half:
 the kernel's behaviour is predicted by a number rather than explained after the
 fact.
 
+## A second input: the join pipeline
+
+The plan space now includes a two-input shape, TPC-H Q3: orders joined with
+lineitem, both sides filtered, revenue grouped by order, top 10 by revenue.
+
+| Arm (SF0.1: 150k orders x 600k line items) | median   | exactness                                  |
+| ------------------------------------------ | -------: | ------------------------------------------ |
+| ai-gen reference pipeline                  | 50.68 ms | identical to DuckDB on all ten answer rows |
+| DuckDB 1.1.3                               | 65.38 ms | baseline                                   |
+
+It is a **reference pipeline, not a generated kernel** -- the kernel for joins is
+the next milestone, and this stage exists so it has an ABI and a gate to be wrong
+against. See [feedback/0011](feedback/0011-join-pipeline.md).
+
 ## A second operator stage inside the kernel
 
 `local_partial` keeps a block-local accumulator and merges once per block, so the

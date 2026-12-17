@@ -27,7 +27,7 @@ LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
 .PHONY: all check-env test test-filc test-asan corpus generate compare \
         autobench autoplan lint-public lint-docs hooks clean
 
-all: build/aigen_bench
+all: build/aigen_bench build/aigen_join_bench
 
 check-env:
 	@test -n "$(LLVM_ROOT)" || { echo "set LLVM_ROOT=<llvm 14 with llvm-c headers>"; exit 2; }
@@ -50,6 +50,15 @@ build/aigen_codegen.o: src/aigen_codegen.c include/aigen.h include/aigen_codegen
 
 build/aigen_bench.o: src/aigen_bench.c include/aigen.h include/aigen_codegen.h include/aigen_kernel.h | build
 	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+build/aigen_join.o: src/aigen_join.c include/aigen_join.h include/aigen.h | build
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
+build/aigen_join_bench.o: src/aigen_join_bench.c include/aigen_join.h include/aigen.h | build
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
+build/aigen_join_bench: build/aigen_join_bench.o build/aigen_join.o build/aigen_data.o
+	$(CC) $^ -o $@
 
 build/aigen_plans.o: src/aigen_plans.c include/aigen_plans.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
@@ -82,8 +91,15 @@ build/test_plan: build/test_plan.o build/aigen_plan.o build/aigen_data.o \
                  build/aigen_plans.o
 	$(CC) $^ -o $@
 
-test: build/test_plan
+build/test_join.o: tests/test_join.c include/aigen_join.h include/aigen.h | build
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
+build/test_join: build/test_join.o build/aigen_join.o build/aigen_data.o
+	$(CC) $^ -o $@
+
+test: build/test_plan build/test_join build/aigen_join_bench
 	./build/test_plan
+	./build/test_join
 
 # Fil-C gates every translation unit that does not link LLVM: the dataset
 # validator, the plan/oracle and their test.
@@ -95,10 +111,17 @@ test-filc:
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
 	  -c src/aigen_plan.c -o build/filc/aigen_plan.o
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  -c src/aigen_join.c -o build/filc/aigen_join.o
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
 	  -c src/aigen_data.c -o build/filc/aigen_data.o
 	$(FILCC) build/filc/test_plan.o build/filc/aigen_plan.o \
 	  build/filc/aigen_data.o -o build/filc/test_plan
 	./build/filc/test_plan
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  -c tests/test_join.c -o build/filc/test_join.o
+	$(FILCC) build/filc/test_join.o build/filc/aigen_join.o \
+	  build/filc/aigen_data.o -o build/filc/test_join
+	./build/filc/test_join
 
 test-asan: check-env
 	@mkdir -p build/asan
@@ -124,6 +147,10 @@ test-asan: check-env
 # above the relMAD gate and resolved nothing (feedback/0006).
 ROUNDS ?= 9
 AUTOPLAN_ROUNDS ?= 21
+
+join: check-env build/aigen_join_bench corpus
+	./build/aigen_join_bench .tmp/ord_sf01.aigen .tmp/li_sf01.aigen \
+	  --capacity 262144
 
 autobench: check-env build/aigen_autobench corpus
 	./build/aigen_autobench .tmp/tpch_sf01.aigen .tmp/receipt-r1.json --rounds $(ROUNDS)
@@ -166,6 +193,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0008-hash-vec4-and-domain-cost.md \
        feedback/0009-block-pruning-and-layout.md \
        feedback/0010-local-partial-stage.md \
+       feedback/0011-join-pipeline.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

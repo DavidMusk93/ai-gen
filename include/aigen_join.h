@@ -1,0 +1,116 @@
+/* ai-gen joins: the two-input kernel, which is the first shape a single scan
+ * cannot test.
+ *
+ * Build a hash table from the smaller side, probe it with the larger side, and
+ * aggregate per joined key -- TPC-H Q3's shape. The table lives in caller-owned
+ * memory because a real group domain has hundreds of thousands of entries, not
+ * the 64 a fixed ABI array can hold.
+ */
+#ifndef AIGEN_JOIN_H
+#define AIGEN_JOIN_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "aigen.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define AIGEN_JOIN_MAX_AGGS 4u
+#define AIGEN_JOIN_MAX_CARRIED 2u
+
+/* One side of the join: its join-key column, its own predicate list, and (build
+ * side only) the columns carried into the result. */
+typedef struct {
+  const char *key_column;
+  aigen_predicate predicates[AIGEN_MAX_PREDICATES];
+  size_t predicate_count;
+} aigen_join_side;
+
+typedef struct {
+  aigen_join_side build;
+  aigen_join_side probe;
+  /* Aggregates over probe-side expressions, keyed by the joined build key. */
+  aigen_aggregate aggregates[AIGEN_JOIN_MAX_AGGS];
+  size_t aggregate_count;
+  /* Carried from the build row into the result: TPC-H Q3 prints the order date
+   * and shipping priority next to the revenue. */
+  const char *carried_columns[AIGEN_JOIN_MAX_CARRIED];
+  size_t carried_count;
+  /* Power-of-two table size, allocated by the caller. */
+  uint32_t table_capacity;
+} aigen_join_plan;
+
+/* What the generated kernel reads and writes. Arrays are `table_capacity` long;
+ * `keys[i] == 0` means empty, and a real key is remapped so it is never 0. */
+typedef struct {
+  int64_t build_rows;
+  int64_t probe_rows;
+  const int32_t *build_key;
+  const int32_t *probe_key;
+  const void *build_predicate_columns[AIGEN_MAX_PREDICATES];
+  const void *probe_predicate_columns[AIGEN_MAX_PREDICATES];
+  const void *carried_columns[AIGEN_JOIN_MAX_CARRIED];
+  const void *probe_columns[AIGEN_MAX_COLUMNS];
+
+  uint32_t table_capacity;
+  uint32_t *keys;
+  double *sums;     /* capacity * AIGEN_JOIN_MAX_AGGS */
+  uint64_t *counts; /* capacity */
+  int32_t *carried; /* capacity * AIGEN_JOIN_MAX_CARRIED */
+  uint64_t groups_seen; /* out */
+} aigen_join_io;
+
+/* Resolved columns, in the order the plan lists them. */
+typedef struct {
+  const aigen_column *build_key;
+  const aigen_column *probe_key;
+  const aigen_column *build_predicates[AIGEN_MAX_PREDICATES];
+  size_t build_predicate_count;
+  const aigen_column *probe_predicates[AIGEN_MAX_PREDICATES];
+  size_t probe_predicate_count;
+  const aigen_column *carried[AIGEN_JOIN_MAX_CARRIED];
+  size_t carried_count;
+  const aigen_column *probe_columns[AIGEN_MAX_COLUMNS];
+  size_t probe_column_count;
+} aigen_join_layout;
+
+aigen_status aigen_join_validate(const aigen_join_plan *plan,
+                                 const aigen_dataset *build,
+                                 const aigen_dataset *probe,
+                                 aigen_join_layout *layout, char *err,
+                                 size_t errlen);
+
+typedef struct {
+  int32_t key;
+  int32_t carried[AIGEN_JOIN_MAX_CARRIED];
+  uint64_t count;
+  double sums[AIGEN_JOIN_MAX_AGGS];
+} aigen_join_group;
+
+typedef struct {
+  uint64_t groups;
+  uint64_t joined_rows;
+} aigen_join_stats;
+
+/* Plain C reference: the same build/probe hash join. */
+aigen_status aigen_join_reference(const aigen_join_plan *plan,
+                                  const aigen_dataset *build,
+                                  const aigen_dataset *probe,
+                                  aigen_join_group *groups,
+                                  aigen_join_stats *stats, char *err,
+                                  size_t errlen);
+
+/* Top-N by sums[0] descending (ties by key ascending): the form a TPC-H Q3
+ * answer is compared in. Returns an FNV-1a digest of the selected rows and fills
+ * `out` with "<key>:<sum0> " entries when it is large enough. */
+uint64_t aigen_join_top_digest(aigen_join_group *groups, size_t capacity,
+                               size_t top, char *out, size_t outlen);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* AIGEN_JOIN_H */

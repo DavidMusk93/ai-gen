@@ -1,0 +1,360 @@
+// Join validation, the reference implementation, and the answer digest.
+//
+// The reference is the oracle: the same build/probe hash join written for
+// correctness. The generated kernel has to agree with it before any timing means
+// anything.
+
+#include "aigen_join.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static aigen_status fail(char *err, size_t errlen, const char *message) {
+  if (err != NULL && errlen > 0)
+    snprintf(err, errlen, "%s", message);
+  return AIGEN_INVALID;
+}
+
+static const aigen_column *column_of(const aigen_dataset *dataset,
+                                     const char *name, char *err,
+                                     size_t errlen) {
+  const aigen_column *column;
+  if (name == NULL || name[0] == '\0') {
+    fail(err, errlen, "join plan references a column without a name");
+    return NULL;
+  }
+  column = aigen_dataset_column(dataset, name);
+  if (column == NULL && err != NULL && errlen > 0)
+    snprintf(err, errlen, "dataset %s has no column %s",
+             dataset->path != NULL ? dataset->path : "(unnamed)", name);
+  return column;
+}
+
+/* Probe-side expression: collects the f64 columns it reads into the layout. */
+static aigen_status walk_expr(const aigen_expr *expr,
+                              const aigen_dataset *probe,
+                              aigen_join_layout *layout, int depth, char *err,
+                              size_t errlen) {
+  size_t index;
+  if (expr == NULL)
+    return fail(err, errlen, "aggregate expression is null");
+  if (depth > 8)
+    return fail(err, errlen, "aggregate expression is nested too deeply");
+  if (expr->kind == AIGEN_EXPR_CONST)
+    return AIGEN_OK;
+  if (expr->kind == AIGEN_EXPR_COLUMN) {
+    const aigen_column *column = column_of(probe, expr->column, err, errlen);
+    if (column == NULL)
+      return AIGEN_INVALID;
+    if (column->type != AIGEN_TYPE_F64)
+      return fail(err, errlen, "join aggregate columns must be f64");
+    for (index = 0; index < layout->probe_column_count; ++index)
+      if (strcmp(layout->probe_columns[index]->name, expr->column) == 0)
+        return AIGEN_OK;
+    if (layout->probe_column_count == AIGEN_MAX_COLUMNS)
+      return fail(err, errlen, "join aggregate reads too many columns");
+    layout->probe_columns[layout->probe_column_count++] = column;
+    return AIGEN_OK;
+  }
+  if (expr->kind != AIGEN_EXPR_ADD && expr->kind != AIGEN_EXPR_SUB &&
+      expr->kind != AIGEN_EXPR_MUL && expr->kind != AIGEN_EXPR_DIV)
+    return fail(err, errlen, "unknown expression node in join aggregate");
+  if (walk_expr(expr->left, probe, layout, depth + 1, err, errlen) != AIGEN_OK)
+    return AIGEN_INVALID;
+  return walk_expr(expr->right, probe, layout, depth + 1, err, errlen);
+}
+
+aigen_status aigen_join_validate(const aigen_join_plan *plan,
+                                 const aigen_dataset *build,
+                                 const aigen_dataset *probe,
+                                 aigen_join_layout *layout, char *err,
+                                 size_t errlen) {
+  size_t index;
+  const uint32_t capacity = plan != NULL ? plan->table_capacity : 0;
+
+  if (plan == NULL || build == NULL || probe == NULL || layout == NULL)
+    return fail(err, errlen, "plan and both datasets are required");
+  memset(layout, 0, sizeof *layout);
+  if (plan->aggregate_count == 0 ||
+      plan->aggregate_count > AIGEN_JOIN_MAX_AGGS)
+    return fail(err, errlen, "join needs 1..4 aggregates");
+  if (plan->carried_count > AIGEN_JOIN_MAX_CARRIED)
+    return fail(err, errlen, "join carries at most two build columns");
+  if (capacity < 1024 || (capacity & (capacity - 1)) != 0)
+    return fail(err, errlen,
+                "join table capacity must be a power of two of at least 1024");
+  if (plan->build.predicate_count > AIGEN_MAX_PREDICATES ||
+      plan->probe.predicate_count > AIGEN_MAX_PREDICATES)
+    return fail(err, errlen, "join side declares too many predicates");
+
+  layout->build_key = column_of(build, plan->build.key_column, err, errlen);
+  if (layout->build_key == NULL)
+    return AIGEN_INVALID;
+  if (layout->build_key->type != AIGEN_TYPE_I32)
+    return fail(err, errlen, "build join key must be an i32 column");
+  layout->probe_key = column_of(probe, plan->probe.key_column, err, errlen);
+  if (layout->probe_key == NULL)
+    return AIGEN_INVALID;
+  if (layout->probe_key->type != AIGEN_TYPE_I32)
+    return fail(err, errlen, "probe join key must be an i32 column");
+
+  for (index = 0; index < plan->build.predicate_count; ++index) {
+    const aigen_column *column =
+        column_of(build, plan->build.predicates[index].column, err, errlen);
+    if (column == NULL)
+      return AIGEN_INVALID;
+    if (column->type != AIGEN_TYPE_F64 &&
+        (plan->build.predicates[index].value_int < INT32_MIN ||
+         plan->build.predicates[index].value_int > INT32_MAX))
+      return fail(err, errlen,
+                  "build predicate threshold does not fit in i32");
+    layout->build_predicates[layout->build_predicate_count++] = column;
+  }
+  for (index = 0; index < plan->probe.predicate_count; ++index) {
+    const aigen_column *column =
+        column_of(probe, plan->probe.predicates[index].column, err, errlen);
+    if (column == NULL)
+      return AIGEN_INVALID;
+    if (column->type != AIGEN_TYPE_F64 &&
+        (plan->probe.predicates[index].value_int < INT32_MIN ||
+         plan->probe.predicates[index].value_int > INT32_MAX))
+      return fail(err, errlen,
+                  "probe predicate threshold does not fit in i32");
+    layout->probe_predicates[layout->probe_predicate_count++] = column;
+  }
+  for (index = 0; index < plan->carried_count; ++index) {
+    const aigen_column *column =
+        column_of(build, plan->carried_columns[index], err, errlen);
+    if (column == NULL)
+      return AIGEN_INVALID;
+    if (column->type != AIGEN_TYPE_I32)
+      return fail(err, errlen, "carried build columns must be i32");
+    layout->carried[layout->carried_count++] = column;
+  }
+  for (index = 0; index < plan->aggregate_count; ++index) {
+    const aigen_aggregate *aggregate = &plan->aggregates[index];
+    if (aggregate->kind != AIGEN_AGG_SUM && aggregate->kind != AIGEN_AGG_COUNT &&
+        aggregate->kind != AIGEN_AGG_AVG)
+      return fail(err, errlen, "unknown join aggregate kind");
+    if (aggregate->kind == AIGEN_AGG_COUNT)
+      continue;
+    if (walk_expr(aggregate->value, probe, layout, 0, err, errlen) != AIGEN_OK)
+      return AIGEN_INVALID;
+  }
+  return AIGEN_OK;
+}
+
+/* ------------------------------------------------------------- reference */
+
+static double load_scalar(const aigen_dataset *dataset,
+                          const aigen_column *column, uint64_t row) {
+  const void *bytes = aigen_column_bytes(dataset, column);
+  if (column->type == AIGEN_TYPE_F64)
+    return ((const double *)bytes)[row];
+  if (column->type == AIGEN_TYPE_I32)
+    return (double)((const int32_t *)bytes)[row];
+  return (double)((const int8_t *)bytes)[row];
+}
+
+static int predicate_holds(const aigen_dataset *dataset,
+                           const aigen_column *column,
+                           const aigen_predicate *predicate, uint64_t row) {
+  const double left = load_scalar(dataset, column, row);
+  const double right = column->type == AIGEN_TYPE_F64 ? predicate->value_f64
+                                                      : (double)predicate->value_int;
+  switch (predicate->op) {
+  case AIGEN_CMP_LE:
+    return left <= right;
+  case AIGEN_CMP_LT:
+    return left < right;
+  case AIGEN_CMP_GE:
+    return left >= right;
+  case AIGEN_CMP_GT:
+    return left > right;
+  case AIGEN_CMP_EQ:
+    return left == right;
+  }
+  return 0;
+}
+
+static double evaluate(const aigen_expr *expr, const aigen_join_layout *layout,
+                       const aigen_dataset *probe, uint64_t row) {
+  size_t index;
+  if (expr->kind == AIGEN_EXPR_CONST)
+    return expr->constant;
+  if (expr->kind == AIGEN_EXPR_COLUMN) {
+    for (index = 0; index < layout->probe_column_count; ++index)
+      if (strcmp(layout->probe_columns[index]->name, expr->column) == 0)
+        return ((const double *)aigen_column_bytes(
+            probe, layout->probe_columns[index]))[row];
+    return 0.0;
+  }
+  {
+    const double left = evaluate(expr->left, layout, probe, row);
+    const double right = evaluate(expr->right, layout, probe, row);
+    switch (expr->kind) {
+    case AIGEN_EXPR_ADD:
+      return left + right;
+    case AIGEN_EXPR_SUB:
+      return left - right;
+    case AIGEN_EXPR_MUL:
+      return left * right;
+    case AIGEN_EXPR_DIV:
+      return right == 0.0 ? 0.0 : left / right;
+    default:
+      return 0.0;
+    }
+  }
+}
+
+aigen_status aigen_join_reference(const aigen_join_plan *plan,
+                                  const aigen_dataset *build,
+                                  const aigen_dataset *probe,
+                                  aigen_join_group *groups,
+                                  aigen_join_stats *stats, char *err,
+                                  size_t errlen) {
+  aigen_join_layout layout;
+  const uint32_t capacity = plan != NULL ? plan->table_capacity : 0;
+  const uint32_t mask = capacity - 1;
+  const int32_t *build_keys;
+  const int32_t *probe_keys;
+  size_t slot;
+  uint64_t row;
+
+  if (groups == NULL || stats == NULL)
+    return fail(err, errlen, "groups and stats are required");
+  if (aigen_join_validate(plan, build, probe, &layout, err, errlen) != AIGEN_OK)
+    return AIGEN_INVALID;
+  memset(stats, 0, sizeof *stats);
+  for (slot = 0; slot < capacity; ++slot) {
+    groups[slot].key = 0;
+    groups[slot].count = 0;
+  }
+  build_keys = aigen_column_bytes(build, layout.build_key);
+  probe_keys = aigen_column_bytes(probe, layout.probe_key);
+
+  /* Build. */
+  for (row = 0; row < build->rows; ++row) {
+    size_t predicate_index;
+    uint32_t key;
+    int keep = 1;
+    for (predicate_index = 0; predicate_index < layout.build_predicate_count;
+         ++predicate_index)
+      if (!predicate_holds(build, layout.build_predicates[predicate_index],
+                           &plan->build.predicates[predicate_index], row)) {
+        keep = 0;
+        break;
+      }
+    if (!keep)
+      continue;
+    key = (uint32_t)build_keys[row];
+    slot = key & mask;
+    while (groups[slot].key != 0 && (uint32_t)groups[slot].key != key)
+      slot = (slot + 1) & mask;
+    if (groups[slot].key == 0) {
+      size_t carried_index;
+      groups[slot].key = (int32_t)key;
+      groups[slot].count = 0;
+      for (carried_index = 0; carried_index < AIGEN_JOIN_MAX_CARRIED;
+           ++carried_index)
+        groups[slot].carried[carried_index] = 0;
+      for (carried_index = 0; carried_index < layout.carried_count;
+           ++carried_index)
+        groups[slot].carried[carried_index] =
+            ((const int32_t *)aigen_column_bytes(
+                build, layout.carried[carried_index]))[row];
+    }
+  }
+
+  /* Probe. */
+  for (row = 0; row < probe->rows; ++row) {
+    size_t predicate_index;
+    size_t aggregate_index;
+    uint32_t key;
+    int keep = 1;
+    for (predicate_index = 0; predicate_index < layout.probe_predicate_count;
+         ++predicate_index)
+      if (!predicate_holds(probe, layout.probe_predicates[predicate_index],
+                           &plan->probe.predicates[predicate_index], row)) {
+        keep = 0;
+        break;
+      }
+    if (!keep)
+      continue;
+    key = (uint32_t)probe_keys[row];
+    slot = key & mask;
+    while (groups[slot].key != 0 && (uint32_t)groups[slot].key != key)
+      slot = (slot + 1) & mask;
+    if (groups[slot].key == 0)
+      continue; /* inner join: no build row, no output row */
+    groups[slot].count += 1;
+    stats->joined_rows += 1;
+    for (aggregate_index = 0; aggregate_index < plan->aggregate_count;
+         ++aggregate_index) {
+      const aigen_aggregate *aggregate = &plan->aggregates[aggregate_index];
+      if (aggregate->kind == AIGEN_AGG_COUNT)
+        continue;
+      groups[slot].sums[aggregate_index] +=
+          evaluate(aggregate->value, &layout, probe, row);
+    }
+  }
+  for (slot = 0; slot < capacity; ++slot)
+    if (groups[slot].key != 0)
+      stats->groups += 1;
+  return AIGEN_OK;
+}
+
+static int compare_groups(const void *left, const void *right) {
+  const aigen_join_group *a = left;
+  const aigen_join_group *b = right;
+  if (a->sums[0] > b->sums[0])
+    return -1;
+  if (a->sums[0] < b->sums[0])
+    return 1;
+  if (a->key < b->key)
+    return -1;
+  if (a->key > b->key)
+    return 1;
+  return 0;
+}
+
+uint64_t aigen_join_top_digest(aigen_join_group *groups, size_t capacity,
+                               size_t top, char *out, size_t outlen) {
+  uint64_t hash = 0xcbf29ce484222325ull;
+  aigen_join_group *dense;
+  size_t count = 0;
+  size_t index;
+  size_t emitted;
+
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  if (groups == NULL || capacity == 0)
+    return hash;
+  dense = malloc(capacity * sizeof *dense);
+  if (dense == NULL)
+    return hash;
+  for (index = 0; index < capacity; ++index)
+    if (groups[index].key != 0)
+      dense[count++] = groups[index];
+  /* Sorting once is O(n log n); a k-pass selection over a million groups is
+   * O(k n) scans, which is slower than the query it is describing. */
+  qsort(dense, count, sizeof *dense, compare_groups);
+  emitted = count < top ? count : top;
+  for (index = 0; index < emitted; ++index) {
+    const unsigned char *bytes = (const unsigned char *)&dense[index];
+    size_t byte;
+    for (byte = 0; byte < sizeof(aigen_join_group); ++byte) {
+      hash ^= bytes[byte];
+      hash *= 0x100000001b3ull;
+    }
+    if (out != NULL && outlen > 0) {
+      const size_t used = strlen(out);
+      if (used + 32 < outlen)
+        snprintf(out + used, outlen - used, "%d:%.6f ", dense[index].key,
+                 dense[index].sums[0]);
+    }
+  }
+  free(dense);
+  return hash;
+}

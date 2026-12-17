@@ -22,6 +22,7 @@ PAYLOAD_ALIGN = 64
 
 # name, duckdb expression, column type (1 f64 / 2 i32 / 3 i8)
 COLUMNS = [
+    ("l_orderkey", "CAST(l_orderkey AS INTEGER)", 2),
     ("l_shipdate", "CAST(l_shipdate - DATE '1970-01-01' AS INTEGER)", 2),
     ("l_quantity", "CAST(l_quantity AS DOUBLE)", 1),
     ("l_extendedprice", "CAST(l_extendedprice AS DOUBLE)", 1),
@@ -66,7 +67,8 @@ def plan_layout(rows):
     return payload_offset, offsets, cursor
 
 
-def export_binary(con, path, rows, chunk_rows=200000, cluster=None):
+def export_binary(con, path, rows, chunk_rows=200000, cluster=None,
+                  table="lineitem"):
     """Stream one column at a time into the container.
 
     SF1 has 6,001,215 rows; materialising every column as Python objects costs
@@ -93,7 +95,7 @@ def export_binary(con, path, rows, chunk_rows=200000, cluster=None):
             # engine that ships per-block bounds expects the rows to arrive in
             # an order where those bounds are worth having.
             order = f" ORDER BY {cluster}" if cluster else ""
-            cursor = con.execute(f"SELECT {expr} FROM lineitem{order}")
+            cursor = con.execute(f"SELECT {expr} FROM {table}{order}")
             written = 0
             out.seek(offsets[index])
             while True:
@@ -116,6 +118,26 @@ def export_binary(con, path, rows, chunk_rows=200000, cluster=None):
     return rows, total
 
 
+ORDERS_COLUMNS = [
+    ("o_orderkey", "CAST(o_orderkey AS INTEGER)", 2),
+    ("o_orderdate", "CAST(o_orderdate - DATE '1970-01-01' AS INTEGER)", 2),
+    ("o_shippriority", "CAST(o_shippriority AS INTEGER)", 2),
+]
+
+
+def export_orders(con, path, chunk_rows=200000):
+    """The build side of the join: one row per order, in key order."""
+    rows = con.execute("SELECT count(*) FROM orders").fetchone()[0]
+    saved = list(COLUMNS)
+    COLUMNS[:] = ORDERS_COLUMNS
+    try:
+        total = export_binary(con, path, rows, chunk_rows, cluster="o_orderkey",
+                              table="orders")
+    finally:
+        COLUMNS[:] = saved
+    return rows, total
+
+
 def export_parquet(con, path):
     select = ", ".join(
         f"{expr} AS {name}" if name != expr else expr for name, expr, _ in COLUMNS
@@ -130,6 +152,9 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--parquet")
     parser.add_argument("--database", default=":memory:")
+    parser.add_argument("--orders-parquet", default=None)
+    parser.add_argument("--orders-out", default=None,
+                        help="also export the orders table to this path")
     parser.add_argument("--cluster", default=None,
                         help="ORDER BY this column in every column export")
     args = parser.parse_args()
@@ -138,6 +163,16 @@ def main():
     rows = load_table(con, args.scale)
     total = export_binary(con, args.out, rows, cluster=args.cluster)
     message = f"binary: {args.out} rows={rows} bytes={total[1]}"
+    if args.orders_parquet:
+        con.execute(f"COPY (SELECT CAST(o_orderkey AS INTEGER) AS o_orderkey, "
+                    f"CAST(o_orderdate - DATE '1970-01-01' AS INTEGER) AS o_orderdate, "
+                    f"CAST(o_shippriority AS INTEGER) AS o_shippriority "
+                    f"FROM orders) TO '{args.orders_parquet}' (FORMAT PARQUET)")
+        message += f" orders_parquet: {args.orders_parquet}"
+    if args.orders_out:
+        order_rows, order_total = export_orders(con, args.orders_out)
+        message += (f" orders: {args.orders_out} rows={order_rows} "
+                    f"bytes={order_total[1]}")
     if args.parquet:
         export_parquet(con, args.parquet)
         message += f" parquet: {args.parquet}"

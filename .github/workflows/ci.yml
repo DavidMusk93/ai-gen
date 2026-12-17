@@ -25,7 +25,8 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/DavidMusk93/jitkit.git ../jitkit
           make -C ../jitkit LLVM_ROOT=/usr/lib/llvm-14 build/libjitkit.a
-          make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit build/aigen_bench
+          make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit build/aigen_bench \
+            build/aigen_autobench build/aigen_join_bench
 
       - name: A missing lane must fail a clean build, not skip it
         run: |
