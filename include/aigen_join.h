@@ -89,6 +89,11 @@ typedef struct {
    * build walks the table sequentially. It is the ceiling for any build-layout
    * change (radix partitioning, sorting); results are wrong by construction. */
   int build_seq_slots;
+  /* Radix-ordered build: the kernel reads build_order[i] as the row to insert, and
+   * the caller must supply a permutation (identity is allowed). This is a plan flag
+   * rather than a runtime NULL check because a load through a null base cannot be
+   * made safe by a select. */
+  int radix_build;
   /* Emit a prefetch of the next probe row's slot before the current row's chain:
    * the cost split says probe latency dominates, and the next slot is known one
    * iteration early. */
@@ -153,6 +158,11 @@ typedef struct {
    * caller must then NOT read the table after the run -- the result is gone. Set
    * it only for timed rounds; exactness and digest passes need clear = 0. */
   int64_t clear_on_count;
+  /* Optional build-row order: when non-NULL, build_row = build_order[i] instead of
+   * i. A harness that buckets the build rows by slot (radix) passes the permutation
+   * here, so the inserts walk the table in bucket order without the kernel holding
+   * the buckets itself. NULL keeps the plain order. */
+  const int32_t *build_order;
   int32_t *carried; /* capacity * AIGEN_JOIN_MAX_CARRIED */
   uint64_t groups_seen; /* out */
 } aigen_join_io;

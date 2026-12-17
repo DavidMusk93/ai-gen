@@ -189,6 +189,11 @@ int main(int argc, char **argv) {
    * never part of a receipt's answer. */
   if (getenv("AIGEN_BUILD_SEQ") != NULL)
     plan.build_seq_slots = 1;
+  /* Radix-ordered build: bucket the build rows by slot so the inserts walk the table
+   * in ascending order. The ordering itself is timed and reported separately, since
+   * it is work we would have to pay for too. */
+  if (getenv("AIGEN_RADIX_BUILD") != NULL)
+    plan.radix_build = 1;
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
       AIGEN_OK) {
     fprintf(stderr, "plan: %s\n", err);
@@ -265,6 +270,55 @@ int main(int argc, char **argv) {
     jitkit_ledger ledger = {0};
 
     memset(&io, 0, sizeof io);
+    /* Radix order: 256 buckets over the table, filled by counting sort on the
+     * slot's high bits. The permutation is built once and its cost is reported, so
+     * the build phase comparison is not hiding it. */
+    int32_t *build_order = NULL;
+    uint64_t order_ns = 0;
+    if (plan.radix_build) {
+      const uint64_t order_start = now_ns();
+      const uint32_t buckets = 256;
+      const uint32_t mask = plan.table_capacity - 1;
+      uint32_t *counts_by_bucket = calloc(buckets + 1, sizeof *counts_by_bucket);
+      build_order = calloc(build.rows, sizeof *build_order);
+      if (counts_by_bucket == NULL || build_order == NULL) {
+        free(counts_by_bucket);
+        free(build_order);
+        build_order = NULL;
+        plan.radix_build = 0;
+      } else {
+        const int32_t *keys = aigen_column_bytes(&build, layout.build_key);
+        uint32_t *cursor;
+        uint64_t row;
+        for (row = 0; row < build.rows; ++row) {
+          const uint64_t key = (uint64_t)(uint32_t)keys[row];
+          const uint64_t slot = (key * 2654435761u) & mask;
+          counts_by_bucket[(slot >> 20) & (buckets - 1)] += 1;
+        }
+        for (row = 1; row <= buckets; ++row)
+          counts_by_bucket[row] += counts_by_bucket[row - 1];
+        cursor = calloc(buckets, sizeof *cursor);
+        if (cursor != NULL) {
+          for (row = 0; row < build.rows; ++row) {
+            const uint64_t key = (uint64_t)(uint32_t)keys[row];
+            const uint64_t slot = (key * 2654435761u) & mask;
+            const uint32_t bucket = (uint32_t)((slot >> 20) & (buckets - 1));
+            const uint32_t position =
+                bucket == 0 ? cursor[0]++ : counts_by_bucket[bucket - 1] +
+                                                cursor[bucket]++;
+            build_order[position] = (int32_t)row;
+          }
+          free(cursor);
+        } else {
+          free(build_order);
+          build_order = NULL;
+          plan.radix_build = 0;
+        }
+        free(counts_by_bucket);
+      }
+      order_ns = now_ns() - order_start;
+    }
+    io.build_order = build_order;
     io.build_rows = (int64_t)build.rows;
     io.probe_rows = (int64_t)probe.rows;
     io.build_key = aigen_column_bytes(&build, layout.build_key);
@@ -496,7 +550,7 @@ int main(int argc, char **argv) {
            "\"probe_steps\":%llu,\"build_attempts\":%llu,"
            "\"build_steps\":%llu,\"runtime_filtered\":%llu,"
            "\"kernel_filter_off_ns\":%llu,\"bloom_bits\":%u,"
-           "\"arm\":\"kernel\"}\n",
+           "\"radix_order_ns\":%llu,\"arm\":\"kernel\"}\n",
            (unsigned long long)build.rows, (unsigned long long)probe.rows,
            capacity, (unsigned long long)stats.groups,
            (unsigned long long)stats.joined_rows,
@@ -513,7 +567,8 @@ int main(int argc, char **argv) {
            (unsigned long long)stats.build_attempts,
            (unsigned long long)stats.build_steps,
            (unsigned long long)runtime_filtered,
-           (unsigned long long)filter_off_ns, plan.bloom_bits);
+           (unsigned long long)filter_off_ns, plan.bloom_bits,
+           (unsigned long long)order_ns);
     fprintf(stderr,
             "join kernel: median=%.2f ms object=%llu B compile=%.1f ms "
             "mismatched_groups=%d\n",

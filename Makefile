@@ -281,6 +281,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0039-fused-clear-and-capacity.md \
        feedback/0040-build-prefetch.md \
        feedback/0041-build-access-cost.md \
+       feedback/0042-radix-order-rejected.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

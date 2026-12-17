@@ -630,9 +630,34 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
 
   LLVMPositionBuilderAtEnd(g.builder, build_key);
   {
+    /* Radix-ordered build: with a permutation supplied by the caller the kernel
+     * inserts build_order[i] instead of row i, so the rows can arrive bucketed by
+     * slot. Emitted only when the plan asks for it, because the load must never be
+     * reachable with a null base. */
+    LLVMValueRef build_row = build_index;
+    if (plan->radix_build) {
+      build_row = LLVMBuildSExt(
+          g.builder,
+          LLVMBuildLoad2(
+              g.builder, t_i32(&g),
+              LLVMBuildInBoundsGEP2(
+                  g.builder, t_i32(&g),
+                  typed(&g,
+                        LLVMBuildLoad2(
+                            g.builder, LLVMPointerType(t_i32(&g), 0),
+                            typed(&g,
+                                  field(&g,
+                                        offsetof(aigen_join_io, build_order)),
+                                  LLVMPointerType(t_i32(&g), 0)),
+                            "build.order"),
+                        t_i32(&g)),
+                  &build_index, 1, ""),
+              ""),
+          t_i64(&g), "build.row");
+    }
     LLVMValueRef build_key_value =
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, build_key), 0),
-                     build_index, t_i32(&g), 4);
+                     build_row, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, build_key_value, t_i64(&g), "");
     if (plan->build_prefetch_distance > 0) {
       /* Every insert lands on a random slot, so the miss is unavoidable; issue it
