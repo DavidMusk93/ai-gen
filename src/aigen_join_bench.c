@@ -111,6 +111,7 @@ int main(int argc, char **argv) {
   uint32_t capacity = 1u << 20;
   uint32_t bloom_bits = 1u << 23;
   int runtime_filter = 0;
+  int prefetch = 0;
   aigen_dataset build;
   aigen_dataset probe;
   aigen_join_plan plan;
@@ -144,6 +145,8 @@ int main(int argc, char **argv) {
       bloom_bits = (uint32_t)strtoul(argv[++index], NULL, 10);
     else if (strcmp(argv[index], "--runtime-filter") == 0)
       runtime_filter = 1;
+    else if (strcmp(argv[index], "--prefetch") == 0)
+      prefetch = 1;
     else if (strcmp(argv[index], "--repeats") == 0 && index + 1 < argc)
       repeats = atoi(argv[++index]);
     else if (build_path == NULL)
@@ -170,6 +173,7 @@ int main(int argc, char **argv) {
   plan = q3_plan(capacity);
   plan.bloom_bits = bloom_bits;
   plan.runtime_filter = runtime_filter;
+  plan.prefetch = prefetch;
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
       AIGEN_OK) {
     fprintf(stderr, "plan: %s\n", err);

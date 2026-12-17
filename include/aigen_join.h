@@ -45,6 +45,10 @@ typedef struct {
    * `bloom_bits` is caller-chosen (power of two); 0 disables it. */
   int runtime_filter;
   uint32_t bloom_bits;
+  /* Emit a prefetch of the next probe row's slot before the current row's chain:
+   * the cost split says probe latency dominates, and the next slot is known one
+   * iteration early. */
+  int prefetch;
   /* Which phases the kernel and the reference run. Splitting them is how the
    * cost of a two-input pipeline is attributed: build, probe, or both. */
   int phases; /* AIGEN_JOIN_PHASE_* */

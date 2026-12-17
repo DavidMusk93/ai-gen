@@ -201,13 +201,58 @@ static LLVMValueRef emit_expression(JoinGen *g, const aigen_expr *expr,
  * a different key. On return the builder sits in a fresh block, and the caller
  * positions at `out_empty` or `out_occupied`; `out_slot` is the phi that holds
  * the final slot and dominates both. */
+/* llvm.prefetch(ptr, rw, locality, cache_type). The intrinsic is declared by its
+ * mangled name rather than through LLVMGetIntrinsicDeclaration: LLVM 14 mangles
+ * the pointer parameter into the symbol (llvm.prefetch.p0i8) and rejects the
+ * four-parameter spelling. */
+static void emit_prefetch(JoinGen *g, LLVMValueRef pointer) {
+  LLVMTypeRef params[4];
+  LLVMTypeRef function_type;
+  LLVMValueRef function;
+  LLVMValueRef args[4];
+
+  params[0] = LLVMPointerType(t_i8(g), 0);
+  params[1] = t_i32(g);
+  params[2] = t_i32(g);
+  params[3] = t_i32(g);
+  function_type = LLVMFunctionType(LLVMVoidTypeInContext(g->context), params, 4,
+                                   0);
+  function = LLVMGetNamedFunction(g->module, "llvm.prefetch.p0i8");
+  if (function == NULL)
+    function = LLVMAddFunction(g->module, "llvm.prefetch.p0i8", function_type);
+  args[0] = pointer;
+  args[1] = c_i32(g, 0); /* read */
+  args[2] = c_i32(g, 3); /* high locality */
+  args[3] = c_i32(g, 1); /* data cache */
+  LLVMBuildCall2(g->builder, function_type, function, args, 4, "");
+}
+
+/* Slot for a key, shared by the chain and the prefetch. */
+static LLVMValueRef emit_slot_for(JoinGen *g, LLVMValueRef key) {
+  const uint64_t capacity = (uint64_t)g->plan->table_capacity;
+  const uint64_t mask = capacity - 1;
+  uint64_t log2_capacity = 0;
+  while ((1ull << log2_capacity) < capacity)
+    log2_capacity += 1;
+  if (log2_capacity >= 32)
+    return LLVMBuildAnd(g->builder, key, c_i64(g, (int64_t)mask), "slot0");
+  {
+    LLVMValueRef mixed =
+        LLVMBuildMul(g->builder, key, c_i64(g, 2654435761ll), "");
+    mixed = LLVMBuildAnd(g->builder, mixed, c_i64(g, 0xFFFFFFFFll), "");
+    return LLVMBuildAnd(
+        g->builder,
+        LLVMBuildLShr(g->builder, mixed,
+                      c_i64(g, (int64_t)(32 - log2_capacity)), ""),
+        c_i64(g, (int64_t)mask), "slot0");
+  }
+}
+
 static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
                             LLVMBasicBlockRef *out_empty,
                             LLVMBasicBlockRef *out_occupied,
                             LLVMValueRef *out_slot) {
-  const uint64_t capacity = (uint64_t)g->plan->table_capacity;
-  const uint64_t mask = capacity - 1;
-  uint64_t log2_capacity = 0;
+  const uint64_t mask = (uint64_t)g->plan->table_capacity - 1;
   LLVMBasicBlockRef probe =
       LLVMAppendBasicBlockInContext(g->context, g->function, "probe");
   LLVMBasicBlockRef check =
@@ -225,23 +270,7 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
   LLVMValueRef entry;
   LLVMValueRef is_empty;
 
-  {
-    /* Multiply-shift, identical to the reference: mix first, then take the top
-     * log2(capacity) bits. Dense keys through `key & mask` leave long chains. */
-    while ((1ull << log2_capacity) < capacity)
-      log2_capacity += 1;
-    if (log2_capacity >= 32) {
-      first_slot = LLVMBuildAnd(g->builder, key, c_i64(g, (int64_t)mask), "slot0");
-    } else {
-      LLVMValueRef mixed = LLVMBuildMul(g->builder, key, c_i64(g, 2654435761ll), "");
-      mixed = LLVMBuildAnd(g->builder, mixed, c_i64(g, 0xFFFFFFFFll), "");
-      first_slot = LLVMBuildAnd(
-          g->builder,
-          LLVMBuildLShr(g->builder, mixed,
-                        c_i64(g, (int64_t)(32 - log2_capacity)), ""),
-          c_i64(g, (int64_t)mask), "slot0");
-    }
-  }
+  first_slot = emit_slot_for(g, key);
   LLVMBuildBr(g->builder, probe);
 
   LLVMPositionBuilderAtEnd(g->builder, probe);
@@ -559,6 +588,37 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, probe_key), 0),
                      probe_index, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, probe_key_value, t_i64(&g), "");
+    if (plan->prefetch) {
+      /* Prefetch next row's key slot and its aggregate line: one iteration of
+       * lookahead is enough to overlap the miss with the current chain. */
+      LLVMValueRef probe_keys_base =
+          pointer_slot(&g, offsetof(aigen_join_io, probe_key), 0);
+      LLVMValueRef next_row = LLVMBuildAdd(g.builder, probe_index, one, "");
+      LLVMValueRef in_range = LLVMBuildICmp(g.builder, LLVMIntULT, next_row,
+                                            probe_rows_value, "");
+      LLVMValueRef safe_row = LLVMBuildSelect(g.builder, in_range, next_row,
+                                              probe_index, "safe.row");
+      LLVMValueRef next_key =
+          LLVMBuildSExt(g.builder,
+                        column_value(&g, probe_keys_base, safe_row, t_i32(&g),
+                                     4),
+                        t_i64(&g), "");
+      LLVMValueRef next_slot = emit_slot_for(&g, next_key);
+      LLVMValueRef keys_base = pointer_slot(&g, offsetof(aigen_join_io, keys), 0);
+      LLVMValueRef key_pointer = LLVMBuildInBoundsGEP2(
+          g.builder, t_i32(&g), typed(&g, keys_base, t_i32(&g)), &next_slot, 1,
+          "");
+      LLVMValueRef sums_base = pointer_slot(&g, offsetof(aigen_join_io, sums), 0);
+      LLVMValueRef sums_linear = LLVMBuildMul(
+          g.builder, next_slot, c_i64(&g, AIGEN_JOIN_MAX_AGGS), "");
+      LLVMValueRef sums_pointer = LLVMBuildInBoundsGEP2(
+          g.builder, t_f64(&g), typed(&g, sums_base, t_f64(&g)), &sums_linear,
+          1, "");
+      emit_prefetch(&g, LLVMBuildBitCast(g.builder, key_pointer,
+                                         LLVMPointerType(t_i8(&g), 0), ""));
+      emit_prefetch(&g, LLVMBuildBitCast(g.builder, sums_pointer,
+                                         LLVMPointerType(t_i8(&g), 0), ""));
+    }
     if (plan->runtime_filter && plan->bloom_bits != 0) {
       /* Runtime filter first: two bit tests reject rows that cannot be in the
        * build side without any table traffic. */
