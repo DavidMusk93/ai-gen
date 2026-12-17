@@ -175,6 +175,7 @@ int main(int argc, char **argv) {
   aigen_dataset probe;
   aigen_join_plan plan;
   aigen_join_layout layout;
+  aigen_join_plan oracle_plan;
   aigen_join_group *groups;
   aigen_join_stats stats;
   aigen_join_group *copy;
@@ -234,6 +235,18 @@ int main(int argc, char **argv) {
     return 1;
   }
   if (getenv("JOIN_PARTITIONS") != NULL) {
+    /* The partitioned arm in this file is NOT verified: at SF0.1 it reports
+     * 72,620 mismatched groups against the reference, and at SF1 it does not
+     * return. The verified partitioned measurement lives in the grid
+     * (src/aigen_join_grid.c), so this path refuses instead of producing a
+     * number nobody should trust. */
+    fprintf(stderr,
+            "JOIN_PARTITIONS is disabled here: the partitioned arm of this "
+            "bench is unverified (see feedback/0023); measure partitions with "
+            "JOIN_GRID_RECEIPT=... ./build/aigen_join_bench <orders> <items>\n");
+    return 2;
+  }
+  if (0) {
     partitions = (uint32_t)strtoul(getenv("JOIN_PARTITIONS"), NULL, 10);
     if (partitions < 1 || partitions > 8 ||
         (partitions & (partitions - 1)) != 0) {
@@ -282,7 +295,11 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  if (aigen_join_reference(&plan, &build, &probe, groups, &stats, err,
+  /* The oracle is never partitioned: one table, full capacity, every key. */
+  oracle_plan = plan;
+  oracle_plan.table_capacity = capacity;
+  oracle_plan.partition_count = 1;
+  if (aigen_join_reference(&oracle_plan, &build, &probe, groups, &stats, err,
                            sizeof err) != AIGEN_OK) {
     fprintf(stderr, "reference: %s\n", err);
     return 1;
@@ -299,7 +316,7 @@ int main(int argc, char **argv) {
   for (run = 0; run < repeats; ++run) {
     const uint64_t start = now_ns();
     memset(groups, 0, capacity * sizeof *groups);
-    aigen_join_reference(&plan, &build, &probe, groups, &stats, err,
+    aigen_join_reference(&oracle_plan, &build, &probe, groups, &stats, err,
                          sizeof err);
     samples[run] = now_ns() - start;
   }

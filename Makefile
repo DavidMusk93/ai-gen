@@ -241,6 +241,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0020-parallel-join-harness.md \
        feedback/0021-tests-before-measurements.md \
        feedback/0022-model-before-measurement.md \
+       feedback/0023-rn-measurement-and-open-defect.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:
