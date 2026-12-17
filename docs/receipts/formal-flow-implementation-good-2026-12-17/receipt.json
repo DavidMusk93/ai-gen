@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-17T13:17:07.061286+00:00",
+  "claim_boundary": "Finite model/config only. Scope properties are author-declared; the archived config selects TLC checks. Source alignment and replay are separate gates.",
+  "scope": {
+    "schema_version": 1,
+    "subject": "Exact fixed-domain grouped integer pipeline with complete batches",
+    "claim": "implementation-model",
+    "bounds": {
+      "rows": 7,
+      "batch_rows": 2,
+      "groups": 6,
+      "workers": 1
+    },
+    "properties": [
+      "TypeOK",
+      "DirectPrefix",
+      "MaskedPrefix",
+      "DirectComplete",
+      "SameGroups"
+    ],
+    "assumptions": [
+      "Immutable unsigned input",
+      "No integer overflow",
+      "One owned accumulator per strategy",
+      "Each batch is one finite transition; row updates preserve input order"
+    ],
+    "excluded": [
+      "LLVM correctness",
+      "Memory safety",
+      "File parsing",
+      "Performance",
+      "Liveness",
+      "Concurrency",
+      "General expression semantics and floating point finalization"
+    ],
+    "source_files": [
+      "include/aigen_flow.h",
+      "src/aigen_flow_plan.c",
+      "src/aigen_flow_codegen.c",
+      "tests/test_flow_kernel.c"
+    ],
+    "action_mapping": [
+      {
+        "action": "DirectBatch",
+        "source": "src/aigen_flow_plan.c:aigen_flow_run + src/aigen_flow_codegen.c:aggregate FLOW_DIRECT",
+        "alignment": "one model transition projects a complete scheduled batch; row updates retain source order"
+      },
+      {
+        "action": "MaskedBatch",
+        "source": "src/aigen_flow_codegen.c:aggregate FLOW_MASKED",
+        "alignment": "per-group PHIs receive selected atoms and preserve exact grouped prefixes"
+      },
+      {
+        "action": "DirectGroup",
+        "source": "src/aigen_flow_codegen.c:group_index",
+        "alignment": "mixed radix matches fixed returnflag/status domains; test mutates named group.stride operand"
+      },
+      {
+        "action": "DropTail",
+        "source": "tests/test_flow_kernel.c:main",
+        "alignment": "truncate selected last row at production lengths2049/4097; observed count differs by one"
+      },
+      {
+        "action": "AliasStride",
+        "source": "tests/test_flow_kernel.c:alias_replay",
+        "alignment": "mutate actual LLVM group.stride2->1 before jitkit_add_module; exact output differs"
+      }
+    ],
+    "mutations": [
+      "DropTail loses selected row 7",
+      "AliasStride replaces group radix 2 with 1"
+    ]
+  },
+  "repo": "<repository>",
+  "git": {
+    "head": "030ac3627b9f6e3ccd64b843db4b3e8fa4cd5d51",
+    "dirty_status": "M Makefile\n M scripts/auto_plan.py\n?? docs/models/group-pipeline/\n?? include/aigen_flow.h\n?? include/aigen_flow_codegen.h\n?? include/aigen_flow_lane.h\n?? include/aigen_region_perf.h\n?? scripts/__pycache__/compare_flow.cpython-314.pyc\n?? scripts/__pycache__/export_flow.cpython-314.pyc\n?? scripts/__pycache__/export_q6.cpython-314.pyc\n?? scripts/bench_flow.py\n?? scripts/compare_flow.py\n?? scripts/export_flow.py\n?? scripts/flow_protocol.py\n?? src/aigen_flow_bench.c\n?? src/aigen_flow_codegen.c\n?? src/aigen_flow_data.c\n?? src/aigen_flow_lane.c\n?? src/aigen_flow_plan.c\n?? tests/flow_fixture.h\n?? tests/test_flow.c\n?? tests/test_flow_kernel.c\n?? tests/test_flow_tools.py"
+  },
+  "source_sha256": {
+    "include/aigen_flow.h": "2de09c11c8df38d15e8b548e9059826dd4daa9f4715d13af37a271ddf4877e0b",
+    "src/aigen_flow_plan.c": "f81cfd6d82ddef43ca7d6959652a2c42f48b9860279c14e5eff1ee6fc514f0cb",
+    "src/aigen_flow_codegen.c": "bdf4811b2cc5bf31aac61dd861b06cbf51e7cee5d7594860dff4b434c04fa649",
+    "tests/test_flow_kernel.c": "72fb481e1b4914918933e36f0cd3c99372c4edb4752907d5d2e7ea9d40177886"
+  },
+  "inputs_sha256": {
+    "GroupPipeline.tla": "e1d6e517b9226e29afee296d918db7324efbc356289e505ccae44416d7bb32c8",
+    "GroupPipeline.cfg": "4a610aa1f5bcb67f40b41189d11fa5608947264f932fa76bbe5e4ef96ebbdeb4",
+    "scope.json": "bb2719356f6657ed7b4d7cdd098409b935e97602d9b9a7e3cbff752be38c697f"
+  },
+  "tools": {
+    "tlc_release": "1.7.4",
+    "tlc_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "python": "3.14.3 (main, Mar 24 2026, 22:50:36) [Clang 22.1.1 ]",
+    "python_runtime": "<python-install>/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14",
+    "java": "openjdk version \"17.0.6\" 2023-01-17\nOpenJDK Runtime Environment (ByteOpenJDK) (build 17.0.6+10)\nOpenJDK 64-Bit Server VM (ByteOpenJDK) (build 17.0.6+10, mixed mode, sharing)",
+    "graphviz": "dot - graphviz version 2.40.1 (20161225.0304)",
+    "runner_sha256": "caef8da475a02b1f964765fa510a678157410a30f039b84a9c099bb77d104e29",
+    "graph_converter_sha256": "31cb5b65bc4ed525218252cb2618f478cc45d17240fef51d9b7446441895ca03",
+    "graph_parser_sha256": "fb28f7df3f31f71bbb29467fbd195e25c68f2b15c88f7efa2ca6c61c5e88de59",
+    "pygraphviz": "2.0.4",
+    "graphviz_binding_sha256": "6e2960a04a405ee1d70982f82019d0e466eb5d093f21cdba72e703740fc1a346"
+  },
+  "command": [
+    "java",
+    "-Xmx1g",
+    "-XX:+UseParallelGC",
+    "-Djava.io.tmpdir=<formal-evidence>/implementation-good",
+    "-cp",
+    "<tool-cache>/tlc/1.7.4/tla2tools.jar",
+    "tlc2.TLC",
+    "-tool",
+    "-workers",
+    "1",
+    "-seed",
+    "1",
+    "-fp",
+    "0",
+    "-metadir",
+    "<formal-evidence>/implementation-good/states",
+    "-dump",
+    "dot,actionlabels",
+    "<formal-evidence>/implementation-good/states.dot",
+    "-config",
+    "<formal-evidence>/implementation-good/input/GroupPipeline.cfg",
+    "<formal-evidence>/implementation-good/input/GroupPipeline.tla"
+  ],
+  "result": {
+    "status": "pass",
+    "returncode": 0,
+    "timed_out": false,
+    "message_frames_complete": true,
+    "errors": [],
+    "violated_invariant": null,
+    "states_generated": 41,
+    "distinct_states": 25,
+    "states_left": 0
+  },
+  "graph": {
+    "nodes": 25,
+    "edges": 40,
+    "complete": true,
+    "text_and_mermaid": true,
+    "note": "Above 500 states only the full DOT and JSON are emitted. No projection."
+  },
+  "finished_at": "2026-12-17T13:17:08.117288+00:00"
+}

@@ -24,10 +24,10 @@ INC    := -Iinclude -I$(JITKIT_DIR)/include -isystem $(LLVM_ROOT)/include
 LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
           $(JITKIT_DIR)/build/libjitkit.a
 
-.PHONY: all check-env test verify test-filc test-asan release-q6 test-q6-tools corpus generate compare \
+.PHONY: all check-env test verify test-filc test-asan release-q6 release-flow test-q6-tools test-flow-tools corpus generate compare \
         autobench autoplan lint-public lint-docs hooks clean
 
-all: build/aigen_bench build/aigen_join_bench build/aigen_q6_bench
+all: build/aigen_bench build/aigen_join_bench build/aigen_q6_bench build/aigen_flow_bench
 
 check-env:
 	@test -n "$(LLVM_ROOT)" || { echo "set LLVM_ROOT=<llvm 14 with llvm-c headers>"; exit 2; }
@@ -80,6 +80,24 @@ build/test_q6_kernel: build/test_q6_kernel.o build/aigen_q6_lane.o build/aigen_q
 
 build/aigen_q6_bench: build/aigen_q6_bench.o build/aigen_q6_lane.o build/aigen_q6_codegen.o build/aigen_q6.o
 	$(CC) $^ $(LD) -o $@
+
+FLOW_CORE = src/aigen_flow_plan.c src/aigen_flow_data.c
+FLOW_LANE = src/aigen_flow_lane.c src/aigen_flow_codegen.c
+FLOW_HEADERS = $(wildcard include/aigen_flow*.h)
+
+build/test_flow: tests/test_flow.c tests/flow_fixture.h $(FLOW_CORE) $(FLOW_HEADERS) | build
+	$(CC) $(CFLAGS) -Iinclude tests/test_flow.c $(FLOW_CORE) -o $@
+
+build/test_flow_kernel: tests/test_flow_kernel.c tests/flow_fixture.h $(FLOW_CORE) $(FLOW_LANE) $(FLOW_HEADERS) | build
+	$(CC) $(CFLAGS) $(INC) tests/test_flow_kernel.c $(FLOW_CORE) $(FLOW_LANE) $(LD) -o $@
+
+build/aigen_flow_bench: src/aigen_flow_bench.c include/aigen_region_perf.h $(FLOW_CORE) $(FLOW_LANE) $(FLOW_HEADERS) | build
+	$(CC) $(CFLAGS) $(INC) src/aigen_flow_bench.c $(FLOW_CORE) $(FLOW_LANE) $(LD) -o $@
+
+release-flow: check-env
+	@mkdir -p build/release
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
+	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_flow_bench.c $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/release/aigen_flow_bench
 
 build/aigen_join.o: src/aigen_join.c include/aigen_join.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
@@ -165,10 +183,11 @@ verify:
 
 # `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
 # Anything that links the lane is built by `make check-env` targets instead.
-test: verify build/test_plan build/test_join build/test_q6
+test: verify build/test_plan build/test_join build/test_q6 build/test_flow
 	./build/test_plan
 	./build/test_join
 	./build/test_q6
+	./build/test_flow
 
 # Optional comparison tooling requires the operator's DuckDB Python environment.
 .PHONY: test-compare-q3
@@ -180,9 +199,14 @@ test-q6-tools:
 	$(PYTHON) tests/test_q6_tools.py
 	$(PYTHON) tests/test_auto_plan.py
 
+test-flow-tools:
+	$(PYTHON) tests/test_flow_tools.py
+	$(PYTHON) tests/test_auto_plan.py
+
 test-lane: check-env test build/aigen_bench build/aigen_autobench \
            build/aigen_join_bench build/test_join_kernel build/test_join_policy \
-           build/aigen_q6_bench build/test_q6_kernel
+           build/aigen_q6_bench build/test_q6_kernel build/aigen_flow_bench build/test_flow_kernel
+	./build/test_flow_kernel
 	./build/test_q6_kernel
 	./build/test_join_policy
 	./build/test_join_kernel
@@ -215,6 +239,9 @@ test-filc:
 	@command -v $(FILCC) >/dev/null 2>&1 || { echo "filcc not found (set FILCC)"; exit 2; }
 	@mkdir -p build/filc
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  tests/test_flow.c $(FLOW_CORE) -o build/filc/test_flow
+	./build/filc/test_flow
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
 	  tests/test_q6.c src/aigen_q6.c -o build/filc/test_q6
 	./build/filc/test_q6
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
@@ -236,6 +263,9 @@ test-filc:
 
 test-asan: check-env
 	@mkdir -p build/asan
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_flow_kernel.c $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/asan/test_flow_kernel
+	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_flow_kernel
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_q6_kernel.c src/aigen_q6.c \
 	  src/aigen_q6_codegen.c src/aigen_q6_lane.c $(LD) -o build/asan/test_q6_kernel
@@ -307,6 +337,8 @@ lint-public:
 
 MD_LINT ?= md-lint
 DOCS = README.md AGENTS.md docs/dataset-format.md \
+       docs/flow-pipeline.md docs/models/group-pipeline/README.md \
+       feedback/0055-composable-flow-q1.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
@@ -383,7 +415,7 @@ release-q6: check-env
 	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_q6_bench.c src/aigen_q6.c \
 	  src/aigen_q6_codegen.c src/aigen_q6_lane.c $(LD) -o build/release/aigen_q6_bench
 
-release: check-env release-q6
+release: check-env release-q6 release-flow
 	@command -v $(ZIG) >/dev/null 2>&1 || { echo "zig not found (set ZIG)"; exit 2; }
 	@mkdir -p build/release
 	$(ZIG) cc -O3 -std=c11 -DNDEBUG -ffile-prefix-map=$(CURDIR)=. \

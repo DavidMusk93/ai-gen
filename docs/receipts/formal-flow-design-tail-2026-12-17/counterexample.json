@@ -1,0 +1,27 @@
+[
+  {
+    "index": 1,
+    "action": "Initial predicate",
+    "state": "/\\ direct = ( 0 :> <<0, 0>> @@\n  1 :> <<0, 0>> @@\n  2 :> <<0, 0>> @@\n  3 :> <<0, 0>> @@\n  4 :> <<0, 0>> @@\n  5 :> <<0, 0>> )\n/\\ directPos = 0\n/\\ masked = ( 0 :> <<0, 0>> @@\n  1 :> <<0, 0>> @@\n  2 :> <<0, 0>> @@\n  3 :> <<0, 0>> @@\n  4 :> <<0, 0>> @@\n  5 :> <<0, 0>> )\n/\\ maskedPos = 0"
+  },
+  {
+    "index": 2,
+    "action": "DirectBatch line 29, col 16 to line 33, col 36 of module GroupPipeline",
+    "state": "/\\ direct = ( 0 :> <<1, 1>> @@\n  1 :> <<2, 1>> @@\n  2 :> <<0, 0>> @@\n  3 :> <<0, 0>> @@\n  4 :> <<0, 0>> @@\n  5 :> <<0, 0>> )\n/\\ directPos = 2\n/\\ masked = ( 0 :> <<0, 0>> @@\n  1 :> <<0, 0>> @@\n  2 :> <<0, 0>> @@\n  3 :> <<0, 0>> @@\n  4 :> <<0, 0>> @@\n  5 :> <<0, 0>> )\n/\\ maskedPos = 0"
+  },
+  {
+    "index": 3,
+    "action": "DirectBatch line 29, col 16 to line 33, col 36 of module GroupPipeline",
+    "state": "/\\ direct = ( 0 :> <<1, 1>> @@\n  1 :> <<2, 1>> @@\n  2 :> <<3, 1>> @@\n  3 :> <<4, 1>> @@\n  4 :> <<0, 0>> @@\n  5 :> <<0, 0>> )\n/\\ directPos = 4\n/\\ masked = ( 0 :> <<0, 0>> @@\n  1 :> <<0, 0>> @@\n  2 :> <<0, 0>> @@\n  3 :> <<0, 0>> @@\n  4 :> <<0, 0>> @@\n  5 :> <<0, 0>> )\n/\\ maskedPos = 0"
+  },
+  {
+    "index": 4,
+    "action": "DirectBatch line 29, col 16 to line 33, col 36 of module GroupPipeline",
+    "state": "/\\ direct = ( 0 :> <<1, 1>> @@\n  1 :> <<2, 1>> @@\n  2 :> <<3, 1>> @@\n  3 :> <<4, 1>> @@\n  4 :> <<5, 1>> @@\n  5 :> <<0, 0>> )\n/\\ directPos = 6\n/\\ masked = ( 0 :> <<0, 0>> @@\n  1 :> <<0, 0>> @@\n  2 :> <<0, 0>> @@\n  3 :> <<0, 0>> @@\n  4 :> <<0, 0>> @@\n  5 :> <<0, 0>> )\n/\\ maskedPos = 0"
+  },
+  {
+    "index": 5,
+    "action": "DirectBatch line 29, col 16 to line 33, col 36 of module GroupPipeline",
+    "state": "/\\ direct = ( 0 :> <<1, 1>> @@\n  1 :> <<2, 1>> @@\n  2 :> <<3, 1>> @@\n  3 :> <<4, 1>> @@\n  4 :> <<5, 1>> @@\n  5 :> <<0, 0>> )\n/\\ directPos = 7\n/\\ masked = ( 0 :> <<0, 0>> @@\n  1 :> <<0, 0>> @@\n  2 :> <<0, 0>> @@\n  3 :> <<0, 0>> @@\n  4 :> <<0, 0>> @@\n  5 :> <<0, 0>> )\n/\\ maskedPos = 0"
+  }
+]

@@ -1,0 +1,132 @@
+/* One live lane. Measurements only; auto_plan.py decides between strategies. */
+#include "aigen_flow_lane.h"
+#include "aigen_region_perf.h"
+#include <stdlib.h>
+#include <time.h>
+
+static uint64_t now(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC_RAW, &t);
+  return (uint64_t)t.tv_sec * 1000000000 + (uint64_t)t.tv_nsec;
+}
+static void print_result(const aigen_flow_result *r, const aigen_flow_plan *p) {
+  printf("\"sums\":[");
+  for (unsigned g = 0; g < p->groups; ++g) {
+    printf("%s[", g ? "," : "");
+    for (unsigned s = 0; s < p->sums; ++s)
+      printf("%s%" PRIu64, s ? "," : "", r->sum[g][s]);
+    putchar(']');
+  }
+  printf("],\"means\":[");
+  for (unsigned g = 0; g < p->groups; ++g) {
+    printf("%s[", g ? "," : "");
+    for (unsigned s = 0; s < p->means; ++s)
+      printf("%s%.17g", s ? "," : "", r->mean[g][s]);
+    putchar(']');
+  }
+  putchar(']');
+}
+int main(int argc, char **argv) {
+  if (argc < 4 || argc > 5 ||
+      (strcmp(argv[2], "q1") && strcmp(argv[2], "q6")) ||
+      (strcmp(argv[3], "direct") && strcmp(argv[3], "masked")) ||
+      (argc == 5 && strcmp(argv[4], "serve"))) {
+    fprintf(stderr,
+            "usage: aigen_flow_bench input q1|q6 direct|masked [serve]\n");
+    return 2;
+  }
+  uint64_t startup = now(), start = startup;
+  char error[512];
+  aigen_flow_data d;
+  if (!aigen_flow_load(argv[1], &d, error, sizeof error)) {
+    fprintf(stderr, "%s\n", error);
+    return 1;
+  }
+  uint64_t load_ns = now() - start;
+  aigen_flow_plan p =
+      !strcmp(argv[2], "q1") ? aigen_flow_q1() : aigen_flow_q6();
+  if (!aigen_flow_admit(&p, &d, error, sizeof error)) {
+    fprintf(stderr, "%s\n", error);
+    aigen_flow_close(&d);
+    return 1;
+  }
+  start = now();
+  aigen_flow_result oracle = aigen_flow_reference(&d, &p);
+  uint64_t oracle_ns = now() - start;
+  start = now();
+  aigen_flow_lane lane;
+  aigen_flow_strategy strategy =
+      !strcmp(argv[3], "direct") ? FLOW_DIRECT : FLOW_MASKED;
+  if (!aigen_flow_prepare(&lane, &p, &d, strategy, 1, error, sizeof error)) {
+    fprintf(stderr, "%s\n", error);
+    aigen_flow_close(&d);
+    return 1;
+  }
+  uint64_t prepare_ns = now() - start;
+  int ok = 1;
+  for (unsigned i = 0; i < 2; ++i) {
+    aigen_flow_result warm = aigen_flow_run(&d, lane.aggregate, lane.finalize);
+    if (memcmp(&warm, &oracle, sizeof warm)) {
+      ok = 0;
+      break;
+    }
+  }
+  if (!ok) {
+    fprintf(stderr, "flow pre-timing oracle mismatch\n");
+    goto finish;
+  }
+  printf("{\"ready\":true,\"exact\":true,\"rows\":%" PRIu64
+         ",\"input_load_ns\":%" PRIu64 ",\"oracle_ns\":%" PRIu64
+         ",\"prepare_wall_ns\":%" PRIu64 ",\"startup_wall_ns\":%" PRIu64
+         ",\"compile_cpu_ns\":%" PRIu64 ",\"object_bytes\":%" PRIu64
+         ",\"object_hash\":\"%016" PRIx64
+         "\",\"cpu\":\"%s\",\"triple\":\"%s\",\"features\":\"%s\",",
+         d.rows, load_ns, oracle_ns, prepare_ns, now() - startup,
+         lane.ledger.compile_cpu_ns, lane.ledger.generated_bytes,
+         lane.ledger.generated_hash, lane.target.cpu, lane.target.triple,
+         lane.target.features);
+  print_result(&oracle, &p);
+  puts("}");
+  fflush(stdout);
+  aigen_region_perf perf;
+  aigen_region_perf_open(&perf);
+  char command[32];
+  do {
+    if (argc == 5) {
+      if (!fgets(command, sizeof command, stdin))
+        break;
+      if (strcmp(command, "run\n")) {
+        ok = 0;
+        break;
+      }
+    }
+    aigen_region_perf_begin(&perf);
+    start = now();
+    aigen_flow_result actual =
+        aigen_flow_run(&d, lane.aggregate, lane.finalize);
+    uint64_t elapsed = now() - start;
+    aigen_region_perf_end(&perf);
+    if (memcmp(&actual, &oracle, sizeof actual)) {
+      ok = 0;
+      break;
+    }
+    printf("{\"elapsed_ns\":%" PRIu64 ",\"exact\":true,", elapsed);
+    print_result(&actual, &p);
+    printf(",\"perf\":");
+    aigen_region_perf_print(&perf);
+    puts("}");
+    fflush(stdout);
+  } while (argc == 5);
+  aigen_region_perf_close(&perf);
+finish:
+  if (!aigen_flow_release(&lane, error, sizeof error)) {
+    fprintf(stderr, "%s\n", error);
+    ok = 0;
+  }
+  aigen_flow_close(&d);
+  if (ok) {
+    puts("{\"closed\":true,\"destroy_mapping_growth\":0}");
+    fflush(stdout);
+  }
+  return ok ? 0 : 1;
+}

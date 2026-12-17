@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "subject": "Exact fixed-domain grouped integer pipeline with complete batches",
+  "claim": "implementation-model",
+  "bounds": {"rows": 7, "batch_rows": 2, "groups": 6, "workers": 1},
+  "properties": ["TypeOK", "DirectPrefix", "MaskedPrefix", "DirectComplete", "SameGroups"],
+  "assumptions": ["Immutable unsigned input", "No integer overflow", "One owned accumulator per strategy", "Each batch is one finite transition; row updates preserve input order"],
+  "excluded": ["LLVM correctness", "Memory safety", "File parsing", "Performance", "Liveness", "Concurrency", "General expression semantics and floating point finalization"],
+  "source_files": ["include/aigen_flow.h", "src/aigen_flow_plan.c", "src/aigen_flow_codegen.c", "tests/test_flow_kernel.c"],
+  "action_mapping": [
+    {"action": "DirectBatch", "source": "src/aigen_flow_plan.c:aigen_flow_run + src/aigen_flow_codegen.c:aggregate FLOW_DIRECT", "alignment": "one model transition projects a complete scheduled batch; row updates retain source order"},
+    {"action": "MaskedBatch", "source": "src/aigen_flow_codegen.c:aggregate FLOW_MASKED", "alignment": "per-group PHIs receive selected atoms and preserve exact grouped prefixes"},
+    {"action": "DirectGroup", "source": "src/aigen_flow_codegen.c:group_index", "alignment": "mixed radix matches fixed returnflag/status domains; test mutates named group.stride operand"},
+    {"action": "DropTail", "source": "tests/test_flow_kernel.c:main", "alignment": "truncate selected last row at production lengths2049/4097; observed count differs by one"},
+    {"action": "AliasStride", "source": "tests/test_flow_kernel.c:alias_replay", "alignment": "mutate actual LLVM group.stride2->1 before jitkit_add_module; exact output differs"}
+  ],
+  "mutations": ["DropTail loses selected row 7", "AliasStride replaces group radix 2 with 1"]
+}

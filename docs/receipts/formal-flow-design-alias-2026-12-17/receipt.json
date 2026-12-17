@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-17T13:09:34.455437+00:00",
+  "claim_boundary": "Finite model/config only. Scope properties are author-declared; the archived config selects TLC checks. Source alignment and replay are separate gates.",
+  "scope": {
+    "schema_version": 1,
+    "subject": "Exact fixed-domain grouped integer pipeline with complete batches",
+    "claim": "design-only",
+    "bounds": {
+      "rows": 7,
+      "batch_rows": 2,
+      "groups": 6,
+      "workers": 1
+    },
+    "properties": [
+      "TypeOK",
+      "DirectPrefix",
+      "MaskedPrefix",
+      "DirectComplete",
+      "SameGroups"
+    ],
+    "assumptions": [
+      "Immutable unsigned input",
+      "No integer overflow",
+      "One owned accumulator per strategy",
+      "Each batch is one finite transition; row updates preserve input order"
+    ],
+    "excluded": [
+      "LLVM correctness",
+      "Memory safety",
+      "File parsing",
+      "Performance",
+      "Liveness",
+      "Concurrency",
+      "General expression semantics and floating point finalization"
+    ],
+    "source_files": [],
+    "mutations": [
+      "DropTail loses selected row 7",
+      "AliasStride replaces group radix 2 with 1"
+    ]
+  },
+  "repo": "<repository>",
+  "git": {
+    "head": "030ac3627b9f6e3ccd64b843db4b3e8fa4cd5d51",
+    "dirty_status": "?? docs/models/group-pipeline/"
+  },
+  "source_sha256": {},
+  "inputs_sha256": {
+    "GroupPipeline.tla": "e1d6e517b9226e29afee296d918db7324efbc356289e505ccae44416d7bb32c8",
+    "GroupPipeline-alias.cfg": "a3915c760481fc111ceb487a6284e0e988bf1716054f829240742684216b7e0c",
+    "scope.json": "36483b093e3d9c8032fca43c342fea548cb0fdeda753725f80bef4191ada62e1"
+  },
+  "tools": {
+    "tlc_release": "1.7.4",
+    "tlc_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "python": "3.14.3 (main, Mar 24 2026, 22:50:36) [Clang 22.1.1 ]",
+    "python_runtime": "<python-install>/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14",
+    "java": "openjdk version \"17.0.6\" 2023-01-17\nOpenJDK Runtime Environment (ByteOpenJDK) (build 17.0.6+10)\nOpenJDK 64-Bit Server VM (ByteOpenJDK) (build 17.0.6+10, mixed mode, sharing)",
+    "graphviz": "dot - graphviz version 2.40.1 (20161225.0304)",
+    "runner_sha256": "caef8da475a02b1f964765fa510a678157410a30f039b84a9c099bb77d104e29",
+    "graph_converter_sha256": "31cb5b65bc4ed525218252cb2618f478cc45d17240fef51d9b7446441895ca03",
+    "graph_parser_sha256": "fb28f7df3f31f71bbb29467fbd195e25c68f2b15c88f7efa2ca6c61c5e88de59",
+    "pygraphviz": "2.0.4",
+    "graphviz_binding_sha256": "6e2960a04a405ee1d70982f82019d0e466eb5d093f21cdba72e703740fc1a346"
+  },
+  "command": [
+    "java",
+    "-Xmx1g",
+    "-XX:+UseParallelGC",
+    "-Djava.io.tmpdir=<formal-evidence>/design-alias",
+    "-cp",
+    "<tool-cache>/tlc/1.7.4/tla2tools.jar",
+    "tlc2.TLC",
+    "-tool",
+    "-workers",
+    "1",
+    "-seed",
+    "1",
+    "-fp",
+    "0",
+    "-metadir",
+    "<formal-evidence>/design-alias/states",
+    "-dump",
+    "dot,actionlabels",
+    "<formal-evidence>/design-alias/states.dot",
+    "-config",
+    "<formal-evidence>/design-alias/input/GroupPipeline-alias.cfg",
+    "<formal-evidence>/design-alias/input/GroupPipeline.tla"
+  ],
+  "result": {
+    "status": "counterexample",
+    "returncode": 12,
+    "timed_out": false,
+    "message_frames_complete": true,
+    "errors": [
+      "Invariant DirectPrefix is violated.",
+      "The behavior up to this point is:"
+    ],
+    "violated_invariant": "Invariant DirectPrefix is violated.",
+    "states_generated": 4,
+    "distinct_states": 4,
+    "states_left": 1,
+    "trace_states": 3
+  },
+  "graph": {
+    "nodes": 4,
+    "edges": 3,
+    "complete": false,
+    "text_and_mermaid": true,
+    "note": "Above 500 states only the full DOT and JSON are emitted. No projection."
+  },
+  "finished_at": "2026-12-17T13:09:35.552988+00:00"
+}

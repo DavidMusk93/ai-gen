@@ -10,6 +10,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Install LLVM 14 development files
         run: |
           sudo apt-get update
@@ -23,6 +27,11 @@ jobs:
 
       - name: Plan and oracle gates (no LLVM needed)
         run: make test
+
+      - name: Exact flow export and decision tooling
+        run: |
+          python3 -m pip install duckdb==2.0.1 numpy pyarrow
+          make test-flow-tools
 
       - name: Build the harness against the jitkit lane
         run: |
