@@ -61,6 +61,10 @@ typedef struct {
    * by one worker, and confine probing to the key's own range. Non-zero is
    * log2(partition size). Builders then never write another worker's chain. */
   uint32_t slot_partition_shift;
+  /* Layout: the aggregate slots per group. 0 keeps the fixed AIGEN_JOIN_MAX_AGGS
+   * stride; setting it packs the aggregates the plan actually uses, which is the
+   * probe's hot stride (a Q3 group needs 1 sum, not 8). */
+  uint32_t compact_sums;
   /* Probe rows per iteration: 1 is the scalar loop, 8 computes eight slots and
    * issues their prefetches before resolving any chain (S3 in
    * scripts/formal_join.py: every row exactly once, tails included). */
@@ -120,7 +124,7 @@ typedef struct {
   int64_t partition_index;
   int64_t partition_count;
   uint32_t *keys;
-  double *sums;     /* capacity * AIGEN_JOIN_MAX_AGGS */
+  double *sums;     /* capacity * aigen_join_sums_stride(plan) */
   uint64_t *counts; /* capacity */
   int32_t *carried; /* capacity * AIGEN_JOIN_MAX_CARRIED */
   uint64_t groups_seen; /* out */
@@ -139,6 +143,11 @@ typedef struct {
   const aigen_column *probe_columns[AIGEN_MAX_COLUMNS];
   size_t probe_column_count;
 } aigen_join_layout;
+
+/* The aggregate slots per group the generated kernel writes: the plan's compact
+ * stride when set, otherwise the fixed AIGEN_JOIN_MAX_AGGS. The harness allocates
+ * with this, so a layout change cannot silently disagree with the kernel. */
+uint32_t aigen_join_sums_stride(const aigen_join_plan *plan);
 
 aigen_status aigen_join_validate(const aigen_join_plan *plan,
                                  const aigen_dataset *build,

@@ -65,6 +65,13 @@ static aigen_status walk_expr(const aigen_expr *expr,
   return walk_expr(expr->right, probe, layout, depth + 1, err, errlen);
 }
 
+uint32_t aigen_join_sums_stride(const aigen_join_plan *plan) {
+  if (plan != NULL && plan->compact_sums > 0 &&
+      plan->compact_sums <= AIGEN_JOIN_MAX_AGGS)
+    return plan->compact_sums;
+  return AIGEN_JOIN_MAX_AGGS;
+}
+
 aigen_status aigen_join_validate(const aigen_join_plan *plan,
                                  const aigen_dataset *build,
                                  const aigen_dataset *probe,

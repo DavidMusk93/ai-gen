@@ -207,7 +207,7 @@ int main(int argc, char **argv) {
   samples = calloc((size_t)repeats, sizeof *samples);
   kernel_samples = calloc((size_t)repeats, sizeof *kernel_samples);
   keys = calloc(capacity, sizeof *keys);
-  sums = calloc((size_t)capacity * AIGEN_JOIN_MAX_AGGS, sizeof *sums);
+  sums = calloc((size_t)capacity * aigen_join_sums_stride(&plan), sizeof *sums);
   counts = calloc(capacity, sizeof *counts);
   carried = calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *carried);
   bloom = calloc((size_t)plan.bloom_bits / 8, 1);
@@ -324,7 +324,7 @@ int main(int argc, char **argv) {
 
     memset(keys, 0, capacity * sizeof *keys);
     memset(counts, 0, capacity * sizeof *counts);
-    memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
+    memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
     kernel(&io);
 
     /* Exactness: densify both sides, sort by key, merge-compare. A per-group
@@ -351,7 +351,7 @@ int main(int argc, char **argv) {
           continue;
         kernel_dense[kernel_count].key = (int32_t)keys[index];
         kernel_dense[kernel_count].count = counts[index];
-        memcpy(kernel_dense[kernel_count].sums, &sums[index * AIGEN_JOIN_MAX_AGGS],
+        memcpy(kernel_dense[kernel_count].sums, &sums[(size_t)index * aigen_join_sums_stride(&plan)],
                sizeof kernel_dense[kernel_count].sums);
         memcpy(kernel_dense[kernel_count].carried,
                &carried[index * AIGEN_JOIN_MAX_CARRIED],
@@ -413,7 +413,7 @@ int main(int argc, char **argv) {
             continue;
           copy_kernel[index].key = (int32_t)keys[index];
           copy_kernel[index].count = counts[index];
-          memcpy(copy_kernel[index].sums, &sums[index * AIGEN_JOIN_MAX_AGGS],
+          memcpy(copy_kernel[index].sums, &sums[(size_t)index * aigen_join_sums_stride(&plan)],
                  sizeof copy_kernel[index].sums);
         }
         kernel_digest = aigen_join_top_digest(copy_kernel, capacity, 10,
@@ -427,7 +427,7 @@ int main(int argc, char **argv) {
       const uint64_t start = now_ns();
       memset(keys, 0, capacity * sizeof *keys);
       memset(counts, 0, capacity * sizeof *counts);
-      memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
+      memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
       memset(bloom, 0, plan.bloom_bits / 8);
       kernel(&io);
       kernel_samples[run] = now_ns() - start;
@@ -439,7 +439,7 @@ int main(int argc, char **argv) {
     {
       memset(keys, 0, capacity * sizeof *keys);
       memset(counts, 0, capacity * sizeof *counts);
-      memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
+      memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
       io.run_build = 1;
       io.run_probe = 0;
       {
@@ -468,7 +468,7 @@ int main(int argc, char **argv) {
           const uint64_t start = now_ns();
           memset(keys, 0, capacity * sizeof *keys);
           memset(counts, 0, capacity * sizeof *counts);
-          memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
+          memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
           kernel(&io);
           without[run] = now_ns() - start;
         }

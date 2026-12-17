@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 10
+#define GRID_CANDIDATES 12
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -35,6 +35,7 @@ typedef struct {
   int phases_split;   /* one shared table, build and probe as separate phases */
   int serial_only;    /* shared-table build races: exact only with one builder */
   int slot_partition; /* S6: contiguous slot ranges, probing confined to one */
+  int compact_sums;   /* pack the plan's aggregates into the probe stride */
 } GridSpec;
 
 /* One worker per partition: the kernel reads its partition index from the io it
@@ -55,6 +56,7 @@ typedef struct {
   uint64_t *counts;
   int32_t *carried;
   size_t tables;
+  uint32_t sums_stride;
   uint32_t per_table_capacity;
   uint8_t *bloom;
   uint64_t samples[GRID_ROUNDS];
@@ -225,6 +227,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.partition_count = partitions;
     plan.no_key_partition = candidate->spec.private_tables;
     plan.no_probe_partition = candidate->spec.phases_split;
+    plan.compact_sums = candidate->spec.compact_sums ? plan.aggregate_count : 0;
     plan.slot_partition_shift = 0;
     if (candidate->spec.slot_partition) {
       /* The table splits into contiguous slot ranges of capacity/partitions,
@@ -286,7 +289,8 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     candidate->tables = tables;
     candidate->per_table_capacity = capacity;
     candidate->keys = calloc((size_t)capacity * tables, sizeof *candidate->keys);
-    candidate->sums = calloc((size_t)capacity * tables * AIGEN_JOIN_MAX_AGGS,
+    candidate->sums_stride = aigen_join_sums_stride(&plan);
+    candidate->sums = calloc((size_t)capacity * tables * candidate->sums_stride,
                              sizeof *candidate->sums);
     candidate->counts = calloc((size_t)capacity * tables, sizeof *candidate->counts);
     candidate->carried = calloc((size_t)capacity * tables * AIGEN_JOIN_MAX_CARRIED,
@@ -360,7 +364,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
         const size_t offset =
             candidate->spec.phases_split ? 0 : (size_t)partition * per;
         io->keys = candidate->keys + offset;
-        io->sums = candidate->sums + offset * AIGEN_JOIN_MAX_AGGS;
+        io->sums = candidate->sums + offset * candidate->sums_stride;
         io->counts = candidate->counts + offset;
         io->carried = candidate->carried + offset * AIGEN_JOIN_MAX_CARRIED;
       }
@@ -400,7 +404,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
           mine[mine_count].key = (int32_t)candidate->keys[base + index];
           mine[mine_count].count = candidate->counts[base + index];
           memcpy(mine[mine_count].sums,
-                 &candidate->sums[(base + index) * AIGEN_JOIN_MAX_AGGS],
+                 &candidate->sums[(base + index) * candidate->sums_stride],
                  sizeof mine[mine_count].sums);
           memcpy(mine[mine_count].carried,
                  &candidate->carried[(base + index) * AIGEN_JOIN_MAX_CARRIED],
@@ -474,16 +478,18 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0},
-      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0, 0},
-      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1, 0},
-      {"shared2_slots", 0, 0, 2, 1, 0, 0, 1, 0, 1},
-      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0, 0},
-      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0, 0},
-      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1, 0},
-      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1},
-      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0},
+      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0},
+      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0, 0, 0},
+      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1, 0, 0},
+      {"shared2_slots", 0, 0, 2, 1, 0, 0, 1, 0, 1, 0},
+      {"shared2_slots_compact", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1},
+      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0, 0, 0},
+      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0, 0, 0},
+      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1, 0, 0},
+      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0},
+      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1},
+      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;
@@ -564,8 +570,11 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
       started = now_ns();
       memset(candidate->keys, 0, (size_t)capacity * sizeof *candidate->keys);
       memset(candidate->counts, 0, (size_t)capacity * sizeof *candidate->counts);
+      /* Reset with the candidate's own stride: the allocation is
+       * capacity * tables * sums_stride, so a fixed maximum here overruns it. */
       memset(candidate->sums, 0,
-             (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *candidate->sums);
+             (size_t)capacity * candidate->tables * candidate->sums_stride *
+                 sizeof *candidate->sums);
       run_candidate(candidate);
       candidate->samples[candidate->sample_count++] = now_ns() - started;
     }

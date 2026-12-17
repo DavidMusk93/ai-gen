@@ -729,7 +729,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
             g.builder, t_i32(&g), typed(&g, keys_base, t_i32(&g)), &slots[lane],
             1, "");
         LLVMValueRef sums_linear = LLVMBuildMul(
-            g.builder, slots[lane], c_i64(&g, AIGEN_JOIN_MAX_AGGS), "");
+            g.builder, slots[lane], c_i64(&g, (int64_t)aigen_join_sums_stride(g.plan)), "");
         LLVMValueRef sums_pointer = LLVMBuildInBoundsGEP2(
             g.builder, t_f64(&g), typed(&g, sums_base, t_f64(&g)),
             &sums_linear, 1, "");
@@ -788,7 +788,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
             return NULL;
           linear = LLVMBuildAdd(
               g.builder,
-              LLVMBuildMul(g.builder, slot, c_i64(&g, AIGEN_JOIN_MAX_AGGS), ""),
+              LLVMBuildMul(g.builder, slot, c_i64(&g, (int64_t)aigen_join_sums_stride(g.plan)), ""),
               c_i64(&g, (int64_t)aggregate_index), "");
           pointer = LLVMBuildInBoundsGEP2(g.builder, t_f64(&g),
                                           typed(&g, sums_base, t_f64(&g)),
@@ -908,7 +908,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
             g.builder, t_i32(&g), typed(&g, keys_base, t_i32(&g)), &next_slot,
             1, "");
         LLVMValueRef sums_linear = LLVMBuildMul(
-            g.builder, next_slot, c_i64(&g, AIGEN_JOIN_MAX_AGGS), "");
+            g.builder, next_slot, c_i64(&g, (int64_t)aigen_join_sums_stride(g.plan)), "");
         LLVMValueRef sums_pointer = LLVMBuildInBoundsGEP2(
             g.builder, t_f64(&g), typed(&g, sums_base, t_f64(&g)),
             &sums_linear, 1, "");
@@ -957,7 +957,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         linear = LLVMBuildAdd(
             g.builder,
             LLVMBuildMul(g.builder, slot,
-                         c_i64(&g, AIGEN_JOIN_MAX_AGGS), ""),
+                         c_i64(&g, (int64_t)aigen_join_sums_stride(g.plan)), ""),
             c_i64(&g, (int64_t)aggregate_index), "");
         sums = pointer_slot(&g, offsetof(aigen_join_io, sums), 0);
         pointer = LLVMBuildInBoundsGEP2(g.builder, t_f64(&g),

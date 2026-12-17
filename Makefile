@@ -251,6 +251,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0030-shared-table-slots.md \
        feedback/0031-duckdb-q3-aligned.md \
        feedback/0032-sf2-scaling.md \
+       feedback/0033-compact-sums.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

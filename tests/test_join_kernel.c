@@ -583,8 +583,9 @@ static int run_private(uint32_t capacity, uint32_t workers, int *exact,
  * probing confined to the key's own range. Builds run first (the phase barrier),
  * then the read-only probes. Exactness with two and four owners proves that no
  * chain is written twice and that no probe searches the wrong range. */
-static int run_slots(uint32_t capacity, uint32_t workers, int *exact,
-                     int *groups_out, char *err, size_t errlen) {
+static int run_slots(uint32_t capacity, uint32_t workers, int compact,
+                     int *exact, int *groups_out, char *err, size_t errlen) {
+  uint32_t stride;
   const char *build_path = "build/test_join_kernel_build.aigen";
   const char *probe_path = "build/test_join_kernel_probe.aigen";
   aigen_dataset build;
@@ -616,6 +617,10 @@ static int run_slots(uint32_t capacity, uint32_t workers, int *exact,
   plan = plan_for(capacity, workers);
   plan.no_key_partition = 0;
   plan.no_probe_partition = 1;
+  /* The compact layout is what the probe writes; the harness and the kernel must
+   * agree on the stride or every aggregate lands in the wrong slot. */
+  plan.compact_sums = compact ? plan.aggregate_count : 0;
+  stride = aigen_join_sums_stride(&plan);
   {
     uint32_t size = capacity / workers;
     uint32_t shift = 0;
@@ -635,7 +640,7 @@ static int run_slots(uint32_t capacity, uint32_t workers, int *exact,
   mine = calloc(capacity, sizeof *mine);
   theirs = calloc(capacity, sizeof *theirs);
   keys = calloc(capacity, sizeof *keys);
-  sums = calloc((size_t)capacity * AIGEN_JOIN_MAX_AGGS, sizeof *sums);
+  sums = calloc((size_t)capacity * stride, sizeof *sums);
   counts = calloc(capacity, sizeof *counts);
   carried = calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *carried);
   if (reference == NULL || mine == NULL || theirs == NULL || keys == NULL ||
@@ -727,7 +732,7 @@ static int run_slots(uint32_t capacity, uint32_t workers, int *exact,
       continue;
     mine[mine_count].key = (int32_t)keys[index];
     mine[mine_count].count = counts[index];
-    memcpy(mine[mine_count].sums, &sums[index * AIGEN_JOIN_MAX_AGGS],
+    memcpy(mine[mine_count].sums, &sums[index * stride],
            sizeof mine[mine_count].sums);
     mine_count += 1;
   }
@@ -872,14 +877,20 @@ int main(void) {
   {
     uint32_t owners;
     for (owners = 1; owners <= 4; owners *= 2) {
-      alarm(30);
-      CHECK(run_slots(4096, owners, &exact, &groups, err, sizeof err), err);
-      alarm(0);
-      if (!exact) {
-        printf("FAIL slots owners=%u: differs from reference\n", owners);
-        failures += 1;
-      } else {
-        printf("case slots owners=%u: %d groups exact\n", owners, groups);
+      int compact;
+      for (compact = 0; compact <= 1; ++compact) {
+        alarm(30);
+        CHECK(run_slots(4096, owners, compact, &exact, &groups, err, sizeof err),
+              err);
+        alarm(0);
+        if (!exact) {
+          printf("FAIL slots owners=%u compact=%d: differs from reference\n",
+                 owners, compact);
+          failures += 1;
+        } else {
+          printf("case slots owners=%u compact=%d: %d groups exact\n", owners,
+                 compact, groups);
+        }
       }
     }
   }
