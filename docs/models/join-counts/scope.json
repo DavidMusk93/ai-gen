@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "claim": "design-only",
+  "subject": "Narrow join counts require a whole-input row bound and zeroed counts",
+  "bounds": {"max_count": 3, "rows": [0, 4], "groups": 1},
+  "properties": ["TypeOK", "CountExact"],
+  "assumptions": [
+    "Each input row contributes at most once to one group",
+    "Counts begin at zero for each whole join run",
+    "Worst case: every probe row joins the same group"
+  ],
+  "excluded": ["Hash resolution", "Floating-point sums", "Parallel scheduling"],
+  "source_files": ["include/aigen_join.h", "src/aigen_join.c", "src/aigen_join_codegen.c"],
+  "action_mapping": [
+    {"action": "Validate", "source": "aigen_join_validate planned UINT32_MAX row admission"},
+    {"action": "Probe", "source": "scalar and batched per-slot count increments"},
+    {"action": "Init", "source": "caller clears count arrays before a whole run"}
+  ],
+  "mutation": "PermitOversize removes the row admission guard; four increments wrap to zero",
+  "limits": "Finite design evidence; implementation alignment and regression are separate gates"
+}

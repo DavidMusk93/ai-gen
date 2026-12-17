@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 14
+#define GRID_CANDIDATES 15
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -43,6 +43,7 @@ typedef struct {
   int build_prefetch;  /* build-side prefetch distance (0 = off) */
   int build_seq;       /* diagnostic: sequential build slots, wrong by construction */
   int low_hash;        /* slot = key & mask: sequential build, different probe spread */
+  int compact_counts; /* validated whole-input bound permits uint32_t counts */
   /* (capacity is a knob, not a candidate: it is measured by running the grid at a
    * different --capacity, so every arm sees the same table size.) */
   /* (no "skip the predicate" diagnostic: it measured 93.05 ms against 57.47 ms
@@ -66,6 +67,7 @@ typedef struct {
   uint32_t *keys;
   double *sums;
   uint64_t *counts;
+  uint32_t *counts32;
   int32_t *carried;
   size_t tables;
   uint32_t sums_stride;
@@ -295,6 +297,14 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.build_prefetch_distance = candidate->spec.build_prefetch;
     plan.build_seq_slots = candidate->spec.build_seq;
     plan.low_hash = candidate->spec.low_hash;
+    plan.compact_counts = candidate->spec.compact_counts;
+    if (plan.compact_counts) {
+      aigen_join_layout checked;
+      if (aigen_join_validate(&plan, build, probe, &checked, err, errlen) != AIGEN_OK) {
+        snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
+        return 0;
+      }
+    }
 
 
   candidate->range_start = 0;
@@ -379,7 +389,10 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     candidate->sums_stride = aigen_join_sums_stride(&plan);
     candidate->sums = calloc((size_t)capacity * tables * candidate->sums_stride,
                              sizeof *candidate->sums);
-    candidate->counts = calloc((size_t)capacity * tables, sizeof *candidate->counts);
+    if (candidate->spec.compact_counts)
+      candidate->counts32 = calloc((size_t)capacity * tables, sizeof *candidate->counts32);
+    else
+      candidate->counts = calloc((size_t)capacity * tables, sizeof *candidate->counts);
     if (candidate->spec.epoch_reset) {
       candidate->epochs = calloc((size_t)capacity * tables, sizeof *candidate->epochs);
       candidate->epoch = 1;
@@ -389,7 +402,8 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
   }
   candidate->bloom = calloc((size_t)plan.bloom_bits / 8, 1);
   if (candidate->keys == NULL || candidate->sums == NULL ||
-      candidate->counts == NULL || candidate->carried == NULL ||
+      (candidate->spec.compact_counts ? candidate->counts32 == NULL :
+                                       candidate->counts == NULL) || candidate->carried == NULL ||
       candidate->bloom == NULL) {
     snprintf(candidate->rejection, sizeof candidate->rejection,
              "out of memory for capacity %u", capacity);
@@ -463,7 +477,10 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
         io->epoch = candidate->epoch;
       }
         io->sums = candidate->sums + offset * candidate->sums_stride;
-        io->counts = candidate->counts + offset;
+        if (candidate->spec.compact_counts)
+          io->counts32 = candidate->counts32 + offset;
+        else
+          io->counts = candidate->counts + offset;
         io->carried = candidate->carried + offset * AIGEN_JOIN_MAX_CARRIED;
       }
       for (index = 0; index < layout->build_predicate_count; ++index)
@@ -505,7 +522,8 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
             continue;
           }
           mine[mine_count].key = (int32_t)candidate->keys[base + index];
-          mine[mine_count].count = candidate->counts[base + index];
+          mine[mine_count].count = candidate->spec.compact_counts
+              ? candidate->counts32[base + index] : candidate->counts[base + index];
           memcpy(mine[mine_count].sums,
                  &candidate->sums[(base + index) * candidate->sums_stride],
                  sizeof mine[mine_count].sums);
@@ -581,20 +599,21 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0},
-      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0},
-      {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1},
-      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1},
-      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1},
-      {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0},
-      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0},
-      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0},
-      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0},
-      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0},
+      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0},
+      {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0},
+      {"shared4_slots_lowhash_c32", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1},
+      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0},
+      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0},
+      {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0},
+      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;
@@ -702,7 +721,10 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
           candidate->io[partition].epoch = candidate->epoch;
       }
       memset(candidate->keys, 0, (size_t)capacity * sizeof *candidate->keys);
-      memset(candidate->counts, 0, (size_t)capacity * sizeof *candidate->counts);
+      if (candidate->spec.compact_counts)
+        memset(candidate->counts32, 0, (size_t)capacity * candidate->tables * sizeof *candidate->counts32);
+      else
+        memset(candidate->counts, 0, (size_t)capacity * candidate->tables * sizeof *candidate->counts);
       /* Reset with the candidate's own stride: the allocation is
        * capacity * tables * sums_stride, so a fixed maximum here overruns it. */
       memset(candidate->sums, 0,
@@ -716,14 +738,15 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   for (index = 0; index < GRID_CANDIDATES; ++index) {
     GridCandidate *candidate = &candidates[index];
     uint64_t deviations[GRID_ROUNDS];
+    uint64_t ordered[GRID_ROUNDS];
     double median;
     uint32_t sample;
     if (candidate->sample_count == 0)
       continue;
-    qsort(candidate->samples, candidate->sample_count, sizeof(uint64_t),
-          cmp_u64);
-    candidate->best_ns = candidate->samples[0];
-    median = median_of(candidate->samples, candidate->sample_count);
+    memcpy(ordered, candidate->samples, candidate->sample_count * sizeof *ordered);
+    qsort(ordered, candidate->sample_count, sizeof *ordered, cmp_u64);
+    candidate->best_ns = ordered[0];
+    median = median_of(ordered, candidate->sample_count);
     candidate->median_ns = (uint64_t)median;
     for (sample = 0; sample < candidate->sample_count; ++sample)
       deviations[sample] =
@@ -762,6 +785,7 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   fprintf(receipt,
           " \"protocol\":{\"rounds\":%u,\"margin_percent\":3.00,"
           "\"max_relative_mad\":0.100,"
+          "\"samples_order\":\"chronological\","
           "\"pairing\":\"one visit per candidate per round, forward on even "
           "rounds and reversed on odd rounds\"},\n",
           rounds);
@@ -820,6 +844,7 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     free(candidate->keys);
     free(candidate->sums);
     free(candidate->counts);
+    free(candidate->counts32);
     free(candidate->carried);
     free(candidate->bloom);
   }

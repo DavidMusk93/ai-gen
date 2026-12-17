@@ -1,0 +1,167 @@
+partial TLC state dump
+Edges follow TLC's DOT dump; duplicate endpoints may coalesce.
+
+[S0] (initial)
+  /\ visited = 0
+  /\ rows = 0
+  /\ stored = 0
+  /\ phase = "validate"
+
+[S1] (initial)
+  /\ visited = 0
+  /\ rows = 1
+  /\ stored = 0
+  /\ phase = "validate"
+
+[S2] (initial)
+  /\ visited = 0
+  /\ rows = 2
+  /\ stored = 0
+  /\ phase = "validate"
+
+[S3] (initial)
+  /\ visited = 0
+  /\ rows = 3
+  /\ stored = 0
+  /\ phase = "validate"
+
+[S4] (initial)
+  /\ visited = 0
+  /\ rows = 4
+  /\ stored = 0
+  /\ phase = "validate"
+
+[S5]
+  /\ visited = 0
+  /\ rows = 0
+  /\ stored = 0
+  /\ phase = "probe"
+
+[S6]
+  /\ visited = 0
+  /\ rows = 1
+  /\ stored = 0
+  /\ phase = "probe"
+
+[S7]
+  /\ visited = 0
+  /\ rows = 2
+  /\ stored = 0
+  /\ phase = "probe"
+
+[S8]
+  /\ visited = 0
+  /\ rows = 3
+  /\ stored = 0
+  /\ phase = "probe"
+
+[S9]
+  /\ visited = 0
+  /\ rows = 4
+  /\ stored = 0
+  /\ phase = "probe"
+
+[S10]
+  /\ visited = 0
+  /\ rows = 0
+  /\ stored = 0
+  /\ phase = "done"
+
+[S11]
+  /\ visited = 1
+  /\ rows = 1
+  /\ stored = 1
+  /\ phase = "probe"
+
+[S12]
+  /\ visited = 1
+  /\ rows = 2
+  /\ stored = 1
+  /\ phase = "probe"
+
+[S13]
+  /\ visited = 1
+  /\ rows = 3
+  /\ stored = 1
+  /\ phase = "probe"
+
+[S14]
+  /\ visited = 1
+  /\ rows = 4
+  /\ stored = 1
+  /\ phase = "probe"
+
+[S15]
+  /\ visited = 1
+  /\ rows = 1
+  /\ stored = 1
+  /\ phase = "done"
+
+[S16]
+  /\ visited = 2
+  /\ rows = 2
+  /\ stored = 2
+  /\ phase = "probe"
+
+[S17]
+  /\ visited = 2
+  /\ rows = 3
+  /\ stored = 2
+  /\ phase = "probe"
+
+[S18]
+  /\ visited = 2
+  /\ rows = 4
+  /\ stored = 2
+  /\ phase = "probe"
+
+[S19]
+  /\ visited = 2
+  /\ rows = 2
+  /\ stored = 2
+  /\ phase = "done"
+
+[S20]
+  /\ visited = 3
+  /\ rows = 3
+  /\ stored = 3
+  /\ phase = "probe"
+
+[S21]
+  /\ visited = 3
+  /\ rows = 4
+  /\ stored = 3
+  /\ phase = "probe"
+
+[S22]
+  /\ visited = 3
+  /\ rows = 3
+  /\ stored = 3
+  /\ phase = "done"
+
+[S23]
+  /\ visited = 4
+  /\ rows = 4
+  /\ stored = 0
+  /\ phase = "probe"
+
+Transitions:
+[S0] -- Validate --> [S5]
+[S1] -- Validate --> [S6]
+[S2] -- Validate --> [S7]
+[S3] -- Validate --> [S8]
+[S4] -- Validate --> [S9]
+[S5] -- Finish --> [S10]
+[S6] -- Probe --> [S11]
+[S7] -- Probe --> [S12]
+[S8] -- Probe --> [S13]
+[S9] -- Probe --> [S14]
+[S11] -- Finish --> [S15]
+[S12] -- Probe --> [S16]
+[S13] -- Probe --> [S17]
+[S14] -- Probe --> [S18]
+[S16] -- Finish --> [S19]
+[S17] -- Probe --> [S20]
+[S18] -- Probe --> [S21]
+[S20] -- Finish --> [S22]
+[S21] -- Probe --> [S23]

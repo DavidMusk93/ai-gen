@@ -1,0 +1,202 @@
+{
+  "complete": true,
+  "nodes": [
+    {
+      "id": "S0",
+      "fingerprint": "5723540085288604712",
+      "initial": true,
+      "state": "/\\ visited = 0\n/\\ rows = 0\n/\\ stored = 0\n/\\ phase = \"validate\""
+    },
+    {
+      "id": "S1",
+      "fingerprint": "6942384504685277332",
+      "initial": true,
+      "state": "/\\ visited = 0\n/\\ rows = 1\n/\\ stored = 0\n/\\ phase = \"validate\""
+    },
+    {
+      "id": "S2",
+      "fingerprint": "1225736110053285200",
+      "initial": true,
+      "state": "/\\ visited = 0\n/\\ rows = 2\n/\\ stored = 0\n/\\ phase = \"validate\""
+    },
+    {
+      "id": "S3",
+      "fingerprint": "4482459256280283628",
+      "initial": true,
+      "state": "/\\ visited = 0\n/\\ rows = 3\n/\\ stored = 0\n/\\ phase = \"validate\""
+    },
+    {
+      "id": "S4",
+      "fingerprint": "-885155956335671592",
+      "initial": true,
+      "state": "/\\ visited = 0\n/\\ rows = 4\n/\\ stored = 0\n/\\ phase = \"validate\""
+    },
+    {
+      "id": "S5",
+      "fingerprint": "3002927785907018499",
+      "initial": false,
+      "state": "/\\ visited = 0\n/\\ rows = 0\n/\\ stored = 0\n/\\ phase = \"probe\""
+    },
+    {
+      "id": "S6",
+      "fingerprint": "6291222768766265687",
+      "initial": false,
+      "state": "/\\ visited = 0\n/\\ rows = 1\n/\\ stored = 0\n/\\ phase = \"probe\""
+    },
+    {
+      "id": "S7",
+      "fingerprint": "-3141176393489530965",
+      "initial": false,
+      "state": "/\\ visited = 0\n/\\ rows = 2\n/\\ stored = 0\n/\\ phase = \"probe\""
+    },
+    {
+      "id": "S8",
+      "fingerprint": "-6158057202621067777",
+      "initial": false,
+      "state": "/\\ visited = 0\n/\\ rows = 3\n/\\ stored = 0\n/\\ phase = \"probe\""
+    },
+    {
+      "id": "S9",
+      "fingerprint": "-762586044217796485",
+      "initial": false,
+      "state": "/\\ visited = 0\n/\\ rows = 4\n/\\ stored = 0\n/\\ phase = \"rejected\""
+    },
+    {
+      "id": "S10",
+      "fingerprint": "3545306939069806499",
+      "initial": false,
+      "state": "/\\ visited = 0\n/\\ rows = 0\n/\\ stored = 0\n/\\ phase = \"done\""
+    },
+    {
+      "id": "S11",
+      "fingerprint": "-6907239930853561359",
+      "initial": false,
+      "state": "/\\ visited = 1\n/\\ rows = 1\n/\\ stored = 1\n/\\ phase = \"probe\""
+    },
+    {
+      "id": "S12",
+      "fingerprint": "2522623348291894541",
+      "initial": false,
+      "state": "/\\ visited = 1\n/\\ rows = 2\n/\\ stored = 1\n/\\ phase = \"probe\""
+    },
+    {
+      "id": "S13",
+      "fingerprint": "6764489920850530137",
+      "initial": false,
+      "state": "/\\ visited = 1\n/\\ rows = 3\n/\\ stored = 1\n/\\ phase = \"probe\""
+    },
+    {
+      "id": "S14",
+      "fingerprint": "-572767416298571156",
+      "initial": false,
+      "state": "/\\ visited = 1\n/\\ rows = 1\n/\\ stored = 1\n/\\ phase = \"done\""
+    },
+    {
+      "id": "S15",
+      "fingerprint": "1771521750148861770",
+      "initial": false,
+      "state": "/\\ visited = 2\n/\\ rows = 2\n/\\ stored = 2\n/\\ phase = \"probe\""
+    },
+    {
+      "id": "S16",
+      "fingerprint": "7383606006444113182",
+      "initial": false,
+      "state": "/\\ visited = 2\n/\\ rows = 3\n/\\ stored = 2\n/\\ phase = \"probe\""
+    },
+    {
+      "id": "S17",
+      "fingerprint": "-9122444161424533104",
+      "initial": false,
+      "state": "/\\ visited = 2\n/\\ rows = 2\n/\\ stored = 2\n/\\ phase = \"done\""
+    },
+    {
+      "id": "S18",
+      "fingerprint": "-7990033705912008776",
+      "initial": false,
+      "state": "/\\ visited = 3\n/\\ rows = 3\n/\\ stored = 3\n/\\ phase = \"probe\""
+    },
+    {
+      "id": "S19",
+      "fingerprint": "5213193299540907103",
+      "initial": false,
+      "state": "/\\ visited = 3\n/\\ rows = 3\n/\\ stored = 3\n/\\ phase = \"done\""
+    }
+  ],
+  "edges": [
+    {
+      "from": "S0",
+      "to": "S5",
+      "action": "Validate"
+    },
+    {
+      "from": "S1",
+      "to": "S6",
+      "action": "Validate"
+    },
+    {
+      "from": "S2",
+      "to": "S7",
+      "action": "Validate"
+    },
+    {
+      "from": "S3",
+      "to": "S8",
+      "action": "Validate"
+    },
+    {
+      "from": "S4",
+      "to": "S9",
+      "action": "Validate"
+    },
+    {
+      "from": "S5",
+      "to": "S10",
+      "action": "Finish"
+    },
+    {
+      "from": "S6",
+      "to": "S11",
+      "action": "Probe"
+    },
+    {
+      "from": "S7",
+      "to": "S12",
+      "action": "Probe"
+    },
+    {
+      "from": "S8",
+      "to": "S13",
+      "action": "Probe"
+    },
+    {
+      "from": "S11",
+      "to": "S14",
+      "action": "Finish"
+    },
+    {
+      "from": "S12",
+      "to": "S15",
+      "action": "Probe"
+    },
+    {
+      "from": "S13",
+      "to": "S16",
+      "action": "Probe"
+    },
+    {
+      "from": "S15",
+      "to": "S17",
+      "action": "Finish"
+    },
+    {
+      "from": "S16",
+      "to": "S18",
+      "action": "Probe"
+    },
+    {
+      "from": "S18",
+      "to": "S19",
+      "action": "Finish"
+    }
+  ]
+}

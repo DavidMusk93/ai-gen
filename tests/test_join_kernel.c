@@ -584,7 +584,7 @@ static int run_private(uint32_t capacity, uint32_t workers, int *exact,
  * then the read-only probes. Exactness with two and four owners proves that no
  * chain is written twice and that no probe searches the wrong range. */
 static int run_slots(uint32_t capacity, uint32_t workers, int compact,
-                     int epoch, int *exact, int *groups_out, char *err,
+                     int epoch, int narrow, int *exact, int *groups_out, char *err,
                      size_t errlen) {
   uint32_t stride;
   const char *build_path = "build/test_join_kernel_build.aigen";
@@ -606,6 +606,8 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   uint32_t *keys = NULL;
   double *sums = NULL;
   uint64_t *counts = NULL;
+  uint32_t *guarded_counts = NULL;
+  uint32_t *counts32 = NULL;
   int32_t *carried = NULL;
   uint32_t *epochs = NULL;
   size_t mine_count = 0;
@@ -625,6 +627,8 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   /* Epoch reset: the table starts stale, so every slot must be claimed by a
    * builder. A design that forgets to claim shows up as missing groups. */
   plan.epoch_slots = epoch;
+  plan.compact_counts = narrow;
+  plan.batch = getenv("AIGEN_GATE_SLOTS_B8") != NULL ? 8 : 1;
   /* Order-preserving slot: the build file is sorted by key, so slot = key & mask
    * makes the build walk the table in order. Exactness must not depend on it. */
   plan.low_hash = getenv("AIGEN_GATE_LOW_HASH") != NULL;
@@ -640,6 +644,20 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   if (aigen_dataset_open(build_path, &build, err, errlen) != AIGEN_OK ||
       aigen_dataset_open(probe_path, &probe, err, errlen) != AIGEN_OK)
     return 0;
+  if (narrow) {
+    const uint64_t rows = probe.rows;
+    probe.rows = (uint64_t)UINT32_MAX + 1;
+    if (aigen_join_validate(&plan, &build, &probe, &layout, err, errlen) ==
+        AIGEN_OK) {
+      snprintf(err, errlen, "compact counts admitted UINT32_MAX+1 probe rows");
+      return 0;
+    }
+    probe.rows = UINT32_MAX;
+    if (aigen_join_validate(&plan, &build, &probe, &layout, err, errlen) !=
+        AIGEN_OK)
+      return 0;
+    probe.rows = rows;
+  }
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, errlen) !=
       AIGEN_OK)
     return 0;
@@ -651,6 +669,11 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   epochs = calloc(capacity, sizeof *epochs);
   sums = calloc((size_t)capacity * stride, sizeof *sums);
   counts = calloc(capacity, sizeof *counts);
+  guarded_counts = calloc((size_t)capacity + 2, sizeof *guarded_counts);
+  if (guarded_counts == NULL)
+    return 0;
+  guarded_counts[0] = guarded_counts[capacity + 1] = UINT32_MAX;
+  counts32 = guarded_counts + 1;
   carried = calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *carried);
   if (reference == NULL || mine == NULL || theirs == NULL || keys == NULL ||
       sums == NULL || counts == NULL || carried == NULL)
@@ -720,6 +743,7 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
         io.epoch = 1;
         io.sums = sums;
         io.counts = counts;
+        io.counts32 = counts32;
         io.carried = carried;
         for (index = 0; index < layout.build_predicate_count; ++index)
           io.build_predicate_columns[index] =
@@ -742,9 +766,9 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
     if (epoch ? epochs[index] != 1 : keys[index] == 0)
       continue;
     mine[mine_count].key = (int32_t)keys[index];
-    mine[mine_count].count = counts[index];
+    mine[mine_count].count = narrow ? counts32[index] : counts[index];
     memcpy(mine[mine_count].sums, &sums[index * stride],
-           sizeof mine[mine_count].sums);
+           plan.aggregate_count * sizeof *sums);
     mine_count += 1;
   }
   for (index = 0; index < capacity; ++index)
@@ -813,10 +837,12 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
     io.epoch = 1;
     io.sums = sums;
     io.counts = counts;
+    io.counts32 = counts32;
     io.carried = carried;
     ((void (*)(aigen_join_io *))entry)(&io);
     for (index = 0; index < capacity; ++index)
-      if (epoch ? epochs[index] == 1 : keys[index] != 0)
+      if ((epoch ? epochs[index] == 1 : keys[index] != 0) ||
+          (narrow ? counts32[index] != 0 : counts[index] != 0))
         leftover += 1;
     if (io.groups_seen != mine_count || leftover != 0) {
       printf("FAIL fused clear: counted %llu (expected %zu), %u slot(s) left\n",
@@ -826,6 +852,9 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   }
 
   *groups_out = (int)mine_count;
+  if (guarded_counts[0] != UINT32_MAX ||
+      guarded_counts[capacity + 1] != UINT32_MAX)
+    mismatches += 1;
   *exact = mismatches == 0;
   free(reference);
   free(mine);
@@ -834,6 +863,7 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   free(epochs);
   free(sums);
   free(counts);
+  free(guarded_counts);
   free(carried);
   jitkit_destroy(engine, NULL, err, errlen);
   aigen_dataset_close(&build);
@@ -1179,7 +1209,8 @@ int main(void) {
       for (compact = 0; compact <= 1; ++compact) {
         for (epoch = 0; epoch <= 1; ++epoch) {
           alarm(30);
-          CHECK(run_slots(4096, owners, compact, epoch, &exact, &groups, err,
+          CHECK(run_slots(4096, owners, compact, epoch,
+                          getenv("AIGEN_GATE_COUNTS32") != NULL, &exact, &groups, err,
                           sizeof err),
                 err);
           alarm(0);

@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-17T11:35:23.052919+00:00",
+  "claim_boundary": "Finite model/config only. Scope properties are author-declared; the archived config selects TLC checks. Source alignment and replay are separate gates.",
+  "scope": {
+    "schema_version": 1,
+    "claim": "design-only",
+    "subject": "Narrow join counts require a whole-input row bound and zeroed counts",
+    "bounds": {
+      "max_count": 3,
+      "rows": [
+        0,
+        4
+      ],
+      "groups": 1
+    },
+    "properties": [
+      "TypeOK",
+      "CountExact"
+    ],
+    "assumptions": [
+      "Each input row contributes at most once to one group",
+      "Counts begin at zero for each whole join run",
+      "Worst case: every probe row joins the same group"
+    ],
+    "excluded": [
+      "Hash resolution",
+      "Floating-point sums",
+      "Parallel scheduling"
+    ],
+    "source_files": [
+      "include/aigen_join.h",
+      "src/aigen_join.c",
+      "src/aigen_join_codegen.c"
+    ],
+    "action_mapping": [
+      {
+        "action": "Validate",
+        "source": "aigen_join_validate planned UINT32_MAX row admission"
+      },
+      {
+        "action": "Probe",
+        "source": "scalar and batched per-slot count increments"
+      },
+      {
+        "action": "Init",
+        "source": "caller clears count arrays before a whole run"
+      }
+    ],
+    "mutation": "PermitOversize removes the row admission guard; four increments wrap to zero",
+    "limits": "Finite design evidence; implementation alignment and regression are separate gates"
+  },
+  "repo": ".",
+  "git": {
+    "head": "71978c05b16d5194fde908c270e2e4411c25aaec",
+    "dirty_status": "M include/aigen_join.h\n M tests/test_join_kernel.c\n?? docs/models/"
+  },
+  "source_sha256": {
+    "include/aigen_join.h": "45beb11b03484f4c665f0809f5c6858e6f933887e261c544c675a86ec338f835",
+    "src/aigen_join.c": "e96217b92a21c348bfce8918e11965bd675119eaffa2477a58ea5ee347abd7cb",
+    "src/aigen_join_codegen.c": "bb99654e7e8abdd1f2ef479b64c67d3806ee1bfe51ac479edc3263b22acbd547"
+  },
+  "inputs_sha256": {
+    "CountBound.tla": "4bda9ac92382dc44b09ab03d0ea438b77b219165df754c7420202e8a58973f73",
+    "CountBound.cfg": "47fcab62f5b1a5d591112064eb30478c78bc6acd0ff07cbcb18f39416f3909f4",
+    "scope.json": "03d53960f585faf42fcde4a5fbd6bcce0ad83fa5a5ea1c5daa5893b3fa437760"
+  },
+  "tools": {
+    "tlc_release": "1.7.4",
+    "tlc_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "python": "3.14.3 (main, Mar 24 2026, 22:50:36) [Clang 22.1.1 ]",
+    "python_runtime": "local/.local/share/uv/python/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14",
+    "java": "openjdk version \"17.0.6\" 2023-01-17\nOpenJDK Runtime Environment (ByteOpenJDK) (build 17.0.6+10)\nOpenJDK 64-Bit Server VM (ByteOpenJDK) (build 17.0.6+10, mixed mode, sharing)",
+    "graphviz": "dot - graphviz version 2.40.1 (20161225.0304)",
+    "runner_sha256": "caef8da475a02b1f964765fa510a678157410a30f039b84a9c099bb77d104e29",
+    "graph_converter_sha256": "31cb5b65bc4ed525218252cb2618f478cc45d17240fef51d9b7446441895ca03",
+    "graph_parser_sha256": "fb28f7df3f31f71bbb29467fbd195e25c68f2b15c88f7efa2ca6c61c5e88de59",
+    "pygraphviz": "2.0.4",
+    "graphviz_binding_sha256": "6e2960a04a405ee1d70982f82019d0e466eb5d093f21cdba72e703740fc1a346"
+  },
+  "command": [
+    "java",
+    "-Xmx1g",
+    "-XX:+UseParallelGC",
+    "-Djava.io.tmpdir=./formal/count-good-rerun",
+    "-cp",
+    "local/.cache/flowkit/tlc/1.7.4/tla2tools.jar",
+    "tlc2.TLC",
+    "-tool",
+    "-workers",
+    "1",
+    "-seed",
+    "1",
+    "-fp",
+    "0",
+    "-metadir",
+    "./formal/count-good-rerun/states",
+    "-dump",
+    "dot,actionlabels",
+    "./formal/count-good-rerun/states.dot",
+    "-config",
+    "./formal/count-good-rerun/input/CountBound.cfg",
+    "./formal/count-good-rerun/input/CountBound.tla"
+  ],
+  "result": {
+    "status": "pass",
+    "returncode": 0,
+    "timed_out": false,
+    "message_frames_complete": true,
+    "errors": [],
+    "violated_invariant": null,
+    "states_generated": 20,
+    "distinct_states": 20,
+    "states_left": 0
+  },
+  "graph": {
+    "nodes": 20,
+    "edges": 15,
+    "complete": true,
+    "text_and_mermaid": true,
+    "note": "Above 500 states only the full DOT and JSON are emitted. No projection."
+  },
+  "finished_at": "2026-12-17T11:35:24.045051+00:00"
+}

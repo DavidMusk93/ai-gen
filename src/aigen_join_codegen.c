@@ -113,7 +113,27 @@ static LLVMValueRef column_value(JoinGen *g, LLVMValueRef base,
   return value;
 }
 
-/* One side's predicate conjunction. Returns NULL when the side has none. */
+/* Plan-selected count storage: scalar, batch and clear must agree on width. */
+static LLVMValueRef count_pointer(JoinGen *g, LLVMValueRef slot) {
+  LLVMTypeRef type = g->plan->compact_counts ? t_i32(g) : t_i64(g);
+  size_t offset = g->plan->compact_counts ? offsetof(aigen_join_io, counts32)
+                                         : offsetof(aigen_join_io, counts);
+  LLVMValueRef counts = pointer_slot(g, offset, 0);
+  return LLVMBuildInBoundsGEP2(g->builder, type, typed(g, counts, type),
+                               &slot, 1, "");
+}
+
+static void increment_count(JoinGen *g, LLVMValueRef slot) {
+  LLVMTypeRef type = g->plan->compact_counts ? t_i32(g) : t_i64(g);
+  unsigned alignment = g->plan->compact_counts ? 4 : 8;
+  LLVMValueRef pointer = count_pointer(g, slot);
+  LLVMValueRef current = LLVMBuildLoad2(g->builder, type, pointer, "");
+  LLVMSetAlignment(current, alignment);
+  LLVMSetAlignment(LLVMBuildStore(
+      g->builder, LLVMBuildAdd(g->builder, current, LLVMConstInt(type, 1, 0), ""),
+      pointer), alignment);
+}
+
 static LLVMValueRef emit_predicates(JoinGen *g, LLVMValueRef row,
                                     const aigen_predicate *predicates,
                                     const aigen_column *const *columns,
@@ -937,19 +957,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
                   LLVMBuildFAdd(g.builder, current, value, ""), pointer),
               8);
         }
-        {
-          LLVMValueRef counts =
-              pointer_slot(&g, offsetof(aigen_join_io, counts), 0);
-          LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
-              g.builder, t_i64(&g), typed(&g, counts, t_i64(&g)), &slot, 1, "");
-          LLVMValueRef current = LLVMBuildLoad2(g.builder, t_i64(&g), pointer, "");
-          LLVMSetAlignment(current, 8);
-          LLVMSetAlignment(
-              LLVMBuildStore(
-                  g.builder,
-                  LLVMBuildAdd(g.builder, current, one, ""), pointer),
-              8);
-        }
+        increment_count(&g, slot);
         LLVMBuildBr(g.builder, chain_next);
       }
     }
@@ -1106,18 +1114,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
                 g.builder, LLVMBuildFAdd(g.builder, current, value, ""), pointer),
             8);
       }
-      {
-        LLVMValueRef counts =
-            pointer_slot(&g, offsetof(aigen_join_io, counts), 0);
-        LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
-            g.builder, t_i64(&g), typed(&g, counts, t_i64(&g)), &slot, 1, "");
-        LLVMValueRef current = LLVMBuildLoad2(g.builder, t_i64(&g), pointer, "");
-        LLVMSetAlignment(current, 8);
-        LLVMSetAlignment(
-            LLVMBuildStore(g.builder, LLVMBuildAdd(g.builder, current, one, ""),
-                           pointer),
-            8);
-      }
+      increment_count(&g, slot);
     }
     LLVMBuildBr(g.builder, probe_next);
   }
@@ -1171,13 +1168,10 @@ count_groups:
         /* Fused clear: the slot was just loaded for the count, so zeroing it here
          * costs stores without a second pass over the table. */
         LLVMValueRef keys = pointer_slot(&g, offsetof(aigen_join_io, keys), 0);
-        LLVMValueRef counts =
-            pointer_slot(&g, offsetof(aigen_join_io, counts), 0);
         LLVMValueRef sums = pointer_slot(&g, offsetof(aigen_join_io, sums), 0);
         LLVMValueRef key_pointer = LLVMBuildInBoundsGEP2(
             g.builder, t_i32(&g), typed(&g, keys, t_i32(&g)), &index, 1, "");
-        LLVMValueRef count_pointer = LLVMBuildInBoundsGEP2(
-            g.builder, t_i64(&g), typed(&g, counts, t_i64(&g)), &index, 1, "");
+        LLVMValueRef count_slot = count_pointer(&g, index);
         LLVMValueRef base = LLVMBuildMul(
             g.builder, index,
             c_i64(&g, (int64_t)aigen_join_sums_stride(g.plan)), "");
@@ -1194,7 +1188,9 @@ count_groups:
               LLVMBuildStore(g.builder, c_i32(&g, 0), epoch_pointer), 4);
         }
         LLVMSetAlignment(
-            LLVMBuildStore(g.builder, zero, count_pointer), 8);
+            LLVMBuildStore(g.builder,
+                g.plan->compact_counts ? c_i32(&g, 0) : zero, count_slot),
+            g.plan->compact_counts ? 4 : 8);
         for (aggregate = 0; aggregate < (int)aigen_join_sums_stride(g.plan);
              ++aggregate) {
           LLVMValueRef linear =

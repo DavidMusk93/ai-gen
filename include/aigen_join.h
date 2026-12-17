@@ -70,6 +70,10 @@ typedef struct {
    * stride; setting it packs the aggregates the plan actually uses, which is the
    * probe's hot stride (a Q3 group needs 1 sum, not 8). */
   uint32_t compact_sums;
+  /* Counts are uint32_t when set. Validation requires probe.rows <= UINT32_MAX.
+   * Caller starts counts at zero for each whole run; split phases/windows share
+   * that run. The default retains uint64_t storage. */
+  int compact_counts;
   /* Diagnostic only: stop after the first slot instead of walking the chain. It
    * measures how much of the probe is the chain walk (and therefore how much a
    * wider probe vector could win); results are wrong by construction. */
@@ -158,6 +162,7 @@ typedef struct {
   uint32_t *keys;
   double *sums;     /* capacity * aigen_join_sums_stride(plan) */
   uint64_t *counts; /* capacity */
+  uint32_t *counts32; /* capacity, used only with plan.compact_counts */
   /* Epoch reset: when `epochs` is non-NULL a slot is occupied iff
    * epochs[slot] == epoch, so a round clears the table by incrementing `epoch`
    * instead of writing capacity*stride bytes. keys[] then carries no empty

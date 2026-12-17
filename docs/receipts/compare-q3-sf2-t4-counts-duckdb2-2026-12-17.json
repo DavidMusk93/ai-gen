@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "query": "q3",
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64",
+    "load1_samples": [
+      3.4599609375,
+      3.82373046875,
+      3.82373046875,
+      3.82373046875,
+      3.82373046875,
+      3.998046875,
+      3.998046875,
+      3.998046875,
+      4.23876953125,
+      4.23876953125,
+      4.23876953125,
+      4.13916015625
+    ],
+    "quiet": true
+  },
+  "engine_config": {
+    "duckdb_version": "2.0.1",
+    "aigen_binary_sha256": "f8b9da68b1a5426bc466e539f58be8db39d4df43caeee5e465eafd42e0946c6c",
+    "kernel_candidate": "shared4_slots_lowhash_c32",
+    "aigen_workers": 4,
+    "duckdb_threads": 4,
+    "capacity": 4194304,
+    "cutoff_days": 9203,
+    "memory_limit": "1GB",
+    "preserve_insertion_order": false,
+    "source_sha256": {
+      "include/aigen_join.h": "45beb11b03484f4c665f0809f5c6858e6f933887e261c544c675a86ec338f835",
+      "src/aigen_join.c": "42e36da4ffac773ed0fab10de1e4440290b258dfd48e43dd657c9d9df4f97037",
+      "src/aigen_join_codegen.c": "750560763a399a6fe52f0c86449bf2bbf32fb24d2b819ba3836ba577306941cf",
+      "src/aigen_join_grid.c": "5c69b1080a6c4c940944e1d5116224c5065e744421142b8be3804c0f034aa53a",
+      "tests/test_join_kernel.c": "2001ae65a74c293fb6de1fa03534ceaedba20817d4f889684ab934b4f39a8dee",
+      "Makefile": "743b4822359f7e4a717b5394ba95e08bea6e166501216e0e07a3f7fdf354d106"
+    },
+    "aigen_revision": "71978c0 + counts candidate"
+  },
+  "protocol": {
+    "paired_rounds": 11,
+    "grid_visits_per_arm": 3,
+    "max_relative_mad": 0.1,
+    "margin_percent": 3.0,
+    "pairing": "forward on even rounds, reversed on odd"
+  },
+  "paired": {
+    "ratios": [
+      0.9027203118057167,
+      0.866843829821071,
+      0.8297071381940317,
+      0.8682832874289531,
+      0.8455153533286254,
+      0.8866746944460254,
+      0.8447137537843858,
+      0.8729338168063911,
+      0.8350941359161476,
+      0.871186238292855,
+      0.8815297292595926
+    ],
+    "median_ratio": 0.8682832874289531,
+    "aigen_wins": 11,
+    "aigen_relative_mad": 0.00809356997440681,
+    "duckdb_relative_mad": 0.020225331641307284
+  },
+  "measurement_status": "qualified",
+  "datasets": {
+    "orders": "ord_sf2.aigen",
+    "lineitem": "li_sf2j.aigen"
+  },
+  "aigen": {
+    "arm": "kernel",
+    "median_ns": 50289551,
+    "samples_ns": [
+      54367433,
+      49688506,
+      50497791,
+      51043187,
+      49935829,
+      49882529,
+      50289551,
+      50854343,
+      50085023,
+      51144443,
+      49967494
+    ],
+    "reference_median_ns": null,
+    "groups": null,
+    "joined_rows": null,
+    "digest": null,
+    "mismatched_groups": 0,
+    "object_bytes": null
+  },
+  "duckdb": {
+    "version": "2.0.1",
+    "median_ns": 58786329,
+    "samples_ns": [
+      60226221,
+      57321174,
+      60862187,
+      58786329,
+      59059636,
+      56257982,
+      59534429,
+      58256814,
+      59975302,
+      58706670,
+      56682710
+    ],
+    "threads": 4,
+    "memory_limit": "1GB"
+  },
+  "aigen_over_duckdb": 0.8554633680221808,
+  "mismatches": [],
+  "answer_checked_against_duckdb": false,
+  "boundary": [
+    "both sides exclude file parsing: parquet is loaded into duckdb tables and our side mmaps its columnar files before timing",
+    "our arm includes clearing the hash table each run; so does duckdb",
+    "our arm is the grid candidate shared4_slots_lowhash_c32 with 4 slot-range owners; duckdb is run with threads=4, so both arms execute with the same parallelism",
+    "the kernel arm's exactness is checked against the plan oracle, not against duckdb: the grid compares every group and the top-10 answer is compared here only for the single-partition bench"
+  ]
+}

@@ -153,6 +153,8 @@ test-lane: check-env test build/aigen_bench build/aigen_autobench \
 	./build/test_join_kernel
 	@# The order-preserving slot must be exact too: it changes where every key lives.
 	AIGEN_GATE_LOW_HASH=1 ./build/test_join_kernel
+	AIGEN_GATE_COUNTS32=1 ./build/test_join_kernel
+	AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 AIGEN_GATE_SLOTS_B8=1 ./build/test_join_kernel
 	@echo "lane binaries built: aigen_bench aigen_autobench aigen_join_bench"
 
 # Fil-C gates every translation unit that does not link LLVM: the dataset
@@ -196,10 +198,17 @@ test-asan: check-env
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L -Iinclude -c src/aigen_plan.c -o build/asan/aigen_plan.o
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L -Iinclude -c src/aigen_plans.c -o build/asan/aigen_plans.o
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L -Iinclude -c src/aigen_data.c -o build/asan/aigen_data.o
 	$(CC) -fsanitize=address,undefined build/asan/aigen_bench.o \
-	  build/asan/aigen_codegen.o build/asan/aigen_plan.o build/asan/aigen_data.o \
+	  build/asan/aigen_codegen.o build/asan/aigen_plan.o build/asan/aigen_plans.o build/asan/aigen_data.o \
 	  $(LD) -o build/asan/aigen_bench
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_join_kernel.c \
+	  src/aigen_join_codegen.c src/aigen_join.c src/aigen_data.c $(LD) \
+	  -o build/asan/test_join_kernel
+	AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 AIGEN_GATE_SLOTS_B8=1 ./build/asan/test_join_kernel
 	@echo "asan build ready: .tmp/tpch_sf01.aigen + build/asan/aigen_bench"
 
 # --- autonomy loop -----------------------------------------------------------
@@ -296,6 +305,8 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0046-probe-decomposition.md \
        feedback/0047-batched-phase-gate-bug.md \
        feedback/0048-physical-duckdb2-baseline.md \
+       feedback/0049-compact-counts-physical.md \
+       docs/models/join-counts/README.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

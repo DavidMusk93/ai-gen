@@ -83,6 +83,8 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
   if (plan == NULL || build == NULL || probe == NULL || layout == NULL)
     return fail(err, errlen, "plan and both datasets are required");
   memset(layout, 0, sizeof *layout);
+  if (plan->compact_counts && probe->rows > UINT32_MAX)
+    return fail(err, errlen, "compact counts require at most UINT32_MAX probe rows");
   if (plan->aggregate_count == 0 ||
       plan->aggregate_count > AIGEN_JOIN_MAX_AGGS)
     return fail(err, errlen, "join needs 1..4 aggregates");
