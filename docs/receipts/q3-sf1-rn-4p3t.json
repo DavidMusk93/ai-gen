@@ -1,0 +1,36 @@
+{
+  "query": "q3",
+  "aigen": {
+    "arm": "kernel",
+    "median_ns": 93363997,
+    "samples_ns": [
+      85256924,
+      93363997,
+      94658687
+    ],
+    "reference_median_ns": null,
+    "groups": null,
+    "joined_rows": null,
+    "digest": null,
+    "mismatched_groups": 0,
+    "object_bytes": null
+  },
+  "duckdb": {
+    "median_ns": 252606804,
+    "samples_ns": [
+      255888677,
+      252606804,
+      192918141
+    ],
+    "threads": 3,
+    "memory_limit": "1GB"
+  },
+  "aigen_over_duckdb": 0.36960206740907897,
+  "mismatches": [],
+  "answer_checked_against_duckdb": false,
+  "boundary": [
+    "both sides exclude file parsing: parquet is loaded into duckdb tables and our side mmaps its columnar files before timing",
+    "our arm includes clearing the hash table each run; so does duckdb",
+    "our arm is the generated kernel, single-threaded; duckdb is run with --threads so both arms execute with the same parallelism"
+  ]
+}

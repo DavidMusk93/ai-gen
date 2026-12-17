@@ -50,7 +50,8 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None):
         env = dict(os.environ)
         env["JOIN_GRID_ONLY"] = candidate
         env["JOIN_GRID_ROUNDS"] = "1"
-        env["JOIN_GRID_RECEIPT"] = ".tmp/compare-q3-kernel.json"
+        receipt_path = os.path.join(os.path.dirname(binary), "compare-q3-kernel.json")
+        env["JOIN_GRID_RECEIPT"] = receipt_path
         output = subprocess.run(
             [binary, orders, lineitem, "--capacity", str(capacity)],
             capture_output=True, text=True, check=False, env=env,
@@ -58,7 +59,7 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None):
         if output.returncode != 0:
             sys.stderr.write(output.stderr)
             raise SystemExit(f"aigen_join_bench (grid) exited {output.returncode}")
-        with open(".tmp/compare-q3-kernel.json") as handle:
+        with open(receipt_path) as handle:
             receipt = json.load(handle)
         for entry in receipt["candidates"]:
             if entry["strategy"] == candidate:
