@@ -51,6 +51,9 @@ build/aigen_codegen.o: src/aigen_codegen.c include/aigen.h include/aigen_codegen
 build/aigen_bench.o: src/aigen_bench.c include/aigen.h include/aigen_codegen.h include/aigen_kernel.h | build
 	$(CC) $(CFLAGS) $(INC) -c $< -o $@
 
+build/aigen_join_policy.o: src/aigen_join_policy.c include/aigen_join_policy.h | build
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
 build/aigen_join.o: src/aigen_join.c include/aigen_join.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
@@ -114,6 +117,13 @@ build/test_join_kernel.o: tests/test_join_kernel.c include/aigen_join.h \
                           include/aigen_join_codegen.h | build
 	$(CC) $(CFLAGS) $(INC) -c $< -o $@
 
+build/test_join_policy.o: tests/test_join_policy.c include/aigen_join_policy.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+# The policy is pure C with no LLVM in it, so it links standalone.
+build/test_join_policy: build/test_join_policy.o build/aigen_join_policy.o
+	$(CC) $^ -o $@
+
 build/test_join_kernel: build/test_join_kernel.o build/aigen_join_codegen.o \
                         build/aigen_join.o build/aigen_data.o
 	@test -f $(JITKIT_DIR)/build/libjitkit.a || { \
@@ -133,12 +143,23 @@ test: verify build/test_plan build/test_join
 	./build/test_join
 
 test-lane: check-env test build/aigen_bench build/aigen_autobench \
-           build/aigen_join_bench build/test_join_kernel
+           build/aigen_join_bench build/test_join_kernel build/test_join_policy
+	./build/test_join_policy
 	./build/test_join_kernel
 	@echo "lane binaries built: aigen_bench aigen_autobench aigen_join_bench"
 
 # Fil-C gates every translation unit that does not link LLVM: the dataset
 # validator, the plan/oracle and their test.
+# The policy is only correct if it agrees with what was measured: check it against
+# the two scale receipts that decided the shape.
+check-policy: build/test_join_policy
+	python3 scripts/check_policy.py \
+	  --receipt docs/receipts/join-grid-slots-2026-12-17.json \
+	  --groups 726663 --cores 4
+	python3 scripts/check_policy.py \
+	  --receipt docs/receipts/join-grid-sf2-compact-2026-12-17.json \
+	  --groups 1455819 --cores 4
+
 test-filc:
 	@command -v $(FILCC) >/dev/null 2>&1 || { echo "filcc not found (set FILCC)"; exit 2; }
 	@mkdir -p build/filc
@@ -254,6 +275,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0033-compact-sums.md \
        feedback/0034-chain-walk-ceiling.md \
        feedback/0035-predicate-range.md \
+       feedback/0036-adaptive-policy.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

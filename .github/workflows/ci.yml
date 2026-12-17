@@ -30,6 +30,12 @@ jobs:
           make -C ../jitkit LLVM_ROOT=/usr/lib/llvm-14 build/libjitkit.a
           make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit test-lane
 
+      - name: The policy must pick what the receipts measured
+        run: |
+          make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit build/test_join_policy
+          python3 scripts/check_policy.py             --receipt docs/receipts/join-grid-slots-2026-12-17.json             --groups 726663 --cores 4
+          python3 scripts/check_policy.py             --receipt docs/receipts/join-grid-sf2-compact-2026-12-17.json             --groups 1455819 --cores 4
+
       - name: A missing lane must fail a clean build, not skip it
         run: |
           make clean
