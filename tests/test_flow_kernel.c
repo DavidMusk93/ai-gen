@@ -86,6 +86,116 @@ static void lane_replay(const aigen_flow_data *d, const aigen_flow_plan *p,
         mutant.sum[0][1] != oracle->sum[0][1]);
   CHECK(aigen_flow_release(&lane, error, sizeof error));
 }
+static uint64_t rng_state = 0x9e3779b97f4a7c15ULL;
+static uint64_t next_rand(void) {
+  uint64_t x = rng_state;
+  x ^= x >> 12;
+  x ^= x << 25;
+  x ^= x >> 27;
+  rng_state = x;
+  return x * 2685821657736338717ULL;
+}
+static aigen_flow_plan random_plan(void) {
+  aigen_flow_plan p = {0};
+  for (unsigned c = 0; c < 7; ++c)
+    p.node[c] = (aigen_flow_node){FLOW_COLUMN, c, 0, 0};
+  p.node[7] = (aigen_flow_node){FLOW_CONST, 0, 0, 100};
+  p.node[8] = (aigen_flow_node){FLOW_CONST, 0, 0, 1};
+  p.nodes = 9;
+  unsigned derived = 2 + (unsigned)(next_rand() % 4);
+  for (unsigned d = 0; d < derived; ++d) {
+    unsigned op = (unsigned)(next_rand() % 3);
+    if (op == 0) {
+      unsigned a = (unsigned)(next_rand() % 9);
+      unsigned b = (unsigned)(next_rand() % 9);
+      p.node[p.nodes++] = (aigen_flow_node){FLOW_ADD, a, b, 0};
+    } else if (op == 1) {
+      unsigned cols[] = {1, 2, 4};
+      unsigned b = cols[next_rand() % 3];
+      p.node[p.nodes++] = (aigen_flow_node){FLOW_SUB, 7, b, 0};
+    } else {
+      unsigned a = (unsigned)(next_rand() % 9);
+      unsigned choices[] = {2, 4, 7, 8};
+      unsigned b = choices[next_rand() % 4];
+      p.node[p.nodes++] = (aigen_flow_node){FLOW_MUL, a, b, 0};
+    }
+  }
+  p.predicates = (unsigned)(next_rand() % 5);
+  for (unsigned i = 0; i < p.predicates; ++i) {
+    unsigned node = (unsigned)(next_rand() % p.nodes);
+    aigen_flow_cmp cmp = (aigen_flow_cmp)(next_rand() % 3);
+    uint64_t bound = node == 0 ? next_rand() % 11000 : next_rand() % 1200;
+    if (node == 7)
+      bound = next_rand() % 150;
+    p.predicate[i] = (aigen_flow_pred){node, cmp, bound};
+  }
+  unsigned mode = (unsigned)(next_rand() % 3);
+  if (mode == 0) {
+    p.groups = 1;
+  } else if (mode == 1) {
+    p.group_columns = 1;
+    if (next_rand() % 2) {
+      p.group_column[0] = 5;
+      p.group_domain[0] = 3;
+      p.groups = 3;
+    } else {
+      p.group_column[0] = 6;
+      p.group_domain[0] = 2;
+      p.groups = 2;
+    }
+  } else {
+    p.group_columns = 2;
+    p.group_column[0] = 5;
+    p.group_domain[0] = 3;
+    p.group_column[1] = 6;
+    p.group_domain[1] = 2;
+    p.groups = 6;
+  }
+  p.sums = 1 + (unsigned)(next_rand() % AIGEN_FLOW_SUMS);
+  for (unsigned s = 0; s < p.sums; ++s)
+    p.sum[s] = (unsigned)(next_rand() % p.nodes);
+  if (p.sums >= 2) {
+    p.means = (unsigned)(next_rand() % (AIGEN_FLOW_MEANS + 1));
+    for (unsigned m = 0; m < p.means; ++m) {
+      unsigned sum = (unsigned)(next_rand() % p.sums);
+      unsigned count = (unsigned)(next_rand() % p.sums);
+      uint64_t scales[] = {1, 10, 100};
+      p.mean[m] = (aigen_flow_mean){sum, count, scales[next_rand() % 3]};
+    }
+  }
+  return p;
+}
+static void randomized_plans(void) {
+  const unsigned rows_list[] = {0,    1,    2,    7,    13,   31,   64,  257,
+                                1023, 2047, 2048, 2049, 4095, 4096, 4097};
+  char error[512];
+  unsigned lanes_run = 0;
+  for (unsigned k = 0; k < sizeof rows_list / sizeof *rows_list; ++k) {
+    aigen_flow_data d = fixture(rows_list[k]);
+    aigen_flow_plan p = random_plan();
+    if (!aigen_flow_admit(&p, &d, error, sizeof error)) {
+      fprintf(stderr, "random plan %u not admitted: %s\n", k, error);
+      exit(1);
+    }
+    aigen_flow_result oracle = aigen_flow_reference(&d, &p);
+    for (int native = 0; native < 2; ++native)
+      for (unsigned s = 0; s < 3; ++s) {
+        aigen_flow_lane lane;
+        if (!aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, native,
+                                error, sizeof error)) {
+          fprintf(stderr, "random plan %u prepare failed: %s\n", k, error);
+          exit(1);
+        }
+        aigen_flow_result actual =
+            aigen_flow_run(&d, lane.aggregate, lane.finalize);
+        CHECK(!memcmp(&actual, &oracle, sizeof actual));
+        CHECK(aigen_flow_release(&lane, error, sizeof error));
+        ++lanes_run;
+      }
+    fixture_close(&d);
+  }
+  CHECK(lanes_run == 90);
+}
 int main(void) {
   char error[512];
   const unsigned lengths[] = {0, 1, 7, 2047, 2048, 2049, 4096, 4097};
@@ -146,9 +256,17 @@ int main(void) {
   fixture_close(&ld);
   /* A different DAG must compile without query-specific generator branches. */
   aigen_flow_data d = fixture(7);
-  aigen_flow_plan p = aigen_flow_q6();
+  aigen_flow_plan p = {0};
+  p.nodes = 6;
+  p.sums = 2;
+  p.groups = 1;
   p.predicates = 0;
+  for (unsigned c = 0; c < 4; ++c)
+    p.node[c] = (aigen_flow_node){FLOW_COLUMN, c, 0, 0};
   p.node[4] = (aigen_flow_node){FLOW_ADD, 1, 3, 0};
+  p.node[5] = (aigen_flow_node){FLOW_CONST, 0, 0, 1};
+  p.sum[0] = 4;
+  p.sum[1] = 5;
   for (unsigned s = 0; s < 3; ++s) {
     aigen_flow_lane lane;
     CHECK(aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, 0, error,
@@ -159,8 +277,9 @@ int main(void) {
     CHECK(aigen_flow_release(&lane, error, sizeof error));
   }
   fixture_close(&d);
+  randomized_plans();
   puts("flow JIT: Q1/Q6 and custom DAG exact; generic/native "
        "direct/masked/packed; 2049/4097 tail and LLVM group-stride/packed-lane "
-       "mutation replay; zero mappings");
+       "mutation replay; randomized plans exact; zero mappings");
   return 0;
 }

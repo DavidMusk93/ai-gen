@@ -49,10 +49,13 @@ The payload is11 bytes per row. Q1 selects shipdate≤10471 (1998-09-02), groups
 by `returnflag*2+linestatus`, and returns six integer reductions: quantity,
 base price, discounted price, charge, discount and count. Their scales are
 1,100,10000,1000000,100,1. Three means use quantity, base price and discount
-sums/count. C and generated IR use the same strict two-division f64 ordering;
-empty groups have zero means and are absent from the SQL result. DuckDB emits
-DOUBLE averages; the external comparator checks exact integer sums/counts
-and predeclares relative/absolute AVG bounds of1e-12, recording observed deltas.
+sums/count. Q6 selects shipdate in `[8766,9131)`, quantity<24 and discount in
+`[5,7]` percent, uses one group and returns `SUM(extendedprice*discount)` in
+10000-scale atoms plus COUNT, with no means. C and generated IR use the same
+strict two-division f64 ordering; empty groups have zero means and are absent
+from the SQL result. DuckDB emits DOUBLE averages; the external comparator
+checks exact integer sums/counts and predeclares relative/absolute AVG bounds of
+1e-12, recording observed deltas.
 
 Direct indexing, masked per-group PHIs and packed vector lanes differ only in
 accumulator strategy. All use native targeting, the same plans, source order,
@@ -84,17 +87,22 @@ python3 scripts/compare_flow.py --input .tmp/li_sf1.flow \
   --rounds 11 --core 16 --out .tmp/flow/compare-sf1.json
 ```
 
-The comparison runs complete in-memory DuckDB Q1 with exact DECIMAL price,
-discount and tax, threads1 on the same core. Parsing, loading, compilation,
-oracle and warmup are excluded from both execution timings. DuckDB SQL dispatch
-and fetch remain included. RAPL package/DRAM domains are separate observations
-including background, idle and ai-gen IPC; they are neither task-only energy
-nor additive totals. Quiet and stability gates apply independently to energy.
+The comparison runs complete in-memory DuckDB Q1 or Q6 with exact DECIMAL
+price, discount and tax, threads1 on the same core; the plan's `q1_flow` or
+`q6_flow` prefix selects the SQL and exactness comparator. Parsing, loading,
+compilation, oracle and warmup are excluded from both execution timings. DuckDB
+SQL dispatch and fetch remain included. RAPL package/DRAM domains are separate
+observations including background, idle and ai-gen IPC; they are neither
+task-only energy nor additive totals. Quiet and stability gates apply
+independently to energy. Q1 and Q6 grids are decided per plan: packed wins Q1,
+while direct wins Q6, so neither strategy is selected globally.
 
 The finite [group model](models/group-pipeline/README.md) precedes implementation.
 DropTail, AliasStride, DropMask and MisplaceLane mutants fail the intended
 invariants. Kernel tests replay selected tails at2049/4097 and mutate the named
-actual LLVM group-stride and packed-lane operands before compilation.
-Model/source alignment is a separate acceptance gate, not an unbounded proof of
-generated code. Pure C, Fil-C, Zig, ASAN/UBSAN, lane, existing join/policy and
-external tooling gates cover the implementation.
+actual LLVM group-stride and packed-lane operands before compilation. A
+deterministic property gate generates15 valid random plans over batch-boundary
+row counts (0 through4097) and checks all90 native/generic direct/masked/packed
+lanes against the C oracle. Model/source alignment is a separate acceptance
+gate, not an unbounded proof of generated code. Pure C, Fil-C, Zig, ASAN/UBSAN,
+lane, existing join/policy and external tooling gates cover the implementation.

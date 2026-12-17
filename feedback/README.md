@@ -12,6 +12,8 @@ one-percent optimization rounds and fresh DuckDB 2.0.1 comparisons. 0054 adds
 the independent complete Q6 encoded pipeline, native target and package energy.
 0055 adds bounded composable flow IR and complete Q1 physical-host evidence.
 0056 adds the packed vector accumulator and its physical Q1 evidence.
+0057 expands validation to complete Q1 and Q6 at both scales plus randomized
+plans, with per-plan strategy decisions.
 
 ```text
 ---
@@ -34,26 +36,27 @@ deleting it would lose the reason.
 
 A note is the durable record of *why*; the commit message records *what*.
 
-| #                                                 | Title                                                             | Status |
-| ------------------------------------------------- | ----------------------------------------------------------------- | ------ |
-| [0001](0001-milestone-one.md)                     | Milestone one: TPC-H Q1 from a plan                               | done   |
-| [0002](0002-autonomy-loop.md)                     | The autonomy loop                                                 | done   |
-| [0003](0003-masked-simd-and-tolerance.md)         | masked_simd measured; exactness gate corrected                    | done   |
-| [0004](0004-prefilter-and-cost-split.md)          | prefilter rejected; the cost split                                | done   |
-| [0005](0005-vec4-and-margin-rule.md)              | vec4: the cost split named the bottleneck                         | done   |
-| [0006](0006-per-plan-decisions-and-plan-space.md) | Decisions are per plan                                            | done   |
-| [0007](0007-open-domain-and-the-moat.md)          | Open domain; the closed domain is not the moat                    | done   |
-| [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4; domain cost +-4%                                       | done   |
-| [0009](0009-block-pruning-and-layout.md)          | Block pruning pays on clustered data only                         | done   |
-| [0010](0010-local-partial-stage.md)               | A second operator stage: block-local accumulation                 | done   |
-| [0011](0011-join-pipeline.md)                     | The join pipeline as a reference                                  | done   |
-| [0012](0012-join-kernel.md)                       | The join kernel exists and is exact; at SF1 it loses to DuckDB    | done   |
-| [0048](0048-physical-duckdb2-baseline.md)         | Physical-host baseline against DuckDB 2.0.1                       | done   |
-| [0049](0049-compact-counts-physical.md)           | Compact counts pass both physical-host scales                     | done   |
-| [0050](0050-single-pass-build-buffer.md)          | Buffered build correctness; historical timing needs remeasurement | done   |
-| [0051](0051-late-stage-margin-and-batch.md)       | One-percent floor; historical b8 timing needs remeasurement       | done   |
-| [0052](0052-timed-clear-protocol.md)              | Correct the timed clear barrier and withdraw affected claims      | done   |
-| [0053](0053-count-entry-late-stage.md)            | Count entry gains and corrected DuckDB 2.0.1 comparisons          | done   |
-| [0054](0054-q6-encoded-pipeline.md)               | Q6 encoded fusion, native target and paired package energy        | done   |
-| [0055](0055-composable-flow-q1.md)                | Composable flow IR and complete Q1 physical-host evidence         | done   |
-| [0056](0056-packed-vector-accumulator.md)         | Packed vector accumulator: branchless mask and physical Q1 gain   | done   |
+| #                                                 | Title                                                                 | Status |
+| ------------------------------------------------- | --------------------------------------------------------------------- | ------ |
+| [0001](0001-milestone-one.md)                     | Milestone one: TPC-H Q1 from a plan                                   | done   |
+| [0002](0002-autonomy-loop.md)                     | The autonomy loop                                                     | done   |
+| [0003](0003-masked-simd-and-tolerance.md)         | masked_simd measured; exactness gate corrected                        | done   |
+| [0004](0004-prefilter-and-cost-split.md)          | prefilter rejected; the cost split                                    | done   |
+| [0005](0005-vec4-and-margin-rule.md)              | vec4: the cost split named the bottleneck                             | done   |
+| [0006](0006-per-plan-decisions-and-plan-space.md) | Decisions are per plan                                                | done   |
+| [0007](0007-open-domain-and-the-moat.md)          | Open domain; the closed domain is not the moat                        | done   |
+| [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4; domain cost +-4%                                           | done   |
+| [0009](0009-block-pruning-and-layout.md)          | Block pruning pays on clustered data only                             | done   |
+| [0010](0010-local-partial-stage.md)               | A second operator stage: block-local accumulation                     | done   |
+| [0011](0011-join-pipeline.md)                     | The join pipeline as a reference                                      | done   |
+| [0012](0012-join-kernel.md)                       | The join kernel exists and is exact; at SF1 it loses to DuckDB        | done   |
+| [0048](0048-physical-duckdb2-baseline.md)         | Physical-host baseline against DuckDB 2.0.1                           | done   |
+| [0049](0049-compact-counts-physical.md)           | Compact counts pass both physical-host scales                         | done   |
+| [0050](0050-single-pass-build-buffer.md)          | Buffered build correctness; historical timing needs remeasurement     | done   |
+| [0051](0051-late-stage-margin-and-batch.md)       | One-percent floor; historical b8 timing needs remeasurement           | done   |
+| [0052](0052-timed-clear-protocol.md)              | Correct the timed clear barrier and withdraw affected claims          | done   |
+| [0053](0053-count-entry-late-stage.md)            | Count entry gains and corrected DuckDB 2.0.1 comparisons              | done   |
+| [0054](0054-q6-encoded-pipeline.md)               | Q6 encoded fusion, native target and paired package energy            | done   |
+| [0055](0055-composable-flow-q1.md)                | Composable flow IR and complete Q1 physical-host evidence             | done   |
+| [0056](0056-packed-vector-accumulator.md)         | Packed vector accumulator: branchless mask and physical Q1 gain       | done   |
+| [0057](0057-expanded-validation-q1-q6.md)         | Expanded validation: complete Q1/Q6, per-plan decisions, random plans | done   |

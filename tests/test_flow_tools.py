@@ -12,7 +12,7 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from export_flow import NAMES, export
-from compare_flow import compare_result
+from compare_flow import compare_result, compare_q6_result
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,6 +46,16 @@ class FlowTools(unittest.TestCase):
         value["sums"][0][0] += 1
         with self.assertRaises(RuntimeError):
             compare_result(value, [row], {("A", "F"): 5})
+
+    def test_q6_exact_revenue_and_count(self):
+        value = {"sums": [[126659700, 1]], "means": [[]]}
+        compare_q6_result(value, 126659700, 1)
+        value["sums"][0][0] += 1
+        with self.assertRaises(RuntimeError):
+            compare_q6_result(value, 126659700, 1)
+        value["sums"][0] = [0, 0]
+        with self.assertRaises(RuntimeError):
+            compare_q6_result(value, 0, 1)
 
     def test_unquiet_receipt_remains_unresolved(self):
         with tempfile.TemporaryDirectory() as tmp:
