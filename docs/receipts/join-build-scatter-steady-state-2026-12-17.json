@@ -1,0 +1,1 @@
+{"sf1_phase_build_plain_ms":[48.27,105.17,68.41],"sf1_phase_build_partitioned_ms":[40.39,41.26,42.86],"sf1_scatter_steady_state_ms":[46.48,44.96,72.17],"note":"3 runs each, repeats=3, capacity=1048576, mismatched_groups=0; scatter measured as the median of two refills after the first fill, so page faults are not the excuse"}

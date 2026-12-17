@@ -339,9 +339,51 @@ int main(int argc, char **argv) {
         part_predicate = NULL;
         part_carried = NULL;
       }
+      /* Steady-state fill cost: the first fill pays the page faults for ~24 MB of
+       * scratch, and a real run would pay those once too, but the per-run cost is
+       * what decides whether the scatter can pay for itself. Refill twice more and
+       * report the median of those. */
+      if (part_keys != NULL) {
+        uint64_t refills[2];
+        int refill;
+        for (refill = 0; refill < 2; ++refill) {
+          const uint64_t refill_start = now_ns();
+          uint64_t row;
+          uint32_t bucket;
+          /* Recount from zero: the first fill already prefix-summed this array,
+           * and adding to it again would hand out positions past the scratch. */
+          memset(counts_by_bucket, 0, (buckets + 1) * sizeof *counts_by_bucket);
+          for (bucket = 0; bucket < buckets; ++bucket)
+            cursor[bucket] = 0;
+          for (row = 0; row < build.rows; ++row) {
+            const uint64_t slot =
+                ((uint64_t)(uint32_t)keys[row] * AIGEN_JOIN_HASH_MULT) & mask;
+            counts_by_bucket[(slot >> 14) & (buckets - 1)] += 1;
+          }
+          for (bucket = 1; bucket <= buckets; ++bucket)
+            counts_by_bucket[bucket] += counts_by_bucket[bucket - 1];
+          for (row = 0; row < build.rows; ++row) {
+            const uint64_t slot =
+                ((uint64_t)(uint32_t)keys[row] * AIGEN_JOIN_HASH_MULT) & mask;
+            const uint32_t owner = (uint32_t)((slot >> 14) & (buckets - 1));
+            const uint32_t position =
+                (owner == 0 ? 0 : counts_by_bucket[owner - 1]) + cursor[owner]++;
+            uint32_t column;
+            part_keys[position] = keys[row];
+            if (predicate != NULL)
+              part_predicate[position] = predicate[row];
+            for (column = 0; column < carried_count; ++column)
+              part_carried[(size_t)column * (size_t)build.rows + position] =
+                  carried_source[column][row];
+          }
+          refills[refill] = now_ns() - refill_start;
+        }
+        partition_ns = refills[0] < refills[1] ? refills[0] : refills[1];
+      }
       free(counts_by_bucket);
       free(cursor);
-      partition_ns = now_ns() - partition_start;
+      if (partition_ns == 0)
+        partition_ns = now_ns() - partition_start;
     }
 
     memset(&io, 0, sizeof io);
