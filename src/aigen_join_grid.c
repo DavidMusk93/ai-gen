@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 13
+#define GRID_CANDIDATES 14
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -295,6 +295,16 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.build_prefetch_distance = candidate->spec.build_prefetch;
     plan.build_seq_slots = candidate->spec.build_seq;
     plan.low_hash = candidate->spec.low_hash;
+    if (plan.batch > 1 && plan.low_hash) {
+      /* Refused by validation, and refused here before compiling: the batched probe
+       * resolves a batch's slots before writing any of them, so two rows of one
+       * batch in the same slot both insert. Under a spread hash that is a rare
+       * event; under an order-preserving slot it is the common case. */
+      snprintf(candidate->rejection, sizeof candidate->rejection,
+               "batched probe + order-preserving slot is wrong by construction "
+               "(same-batch rows share slots)");
+      return 0;
+    }
 
 
   candidate->range_start = 0;
@@ -588,8 +598,9 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
       {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0},
       {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0},
       {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1},
+      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1},
+      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1},
       {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0},
-      {"shared4_slots_bf2", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 2, 0, 0},
       {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0},
       {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0},
       {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0},

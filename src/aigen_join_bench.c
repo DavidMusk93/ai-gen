@@ -115,6 +115,7 @@ int main(int argc, char **argv) {
   const char *build_path = NULL;
   const char *probe_path = NULL;
   int repeats = 5;
+  long long cutoff_days = -1;
   uint32_t capacity = 1u << 20;
   uint32_t bloom_bits = 1u << 23;
   int runtime_filter = 0;
@@ -156,6 +157,11 @@ int main(int argc, char **argv) {
       runtime_filter = 1;
     else if (strcmp(argv[index], "--prefetch-distance") == 0 && index + 1 < argc)
       prefetch_distance = atoi(argv[++index]);
+    else if (strcmp(argv[index], "--cutoff-days") == 0 && index + 1 < argc) {
+      /* Sweep the probe predicate's selectivity without touching the code, so the
+       * scan cost and the table cost can be separated. */
+      cutoff_days = atoll(argv[++index]);
+    }
     else if (strcmp(argv[index], "--repeats") == 0 && index + 1 < argc)
       repeats = atoi(argv[++index]);
     else if (build_path == NULL)
@@ -184,6 +190,8 @@ int main(int argc, char **argv) {
   plan.runtime_filter = runtime_filter;
   plan.prefetch_distance = prefetch_distance;
   plan.partition_count = 1;
+  if (cutoff_days >= 0)
+    plan.probe.predicates[0].value_int = cutoff_days;
   /* Diagnostic hook: measure the build phase with sequential slots to see the
    * ceiling for a build-layout change (radix partitioning). Wrong results, so it is
    * never part of a receipt's answer. */
