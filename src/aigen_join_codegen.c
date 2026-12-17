@@ -10,6 +10,9 @@
  *        -- the chain compares the stored key, never just the slot
  *   S2b  a probe never misses a key that is present while a slot is free
  *        -- insert places every owned key until the table is full
+ *   S4   a row-window split covers every probe row exactly once
+ *        -- window starts at the window's first row, not at zero (a scan that
+ *        starts at zero and skips stops before it begins)
  *   L1   every probe returns within capacity steps
  *        -- the `steps > mask` bound in emit_probe_chain
  *

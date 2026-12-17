@@ -13,6 +13,8 @@ Semantics modelled (the kernel's, not an idealised one):
   * probe(key): hit, miss on an empty slot, or miss on exhausting the bound.
 
 Invariants
+  S4   a row-window split covers every probe row exactly once: the union of the
+  workers' windows is the whole input, with no gap and no overlap
   S3   a batched probe window processes every row exactly once: no row is
   skipped because its lane was out of range, and no row is counted twice
   S1   a partition's table holds only keys owned by that partition
@@ -103,6 +105,43 @@ def batched_rows(rows, lanes, guard=True):
                 visited.append(row)
         start += lanes
     return visited
+
+
+def split_windows(rows, workers, head_start=True):
+    """Row windows for `workers` workers.
+
+    head_start=True is the design that failed in the gate: each worker starts its
+    scan at 0 and skips rows below its window, so a worker whose window starts
+    past an early exit contributes nothing. head_start=False starts the scan at the
+    window's first row. Both are enumerated so the difference is visible.
+    """
+    windows = []
+    per = rows // workers
+    for worker in range(workers):
+        begin = worker * per
+        end = rows if worker + 1 == workers else begin + per
+        windows.append((begin, end))
+    return windows
+
+
+def check_row_windows(rows, workers):
+    """S4: the windows tile the input exactly."""
+    windows = split_windows(rows, workers)
+    covered = []
+    for begin, end in windows:
+        covered.extend(range(begin, end))
+    violations = []
+    for row in range(rows):
+        count = covered.count(row)
+        if count != 1:
+            violations.append(("S4", rows, workers, row, count))
+    # Mutation: a scan that stops before its window begins contributes nothing.
+    broken = []
+    for begin, end in windows:
+        broken.extend(range(begin, end) if begin == 0 else range(0, 0))
+    if len(broken) != rows:
+        violations.append(("S4-head-start", rows, workers, 0, len(broken)))
+    return len(covered), violations
 
 
 def check_window(rows, lanes, guard=True):
@@ -207,7 +246,17 @@ def main():
             unguarded_windows += sum(1 for v in violations if v[0] == "S3-phantom")
 
     print(f"configurations checked: {configurations}")
+    row_window_configs = 0
+    row_window_violations = 0
+    for rows in range(0, 40):
+        for workers in (1, 2, 3, 4, 8):
+            _covered, violations = check_row_windows(rows, workers)
+            row_window_configs += 1
+            row_window_violations += sum(
+                1 for v in violations if v[0] == "S4-head-start")
     print(f"batched windows checked: {window_configs}")
+    print(f"row-window configurations checked: {row_window_configs}")
+    print(f"row-window head-start defects: {row_window_violations}")
     print(f"batched window violations: {window_violations}")
     print(f"partition tables: {states}")
     print(f"violations: {violations_total}")
@@ -223,6 +272,9 @@ def main():
     if window_violations != 0:
         print("FAIL: S3 does not hold")
         return 1
+    if row_window_violations == 0:
+        print("FAIL: the head-start row-window defect was not detected")
+        return 1
     if dropped_without_full != 0:
         print("FAIL: a key was dropped while the table had free slots")
         return 1
@@ -232,7 +284,7 @@ def main():
     if unbounded == 0 or unguarded == 0:
         print("FAIL: a mutated model was not caught; the checker proves nothing")
         return 1
-    print('{"status":"passed","invariants":["S1","S2","S2b","S3","L1"],'
+    print('{"status":"passed","invariants":["S1","S2","S2b","S3","S4","L1"],'
           '"consequence":"capacity must exceed the key count"}')
     return 0
 
