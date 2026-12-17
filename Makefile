@@ -24,7 +24,7 @@ INC    := -Iinclude -I$(JITKIT_DIR)/include -isystem $(LLVM_ROOT)/include
 LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
           $(JITKIT_DIR)/build/libjitkit.a
 
-.PHONY: all check-env test test-filc test-asan corpus generate compare \
+.PHONY: all check-env test verify test-filc test-asan corpus generate compare \
         autobench autoplan lint-public lint-docs hooks clean
 
 all: build/aigen_bench build/aigen_join_bench
@@ -120,9 +120,15 @@ build/test_join_kernel: build/test_join_kernel.o build/aigen_join_codegen.o \
 	  echo "missing lane: $(JITKIT_DIR)/build/libjitkit.a"; exit 2; }
 	$(CC) $^ $(LD) -o $@
 
+# Exhaustive model of the join kernel's probe/partition rules, with mutation
+# checks. Pure Python, no dependencies, sub-second: a kernel that cannot
+# terminate must be caught here, not by a measurement that hangs.
+verify:
+	@python3 scripts/formal_join.py
+
 # `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
 # Anything that links the lane is built by `make check-env` targets instead.
-test: build/test_plan build/test_join
+test: verify build/test_plan build/test_join
 	./build/test_plan
 	./build/test_join
 
@@ -234,6 +240,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0019-resource-contract.md \
        feedback/0020-parallel-join-harness.md \
        feedback/0021-tests-before-measurements.md \
+       feedback/0022-model-before-measurement.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

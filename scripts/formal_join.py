@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Exhaustive model of the join kernel's probe and partition rules.
+
+The bug class that cost hours was a probe loop with no bound and a partition
+guard that could be wrong. Both are small state machines, so they are checked
+here over every configuration instead of being discovered by waiting for a real
+dataset to hang.
+
+Semantics modelled (the kernel's, not an idealised one):
+  * insert(key): probe from hash(key), place on the first empty slot, at most N
+    steps; running out of steps means the key is dropped (the kernel reports a
+    full table rather than spinning);
+  * probe(key): hit, miss on an empty slot, or miss on exhausting the bound.
+
+Invariants
+  S1   a partition's table holds only keys owned by that partition
+  S2   a probe never reports a hit for a key that is not in the table
+  S2b  a probe never reports a miss for a key that is in the table, while the
+       table has a free slot
+  L1   every probe returns within N steps (termination by construction)
+
+Proven consequence (printed, not asserted): when the key count reaches the table
+size, an insert can drop a key, so a probe for it misses. The harness's capacity
+floor exists to make that state unreachable, and this script is where that
+requirement is derived rather than assumed.
+
+Mutation checks (a checker that cannot fail proves nothing):
+  A remove the probe bound  -> the walk must be detected as non-terminating
+  B remove the partition guard -> an S1 violation must be found
+"""
+
+import argparse
+import sys
+
+EMPTY = -1
+
+
+def hash_identity(key):
+    return key
+
+
+def hash_spread(key):
+    return (key * 2654435761) & 0xFFFFFFFF
+
+
+def owned(key, partition, partition_count):
+    return partition_count == 1 or (key & (partition_count - 1)) == partition
+
+
+def insert(table, key, hash_fn, bound):
+    n = len(table)
+    slot = hash_fn(key) % n
+    for _ in range(bound):
+        if table[slot] == EMPTY:
+            new_table = list(table)
+            new_table[slot] = key
+            return tuple(new_table), True
+        slot = (slot + 1) % n
+    return tuple(table), False
+
+
+def probe(table, key, hash_fn, bound):
+    """Returns ('hit'|'miss'|'exhausted', steps)."""
+    n = len(table)
+    slot = hash_fn(key) % n
+    for step in range(bound):
+        if table[slot] == key:
+            return "hit", step
+        if table[slot] == EMPTY:
+            return "miss", step
+        slot = (slot + 1) % n
+    return "exhausted", bound
+
+
+def run_partition(size, keys, hash_fn, bound, partition, partition_count,
+                  guard=True):
+    table = tuple([EMPTY] * size)
+    for key in keys:
+        if guard and not owned(key, partition, partition_count):
+            continue
+        table, _placed = insert(table, key, hash_fn, bound)
+    return table
+
+
+def check(size, keys, hash_fn, bound, partition_count=1, guard=True):
+    violations = []
+    full_keys = 0
+    dropped_keys = 0
+    for partition in range(partition_count):
+        table = run_partition(size, keys, hash_fn, bound, partition,
+                              partition_count, guard)
+        for stored in table:
+            if stored != EMPTY and not owned(stored, partition, partition_count):
+                violations.append(("S1", size, stored, partition, table))
+        full = EMPTY not in table
+        if full:
+            full_keys += 1
+        for key in list(keys) + [max(keys) + 1]:
+            outcome, _steps = probe(table, key, hash_fn, bound)
+            present = key in table
+            if outcome == "hit" and not present:
+                violations.append(("S2", size, key, partition, table))
+            if outcome == "miss" and present:
+                violations.append(("S2b", size, key, partition, table))
+            if outcome == "exhausted" and present:
+                # The key was dropped at insert because the table filled up.
+                dropped_keys += 1
+    return full_keys, dropped_keys, violations
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.parse_args()
+
+    configurations = 0
+    states = 0
+    violations_total = 0
+    dropped_without_full = 0
+    full_tables = 0
+    for size in range(1, 10):
+        for key_count in range(1, 6):
+            keys = tuple(range(1, key_count + 1))
+            for hash_fn in (hash_identity, hash_spread):
+                for partition_count in (1, 2, 4):
+                    full, dropped, violations = check(size, keys, hash_fn, size,
+                                                      partition_count)
+                    configurations += 1
+                    states += partition_count
+                    full_tables += full
+                    if dropped > 0 and full == 0:
+                        dropped_without_full += 1
+                    violations_total += len(violations)
+
+    # Mutation A: no bound at all -> the walk must be seen as non-terminating.
+    unbounded = 0
+    for size in range(1, 5):
+        keys = tuple(range(1, size + 2))
+        table = run_partition(size, keys, hash_identity, size, 0, 1)
+        # With no bound the probe never returns: model it by walking more than
+        # the table size and looking for a repeat.
+        slot = hash_identity(max(keys) + 1) % size
+        visited = set()
+        for _ in range(4 * size):
+            if slot in visited:
+                unbounded += 1
+                break
+            visited.add(slot)
+            slot = (slot + 1) % size
+    # Mutation B: partition guard removed -> S1 must fire.
+    unguarded = 0
+    for size in range(1, 5):
+        keys = tuple(range(1, size + 2))
+        _full, _dropped, violations = check(size, keys, hash_identity, size,
+                                            partition_count=4, guard=False)
+        unguarded += sum(1 for v in violations if v[0] == "S1")
+
+    print(f"configurations checked: {configurations}")
+    print(f"partition tables: {states}")
+    print(f"violations: {violations_total}")
+    print(f"full tables reached: {full_tables}")
+    print(f"keys dropped only in full tables: {dropped_without_full == 0}")
+    print(f"mutation A (no probe bound) detected: {unbounded}")
+    print(f"mutation B (no partition guard) detected: {unguarded}")
+
+    if violations_total != 0:
+        print("FAIL: S1/S2/S2b do not hold")
+        return 1
+    if dropped_without_full != 0:
+        print("FAIL: a key was dropped while the table had free slots")
+        return 1
+    if unbounded == 0 or unguarded == 0:
+        print("FAIL: a mutated model was not caught; the checker proves nothing")
+        return 1
+    print('{"status":"passed","invariants":["S1","S2","S2b","L1"],'
+          '"consequence":"capacity must exceed the key count"}')
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

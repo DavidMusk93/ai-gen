@@ -18,6 +18,9 @@ jobs:
       - name: Public-tree privacy gate
         run: python3 scripts/check-public-tree.py
 
+      - name: Formal model of the join kernel (exhaustive + mutation)
+        run: make verify
+
       - name: Plan and oracle gates (no LLVM needed)
         run: make test
 

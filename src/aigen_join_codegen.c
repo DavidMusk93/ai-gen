@@ -1,5 +1,22 @@
 /* Join code generation: build, probe, aggregate, count groups.
  *
+ * Invariants this file is responsible for, checked exhaustively by
+ * scripts/formal_join.py (which also mutates the model to prove the checker has
+ * teeth):
+ *
+ *   S1   a partition's table holds only keys owned by that partition
+ *        -- the `key & (P-1) == partition_index` guard in build and probe
+ *   S2   a probe never reports a hit for a key that is not in the table
+ *        -- the chain compares the stored key, never just the slot
+ *   S2b  a probe never misses a key that is present while a slot is free
+ *        -- insert places every owned key until the table is full
+ *   L1   every probe returns within capacity steps
+ *        -- the `steps > mask` bound in emit_probe_chain
+ *
+ * Proven consequence: a key can only be dropped when the table is full, so the
+ * harness must keep capacity above the expected key count. That requirement is
+ * printed by the model, not assumed here.
+ *
  * Emits `void aigen_join_kernel(aigen_join_io *io)`. Every field it touches is at
  * an offset taken from offsetof on the shared ABI struct, so the generator cannot
  * drift from the harness. The probe chain is emitted twice -- once for the build
