@@ -110,6 +110,16 @@ build/test_join.o: tests/test_join.c include/aigen_join.h include/aigen.h | buil
 build/test_join: build/test_join.o build/aigen_join.o build/aigen_data.o
 	$(CC) $^ -o $@
 
+build/test_join_kernel.o: tests/test_join_kernel.c include/aigen_join.h \
+                          include/aigen_join_codegen.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+build/test_join_kernel: build/test_join_kernel.o build/aigen_join_codegen.o \
+                        build/aigen_join.o build/aigen_data.o
+	@test -f $(JITKIT_DIR)/build/libjitkit.a || { \
+	  echo "missing lane: $(JITKIT_DIR)/build/libjitkit.a"; exit 2; }
+	$(CC) $^ $(LD) -o $@
+
 # `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
 # Anything that links the lane is built by `make check-env` targets instead.
 test: build/test_plan build/test_join
@@ -117,7 +127,8 @@ test: build/test_plan build/test_join
 	./build/test_join
 
 test-lane: check-env test build/aigen_bench build/aigen_autobench \
-           build/aigen_join_bench
+           build/aigen_join_bench build/test_join_kernel
+	./build/test_join_kernel
 	@echo "lane binaries built: aigen_bench aigen_autobench aigen_join_bench"
 
 # Fil-C gates every translation unit that does not link LLVM: the dataset
@@ -222,6 +233,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0018-align-engine-configuration.md \
        feedback/0019-resource-contract.md \
        feedback/0020-parallel-join-harness.md \
+       feedback/0021-tests-before-measurements.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

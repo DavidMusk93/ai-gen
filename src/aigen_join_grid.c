@@ -315,6 +315,8 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   size_t index;
   FILE *receipt;
 
+  if (getenv("JOIN_GRID_ROUNDS") != NULL)
+    rounds = (uint32_t)atoi(getenv("JOIN_GRID_ROUNDS"));
   if (rounds < 3)
     rounds = 3;
   if (rounds > GRID_ROUNDS)
@@ -427,11 +429,16 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
           "rounds and reversed on odd rounds\"},\n",
           rounds);
   fprintf(receipt, " \"candidates\":[\n");
+  {
+    int first = 1;
   for (index = 0; index < GRID_CANDIDATES; ++index) {
     GridCandidate *candidate = &candidates[index];
     uint32_t sample;
     if (candidate->spec.partitions == 0)
       continue;
+    if (!first)
+      fprintf(receipt, ",\n");
+    first = 0;
     fprintf(receipt,
             "  {\"plan\":\"q3\",\"strategy\":\"%s\",\"opt_level\":3,"
             "\"prepared\":%s,\"exact\":%s,\"eligible\":%s,"
@@ -450,9 +457,10 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     for (sample = 0; sample < candidate->sample_count; ++sample)
       fprintf(receipt, "%s%llu", sample == 0 ? "" : ",",
               (unsigned long long)candidate->samples[sample]);
-    fprintf(receipt, "]}%s\n", index + 1 < GRID_CANDIDATES ? "," : "");
+    fprintf(receipt, "]}");
   }
-  fprintf(receipt, " ],\n \"winner\":null,\n \"decision\":\"measured\"}\n");
+  fprintf(receipt, "\n ],\n \"winner\":null,\n \"decision\":\"measured\"}\n");
+  }
   fclose(receipt);
 
   fprintf(stderr, "join grid: %u candidates, %u rounds\n", GRID_CANDIDATES,

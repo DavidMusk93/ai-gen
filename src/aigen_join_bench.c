@@ -11,6 +11,7 @@
 #include <llvm-c/Core.h>
 
 #include <stdio.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -104,6 +105,56 @@ static aigen_join_plan q3_plan(uint32_t capacity) {
   return plan;
 }
 
+typedef struct {
+  void (*kernel)(aigen_join_io *);
+  aigen_join_io *io;
+} BenchWorker;
+
+static void *bench_worker_main(void *argument) {
+  BenchWorker *worker = argument;
+  worker->kernel(worker->io);
+  return NULL;
+}
+
+/* Run the plan over `partitions` slices of the table, one thread each, with the
+ * board's own key mask. Partitions share the input scan (each filters rows it
+ * does not own) -- which is exactly the cost this measurement is meant to show. */
+static void run_partitioned(void (*kernel)(aigen_join_io *),
+                            aigen_join_io *prototype, uint32_t partitions,
+                            aigen_join_io *ios, pthread_t *threads,
+                            BenchWorker *workers) {
+  uint32_t partition;
+  if (partitions <= 1) {
+    prototype->partition_count = 1;
+    prototype->partition_index = 0;
+    kernel(prototype);
+    return;
+  }
+  for (partition = 0; partition < partitions; ++partition) {
+    ios[partition] = *prototype;
+    ios[partition].partition_count = partitions;
+    ios[partition].partition_index = partition;
+    /* prototype->table_capacity is already per-partition: the plan was compiled
+     * with the divided capacity, so the generated mask matches the slice. */
+    ios[partition].table_capacity = prototype->table_capacity;
+    {
+      const uint32_t per = prototype->table_capacity;
+      ios[partition].keys = prototype->keys + (size_t)partition * per;
+      ios[partition].sums =
+          prototype->sums + (size_t)partition * per * AIGEN_JOIN_MAX_AGGS;
+      ios[partition].counts = prototype->counts + (size_t)partition * per;
+      ios[partition].carried =
+          prototype->carried + (size_t)partition * per * AIGEN_JOIN_MAX_CARRIED;
+    }
+    workers[partition].kernel = kernel;
+    workers[partition].io = &ios[partition];
+    pthread_create(&threads[partition], NULL, bench_worker_main,
+                   &workers[partition]);
+  }
+  for (partition = 0; partition < partitions; ++partition)
+    pthread_join(threads[partition], NULL);
+}
+
 /* Declared in include/aigen_join.h. */
 int aigen_join_grid(const aigen_join_plan *base_plan,
                     const aigen_join_layout *layout,
@@ -141,6 +192,10 @@ int main(int argc, char **argv) {
   uint64_t *counts;
   int32_t *carried;
   uint8_t *bloom;
+  uint32_t partitions = 1;
+  aigen_join_io partition_io[8];
+  pthread_t partition_threads[8];
+  BenchWorker partition_workers[8];
   uint64_t filter_off_ns = 0;
   uint64_t runtime_filtered = 0;
   aigen_join_io io;
@@ -178,7 +233,16 @@ int main(int argc, char **argv) {
     fprintf(stderr, "dataset: %s\n", err);
     return 1;
   }
-  plan = q3_plan(capacity);
+  if (getenv("JOIN_PARTITIONS") != NULL) {
+    partitions = (uint32_t)strtoul(getenv("JOIN_PARTITIONS"), NULL, 10);
+    if (partitions < 1 || partitions > 8 ||
+        (partitions & (partitions - 1)) != 0) {
+      fprintf(stderr, "JOIN_PARTITIONS must be a power of two in 1..8\n");
+      return 2;
+    }
+  }
+  plan = q3_plan(capacity / partitions);
+  plan.partition_count = partitions;
   plan.bloom_bits = bloom_bits;
   plan.runtime_filter = runtime_filter;
   plan.prefetch_distance = prefetch_distance;
@@ -259,7 +323,7 @@ int main(int argc, char **argv) {
     io.probe_rows = (int64_t)probe.rows;
     io.build_key = aigen_column_bytes(&build, layout.build_key);
     io.probe_key = aigen_column_bytes(&probe, layout.probe_key);
-    io.table_capacity = capacity;
+    io.table_capacity = capacity / partitions;
     io.run_build = 1;
     io.run_probe = 1;
     io.bloom = bloom;
@@ -320,7 +384,8 @@ int main(int argc, char **argv) {
     memset(keys, 0, capacity * sizeof *keys);
     memset(counts, 0, capacity * sizeof *counts);
     memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
-    kernel(&io);
+    run_partitioned(kernel, &io, partitions, partition_io, partition_threads,
+                    partition_workers);
 
     /* Exactness: densify both sides, sort by key, merge-compare. A per-group
      * linear scan over the table is O(groups x capacity), which on SF1 is a
@@ -424,7 +489,8 @@ int main(int argc, char **argv) {
       memset(counts, 0, capacity * sizeof *counts);
       memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
       memset(bloom, 0, plan.bloom_bits / 8);
-      kernel(&io);
+      run_partitioned(kernel, &io, partitions, partition_io, partition_threads,
+                    partition_workers);
       kernel_samples[run] = now_ns() - start;
     }
     qsort(kernel_samples, (size_t)repeats, sizeof *kernel_samples, cmp_u64);
@@ -439,14 +505,16 @@ int main(int argc, char **argv) {
       io.run_probe = 0;
       {
         const uint64_t start = now_ns();
-        kernel(&io);
+        run_partitioned(kernel, &io, partitions, partition_io, partition_threads,
+                    partition_workers);
         phase_build_ns = now_ns() - start;
       }
       io.run_build = 0;
       io.run_probe = 1;
       {
         const uint64_t start = now_ns();
-        kernel(&io);
+        run_partitioned(kernel, &io, partitions, partition_io, partition_threads,
+                    partition_workers);
         phase_probe_ns = now_ns() - start;
       }
       io.run_build = 1;
@@ -464,7 +532,8 @@ int main(int argc, char **argv) {
           memset(keys, 0, capacity * sizeof *keys);
           memset(counts, 0, capacity * sizeof *counts);
           memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
-          kernel(&io);
+          run_partitioned(kernel, &io, partitions, partition_io, partition_threads,
+                    partition_workers);
           without[run] = now_ns() - start;
         }
         qsort(without, (size_t)repeats, sizeof *without, cmp_u64);

@@ -274,9 +274,19 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
       slot = (mixed >> (32 - log2_capacity)) & mask;
     }
     stats->build_attempts += 1;
-    while (groups[slot].key != 0 && (uint32_t)groups[slot].key != key) {
-      slot = (slot + 1) & mask;
-      stats->build_steps += 1;
+    /* Bounded probe: a table smaller than the key set has no empty slot, and an
+     * unbounded loop turns a mis-sized experiment into a hang. Overflowing means
+     * "treat as full", which the caller sees as a missing group. */
+    {
+      uint32_t steps = 0;
+      while (groups[slot].key != 0 && (uint32_t)groups[slot].key != key) {
+        slot = (slot + 1) & mask;
+        stats->build_steps += 1;
+        if (++steps > mask)
+          break;
+      }
+      if (steps > mask)
+        continue;
     }
     if (groups[slot].key == 0) {
       size_t carried_index;
@@ -336,9 +346,16 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
       slot = (mixed >> (32 - log2_capacity)) & mask;
     }
     stats->probe_attempts += 1;
-    while (groups[slot].key != 0 && (uint32_t)groups[slot].key != key) {
-      slot = (slot + 1) & mask;
-      stats->probe_steps += 1;
+    {
+      uint32_t steps = 0;
+      while (groups[slot].key != 0 && (uint32_t)groups[slot].key != key) {
+        slot = (slot + 1) & mask;
+        stats->probe_steps += 1;
+        if (++steps > mask)
+          break;
+      }
+      if (steps > mask)
+        continue;
     }
     if (groups[slot].key == 0)
       continue; /* inner join: no build row, no output row */

@@ -267,6 +267,7 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
   LLVMValueRef keys = pointer_slot(g, offsetof(aigen_join_io, keys), 0);
   LLVMValueRef first_slot;
   LLVMValueRef slot;
+  LLVMValueRef steps;
   LLVMValueRef entry;
   LLVMValueRef is_empty;
 
@@ -275,6 +276,10 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
 
   LLVMPositionBuilderAtEnd(g->builder, probe);
   slot = LLVMBuildPhi(g->builder, t_i64(g), "slot");
+  /* A full table has no empty slot, and an unbounded probe walks it forever.
+   * The cap turns a mis-sized table into a visible wrong answer (which the
+   * exactness gate rejects) instead of a hang. */
+  steps = LLVMBuildPhi(g->builder, t_i64(g), "steps");
   entry = LLVMBuildLoad2(g->builder, t_i32(g),
                          LLVMBuildInBoundsGEP2(g->builder, t_i32(g),
                                                typed(g, keys, t_i32(g)), &slot,
@@ -297,9 +302,20 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
     LLVMValueRef next_slot = LLVMBuildAnd(
         g->builder, LLVMBuildAdd(g->builder, slot, c_i64(g, 1), ""),
         c_i64(g, (int64_t)mask), "");
-    LLVMBuildBr(g->builder, probe);
+    LLVMValueRef next_steps =
+        LLVMBuildAdd(g->builder, steps, c_i64(g, 1), "steps.next");
+    LLVMBasicBlockRef exhausted =
+        LLVMAppendBasicBlockInContext(g->context, g->function, "probe.full");
+    LLVMValueRef overflow = LLVMBuildICmp(
+        g->builder, LLVMIntUGE, next_steps, c_i64(g, (int64_t)(mask + 1)), "");
+    LLVMValueRef zero_steps = c_i64(g, 0);
+    LLVMBuildCondBr(g->builder, overflow, exhausted, probe);
+    LLVMPositionBuilderAtEnd(g->builder, exhausted);
+    LLVMBuildBr(g->builder, empty);
     LLVMAddIncoming(slot, &first_slot, &entry_block, 1);
     LLVMAddIncoming(slot, &next_slot, &advance, 1);
+    LLVMAddIncoming(steps, &zero_steps, &entry_block, 1);
+    LLVMAddIncoming(steps, &next_steps, &advance, 1);
   }
 
   *out_empty = empty;
