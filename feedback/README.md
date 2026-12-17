@@ -27,16 +27,17 @@ deleting it would lose the reason.
 
 A note is the durable record of *why*; the commit message records *what*.
 
-| #                                                 | Title                                                                    | Status |
-| ------------------------------------------------- | ------------------------------------------------------------------------ | ------ |
-| [0001](0001-milestone-one.md)                     | Milestone one: TPC-H Q1 from a plan                                      | done   |
-| [0002](0002-autonomy-loop.md)                     | The autonomy loop: auto-bench decides, auto-plan chooses the next round  | done   |
-| [0003](0003-masked-simd-and-tolerance.md)         | masked_simd measured, and the exactness gate corrected                   | done   |
-| [0004](0004-prefilter-and-cost-split.md)          | prefilter rejected, and the cost split that redirects the next candidate | done   |
-| [0005](0005-vec4-and-margin-rule.md)              | vec4: the cost split named the bottleneck                                | done   |
-| [0006](0006-per-plan-decisions-and-plan-space.md) | Decisions are per plan; widening the space found a 41.7% win             | done   |
-| [0007](0007-open-domain-and-the-moat.md)          | Open-domain grouping works; the closed domain is not the moat            | done   |
-| [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4 closes the open-domain gap; domain cost +-4%                   | done   |
-| [0009](0009-block-pruning-and-layout.md)          | Block pruning pays 1.7x on clustered data and nothing on unclustered     | done   |
-| [0010](0010-local-partial-stage.md)               | A second operator stage: block-local accumulation                        | done   |
-| [0011](0011-join-pipeline.md)                     | The join pipeline exists, matches DuckDB, and has no kernel yet          | done   |
+| #                                                 | Title                                                          | Status |
+| ------------------------------------------------- | -------------------------------------------------------------- | ------ |
+| [0001](0001-milestone-one.md)                     | Milestone one: TPC-H Q1 from a plan                            | done   |
+| [0002](0002-autonomy-loop.md)                     | The autonomy loop                                              | done   |
+| [0003](0003-masked-simd-and-tolerance.md)         | masked_simd measured; exactness gate corrected                 | done   |
+| [0004](0004-prefilter-and-cost-split.md)          | prefilter rejected; the cost split                             | done   |
+| [0005](0005-vec4-and-margin-rule.md)              | vec4: the cost split named the bottleneck                      | done   |
+| [0006](0006-per-plan-decisions-and-plan-space.md) | Decisions are per plan                                         | done   |
+| [0007](0007-open-domain-and-the-moat.md)          | Open domain; the closed domain is not the moat                 | done   |
+| [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4; domain cost +-4%                                    | done   |
+| [0009](0009-block-pruning-and-layout.md)          | Block pruning pays on clustered data only                      | done   |
+| [0010](0010-local-partial-stage.md)               | A second operator stage: block-local accumulation              | done   |
+| [0011](0011-join-pipeline.md)                     | The join pipeline as a reference                               | done   |
+| [0012](0012-join-kernel.md)                       | The join kernel exists and is exact; at SF1 it loses to DuckDB | done   |

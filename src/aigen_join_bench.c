@@ -8,15 +8,47 @@
 
 #include "aigen_join.h"
 
+#include <llvm-c/Core.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
+#include "aigen_join_codegen.h"
+#include "jitkit.h"
+#include "jitkit_ir.h"
+
+/* The lane resolves only published symbols; LLVM lowers clears to memset. */
+static void publish_runtime_symbols(jitkit_engine *engine, char *err,
+                                    size_t errlen) {
+  (void)jitkit_add_host_symbol(engine, "memset", (void *)&memset, err, errlen);
+  (void)jitkit_add_host_symbol(engine, "memcpy", (void *)&memcpy, err, errlen);
+}
+
 static uint64_t now_ns(void) {
   struct timespec value;
   clock_gettime(CLOCK_MONOTONIC, &value);
   return (uint64_t)value.tv_sec * 1000000000ull + (uint64_t)value.tv_nsec;
+}
+
+static int compare_join_groups(const void *left, const void *right) {
+  const aigen_join_group *a = left;
+  const aigen_join_group *b = right;
+  if (a->key < b->key)
+    return -1;
+  if (a->key > b->key)
+    return 1;
+  return 0;
+}
+
+/* What this run will allocate, printed before it allocates: the previous version
+ * of this harness died in swap on SF1 because nobody had done that arithmetic. */
+static size_t byte_budget(uint32_t capacity) {
+  return (size_t)capacity *
+         (sizeof(aigen_join_group) * 3 + sizeof(uint32_t) +
+          AIGEN_JOIN_MAX_AGGS * sizeof(double) + sizeof(uint64_t) +
+          AIGEN_JOIN_MAX_CARRIED * sizeof(int32_t));
 }
 
 static int cmp_u64(const void *left, const void *right) {
@@ -80,9 +112,17 @@ int main(int argc, char **argv) {
   aigen_join_group *copy;
   char err[512] = {0};
   char answer[512];
-  uint64_t digest;
+  uint64_t digest = 0;
   uint64_t *samples;
+  uint64_t *kernel_samples;
   int run;
+  /* Kernel arm: caller-owned table and the io view of it. */
+  uint32_t *keys;
+  double *sums;
+  uint64_t *counts;
+  int32_t *carried;
+  aigen_join_io io;
+  int mismatched_groups = 0;
 
   for (int index = 1; index < argc; ++index) {
     if (strcmp(argv[index], "--capacity") == 0 && index + 1 < argc)
@@ -119,10 +159,19 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  fprintf(stderr, "join: capacity=%u, harness bytes~%zu MB\n", capacity,
+          byte_budget(capacity) / (1024 * 1024));
   groups = calloc(capacity, sizeof *groups);
   copy = calloc(capacity, sizeof *copy);
   samples = calloc((size_t)repeats, sizeof *samples);
-  if (groups == NULL || copy == NULL || samples == NULL) {
+  kernel_samples = calloc((size_t)repeats, sizeof *kernel_samples);
+  keys = calloc(capacity, sizeof *keys);
+  sums = calloc((size_t)capacity * AIGEN_JOIN_MAX_AGGS, sizeof *sums);
+  counts = calloc(capacity, sizeof *counts);
+  carried = calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *carried);
+  if (groups == NULL || copy == NULL || samples == NULL ||
+      kernel_samples == NULL || keys == NULL ||
+      sums == NULL || counts == NULL || carried == NULL) {
     fprintf(stderr, "out of memory (capacity %u needs %zu bytes)\n", capacity,
             (size_t)capacity * (sizeof *groups + sizeof *copy));
     return 1;
@@ -135,8 +184,10 @@ int main(int argc, char **argv) {
   }
   memcpy(copy, groups, capacity * sizeof *copy);
   digest = aigen_join_top_digest(copy, capacity, 10, answer, sizeof answer);
-  fprintf(stderr, "answer: %s\n", answer);
+  fprintf(stderr, "reference answer: %s\n", answer);
+  fprintf(stderr, "reference digest: %016llx\n", (unsigned long long)digest);
 
+  /* Reference timing first, so the JSON below reports both arms of the same run. */
   for (run = 0; run < repeats; ++run) {
     const uint64_t start = now_ns();
     memset(groups, 0, capacity * sizeof *groups);
@@ -146,15 +197,213 @@ int main(int argc, char **argv) {
   }
   qsort(samples, (size_t)repeats, sizeof *samples, cmp_u64);
 
-  printf("{\"schema\":1,\"query\":\"q3\",\"build_rows\":%llu,"
-         "\"probe_rows\":%llu,\"capacity\":%u,\"groups\":%llu,"
-         "\"joined_rows\":%llu,\"median_ns\":%llu,\"best_ns\":%llu,"
-         "\"digest\":\"%016llx\",\"answer\":\"%s\",\"arm\":\"reference\"}\n",
-         (unsigned long long)build.rows, (unsigned long long)probe.rows,
-         capacity, (unsigned long long)stats.groups,
-         (unsigned long long)stats.joined_rows,
-         (unsigned long long)samples[repeats / 2],
-         (unsigned long long)samples[0], (unsigned long long)digest, answer);
+  /* Kernel arm: compile the plan, run it, compare group by group. */
+  {
+    jitkit_config config;
+    jitkit_engine *engine = NULL;
+    LLVMContextRef context;
+    LLVMModuleRef module;
+    const char *generator_problem = NULL;
+    void *entry = NULL;
+    void (*kernel)(aigen_join_io *) = NULL;
+    uint64_t kernel_digest = 0;
+    char kernel_answer[512] = {0};
+    jitkit_ledger ledger = {0};
+
+    memset(&io, 0, sizeof io);
+    io.build_rows = (int64_t)build.rows;
+    io.probe_rows = (int64_t)probe.rows;
+    io.build_key = aigen_column_bytes(&build, layout.build_key);
+    io.probe_key = aigen_column_bytes(&probe, layout.probe_key);
+    io.table_capacity = capacity;
+    io.keys = keys;
+    io.sums = sums;
+    io.counts = counts;
+    io.carried = carried;
+    for (size_t index = 0; index < layout.build_predicate_count; ++index)
+      io.build_predicate_columns[index] =
+          aigen_column_bytes(&build, layout.build_predicates[index]);
+    for (size_t index = 0; index < layout.probe_predicate_count; ++index)
+      io.probe_predicate_columns[index] =
+          aigen_column_bytes(&probe, layout.probe_predicates[index]);
+    for (size_t index = 0; index < layout.carried_count; ++index)
+      io.carried_columns[index] =
+          aigen_column_bytes(&build, layout.carried[index]);
+    for (size_t index = 0; index < layout.probe_column_count; ++index)
+      io.probe_columns[index] =
+          aigen_column_bytes(&probe, layout.probe_columns[index]);
+
+    memset(&config, 0, sizeof config);
+    config.max_object_bytes = 4u << 20;
+    config.opt_level = 3;
+    if (jitkit_create(&config, &engine, err, sizeof err) != JITKIT_OK) {
+      fprintf(stderr, "jitkit_create: %s\n", err);
+      return 1;
+    }
+    publish_runtime_symbols(engine, err, sizeof err);
+    context = LLVMContextCreate();
+    module = aigen_join_codegen_build(&plan, &layout, context,
+                                      &generator_problem);
+    if (module == NULL) {
+      fprintf(stderr, "join codegen: %s\n",
+              generator_problem != NULL ? generator_problem : "unknown");
+      return 1;
+    }
+    if (getenv("AIGEN_DUMP_IR") != NULL) {
+      char *text = LLVMPrintModuleToString(module);
+      fprintf(stderr, "%s\n", text);
+      LLVMDisposeMessage(text);
+    }
+    if (jitkit_add_module(engine, module, err, sizeof err) != JITKIT_OK) {
+      fprintf(stderr, "jitkit_add_module: %s\n", err);
+      return 1;
+    }
+    LLVMDisposeModule(module);
+    LLVMContextDispose(context);
+    if (jitkit_lookup(engine, "aigen_join_kernel", &entry, err, sizeof err) !=
+        JITKIT_OK) {
+      fprintf(stderr, "jitkit_lookup: %s\n", err);
+      return 1;
+    }
+    kernel = (void (*)(aigen_join_io *))entry;
+    jitkit_ledger_read(engine, &ledger);
+
+    memset(keys, 0, capacity * sizeof *keys);
+    memset(counts, 0, capacity * sizeof *counts);
+    memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
+    kernel(&io);
+
+    /* Exactness: densify both sides, sort by key, merge-compare. A per-group
+     * linear scan over the table is O(groups x capacity), which on SF1 is a
+     * hang, not a gate. */
+    {
+      aigen_join_group *reference_dense;
+      aigen_join_group *kernel_dense;
+      size_t reference_count = 0;
+      size_t kernel_count = 0;
+      size_t left = 0;
+      size_t right = 0;
+
+      reference_dense = malloc((size_t)capacity * sizeof *reference_dense);
+      kernel_dense = malloc((size_t)capacity * sizeof *kernel_dense);
+      if (reference_dense == NULL || kernel_dense == NULL) {
+        fprintf(stderr, "out of memory densifying %u groups\n", capacity);
+        return 1;
+      }
+      for (size_t index = 0; index < capacity; ++index) {
+        if (groups[index].key != 0)
+          reference_dense[reference_count++] = groups[index];
+        if (keys[index] == 0)
+          continue;
+        kernel_dense[kernel_count].key = (int32_t)keys[index];
+        kernel_dense[kernel_count].count = counts[index];
+        memcpy(kernel_dense[kernel_count].sums, &sums[index * AIGEN_JOIN_MAX_AGGS],
+               sizeof kernel_dense[kernel_count].sums);
+        memcpy(kernel_dense[kernel_count].carried,
+               &carried[index * AIGEN_JOIN_MAX_CARRIED],
+               sizeof kernel_dense[kernel_count].carried);
+        kernel_count += 1;
+      }
+      qsort(reference_dense, reference_count, sizeof *reference_dense,
+            compare_join_groups);
+      qsort(kernel_dense, kernel_count, sizeof *kernel_dense,
+            compare_join_groups);
+      if (reference_count != kernel_count) {
+        fprintf(stderr, "group count: reference %zu vs kernel %zu\n",
+                reference_count, kernel_count);
+        mismatched_groups = 1;
+      }
+      while (left < reference_count && right < kernel_count) {
+        const aigen_join_group *expected = &reference_dense[left];
+        const aigen_join_group *actual = &kernel_dense[right];
+        if (expected->key < actual->key) {
+          mismatched_groups += 1;
+          left += 1;
+          continue;
+        }
+        if (expected->key > actual->key) {
+          mismatched_groups += 1;
+          right += 1;
+          continue;
+        }
+        if (expected->count != actual->count ||
+            expected->carried[0] != actual->carried[0] ||
+            expected->carried[1] != actual->carried[1] ||
+            expected->sums[0] != actual->sums[0]) {
+          mismatched_groups += 1;
+          if (mismatched_groups < 4)
+            fprintf(stderr,
+                    "mismatch key %d: reference count=%llu sum=%.6f carried=%d "
+                    "vs kernel count=%llu sum=%.6f carried=%d\n",
+                    expected->key, (unsigned long long)expected->count,
+                    expected->sums[0], expected->carried[0],
+                    (unsigned long long)actual->count, actual->sums[0],
+                    actual->carried[0]);
+        }
+        left += 1;
+        right += 1;
+      }
+      if (left != reference_count || right != kernel_count)
+        mismatched_groups += 1;
+      free(reference_dense);
+      free(kernel_dense);
+    }
+    {
+      /* The digest only needs the top rows; dense + capacity-sized copy is what
+       * aigen_join_top_digest expects, so hand it a temporary view. */
+      aigen_join_group *copy_kernel = malloc((size_t)capacity * sizeof *copy_kernel);
+      if (copy_kernel != NULL) {
+        memset(copy_kernel, 0, (size_t)capacity * sizeof *copy_kernel);
+        for (size_t index = 0; index < capacity; ++index) {
+          if (keys[index] == 0)
+            continue;
+          copy_kernel[index].key = (int32_t)keys[index];
+          copy_kernel[index].count = counts[index];
+          memcpy(copy_kernel[index].sums, &sums[index * AIGEN_JOIN_MAX_AGGS],
+                 sizeof copy_kernel[index].sums);
+        }
+        kernel_digest = aigen_join_top_digest(copy_kernel, capacity, 10,
+                                              kernel_answer,
+                                              sizeof kernel_answer);
+        free(copy_kernel);
+      }
+    }
+
+    for (run = 0; run < repeats; ++run) {
+      const uint64_t start = now_ns();
+      memset(keys, 0, capacity * sizeof *keys);
+      memset(counts, 0, capacity * sizeof *counts);
+      memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
+      kernel(&io);
+      kernel_samples[run] = now_ns() - start;
+    }
+    qsort(kernel_samples, (size_t)repeats, sizeof *kernel_samples, cmp_u64);
+
+    printf("{\"schema\":1,\"query\":\"q3\",\"build_rows\":%llu,"
+           "\"probe_rows\":%llu,\"capacity\":%u,\"groups\":%llu,"
+           "\"joined_rows\":%llu,\"reference_median_ns\":%llu,"
+           "\"kernel_median_ns\":%llu,\"kernel_best_ns\":%llu,"
+           "\"kernel_digest\":\"%016llx\",\"kernel_answer\":\"%s\","
+           "\"mismatched_groups\":%d,\"object_bytes\":%llu,"
+           "\"compile_cpu_ns\":%llu,\"arm\":\"kernel\"}\n",
+           (unsigned long long)build.rows, (unsigned long long)probe.rows,
+           capacity, (unsigned long long)stats.groups,
+           (unsigned long long)stats.joined_rows,
+           (unsigned long long)samples[repeats / 2],
+           (unsigned long long)kernel_samples[repeats / 2],
+           (unsigned long long)kernel_samples[0],
+           (unsigned long long)kernel_digest, kernel_answer, mismatched_groups,
+           (unsigned long long)ledger.generated_bytes,
+           (unsigned long long)ledger.compile_cpu_ns);
+    fprintf(stderr,
+            "join kernel: median=%.2f ms object=%llu B compile=%.1f ms "
+            "mismatched_groups=%d\n",
+            (double)kernel_samples[repeats / 2] / 1e6,
+            (unsigned long long)ledger.generated_bytes,
+            (double)ledger.compile_cpu_ns / 1e6, mismatched_groups);
+    jitkit_destroy(engine, NULL, err, sizeof err);
+  }
+
   fprintf(stderr,
           "join: build=%llu probe=%llu groups=%llu joined=%llu median=%.2f ms\n",
           (unsigned long long)build.rows, (unsigned long long)probe.rows,
@@ -165,6 +414,11 @@ int main(int argc, char **argv) {
   free(groups);
   free(copy);
   free(samples);
+  free(kernel_samples);
+  free(keys);
+  free(sums);
+  free(counts);
+  free(carried);
   aigen_dataset_close(&build);
   aigen_dataset_close(&probe);
   return 0;

@@ -54,11 +54,19 @@ build/aigen_bench.o: src/aigen_bench.c include/aigen.h include/aigen_codegen.h i
 build/aigen_join.o: src/aigen_join.c include/aigen_join.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-build/aigen_join_bench.o: src/aigen_join_bench.c include/aigen_join.h include/aigen.h | build
-	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+build/aigen_join_bench.o: src/aigen_join_bench.c include/aigen_join.h \
+                          include/aigen_join_codegen.h include/aigen.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
 
-build/aigen_join_bench: build/aigen_join_bench.o build/aigen_join.o build/aigen_data.o
-	$(CC) $^ -o $@
+build/aigen_join_codegen.o: src/aigen_join_codegen.c include/aigen_join.h \
+                            include/aigen_join_codegen.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+build/aigen_join_bench: build/aigen_join_bench.o build/aigen_join.o \
+                        build/aigen_join_codegen.o build/aigen_data.o
+	@test -f $(JITKIT_DIR)/build/libjitkit.a || { \
+	  echo "missing lane: $(JITKIT_DIR)/build/libjitkit.a"; exit 2; }
+	$(CC) $^ $(LD) -o $@
 
 build/aigen_plans.o: src/aigen_plans.c include/aigen_plans.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
@@ -194,6 +202,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0009-block-pruning-and-layout.md \
        feedback/0010-local-partial-stage.md \
        feedback/0011-join-pipeline.md \
+       feedback/0012-join-kernel.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

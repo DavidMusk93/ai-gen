@@ -88,8 +88,10 @@ def main():
     )
 
     # Our answer string is "<key>:<revenue> "; DuckDB gives the same columns.
+    # Prefer the generated kernel's answer when the bench reports one.
+    answer = bench.get("kernel_answer") or bench.get("answer") or ""
     ours = {}
-    for token in bench["answer"].split():
+    for token in answer.split():
         key, revenue = token.split(":")
         ours[int(key)] = float(revenue)
     theirs = {int(row[0]): float(row[1]) for row in duck_rows}
@@ -106,20 +108,26 @@ def main():
     report = {
         "query": "q3",
         "aigen": {
-            "arm": bench["arm"],
-            "median_ns": bench["median_ns"],
+            "arm": "kernel" if "kernel_median_ns" in bench else bench.get("arm"),
+            "median_ns": bench.get("kernel_median_ns", bench.get("median_ns")),
+            "reference_median_ns": bench.get("reference_median_ns"),
             "groups": bench["groups"],
             "joined_rows": bench["joined_rows"],
-            "digest": bench["digest"],
+            "digest": bench.get("kernel_digest", bench.get("digest")),
+            "mismatched_groups": bench.get("mismatched_groups"),
+            "object_bytes": bench.get("object_bytes"),
         },
         "duckdb": {"median_ns": duck_ns, "samples_ns": duck_samples},
-        "aigen_over_duckdb": bench["median_ns"] / duck_ns if duck_ns else None,
+        "aigen_over_duckdb":
+            (bench.get("kernel_median_ns", bench.get("median_ns")) / duck_ns)
+            if duck_ns else None,
         "mismatches": problems,
         "boundary": [
             "both sides exclude file parsing: parquet is loaded into duckdb "
             "tables and our side mmaps its columnar files before timing",
             "our arm includes clearing the hash table each run; so does duckdb",
-            "our arm is the reference pipeline, not the generated kernel",
+            "our arm is the generated kernel; the reference pipeline is "
+            "reported next to it",
         ],
     }
     sys.stderr.write(stderr)
