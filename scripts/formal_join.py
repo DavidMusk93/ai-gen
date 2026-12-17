@@ -13,6 +13,9 @@ Semantics modelled (the kernel's, not an idealised one):
   * probe(key): hit, miss on an empty slot, or miss on exhausting the bound.
 
 Invariants
+  S7   a predicate-range skip is only valid on a non-decreasing column: the first
+  row that can pass the predicate is a lower bound of every passing row, and an
+  unsorted column has passing rows before it
   S6   a slot-partitioned table confines every chain to its owner's slot range:
   the builder writes only its own range and the probe searches only that range, so
   two builders never touch the same slot and every key stays reachable
@@ -204,6 +207,37 @@ def check_slot_partition(capacity, parts, keys, steps=8):
     return violations, crossed
 
 
+def first_row_above(values, threshold):
+    """Lower bound of the rows whose value exceeds the threshold (sorted input)."""
+    low, high = 0, len(values)
+    while low < high:
+        middle = (low + high) // 2
+        if values[middle] <= threshold:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def is_sorted(values):
+    return all(values[i] <= values[i + 1] for i in range(len(values) - 1))
+
+
+def check_predicate_range(values, threshold):
+    """S7: skipping the rows before the lower bound must not drop a passing row."""
+    violations = []
+    if not is_sorted(values):
+        return [("S7-unsorted-accepted", len(values), threshold)], 0
+    start = first_row_above(values, threshold)
+    dropped = 0
+    for index, value in enumerate(values):
+        if value > threshold and index < start:
+            violations.append(("S7", len(values), threshold, index, value))
+        if index < start:
+            dropped += 1
+    return violations, dropped
+
+
 def check_window(rows, lanes, guard=True):
     """S3: every real row visited exactly once, and no phantom row."""
     visited = batched_rows(rows, lanes, guard)
@@ -325,6 +359,22 @@ def main():
             shared_configs += 1
             shared_violations += len(violations)
     print(f"row-window configurations checked: {row_window_configs}")
+    range_configs = 0
+    range_dropped = 0
+    range_violations = 0
+    unsorted_accepted = 0
+    for threshold in (0, 5, 10):
+        sorted_values = list(range(0, 20))
+        violations, dropped = check_predicate_range(sorted_values, threshold)
+        range_configs += 1
+        range_violations += len(violations)
+        range_dropped += dropped
+        shuffled = [10, 1, 19, 3, 15, 0, 7, 12, 5, 18]
+        bad, _ = check_predicate_range(shuffled, threshold)
+        unsorted_accepted += len([v for v in bad if v[0] == "S7-unsorted-accepted"])
+    print(f"predicate-range configurations checked: {range_configs}")
+    print(f"predicate-range rows skipped: {range_dropped}")
+    print(f"predicate-range unsorted columns (mutation): {unsorted_accepted}")
     slot_configs = 0
     slot_violations = 0
     slot_crossings = 0
@@ -360,6 +410,12 @@ def main():
     if window_violations != 0:
         print("FAIL: S3 does not hold")
         return 1
+    if range_violations != 0:
+        print("FAIL: S7 does not hold")
+        return 1
+    if range_dropped == 0 or unsorted_accepted == 0:
+        print("FAIL: the predicate-range check cannot tell a sorted column from an unsorted one")
+        return 1
     if slot_violations != 0:
         print("FAIL: S6 does not hold")
         return 1
@@ -381,7 +437,7 @@ def main():
     if unbounded == 0 or unguarded == 0:
         print("FAIL: a mutated model was not caught; the checker proves nothing")
         return 1
-    print('{"status":"passed","invariants":["S1","S2","S2b","S3","S4","S5","S6","L1"],'
+    print('{"status":"passed","invariants":["S1","S2","S2b","S3","S4","S5","S6","S7","L1"],'
           '"consequence":"capacity must exceed the key count"}')
     return 0
 

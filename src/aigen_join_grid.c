@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 13
+#define GRID_CANDIDATES 15
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -37,6 +37,7 @@ typedef struct {
   int slot_partition; /* S6: contiguous slot ranges, probing confined to one */
   int compact_sums;   /* pack the plan's aggregates into the probe stride */
   int depth_one;      /* diagnostic: no chain walk, results wrong by construction */
+  int predicate_range; /* S7: skip the rows the probe predicate provably rejects */
 } GridSpec;
 
 /* One worker per partition: the kernel reads its partition index from the io it
@@ -58,6 +59,8 @@ typedef struct {
   int32_t *carried;
   size_t tables;
   uint32_t sums_stride;
+  int64_t range_start;
+  int monotone;
   uint32_t per_table_capacity;
   uint8_t *bloom;
   uint64_t samples[GRID_ROUNDS];
@@ -186,6 +189,42 @@ static void run_candidate(GridCandidate *candidate) {
     pthread_join(candidate->threads[partition], NULL);
 }
 
+/* S7: the first probe row whose predicate column can pass `cmp GT threshold`.
+ *
+ * Only valid when the column is non-decreasing, so the check is part of the
+ * function: an unsorted column returns *monotone = 0 and the caller refuses the
+ * candidate instead of silently dropping rows that would have matched. */
+static int64_t first_row_above(const aigen_dataset *probe,
+                               const aigen_column *column, int64_t threshold,
+                               int *monotone) {
+  const int32_t *values;
+  int64_t low;
+  int64_t high;
+  int64_t index;
+
+  *monotone = 0;
+  if (column == NULL || column->element_size != 4 || probe->rows == 0)
+    return 0;
+  values = aigen_column_bytes(probe, column);
+  if (values == NULL)
+    return 0;
+  for (index = 1; index < (int64_t)probe->rows; ++index)
+    if (values[index] < values[index - 1])
+      return 0;
+  *monotone = 1;
+  /* First row with value > threshold. */
+  low = 0;
+  high = (int64_t)probe->rows;
+  while (low < high) {
+    const int64_t middle = low + (high - low) / 2;
+    if ((int64_t)values[middle] <= threshold)
+      low = middle + 1;
+    else
+      high = middle;
+  }
+  return low;
+}
+
 /* Compile one candidate and verify it against the reference before timing. */
 static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
                    const aigen_join_layout *layout, const aigen_dataset *build,
@@ -230,6 +269,24 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.no_probe_partition = candidate->spec.phases_split;
     plan.compact_sums = candidate->spec.compact_sums ? plan.aggregate_count : 0;
     plan.probe_depth_one = candidate->spec.depth_one;
+  candidate->range_start = 0;
+  if (candidate->spec.predicate_range) {
+    const aigen_predicate *predicate =
+        layout->probe_predicate_count > 0 ? &plan.probe.predicates[0] : NULL;
+    if (predicate == NULL || predicate->op != AIGEN_CMP_GT) {
+      snprintf(candidate->rejection, sizeof candidate->rejection,
+               "predicate_range needs a > predicate on the probe side");
+      return 0;
+    }
+    candidate->range_start = first_row_above(
+        probe, layout->probe_predicates[0], predicate->value_int, &candidate->monotone);
+    if (!candidate->monotone) {
+      snprintf(candidate->rejection, sizeof candidate->rejection,
+               "the probe predicate column is not sorted, so a range would drop "
+               "matching rows");
+      return 0;
+    }
+  }
     plan.slot_partition_shift = 0;
     if (candidate->spec.slot_partition) {
       /* The table splits into contiguous slot ranges of capacity/partitions,
@@ -328,9 +385,12 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
       io->runtime_filter = candidate->spec.runtime_filter;
       if (candidate->spec.phases_split) {
         /* One shared table: each worker inserts its key subset in phase one, then
-         * probes its row range against the finished table in phase two. */
-        const int64_t per_rows = probe->rows / partitions;
-        io->row_begin = (int64_t)partition * per_rows;
+         * probes its row range against the finished table in phase two. With S7
+         * the range starts where the sorted predicate column stops passing. */
+        const int64_t begin = candidate->range_start;
+        const int64_t remaining = (int64_t)probe->rows - begin;
+        const int64_t per_rows = remaining / partitions;
+        io->row_begin = begin + (int64_t)partition * per_rows;
         io->row_end = partition + 1 == partitions ? (int64_t)probe->rows
                                                   : io->row_begin + per_rows;
         io->run_build = 1;
@@ -480,19 +540,21 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0, 0, 0, 0},
-      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1, 0, 0, 0},
-      {"shared2_slots", 0, 0, 2, 1, 0, 0, 1, 0, 1, 0, 0},
-      {"shared2_slots_compact", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0},
-      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0, 0, 0, 0},
-      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1, 0, 0, 0},
-      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0},
-      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0},
-      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1},
-      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0},
+      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0},
+      {"shared2_slots", 0, 0, 2, 1, 0, 0, 1, 0, 1, 0, 0, 0},
+      {"shared2_slots_compact", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0},
+      {"shared2_slots_range", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 1},
+      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1, 0, 0, 0, 0},
+      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0},
+      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0},
+      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1},
+      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0},
+      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;

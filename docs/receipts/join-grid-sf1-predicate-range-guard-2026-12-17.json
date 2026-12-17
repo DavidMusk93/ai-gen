@@ -1,0 +1,9 @@
+{"schema":1,"tool":"aigen_join_grid",
+ "dataset":"ord_sf1.aigen + li_sf1j.aigen","rows":1500000,
+ "protocol":{"rounds":15,"margin_percent":3.00,"max_relative_mad":0.100,"pairing":"one visit per candidate per round, forward on even rounds and reversed on odd rounds"},
+ "candidates":[
+  {"plan":"q3","strategy":"shared4_slots_compact","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":54903933,"best_ns":50023435,"relative_mad":0.0789,"digest":"0000000000000000","object_bytes":1792,"compile_cpu_ns":42206404,"rejection":"","samples_ns":[50023435,50168062,50570153,50839587,52271763,53965597,54002985,54903933,55623325,57967216,60020716,60794929,60851354,65030287,82860232]},
+  {"plan":"q3","strategy":"shared4_slots_range","opt_level":3,"prepared":false,"exact":false,"eligible":false,"median_ns":0,"best_ns":0,"relative_mad":0.0000,"digest":"0000000000000000","object_bytes":0,"compile_cpu_ns":0,"rejection":"the probe predicate column is not sorted, so a range would drop matching rows","samples_ns":[]}
+ ],
+ "winner":null,
+ "decision":"measured"}
