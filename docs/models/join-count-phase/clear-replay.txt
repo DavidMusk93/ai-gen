@@ -1,0 +1,23 @@
+join: capacity=2097152, harness bytes~440 MB
+CLEAR_REPLAY shared4_slots_lowhash_c32 timed probe count=0
+CLEAR_REPLAY shared4_slots_lowhash_c32 timed probe count=0
+CLEAR_REPLAY shared4_slots_lowhash_c32 timed probe count=0
+join grid: 18 candidates, 3 rounds
+  baseline           median=   0.000 ms relMAD=0.000 ineligible
+  parallel2          median=   0.000 ms relMAD=0.000 ineligible
+  shared2_slots_fused median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots      median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_compact median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_fused median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_lowhash median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_lowhash_c32 median=  26.260 ms relMAD=0.009 eligible
+  shared4_slots_lowhash_c32_defer median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_lowhash_c32_b8 median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_lowhash_c32_buf8 median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_lowhash_b8 median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_lowhash_pf4 median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_buildseq median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_epoch median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_range median=   0.000 ms relMAD=0.000 ineligible
+  shared4_slots_d1   median=   0.000 ms relMAD=0.000 ineligible
+  parallel2+split_scan median=   0.000 ms relMAD=0.000 ineligible

@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-17T12:07:30.320878+00:00",
+  "claim_boundary": "Finite model/config only. Scope properties are author-declared; the archived config selects TLC checks. Source alignment and replay are separate gates.",
+  "scope": {
+    "schema_version": 1,
+    "claim": "design-only",
+    "subject": "Clear the shared join table only after every probe has joined",
+    "bounds": {
+      "workers": 2,
+      "keys": 2
+    },
+    "properties": [
+      "TypeOK",
+      "ClearAfterProbe",
+      "ProbeExact"
+    ],
+    "assumptions": [
+      "Each builder owns one disjoint key",
+      "Probe starts after every builder returns",
+      "Clear has one owner after every probe returns"
+    ],
+    "excluded": [
+      "Hash chains",
+      "Aggregate arithmetic",
+      "Read races in legacy group counting",
+      "Cross-window updates to a repeated key",
+      "Unbounded liveness"
+    ],
+    "source_files": [
+      "src/aigen_join_grid.c",
+      "src/aigen_join_codegen.c"
+    ],
+    "action_mapping": [
+      {
+        "action": "Build",
+        "source": "run_pipeline build calls, then pthread_join barrier"
+      },
+      {
+        "action": "BuildCount",
+        "source": "kernel count path; run_pipeline keeps clear_on_count disabled"
+      },
+      {
+        "action": "Probe",
+        "source": "run_pipeline probe calls, then pthread_join barrier"
+      },
+      {
+        "action": "Clear",
+        "source": "run_candidate invokes one count-only clear after run_pipeline returns"
+      }
+    ],
+    "mutation": "EarlyClear reproduces the old harness enabling clear_on_count during build, violating ClearAfterProbe",
+    "implementation_replay": "Pending real-grid replay and pre-clear table digest canary.",
+    "limits": "Finite barrier safety evidence; real replay and oracle checks required. Original timed fused-clear receipts are not valid correct-query performance evidence."
+  },
+  "repo": ".",
+  "git": {
+    "head": "8d03692d9187deccbf8310e86d0837f07b637e99",
+    "dirty_status": "M Makefile\n M include/aigen_join.h\n M src/aigen_join_codegen.c\n M src/aigen_join_grid.c\n M tests/test_join_kernel.c\n?? docs/models/join-count-phase/"
+  },
+  "source_sha256": {
+    "src/aigen_join_grid.c": "35394d29e92e2299b5d0da8d34c58ea4ecac7daa3eb2a4745b65df8421f28cb0",
+    "src/aigen_join_codegen.c": "1722ab14e0159e9632f832a5ea5a4c25c3244abf98926a8097276c928f3c04d7"
+  },
+  "inputs_sha256": {
+    "ClearBarrier.tla": "25affd5302b5dd30dbc4c6eb930342bd563e0cb9838c5c8fb2c0f775e23c253c",
+    "CountPhase.tla": "822fe5856ede8b17589e01ef2d24f0b6d91a1c76a04d34f959c8ec312ea28c2f",
+    "ClearBarrier-mutation.cfg": "9157d326c9c310b8bc4092e33eb917031377274713eedc644df964ec082e1305",
+    "barrier-scope.json": "3d9a98baa533d78a0f9109cf99ebfd5639ea6a33f1c63f2c65acdac66e9b8e6a"
+  },
+  "tools": {
+    "tlc_release": "1.7.4",
+    "tlc_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "python": "3.14.3 (main, Mar 24 2026, 22:50:36) [Clang 22.1.1 ]",
+    "python_runtime": "local/.local/share/uv/python/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14",
+    "java": "openjdk version \"17.0.6\" 2023-01-17\nOpenJDK Runtime Environment (ByteOpenJDK) (build 17.0.6+10)\nOpenJDK 64-Bit Server VM (ByteOpenJDK) (build 17.0.6+10, mixed mode, sharing)",
+    "graphviz": "dot - graphviz version 2.40.1 (20161225.0304)",
+    "runner_sha256": "caef8da475a02b1f964765fa510a678157410a30f039b84a9c099bb77d104e29",
+    "graph_converter_sha256": "31cb5b65bc4ed525218252cb2618f478cc45d17240fef51d9b7446441895ca03",
+    "graph_parser_sha256": "fb28f7df3f31f71bbb29467fbd195e25c68f2b15c88f7efa2ca6c61c5e88de59",
+    "pygraphviz": "2.0.4",
+    "graphviz_binding_sha256": "6e2960a04a405ee1d70982f82019d0e466eb5d093f21cdba72e703740fc1a346"
+  },
+  "command": [
+    "java",
+    "-Xmx1g",
+    "-XX:+UseParallelGC",
+    "-Djava.io.tmpdir=./formal/clearbarrier-mutation-v2",
+    "-cp",
+    "local/.cache/flowkit/tlc/1.7.4/tla2tools.jar",
+    "tlc2.TLC",
+    "-tool",
+    "-workers",
+    "1",
+    "-seed",
+    "1",
+    "-fp",
+    "0",
+    "-metadir",
+    "./formal/clearbarrier-mutation-v2/states",
+    "-dump",
+    "dot,actionlabels",
+    "./formal/clearbarrier-mutation-v2/states.dot",
+    "-config",
+    "./formal/clearbarrier-mutation-v2/input/ClearBarrier-mutation.cfg",
+    "./formal/clearbarrier-mutation-v2/input/ClearBarrier.tla"
+  ],
+  "result": {
+    "status": "counterexample",
+    "returncode": 12,
+    "timed_out": false,
+    "message_frames_complete": true,
+    "errors": [
+      "Invariant ClearAfterProbe is violated.",
+      "The behavior up to this point is:"
+    ],
+    "violated_invariant": "Invariant ClearAfterProbe is violated.",
+    "states_generated": 4,
+    "distinct_states": 4,
+    "states_left": 1,
+    "trace_states": 3
+  },
+  "graph": {
+    "nodes": 4,
+    "edges": 3,
+    "complete": false,
+    "text_and_mermaid": true,
+    "note": "Above 500 states only the full DOT and JSON are emitted. No projection."
+  },
+  "finished_at": "2026-12-17T12:07:31.363916+00:00",
+  "host": {
+    "hostname": "benchmark-host",
+    "purpose": "local model verification",
+    "platform": "x86_64",
+    "logical_cpus": 64,
+    "kernel": "5.15.198.bsk.1-amd64"
+  },
+  "engine_config": {
+    "model": "ClearBarrier",
+    "tlc": "1.7.4",
+    "scope": "Local finite model check, separate from the physical benchmark host"
+  }
+}

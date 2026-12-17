@@ -1,0 +1,31 @@
+TLC safety counterexample (BFS, one worker):
+
+[1] Initial predicate
+/\ counted = {}
+/\ probed = {}
+/\ table = {}
+/\ matched = {}
+/\ cleared = FALSE
+/\ built = {}
+
+    |
+    | Build line 9, col 13 to line 11, col 62 of module ClearBarrier
+    v
+[2] Build line 9, col 13 to line 11, col 62 of module ClearBarrier
+/\ counted = {}
+/\ probed = {}
+/\ table = {0}
+/\ matched = {}
+/\ cleared = FALSE
+/\ built = {0}
+
+    |
+    | BuildCount line 12, col 18 to line 16, col 56 of module ClearBarrier
+    v
+[3] BuildCount line 12, col 18 to line 16, col 56 of module ClearBarrier
+/\ counted = {0}
+/\ probed = {}
+/\ table = {}
+/\ matched = {}
+/\ cleared = TRUE
+/\ built = {0}

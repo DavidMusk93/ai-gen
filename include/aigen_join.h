@@ -77,6 +77,11 @@ typedef struct {
   /* Experimental single-pass build: 16 local buckets of 8 keys and original
    * rows, drained on full and at EOF. Requires slot-range ownership. */
   int buffered_build;
+  /* Opt-in split-phase contract: build-only calls with no clear request skip
+   * the table count and report groups_seen = 0. Probe, count-only, full and
+   * explicit-clear calls retain the count. 1 gates each count iteration; 2 gates
+   * once at the count entry. Default preserves legacy behavior. */
+  int defer_build_count;
   /* Diagnostic only: stop after the first slot instead of walking the chain. It
    * measures how much of the probe is the chain walk (and therefore how much a
    * wider probe vector could win); results are wrong by construction. */

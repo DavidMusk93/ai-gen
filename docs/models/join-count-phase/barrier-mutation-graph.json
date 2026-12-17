@@ -1,0 +1,46 @@
+{
+  "complete": false,
+  "nodes": [
+    {
+      "id": "S0",
+      "fingerprint": "6170391523685679639",
+      "initial": true,
+      "state": "/\\ counted = {}\n/\\ probed = {}\n/\\ table = {}\n/\\ matched = {}\n/\\ cleared = FALSE\n/\\ built = {}"
+    },
+    {
+      "id": "S1",
+      "fingerprint": "-2569438767223003286",
+      "initial": false,
+      "state": "/\\ counted = {}\n/\\ probed = {}\n/\\ table = {0}\n/\\ matched = {}\n/\\ cleared = FALSE\n/\\ built = {0}"
+    },
+    {
+      "id": "S2",
+      "fingerprint": "-2523030435652667960",
+      "initial": false,
+      "state": "/\\ counted = {}\n/\\ probed = {}\n/\\ table = {1}\n/\\ matched = {}\n/\\ cleared = FALSE\n/\\ built = {1}"
+    },
+    {
+      "id": "S3",
+      "fingerprint": "4202109107961293267",
+      "initial": false,
+      "state": "/\\ counted = {0}\n/\\ probed = {}\n/\\ table = {}\n/\\ matched = {}\n/\\ cleared = TRUE\n/\\ built = {0}"
+    }
+  ],
+  "edges": [
+    {
+      "from": "S0",
+      "to": "S1",
+      "action": "Build"
+    },
+    {
+      "from": "S0",
+      "to": "S2",
+      "action": "Build"
+    },
+    {
+      "from": "S1",
+      "to": "S3",
+      "action": "BuildCount"
+    }
+  ]
+}

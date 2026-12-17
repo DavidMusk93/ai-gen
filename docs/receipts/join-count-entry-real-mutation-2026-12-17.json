@@ -1,0 +1,25 @@
+{
+  "source_sha256": "b3434afef805a8b90eec9986cb887d93ec02764cba31c6cb17731a8463f062d7",
+  "mutated_source_sha256": "2fa74e730f72cbc88abaa300bf73e4b71baf0fe8c42706e9faadb07a70183c33",
+  "mutation": "Ignore clear requests in both count gate shapes",
+  "command": "AIGEN_GATE_DEFER_COUNT=2 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 test_join_kernel",
+  "failed_cases": 12,
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "mutation_exit": 1,
+  "correct_exit": 0,
+  "engine_config": {
+    "jitkit": "9546554",
+    "llvm": "14.0.6"
+  }
+}

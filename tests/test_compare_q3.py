@@ -29,6 +29,16 @@ class ComparisonGuards(unittest.TestCase):
         self.assertEqual(stats["median_ratio"], 0.5)
         self.assertAlmostEqual(stats["aigen_relative_mad"], 1 / 3)
 
+    def test_old_or_failed_timed_protocol_cannot_be_compared(self):
+        valid = {"exact": True, "timed_protocol_verified": True, "median_ns": 10}
+        compare.verify_grid_entry(valid)
+        for field, value in (("exact", False), ("timed_protocol_verified", False),
+                             ("median_ns", 0)):
+            with self.assertRaises(ValueError):
+                compare.verify_grid_entry(dict(valid, **{field: value}))
+        with self.assertRaises(ValueError):
+            compare.verify_grid_entry({"exact": True, "median_ns": 10})
+
 
 if __name__ == "__main__":
     unittest.main()

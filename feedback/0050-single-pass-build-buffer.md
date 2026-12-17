@@ -12,6 +12,12 @@ compat: "Opt-in buffered_build; existing build path and policy retain their cont
 
 ## Summary
 
+Timing correction: 0052 found early shared-table clearing in timed fused arms.
+The historical numbers below are preserved and cannot support correct-query
+performance claims. Model and clear-disabled exactness evidence is separate.
+Use 0053 for requalified counts and DuckDB comparisons; buffer/b8 timings need
+correct-protocol remeasurement.
+
 The new JIT path scans the build once per slot-range owner, filters before
 buffering, and drains 16 buckets of eight keys plus original rows. It has no
 upfront full scatter and no native-wrapper compiler difference. Both full and

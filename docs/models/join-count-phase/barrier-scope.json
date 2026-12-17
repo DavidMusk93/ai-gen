@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "claim": "implementation-model",
+  "subject": "Clear the shared join table only after every probe has joined",
+  "bounds": {"workers": 2, "keys": 2},
+  "properties": ["TypeOK", "ClearAfterProbe", "ProbeExact"],
+  "assumptions": ["Each builder owns one disjoint key", "Probe starts after every builder returns", "Clear has one owner after every probe returns"],
+  "excluded": ["Hash chains", "Aggregate arithmetic", "Read races in legacy group counting", "Cross-window updates to a repeated key", "Unbounded liveness"],
+  "source_files": ["src/aigen_join_grid.c", "src/aigen_join_codegen.c"],
+  "action_mapping": [
+    {"action": "Build", "source": "run_pipeline build calls, then pthread_join barrier"},
+    {"action": "BuildCount", "source": "kernel count path; run_pipeline keeps clear_on_count disabled"},
+    {"action": "Probe", "source": "run_pipeline probe calls, then pthread_join barrier"},
+    {"action": "Clear", "source": "run_candidate invokes one count-only clear after run_pipeline returns"}
+  ],
+  "mutation": "EarlyClear reproduces the old harness enabling clear_on_count during build, violating ClearAfterProbe",
+  "implementation_replay": "The old real JIT grid reports zero timed probe matches at SF1. Re-enabling early clear in the repaired run_candidate fails the pre-clear digest canary and exits one; the correct protocol rerun passes. Timed protocol preflight compares the second run against the oracle-qualified table and checks count-only clear empties the table.",
+  "limits": "Finite barrier safety evidence; real replay and oracle checks required. Original timed fused-clear receipts are not valid correct-query performance evidence."
+}

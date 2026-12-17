@@ -640,6 +640,8 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   plan.compact_counts = narrow;
   const int buffered = getenv("AIGEN_GATE_BUFFER") != NULL && workers > 1 && !epoch;
   plan.buffered_build = buffered;
+  const char *defer_count = getenv("AIGEN_GATE_DEFER_COUNT");
+  plan.defer_build_count = defer_count != NULL ? atoi(defer_count) : 0;
   plan.batch = getenv("AIGEN_GATE_SLOTS_B8") != NULL ? 8 : 1;
   /* Order-preserving slot: the build file is sorted by key, so slot = key & mask
    * makes the build walk the table in order. Exactness must not depend on it. */
@@ -773,6 +775,19 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
           io.probe_columns[index] =
               aigen_column_bytes(&probe, layout.probe_columns[index]);
         ((void (*)(aigen_join_io *))entry)(&io);
+        {
+          uint64_t occupied = 0;
+          for (index = 0; index < capacity; ++index)
+            occupied += epoch ? epochs[index] == 1 : keys[index] != 0;
+          const uint64_t expected = phase == 0 && plan.defer_build_count
+                                        ? 0 : occupied;
+          if (io.groups_seen != expected) {
+            printf("FAIL phase count: phase=%d got=%llu expected=%llu\n", phase,
+                   (unsigned long long)io.groups_seen,
+                   (unsigned long long)expected);
+            mismatches += 1;
+          }
+        }
       }
     }
   }
@@ -848,7 +863,7 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
     io.table_capacity = capacity;
     io.run_build = 0;
     io.run_probe = 0;
-    io.clear_on_count = 1;
+    io.clear_on_count = 0;
     io.partition_count = 1;
     io.partition_index = 0;
     io.keys = keys;
@@ -859,14 +874,61 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
     io.counts32 = counts32;
     io.carried = carried;
     ((void (*)(aigen_join_io *))entry)(&io);
+    if (io.groups_seen != mine_count) {
+      printf("FAIL count-only: got %llu expected %zu\n",
+             (unsigned long long)io.groups_seen, mine_count);
+      mismatches += 1;
+    }
+    /* A build-only clear request still counts and clears. Empty input keeps
+     * this replay focused on the count gate, with the existing populated table. */
+    io.build_rows = 0;
+    io.run_build = 1;
+    io.clear_on_count = 1;
+    ((void (*)(aigen_join_io *))entry)(&io);
     for (index = 0; index < capacity; ++index)
       if ((epoch ? epochs[index] == 1 : keys[index] != 0) ||
-          (narrow ? counts32[index] != 0 : counts[index] != 0))
+          (narrow ? counts32[index] != 0 : counts[index] != 0) ||
+          sums[index * stride] != 0.0)
         leftover += 1;
     if (io.groups_seen != mine_count || leftover != 0) {
       printf("FAIL fused clear: counted %llu (expected %zu), %u slot(s) left\n",
              (unsigned long long)io.groups_seen, mine_count, leftover);
       mismatches += 1;
+    }
+    /* Full calls also retain count and clear. Seed one occupied slot and use
+     * empty row windows, so only the phase contract changes. */
+    keys[0] = 7;
+    if (epoch)
+      epochs[0] = 1;
+    if (narrow)
+      counts32[0] = 2;
+    else
+      counts[0] = 2;
+    sums[0] = 3.0;
+    io.probe_rows = 0;
+    io.run_probe = 1;
+    io.clear_on_count = 0;
+    ((void (*)(aigen_join_io *))entry)(&io);
+    if (io.groups_seen != 1 || keys[0] != 7 || sums[0] != 3.0)
+      mismatches += 1;
+    io.clear_on_count = 1;
+    ((void (*)(aigen_join_io *))entry)(&io);
+    if (io.groups_seen != 1 || keys[0] != 0 || sums[0] != 0.0 ||
+        (narrow ? counts32[0] != 0 : counts[0] != 0) ||
+        (epoch && epochs[0] != 0))
+      mismatches += 1;
+    if (plan.defer_build_count) {
+      /* A deferred empty build can return without any table buffers. */
+      io.run_probe = 0;
+      io.clear_on_count = 0;
+      io.keys = NULL;
+      io.epochs = NULL;
+      io.counts = NULL;
+      io.counts32 = NULL;
+      io.sums = NULL;
+      ((void (*)(aigen_join_io *))entry)(&io);
+      if (io.groups_seen != 0)
+        mismatches += 1;
     }
   }
 

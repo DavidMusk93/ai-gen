@@ -72,6 +72,11 @@ def main():
         raise SystemExit("auto-plan: margin must be a finite percentage in (0,100]")
     protocol = dict(receipt.get("protocol") or {}, margin_percent=args.margin)
     candidates = receipt["candidates"]
+    if receipt.get("tool") == "aigen_join_grid" and any(
+            c.get("eligible") and (c.get("exact") is not True or
+                                   c.get("timed_protocol_verified") is not True)
+            for c in candidates):
+        raise SystemExit("auto-plan: join timings require exact results and verified timed protocol")
     diagnostic = [c for c in candidates if c.get("diagnostic")]
     eligible = [c for c in candidates if c.get("eligible")]
     unstable = [c for c in candidates

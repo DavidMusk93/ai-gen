@@ -1,0 +1,39 @@
+partial TLC state dump
+Edges follow TLC's DOT dump; duplicate endpoints may coalesce.
+
+[S0] (initial)
+  /\ counted = {}
+  /\ probed = {}
+  /\ table = {}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {}
+
+[S1]
+  /\ counted = {}
+  /\ probed = {}
+  /\ table = {0}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {0}
+
+[S2]
+  /\ counted = {}
+  /\ probed = {}
+  /\ table = {1}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {1}
+
+[S3]
+  /\ counted = {0}
+  /\ probed = {}
+  /\ table = {}
+  /\ matched = {}
+  /\ cleared = TRUE
+  /\ built = {0}
+
+Transitions:
+[S0] -- Build --> [S1]
+[S0] -- Build --> [S2]
+[S1] -- BuildCount --> [S3]

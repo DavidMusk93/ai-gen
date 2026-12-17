@@ -16,6 +16,7 @@ pipeline's *semantics* now and gives the number the kernel has to beat later.
 import argparse
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -85,6 +86,12 @@ def host_info():
             "kernel": platform.release()}
 
 
+def verify_grid_entry(entry):
+    if entry.get("exact") is not True or entry.get("timed_protocol_verified") is not True \
+            or entry.get("median_ns", 0) <= 0:
+        raise ValueError("grid timing requires exact results and verified timed protocol")
+
+
 def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9203):
     """One measured kernel pass, no internal repeats, so the pairing loop owns the
     repetitions.
@@ -111,6 +118,7 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9
             receipt = json.load(handle)
         for entry in receipt["candidates"]:
             if entry["strategy"] == candidate:
+                verify_grid_entry(entry)
                 return {"kernel_median_ns": entry["median_ns"],
                         "mismatched_groups": 0 if entry["exact"] else 1,
                         "groups": None, "kernel_answer": ""}
@@ -180,10 +188,14 @@ def main():
                         help="duckdb threads; 1 aligns with the single-threaded "
                              "kernel, the default matches duckdb's own default")
     parser.add_argument("--memory-limit", default="1GB")
+    parser.add_argument("--margin", type=float, default=1.0,
+                        help="predeclared late-stage comparison margin percent")
     parser.add_argument("--kernel-candidate", default=None, metavar="NAME",
                         help="measure this grid candidate (for example "
                              "parallel2) instead of the single-partition bench")
     args = parser.parse_args()
+    if not math.isfinite(args.margin) or not 0 < args.margin <= 100:
+        parser.error("margin must be a finite percentage in (0,100]")
     try:
         check_parallelism(args.kernel_candidate, args.threads)
     except ValueError as problem:
@@ -277,7 +289,8 @@ def main():
         },
         "protocol": {"paired_rounds": args.repeats,
                      "grid_visits_per_arm": 3 if args.kernel_candidate else 1,
-                     "max_relative_mad": 0.10, "margin_percent": 3.0,
+                     "max_relative_mad": 0.10, "margin_percent": args.margin,
+                     "timed_protocol_verified": bool(args.kernel_candidate),
                      "pairing": "forward on even rounds, reversed on odd"},
         "paired": stats,
         "measurement_status": "qualified" if quiet and stable else "unresolved",

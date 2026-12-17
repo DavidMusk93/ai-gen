@@ -1,0 +1,41 @@
+ai-gen join kernel gates (llvm 14.0.6)
+case partitions=1: 1500 groups exact
+case partitions=2: 1500 groups exact
+case partitions=4: 1500 groups exact
+case batch=1: 1500 groups exact
+case batch=2: 1500 groups exact
+case batch=4: 1500 groups exact
+case batch=8: 1500 groups exact
+case batch=16: 1500 groups exact
+case batch=8 partitions=2: 1500 groups exact
+case batch=8 with run_probe gate: 1500 groups exact
+case private workers=1: 1500 groups exact
+case private workers=2: 1500 groups exact
+case private workers=4: 1500 groups exact
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=1 compact=0 epoch=0: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=1 compact=0 epoch=1: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=1 compact=1 epoch=0: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=1 compact=1 epoch=1: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=2 compact=0 epoch=0: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=2 compact=0 epoch=1: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=2 compact=1 epoch=0: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=2 compact=1 epoch=1: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=4 compact=0 epoch=0: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=4 compact=0 epoch=1: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=4 compact=1 epoch=0: differs from reference
+FAIL fused clear: counted 0 (expected 1500), 1500 slot(s) left
+FAIL slots owners=4 compact=1 epoch=1: differs from reference
+case undersized table: bounded, 1024 groups, mismatch detected
+case per-slice table below the floor: refused by validation
+ai-gen join kernel gates FAILED: 12 case(s)

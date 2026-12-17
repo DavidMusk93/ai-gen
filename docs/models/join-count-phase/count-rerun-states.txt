@@ -1,0 +1,1092 @@
+complete TLC state dump
+Edges follow TLC's DOT dump; duplicate endpoints may coalesce.
+
+[S0] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S1] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S2] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S3] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S4] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S5] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S6] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S7] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S8] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S9] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S10] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S11] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S12] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S13] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S14] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S15] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S16]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S17]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S18]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S19]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S20]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S21]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S22]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S23]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S24]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S25]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S26]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S27]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S28]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "done"
+  /\ build = TRUE
+
+[S29]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S30]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S31]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S32]
+  /\ probe = FALSE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S33]
+  /\ probe = FALSE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S34]
+  /\ probe = TRUE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S35]
+  /\ probe = TRUE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S36]
+  /\ probe = FALSE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S37]
+  /\ probe = FALSE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S38]
+  /\ probe = TRUE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S39]
+  /\ probe = TRUE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S40]
+  /\ probe = FALSE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S41]
+  /\ probe = FALSE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S42]
+  /\ probe = TRUE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S43]
+  /\ probe = TRUE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S44]
+  /\ probe = FALSE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S45]
+  /\ probe = TRUE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S46]
+  /\ probe = TRUE
+  /\ index = 1
+  /\ visits = 1
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S47]
+  /\ probe = FALSE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S48]
+  /\ probe = FALSE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S49]
+  /\ probe = TRUE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S50]
+  /\ probe = TRUE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S51]
+  /\ probe = FALSE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S52]
+  /\ probe = FALSE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S53]
+  /\ probe = TRUE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S54]
+  /\ probe = TRUE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S55]
+  /\ probe = FALSE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S56]
+  /\ probe = FALSE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S57]
+  /\ probe = TRUE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S58]
+  /\ probe = TRUE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S59]
+  /\ probe = FALSE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S60]
+  /\ probe = TRUE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S61]
+  /\ probe = TRUE
+  /\ index = 2
+  /\ visits = 2
+  /\ seen = 1
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S62]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S63]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S64]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S65]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S66]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S67]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S68]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S69]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S70]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S71]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S72]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S73]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S74]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S75]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S76]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S77]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "done"
+  /\ build = FALSE
+
+[S78]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {}
+  /\ phase = "done"
+  /\ build = FALSE
+
+[S79]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "done"
+  /\ build = FALSE
+
+[S80]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {}
+  /\ phase = "done"
+  /\ build = FALSE
+
+[S81]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "done"
+  /\ build = TRUE
+
+[S82]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {}
+  /\ phase = "done"
+  /\ build = TRUE
+
+[S83]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "done"
+  /\ build = TRUE
+
+[S84]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {}
+  /\ phase = "done"
+  /\ build = TRUE
+
+[S85]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "done"
+  /\ build = FALSE
+
+[S86]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {}
+  /\ phase = "done"
+  /\ build = FALSE
+
+[S87]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "done"
+  /\ build = FALSE
+
+[S88]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {}
+  /\ phase = "done"
+  /\ build = FALSE
+
+[S89]
+  /\ probe = FALSE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {}
+  /\ phase = "done"
+  /\ build = TRUE
+
+[S90]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "done"
+  /\ build = TRUE
+
+[S91]
+  /\ probe = TRUE
+  /\ index = 3
+  /\ visits = 3
+  /\ seen = 2
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {}
+  /\ phase = "done"
+  /\ build = TRUE
+
+Transitions:
+[S0] -- Gate --> [S16]
+[S1] -- Gate --> [S17]
+[S2] -- Gate --> [S18]
+[S3] -- Gate --> [S19]
+[S4] -- Gate --> [S20]
+[S5] -- Gate --> [S21]
+[S6] -- Gate --> [S22]
+[S7] -- Gate --> [S23]
+[S8] -- Gate --> [S24]
+[S9] -- Gate --> [S25]
+[S10] -- Gate --> [S26]
+[S11] -- Gate --> [S27]
+[S12] -- Gate --> [S28]
+[S13] -- Gate --> [S29]
+[S14] -- Gate --> [S30]
+[S15] -- Gate --> [S31]
+[S16] -- Scan --> [S32]
+[S17] -- Scan --> [S33]
+[S18] -- Scan --> [S34]
+[S19] -- Scan --> [S35]
+[S20] -- Scan --> [S36]
+[S21] -- Scan --> [S37]
+[S22] -- Scan --> [S38]
+[S23] -- Scan --> [S39]
+[S24] -- Scan --> [S40]
+[S25] -- Scan --> [S41]
+[S26] -- Scan --> [S42]
+[S27] -- Scan --> [S43]
+[S29] -- Scan --> [S44]
+[S30] -- Scan --> [S45]
+[S31] -- Scan --> [S46]
+[S32] -- Scan --> [S47]
+[S33] -- Scan --> [S48]
+[S34] -- Scan --> [S49]
+[S35] -- Scan --> [S50]
+[S36] -- Scan --> [S51]
+[S37] -- Scan --> [S52]
+[S38] -- Scan --> [S53]
+[S39] -- Scan --> [S54]
+[S40] -- Scan --> [S55]
+[S41] -- Scan --> [S56]
+[S42] -- Scan --> [S57]
+[S43] -- Scan --> [S58]
+[S44] -- Scan --> [S59]
+[S45] -- Scan --> [S60]
+[S46] -- Scan --> [S61]
+[S47] -- Scan --> [S62]
+[S48] -- Scan --> [S63]
+[S49] -- Scan --> [S64]
+[S50] -- Scan --> [S65]
+[S51] -- Scan --> [S66]
+[S52] -- Scan --> [S67]
+[S53] -- Scan --> [S68]
+[S54] -- Scan --> [S69]
+[S55] -- Scan --> [S70]
+[S56] -- Scan --> [S71]
+[S57] -- Scan --> [S72]
+[S58] -- Scan --> [S73]
+[S59] -- Scan --> [S74]
+[S60] -- Scan --> [S75]
+[S61] -- Scan --> [S76]
+[S62] -- Finish --> [S77]
+[S63] -- Finish --> [S78]
+[S64] -- Finish --> [S79]
+[S65] -- Finish --> [S80]
+[S66] -- Finish --> [S81]
+[S67] -- Finish --> [S82]
+[S68] -- Finish --> [S83]
+[S69] -- Finish --> [S84]
+[S70] -- Finish --> [S85]
+[S71] -- Finish --> [S86]
+[S72] -- Finish --> [S87]
+[S73] -- Finish --> [S88]
+[S74] -- Finish --> [S89]
+[S75] -- Finish --> [S90]
+[S76] -- Finish --> [S91]

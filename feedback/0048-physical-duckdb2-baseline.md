@@ -12,6 +12,12 @@ compat: "Comparison receipts now include versions, host, worker alignment, paire
 
 ## Summary
 
+Timing correction: 0052 found early shared-table clearing in timed fused arms.
+The historical numbers below are preserved and cannot support correct-query
+performance claims. Model and clear-disabled exactness evidence is separate.
+Use 0053 for requalified counts and DuckDB comparisons; buffer/b8 timings need
+correct-protocol remeasurement.
+
 DuckDB **2.0.1** is the latest stable version returned by public PyPI during this
 run, and the installed wheel reports the same version. Measurements use a physical
 Xeon Platinum 8336C, 128 logical CPUs, with both engines bound to cores 16-17 or

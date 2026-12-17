@@ -12,6 +12,12 @@ compat: "Opt-in compact_counts and a separate counts32 ABI pointer; uint64_t rem
 
 ## Summary
 
+Timing correction: 0052 found early shared-table clearing in timed fused arms.
+The historical numbers below are preserved and cannot support correct-query
+performance claims. Model and clear-disabled exactness evidence is separate.
+Use 0053 for requalified counts and DuckDB comparisons; buffer/b8 timings need
+correct-protocol remeasurement.
+
 On the same quiet physical host, 21 alternating paired rounds change only count
 width. Both scales pass the unchanged 3% margin and relMAD <= 0.10.
 `auto_plan.py` carries `shared4_slots_lowhash_c32` forward at both scales. It

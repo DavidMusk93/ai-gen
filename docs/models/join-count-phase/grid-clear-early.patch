@@ -1,0 +1,8 @@
+--- a/src/aigen_join_grid.c
++++ b/src/aigen_join_grid.c
+@@ -247,0 +248,2 @@
++  for (uint32_t worker = 0; worker < candidate->spec.partitions; ++worker)
++    candidate->io[worker].clear_on_count = candidate->clear_after_run;
+@@ -248,0 +251,2 @@
++  for (uint32_t worker = 0; worker < candidate->spec.partitions; ++worker)
++    candidate->io[worker].clear_on_count = 0;

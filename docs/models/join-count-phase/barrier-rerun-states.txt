@@ -1,0 +1,125 @@
+complete TLC state dump
+Edges follow TLC's DOT dump; duplicate endpoints may coalesce.
+
+[S0] (initial)
+  /\ counted = {}
+  /\ probed = {}
+  /\ table = {}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {}
+
+[S1]
+  /\ counted = {}
+  /\ probed = {}
+  /\ table = {0}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {0}
+
+[S2]
+  /\ counted = {}
+  /\ probed = {}
+  /\ table = {1}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {1}
+
+[S3]
+  /\ counted = {0}
+  /\ probed = {}
+  /\ table = {0}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {0}
+
+[S4]
+  /\ counted = {}
+  /\ probed = {}
+  /\ table = {0, 1}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {0, 1}
+
+[S5]
+  /\ counted = {1}
+  /\ probed = {}
+  /\ table = {1}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {1}
+
+[S6]
+  /\ counted = {0}
+  /\ probed = {}
+  /\ table = {0, 1}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {0, 1}
+
+[S7]
+  /\ counted = {1}
+  /\ probed = {}
+  /\ table = {0, 1}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {0, 1}
+
+[S8]
+  /\ counted = {0, 1}
+  /\ probed = {}
+  /\ table = {0, 1}
+  /\ matched = {}
+  /\ cleared = FALSE
+  /\ built = {0, 1}
+
+[S9]
+  /\ counted = {0, 1}
+  /\ probed = {0}
+  /\ table = {0, 1}
+  /\ matched = {0}
+  /\ cleared = FALSE
+  /\ built = {0, 1}
+
+[S10]
+  /\ counted = {0, 1}
+  /\ probed = {1}
+  /\ table = {0, 1}
+  /\ matched = {1}
+  /\ cleared = FALSE
+  /\ built = {0, 1}
+
+[S11]
+  /\ counted = {0, 1}
+  /\ probed = {0, 1}
+  /\ table = {0, 1}
+  /\ matched = {0, 1}
+  /\ cleared = FALSE
+  /\ built = {0, 1}
+
+[S12]
+  /\ counted = {0, 1}
+  /\ probed = {0, 1}
+  /\ table = {}
+  /\ matched = {0, 1}
+  /\ cleared = TRUE
+  /\ built = {0, 1}
+
+Transitions:
+[S0] -- Build --> [S1]
+[S0] -- Build --> [S2]
+[S1] -- BuildCount --> [S3]
+[S1] -- Build --> [S4]
+[S2] -- Build --> [S4]
+[S2] -- BuildCount --> [S5]
+[S3] -- Build --> [S6]
+[S4] -- BuildCount --> [S6]
+[S4] -- BuildCount --> [S7]
+[S5] -- Build --> [S7]
+[S6] -- BuildCount --> [S8]
+[S7] -- BuildCount --> [S8]
+[S8] -- Probe --> [S9]
+[S8] -- Probe --> [S10]
+[S9] -- Probe --> [S11]
+[S10] -- Probe --> [S11]
+[S11] -- Clear --> [S12]

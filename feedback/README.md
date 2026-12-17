@@ -6,6 +6,10 @@ this family -- a `feedback/NNNN-slug.md` file with front-matter and a fixed
 section shape, so a reader can tell at a glance what was decided, on what
 evidence, and what is still open.
 
+Current timing authority: 0052 corrects the shared-table clear protocol and
+withdraws affected historical fused-clear claims. 0053 records correct-protocol
+one-percent optimization rounds and fresh DuckDB 2.0.1 comparisons.
+
 ```text
 ---
 id: "0001"
@@ -27,19 +31,23 @@ deleting it would lose the reason.
 
 A note is the durable record of *why*; the commit message records *what*.
 
-| #                                                 | Title                                                          | Status |
-| ------------------------------------------------- | -------------------------------------------------------------- | ------ |
-| [0001](0001-milestone-one.md)                     | Milestone one: TPC-H Q1 from a plan                            | done   |
-| [0002](0002-autonomy-loop.md)                     | The autonomy loop                                              | done   |
-| [0003](0003-masked-simd-and-tolerance.md)         | masked_simd measured; exactness gate corrected                 | done   |
-| [0004](0004-prefilter-and-cost-split.md)          | prefilter rejected; the cost split                             | done   |
-| [0005](0005-vec4-and-margin-rule.md)              | vec4: the cost split named the bottleneck                      | done   |
-| [0006](0006-per-plan-decisions-and-plan-space.md) | Decisions are per plan                                         | done   |
-| [0007](0007-open-domain-and-the-moat.md)          | Open domain; the closed domain is not the moat                 | done   |
-| [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4; domain cost +-4%                                    | done   |
-| [0009](0009-block-pruning-and-layout.md)          | Block pruning pays on clustered data only                      | done   |
-| [0010](0010-local-partial-stage.md)               | A second operator stage: block-local accumulation              | done   |
-| [0011](0011-join-pipeline.md)                     | The join pipeline as a reference                               | done   |
-| [0012](0012-join-kernel.md)                       | The join kernel exists and is exact; at SF1 it loses to DuckDB | done   |
-| [0048](0048-physical-duckdb2-baseline.md)         | Physical-host baseline against DuckDB 2.0.1                    | done   |
-| [0049](0049-compact-counts-physical.md)           | Compact counts pass both physical-host scales                  | done   |
+| #                                                 | Title                                                             | Status |
+| ------------------------------------------------- | ----------------------------------------------------------------- | ------ |
+| [0001](0001-milestone-one.md)                     | Milestone one: TPC-H Q1 from a plan                               | done   |
+| [0002](0002-autonomy-loop.md)                     | The autonomy loop                                                 | done   |
+| [0003](0003-masked-simd-and-tolerance.md)         | masked_simd measured; exactness gate corrected                    | done   |
+| [0004](0004-prefilter-and-cost-split.md)          | prefilter rejected; the cost split                                | done   |
+| [0005](0005-vec4-and-margin-rule.md)              | vec4: the cost split named the bottleneck                         | done   |
+| [0006](0006-per-plan-decisions-and-plan-space.md) | Decisions are per plan                                            | done   |
+| [0007](0007-open-domain-and-the-moat.md)          | Open domain; the closed domain is not the moat                    | done   |
+| [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4; domain cost +-4%                                       | done   |
+| [0009](0009-block-pruning-and-layout.md)          | Block pruning pays on clustered data only                         | done   |
+| [0010](0010-local-partial-stage.md)               | A second operator stage: block-local accumulation                 | done   |
+| [0011](0011-join-pipeline.md)                     | The join pipeline as a reference                                  | done   |
+| [0012](0012-join-kernel.md)                       | The join kernel exists and is exact; at SF1 it loses to DuckDB    | done   |
+| [0048](0048-physical-duckdb2-baseline.md)         | Physical-host baseline against DuckDB 2.0.1                       | done   |
+| [0049](0049-compact-counts-physical.md)           | Compact counts pass both physical-host scales                     | done   |
+| [0050](0050-single-pass-build-buffer.md)          | Buffered build correctness; historical timing needs remeasurement | done   |
+| [0051](0051-late-stage-margin-and-batch.md)       | One-percent floor; historical b8 timing needs remeasurement       | done   |
+| [0052](0052-timed-clear-protocol.md)              | Correct the timed clear barrier and withdraw affected claims      | done   |
+| [0053](0053-count-entry-late-stage.md)            | Count entry gains and corrected DuckDB 2.0.1 comparisons          | done   |

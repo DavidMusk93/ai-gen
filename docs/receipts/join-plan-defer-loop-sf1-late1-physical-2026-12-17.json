@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "join-grid-defer-loop-sf1-late1-physical-2026-12-17.json",
+  "rows": 1500000,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 1,
+    "clear_protocol": "one count-only clear after build and probe barriers",
+    "max_relative_mad": 0.1,
+    "samples_order": "chronological",
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": [
+    "q3/shared4_slots_lowhash_c32/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q3",
+      "carried_forward": "q3/shared4_slots_lowhash_c32/O3",
+      "median_ns": 28230993,
+      "relative_mad": 0.004,
+      "lead_over_next_strategy_percent": 5.36,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q3/shared4_slots_lowhash_c32/O3",
+          "median_ns": 28230993
+        },
+        {
+          "candidate": "q3/shared4_slots_lowhash_c32_defer/O3",
+          "median_ns": 29743079
+        }
+      ],
+      "dropped": []
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "domain_split": [],
+  "gaps": [
+    {
+      "strategy": "local_partial_vec4",
+      "note": "the block-local stage accumulates scalar; combining it with the vector accumulator is the only candidate that attacks both measured terms at once"
+    },
+    {
+      "strategy": "prefilter_vec4",
+      "note": "the compaction strategy still accumulates scalar in its second pass; q6's winner is prefilter, so giving it vec4 is the same lever applied once more"
+    },
+    {
+      "strategy": "parallel_join",
+      "note": "partitioned per-thread tables: the codegen supports key partitioning, the thread harness and the merge are the missing pieces -- the structural lever a parallel engine uses"
+    },
+    {
+      "strategy": "vector_probe",
+      "note": "8-16 probe rows per iteration with their slots resolved together, which is the memory-level parallelism a single lookahead cannot produce"
+    }
+  ],
+  "next": {
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt.json> --rounds 15 --only q3:shared4_slots_lowhash_c32:3,q3:shared4_slots_lowhash_c32_defer:3",
+    "reason": "confirm each plan's carried-forward strategy"
+  },
+  "decision_trail": [
+    "2 candidates measured, 2 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+    "1 of 1 plans resolved",
+    "kept 2 candidates within 10% of their plan's winner",
+    "dropped 0 as dominated",
+    "retry 0, unresolved 0"
+  ],
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64",
+    "load1_samples": [
+      3.3427734375,
+      3.4755859375
+    ],
+    "quiet": true,
+    "affinity_utilization_observations": {
+      "before": {
+        "load1": 3.3427734375,
+        "affinity_busy_percent": {
+          "cpu16": 0.0,
+          "cpu17": 0.0,
+          "cpu18": 0.0,
+          "cpu19": 0.0
+        },
+        "quiet": true
+      },
+      "after": {
+        "load1": 3.4755859375,
+        "affinity_busy_percent": {
+          "cpu16": 0.0,
+          "cpu17": 0.0,
+          "cpu18": 0.0,
+          "cpu19": 0.0
+        },
+        "quiet": true
+      },
+      "command": [
+        "taskset",
+        "-c",
+        "16-19",
+        "./build/aigen_join_bench",
+        ".tmp/ord_sf1.aigen",
+        ".tmp/li_sf1j.aigen",
+        "--capacity",
+        "2097152"
+      ]
+    },
+    "quiet_rule": "load1 below half of logical CPUs, selected cores below ten percent busy in one-second observations before/after, no overlapping task benchmark"
+  },
+  "engine_config": {
+    "aigen": "8d03692 + count phase and clear protocol",
+    "jitkit": "9546554",
+    "compiler": "gcc 12.2.0",
+    "llvm": "14.0.6",
+    "cflags": "-O2 -g -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror",
+    "jit_opt_level": 3,
+    "duckdb_version": "2.0.1",
+    "aigen_binary_sha256": "51dab2469352cf4946ac5f1efa3c30071b61d205c7d28f1c54c675fd52c7cfda",
+    "lane_sha256": "eb444db79283a746ab8876ccb9e2bba583ca59709d41753606349f97b156ae02",
+    "capacity": 2097152,
+    "workers": 4,
+    "source_sha256": {
+      "include/aigen_join.h": "63be4e471fcd58d9034b0802caa4e52dde6996f6e36ad8945a5946ca58150d51",
+      "src/aigen_join.c": "318963b8fc1b4e6a5491acbbc887d72c5e9141bcbb97fd69172d818d9c27ee1e",
+      "src/aigen_join_codegen.c": "1722ab14e0159e9632f832a5ea5a4c25c3244abf98926a8097276c928f3c04d7",
+      "src/aigen_join_grid.c": "b68301493e40b227513715776733de44c947cbb82422a05e4c16942d36d15342",
+      "scripts/auto_plan.py": "98bbef5c29753f8e1ddd7bc4fee8281ca0efee53db32b9f039438ac5a48c9dda",
+      "scripts/compare_q3.py": "6e85fa38233bc1ca108646abc459f98221f77314e8c85f0309e928786b04dba0"
+    }
+  }
+}

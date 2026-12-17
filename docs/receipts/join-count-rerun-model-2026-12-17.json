@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-17T12:02:34.091135+00:00",
+  "claim_boundary": "Finite model/config only. Scope properties are author-declared; the archived config selects TLC checks. Source alignment and replay are separate gates.",
+  "scope": {
+    "schema_version": 1,
+    "claim": "design-only",
+    "subject": "Defer unused build-only group counts while preserving explicit clear and all other count modes",
+    "bounds": {
+      "slots": 3,
+      "occupied_slots": 2,
+      "flag_combinations": 16
+    },
+    "properties": [
+      "TypeOK",
+      "ClearHonored",
+      "CountMatches",
+      "NoDeferredReads",
+      "TablePreserved"
+    ],
+    "assumptions": [
+      "Build and probe finish before this instance's count gate",
+      "Flag values remain stable during a call",
+      "Clear callers own every slot they clear"
+    ],
+    "excluded": [
+      "Build and probe algorithm",
+      "Concurrent foreign-slot access by the legacy count path",
+      "Hash chains",
+      "Floating-point aggregation",
+      "Unbounded liveness"
+    ],
+    "source_files": [
+      "include/aigen_join.h",
+      "src/aigen_join_codegen.c",
+      "src/aigen_join_grid.c",
+      "tests/test_join_kernel.c"
+    ],
+    "action_mapping": [
+      {
+        "action": "Gate",
+        "source": "count_groups decides whether the count loop may visit slots"
+      },
+      {
+        "action": "Scan",
+        "source": "count_body reads occupancy and count.clear clears keys, counts, sums and epochs"
+      },
+      {
+        "action": "Finish",
+        "source": "finish writes seen into io.groups_seen; deferred build-only calls report zero"
+      }
+    ],
+    "implementation_replay": "Pending implementation: run_slots will check build-only, probe-only, count-only, explicit clear and a full call with clear using both count widths and epoch modes.",
+    "mutation": "IgnoreClear removes clear from the phase gate; ClearHonored must fail on a build-only clear call",
+    "limits": "Finite phase-selection design evidence; exact source alignment and real-kernel mutation are separate gates. The grid consumes group tables after probe, never the deferred build-only groups_seen."
+  },
+  "repo": ".",
+  "git": {
+    "head": "8d03692d9187deccbf8310e86d0837f07b637e99",
+    "dirty_status": "?? docs/models/join-count-phase/"
+  },
+  "source_sha256": {
+    "include/aigen_join.h": "87af7e67412ddd299e404ee26ef38a1bf7f39a76b32a25f3f108b8f14a23868d",
+    "src/aigen_join_codegen.c": "1593d1f0570c5a87b74b78b392227e28ac7bf45c11d3e924c8a351989792e326",
+    "src/aigen_join_grid.c": "9af58ee305a464ef5279fe0829cef3530dbe6c98f8c25734cedabcaba5866755",
+    "tests/test_join_kernel.c": "76b6b2cc6b38966a8b6aa33af05954ff23caa7329340b35131d50e3195531d19"
+  },
+  "inputs_sha256": {
+    "CountPhase.tla": "822fe5856ede8b17589e01ef2d24f0b6d91a1c76a04d34f959c8ec312ea28c2f",
+    "CountPhase.cfg": "afe42f8727708073dc97d77372169f2078df72a893df1f9c03bdf2aff09cedc7",
+    "scope.json": "dbe4cbbbbf69995109a38803cec5d86dae2a651d75ef1ad342f5817d23fea919"
+  },
+  "tools": {
+    "tlc_release": "1.7.4",
+    "tlc_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "python": "3.14.3 (main, Mar 24 2026, 22:50:36) [Clang 22.1.1 ]",
+    "python_runtime": "local/.local/share/uv/python/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14",
+    "java": "openjdk version \"17.0.6\" 2023-01-17\nOpenJDK Runtime Environment (ByteOpenJDK) (build 17.0.6+10)\nOpenJDK 64-Bit Server VM (ByteOpenJDK) (build 17.0.6+10, mixed mode, sharing)",
+    "graphviz": "dot - graphviz version 2.40.1 (20161225.0304)",
+    "runner_sha256": "caef8da475a02b1f964765fa510a678157410a30f039b84a9c099bb77d104e29",
+    "graph_converter_sha256": "31cb5b65bc4ed525218252cb2618f478cc45d17240fef51d9b7446441895ca03",
+    "graph_parser_sha256": "fb28f7df3f31f71bbb29467fbd195e25c68f2b15c88f7efa2ca6c61c5e88de59",
+    "pygraphviz": "2.0.4",
+    "graphviz_binding_sha256": "6e2960a04a405ee1d70982f82019d0e466eb5d093f21cdba72e703740fc1a346"
+  },
+  "command": [
+    "java",
+    "-Xmx1g",
+    "-XX:+UseParallelGC",
+    "-Djava.io.tmpdir=./formal/countphase-design-rerun-v1",
+    "-cp",
+    "local/.cache/flowkit/tlc/1.7.4/tla2tools.jar",
+    "tlc2.TLC",
+    "-tool",
+    "-workers",
+    "1",
+    "-seed",
+    "1",
+    "-fp",
+    "0",
+    "-metadir",
+    "./formal/countphase-design-rerun-v1/states",
+    "-dump",
+    "dot,actionlabels",
+    "./formal/countphase-design-rerun-v1/states.dot",
+    "-config",
+    "./formal/countphase-design-rerun-v1/input/CountPhase.cfg",
+    "./formal/countphase-design-rerun-v1/input/CountPhase.tla"
+  ],
+  "result": {
+    "status": "pass",
+    "returncode": 0,
+    "timed_out": false,
+    "message_frames_complete": true,
+    "errors": [],
+    "violated_invariant": null,
+    "states_generated": 92,
+    "distinct_states": 92,
+    "states_left": 0
+  },
+  "graph": {
+    "nodes": 92,
+    "edges": 76,
+    "complete": true,
+    "text_and_mermaid": true,
+    "note": "Above 500 states only the full DOT and JSON are emitted. No projection."
+  },
+  "finished_at": "2026-12-17T12:02:35.658858+00:00",
+  "host": {
+    "hostname": "benchmark-host",
+    "purpose": "local model verification",
+    "platform": "x86_64",
+    "logical_cpus": 64,
+    "kernel": "5.15.198.bsk.1-amd64"
+  },
+  "engine_config": {
+    "model": "CountPhase",
+    "tlc": "1.7.4",
+    "scope": "Local finite model check, separate from the physical benchmark host"
+  }
+}

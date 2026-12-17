@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "query": "q3",
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64",
+    "load1_samples": [
+      3.8359375,
+      3.8359375,
+      3.92919921875,
+      3.92919921875,
+      3.92919921875,
+      4.01513671875,
+      4.01513671875,
+      4.01513671875,
+      4.09423828125,
+      4.09423828125,
+      4.09423828125,
+      4.1669921875
+    ],
+    "quiet": true
+  },
+  "engine_config": {
+    "duckdb_version": "2.0.1",
+    "aigen_binary_sha256": "3ef68330e4bda6ee255505f8d869e0a900b13d1b5f882dd2d7ae3a2a6f39a186",
+    "kernel_candidate": "shared4_slots_lowhash_c32_defer_entry",
+    "aigen_workers": 4,
+    "duckdb_threads": 4,
+    "capacity": 4194304,
+    "cutoff_days": 9203,
+    "memory_limit": "1GB",
+    "preserve_insertion_order": false,
+    "jitkit": "9546554",
+    "llvm": "14.0.6",
+    "compiler": "gcc 12.2.0",
+    "jit_opt_level": 3,
+    "source_sha256": {
+      "include/aigen_join.h": "b72bb353f56003de6fdd9206d63b1c1138adab521e85ccda48c5678830d37f60",
+      "src/aigen_join.c": "318963b8fc1b4e6a5491acbbc887d72c5e9141bcbb97fd69172d818d9c27ee1e",
+      "src/aigen_join_codegen.c": "b3434afef805a8b90eec9986cb887d93ec02764cba31c6cb17731a8463f062d7",
+      "src/aigen_join_grid.c": "7a99cd64a93c408c4bf59950954713a827b677c8908b85a5341281e43cb1ec02",
+      "scripts/auto_plan.py": "98bbef5c29753f8e1ddd7bc4fee8281ca0efee53db32b9f039438ac5a48c9dda",
+      "scripts/compare_q3.py": "6a0708c69b681153e1ee8c99a5e0c7bc1732541b86cc82edfce5d132732a4883"
+    },
+    "lane_sha256": "eb444db79283a746ab8876ccb9e2bba583ca59709d41753606349f97b156ae02"
+  },
+  "protocol": {
+    "paired_rounds": 11,
+    "grid_visits_per_arm": 3,
+    "max_relative_mad": 0.1,
+    "margin_percent": 1.0,
+    "timed_protocol_verified": true,
+    "pairing": "forward on even rounds, reversed on odd"
+  },
+  "paired": {
+    "ratios": [
+      0.9014210443227004,
+      0.9619928429520613,
+      0.9413579849733249,
+      0.9635956061088908,
+      0.8868745309919731,
+      0.9931513024423869,
+      1.0109092563161814,
+      0.9979955976224396,
+      0.9964165489677541,
+      0.9896386989833007,
+      0.9629005393573248
+    ],
+    "median_ratio": 0.9635956061088908,
+    "aigen_wins": 10,
+    "aigen_relative_mad": 0.003957784428759908,
+    "duckdb_relative_mad": 0.02810029554387021
+  },
+  "measurement_status": "qualified",
+  "datasets": {
+    "orders": "ord_sf2.aigen",
+    "lineitem": "li_sf2j.aigen"
+  },
+  "aigen": {
+    "arm": "kernel",
+    "median_ns": 55276381,
+    "samples_ns": [
+      55020999,
+      55276381,
+      55521839,
+      55219037,
+      55057609,
+      55189400,
+      55249262,
+      55583270,
+      55560401,
+      56197734,
+      55428112
+    ],
+    "reference_median_ns": null,
+    "groups": null,
+    "joined_rows": null,
+    "digest": null,
+    "mismatched_groups": 0,
+    "object_bytes": null
+  },
+  "duckdb": {
+    "version": "2.0.1",
+    "median_ns": 57305198,
+    "samples_ns": [
+      61038068,
+      57460283,
+      58980579,
+      57305198,
+      62080494,
+      55569982,
+      54653038,
+      55694905,
+      55760215,
+      56786112,
+      57563694
+    ],
+    "threads": 4,
+    "memory_limit": "1GB"
+  },
+  "aigen_over_duckdb": 0.9645962832202412,
+  "mismatches": [],
+  "answer_checked_against_duckdb": false,
+  "boundary": [
+    "both sides exclude file parsing: parquet is loaded into duckdb tables and our side mmaps its columnar files before timing",
+    "our arm includes clearing the hash table each run; so does duckdb",
+    "our arm is the grid candidate shared4_slots_lowhash_c32_defer_entry with 4 slot-range owners; duckdb is run with threads=4, so both arms execute with the same parallelism",
+    "the kernel arm's exactness is checked against the plan oracle, not against duckdb: the grid compares every group and the top-10 answer is compared here only for the single-partition bench"
+  ]
+}

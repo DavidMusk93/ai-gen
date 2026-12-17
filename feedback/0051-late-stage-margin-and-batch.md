@@ -12,6 +12,12 @@ compat: "Existing receipts keep their margin; legacy receipts default to three p
 
 ## Summary
 
+Timing correction: 0052 found early shared-table clearing in timed fused arms.
+The historical numbers below are preserved and cannot support correct-query
+performance claims. Model and clear-disabled exactness evidence is separate.
+Use 0053 for requalified counts and DuckDB comparisons; buffer/b8 timings need
+correct-protocol remeasurement.
+
 The user lowered the late-stage requirement because a repeatable 1% improvement
 can be valuable after larger gains are exhausted. New runs set
 `JOIN_GRID_MARGIN=1` before measurement. The grid records that margin;

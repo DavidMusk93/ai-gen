@@ -10,7 +10,7 @@ SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "auto_plan.py
 
 
 class MarginContract(unittest.TestCase):
-    def plan(self, margin=None, override=None):
+    def plan(self, margin=None, override=None, grid=False, verified=None):
         with tempfile.TemporaryDirectory() as directory:
             receipt = pathlib.Path(directory) / "receipt.json"
             output = pathlib.Path(directory) / "plan.json"
@@ -22,6 +22,12 @@ class MarginContract(unittest.TestCase):
                                                   ("control", 1015, 10))]}
             if margin is not None:
                 value["protocol"] = {"margin_percent": margin}
+            if grid:
+                value["tool"] = "aigen_join_grid"
+                for candidate in value["candidates"]:
+                    candidate["exact"] = True
+                    if verified is not None:
+                        candidate["timed_protocol_verified"] = verified
             receipt.write_text(json.dumps(value))
             command = [sys.executable, str(SCRIPT), "--receipt", str(receipt),
                        "--out", str(output)]
@@ -49,6 +55,16 @@ class MarginContract(unittest.TestCase):
             result, plan = self.plan(margin)
             self.assertNotEqual(result.returncode, 0)
             self.assertIsNone(plan)
+
+    def test_unverified_join_timing_is_refused(self):
+        for verified in (None, False):
+            result, plan = self.plan(1, grid=True, verified=verified)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(plan)
+            self.assertIn("verified timed protocol", result.stderr)
+        result, plan = self.plan(1, grid=True, verified=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(plan["per_plan"][0]["resolved"])
 
 
 if __name__ == "__main__":

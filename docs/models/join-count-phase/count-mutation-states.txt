@@ -1,0 +1,348 @@
+partial TLC state dump
+Edges follow TLC's DOT dump; duplicate endpoints may coalesce.
+
+[S0] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S1] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S2] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S3] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S4] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S5] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S6] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S7] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S8] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S9] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S10] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S11] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = FALSE
+
+[S12] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S13] (initial)
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S14] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S15] (initial)
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "gate"
+  /\ build = TRUE
+
+[S16]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S17]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S18]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S19]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S20]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S21]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S22]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S23]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = FALSE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = TRUE
+
+[S24]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S25]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S26]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S27]
+  /\ probe = TRUE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "scan"
+  /\ build = FALSE
+
+[S28]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = FALSE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "done"
+  /\ build = TRUE
+
+[S29]
+  /\ probe = FALSE
+  /\ index = 0
+  /\ visits = 0
+  /\ seen = 0
+  /\ clear = TRUE
+  /\ defer = TRUE
+  /\ table = {0, 2}
+  /\ phase = "done"
+  /\ build = TRUE
+
+Transitions:
+[S0] -- Gate --> [S16]
+[S1] -- Gate --> [S17]
+[S2] -- Gate --> [S18]
+[S3] -- Gate --> [S19]
+[S4] -- Gate --> [S20]
+[S5] -- Gate --> [S21]
+[S6] -- Gate --> [S22]
+[S7] -- Gate --> [S23]
+[S8] -- Gate --> [S24]
+[S9] -- Gate --> [S25]
+[S10] -- Gate --> [S26]
+[S11] -- Gate --> [S27]
+[S12] -- Gate --> [S28]
+[S13] -- Gate --> [S29]

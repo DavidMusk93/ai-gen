@@ -1,0 +1,26 @@
+TLC safety counterexample (BFS, one worker):
+
+[1] Initial predicate
+/\ probe = FALSE
+/\ index = 0
+/\ visits = 0
+/\ seen = 0
+/\ clear = TRUE
+/\ defer = TRUE
+/\ table = {0, 2}
+/\ phase = "gate"
+/\ build = TRUE
+
+    |
+    | Gate line 13, col 9 to line 16, col 79 of module CountPhase
+    v
+[2] Gate line 13, col 9 to line 16, col 79 of module CountPhase
+/\ probe = FALSE
+/\ index = 0
+/\ visits = 0
+/\ seen = 0
+/\ clear = TRUE
+/\ defer = TRUE
+/\ table = {0, 2}
+/\ phase = "done"
+/\ build = TRUE

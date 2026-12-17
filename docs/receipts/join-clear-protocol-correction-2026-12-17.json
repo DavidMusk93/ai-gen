@@ -1,0 +1,208 @@
+{
+  "schema": 1,
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "engine_config": {
+    "source_sha256": {
+      "include/aigen_join.h": "b72bb353f56003de6fdd9206d63b1c1138adab521e85ccda48c5678830d37f60",
+      "src/aigen_join.c": "318963b8fc1b4e6a5491acbbc887d72c5e9141bcbb97fd69172d818d9c27ee1e",
+      "src/aigen_join_codegen.c": "b3434afef805a8b90eec9986cb887d93ec02764cba31c6cb17731a8463f062d7",
+      "src/aigen_join_grid.c": "7a99cd64a93c408c4bf59950954713a827b677c8908b85a5341281e43cb1ec02",
+      "scripts/auto_plan.py": "98bbef5c29753f8e1ddd7bc4fee8281ca0efee53db32b9f039438ac5a48c9dda",
+      "scripts/compare_q3.py": "6a0708c69b681153e1ee8c99a5e0c7bc1732541b86cc82edfce5d132732a4883"
+    }
+  },
+  "trigger": "clear_on_count was enabled for build and probe workers; the timed table was cleared before probing",
+  "real_replay": "SF1 old real JIT grid: total timed probe matches zero",
+  "correction": "Keep clear disabled in workers, join both phases, then one count-only clear; replay timed pre-clear digest and clear completion before timing",
+  "historical_receipts_preserved": true,
+  "affected_receipts": [
+    {
+      "receipt": "compare-q3-sf1-t2-duckdb2-2026-12-17.json",
+      "affected_candidates": [
+        "shared2_slots_fused"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "compare-q3-sf1-t4-counts-duckdb2-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash_c32"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "compare-q3-sf1-t4-duckdb2-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "compare-q3-sf2-t2-duckdb2-2026-12-17.json",
+      "affected_candidates": [
+        "shared2_slots_fused"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "compare-q3-sf2-t4-counts-duckdb2-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash_c32"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "compare-q3-sf2-t4-duckdb2-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-batch-physical-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash",
+        "shared4_slots_lowhash_b8"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-batch-sf1-late1-physical-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash_c32",
+        "shared4_slots_lowhash_c32_b8"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-batch-sf2-late1-physical-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash_c32",
+        "shared4_slots_lowhash_c32_b8"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-buffer-sf1-initial3-physical-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash_c32",
+        "shared4_slots_lowhash_c32_buf8"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-buffer-sf1-late1-physical-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash_c32",
+        "shared4_slots_lowhash_c32_buf8"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-buffer-sf2-initial3-physical-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash_c32",
+        "shared4_slots_lowhash_c32_buf8"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-buffer-sf2-late1-physical-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash_c32",
+        "shared4_slots_lowhash_c32_buf8"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-counts-sf1-physical-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash",
+        "shared4_slots_lowhash_c32"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-counts-sf2-physical-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash",
+        "shared4_slots_lowhash_c32"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-parallel-sf1-two.json",
+      "qualification": "Historical unparseable JSON; cannot be decision evidence: Illegal trailing comma before end of array"
+    },
+    {
+      "receipt": "join-grid-sf1-batch-fixed-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash",
+        "shared4_slots_lowhash_b8"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-sf1-build-prefetch-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_fused"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-sf1-build-seq-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_fused"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-sf1-fused-clear-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_fused"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-sf1-lowhash-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_fused",
+        "shared4_slots_lowhash"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-sf1-probe-arms-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_lowhash",
+        "shared4_slots_lowhash_b8",
+        "shared4_slots_lowhash_pf4"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    },
+    {
+      "receipt": "join-grid-sf2-fused-clear-2026-12-17.json",
+      "affected_candidates": [
+        "shared4_slots_fused"
+      ],
+      "qualification": "Historical timed fused-clear result; do not use as correct-query performance evidence."
+    }
+  ],
+  "unaffected_scope": "Clear-disabled oracle passes and single-partition timings remain separate evidence. Models and real-kernel exactness tests are not invalidated by this harness bug.",
+  "new_reference": "compare-q3-count-entry-sf1-t4-physical-2026-12-17.json",
+  "known_limits": [
+    "Legacy build-only counting can read foreign slots during builds; entry deferral removes that read for the new candidate",
+    "Key overlap at probe window boundaries remains outside the finite models; the canary qualifies measured inputs only"
+  ]
+}

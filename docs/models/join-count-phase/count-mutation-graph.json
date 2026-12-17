@@ -1,0 +1,257 @@
+{
+  "complete": false,
+  "nodes": [
+    {
+      "id": "S0",
+      "fingerprint": "4532993279092632818",
+      "initial": true,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S1",
+      "fingerprint": "3216788193182723093",
+      "initial": true,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S2",
+      "fingerprint": "-810165189487232844",
+      "initial": true,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S3",
+      "fingerprint": "-1833658281111390125",
+      "initial": true,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S4",
+      "fingerprint": "-9156723820769556009",
+      "initial": true,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S5",
+      "fingerprint": "-7881028059217573584",
+      "initial": true,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S6",
+      "fingerprint": "5387732735464381841",
+      "initial": true,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S7",
+      "fingerprint": "6379679756446997878",
+      "initial": true,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S8",
+      "fingerprint": "1750474676437010760",
+      "initial": true,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S9",
+      "fingerprint": "722495682321533359",
+      "initial": true,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S10",
+      "fingerprint": "-3286724882033992434",
+      "initial": true,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S11",
+      "fingerprint": "-4598443855015961111",
+      "initial": true,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S12",
+      "fingerprint": "-6463146929894675347",
+      "initial": true,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S13",
+      "fingerprint": "-5475686021856777078",
+      "initial": true,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S14",
+      "fingerprint": "7811370751546488875",
+      "initial": true,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S15",
+      "fingerprint": "9091552415573014732",
+      "initial": true,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"gate\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S16",
+      "fingerprint": "-6294006799685873819",
+      "initial": false,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S17",
+      "fingerprint": "-4977871051879116926",
+      "initial": false,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S18",
+      "fingerprint": "7101869273167026979",
+      "initial": false,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S19",
+      "fingerprint": "8125293026990808004",
+      "initial": false,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S20",
+      "fingerprint": "1631313810498546240",
+      "initial": false,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S21",
+      "fingerprint": "355689585502284455",
+      "initial": false,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S22",
+      "fingerprint": "-2555145073889034746",
+      "initial": false,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S23",
+      "fingerprint": "-3547020557476282655",
+      "initial": false,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = FALSE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S24",
+      "fingerprint": "-8212964801630934305",
+      "initial": false,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S25",
+      "fingerprint": "-7185055008413488584",
+      "initial": false,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S26",
+      "fingerprint": "4912418207944752793",
+      "initial": false,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S27",
+      "fingerprint": "6224067980799131262",
+      "initial": false,
+      "state": "/\\ probe = TRUE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"scan\"\n/\\ build = FALSE"
+    },
+    {
+      "id": "S28",
+      "fingerprint": "-263870907417666229",
+      "initial": false,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = FALSE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"done\"\n/\\ build = TRUE"
+    },
+    {
+      "id": "S29",
+      "fingerprint": "-1289520149521474132",
+      "initial": false,
+      "state": "/\\ probe = FALSE\n/\\ index = 0\n/\\ visits = 0\n/\\ seen = 0\n/\\ clear = TRUE\n/\\ defer = TRUE\n/\\ table = {0, 2}\n/\\ phase = \"done\"\n/\\ build = TRUE"
+    }
+  ],
+  "edges": [
+    {
+      "from": "S0",
+      "to": "S16",
+      "action": "Gate"
+    },
+    {
+      "from": "S1",
+      "to": "S17",
+      "action": "Gate"
+    },
+    {
+      "from": "S2",
+      "to": "S18",
+      "action": "Gate"
+    },
+    {
+      "from": "S3",
+      "to": "S19",
+      "action": "Gate"
+    },
+    {
+      "from": "S4",
+      "to": "S20",
+      "action": "Gate"
+    },
+    {
+      "from": "S5",
+      "to": "S21",
+      "action": "Gate"
+    },
+    {
+      "from": "S6",
+      "to": "S22",
+      "action": "Gate"
+    },
+    {
+      "from": "S7",
+      "to": "S23",
+      "action": "Gate"
+    },
+    {
+      "from": "S8",
+      "to": "S24",
+      "action": "Gate"
+    },
+    {
+      "from": "S9",
+      "to": "S25",
+      "action": "Gate"
+    },
+    {
+      "from": "S10",
+      "to": "S26",
+      "action": "Gate"
+    },
+    {
+      "from": "S11",
+      "to": "S27",
+      "action": "Gate"
+    },
+    {
+      "from": "S12",
+      "to": "S28",
+      "action": "Gate"
+    },
+    {
+      "from": "S13",
+      "to": "S29",
+      "action": "Gate"
+    }
+  ]
+}

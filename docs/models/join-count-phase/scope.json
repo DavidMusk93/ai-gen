@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "claim": "implementation-model",
+  "subject": "Defer unused build-only group counts while preserving explicit clear and all other count modes",
+  "bounds": {"slots": 3, "occupied_slots": 2, "flag_combinations": 16},
+  "properties": ["TypeOK", "ClearHonored", "CountMatches", "NoDeferredReads", "TablePreserved"],
+  "assumptions": ["Build and probe finish before this instance's count gate", "Flag values remain stable during a call", "Clear callers own every slot they clear"],
+  "excluded": ["Build and probe algorithm", "Concurrent foreign-slot access by the legacy count path", "Hash chains", "Floating-point aggregation", "Unbounded liveness"],
+  "source_files": ["include/aigen_join.h", "src/aigen_join_codegen.c", "src/aigen_join_grid.c", "tests/test_join_kernel.c"],
+  "action_mapping": [
+    {"action": "Gate", "source": "count_groups decides whether the count loop may visit slots"},
+    {"action": "Scan", "source": "count_body reads occupancy and count.clear clears keys, counts, sums and epochs"},
+    {"action": "Finish", "source": "finish writes seen into io.groups_seen; deferred build-only calls report zero"}
+  ],
+  "implementation_replay": "run_slots checks build-only, probe-only, count-only, explicit clear and full calls with both count widths, both aggregate strides, epoch modes and batch widths. Phase flags 1 and 2 share semantics; 2 gates once at count entry. A no-clear gate mutation fails twelve real-kernel cases; source receipts and raw logs bind replay.",
+  "mutation": "IgnoreClear removes clear from the phase gate; ClearHonored must fail on a build-only clear call",
+  "limits": "Finite phase-selection design evidence; exact source alignment and real-kernel mutation are separate gates. The grid consumes group tables after probe, never the deferred build-only groups_seen."
+}

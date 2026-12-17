@@ -1321,10 +1321,56 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
 count_groups:
   LLVMPositionBuilderAtEnd(g.builder, count_loop);
   {
+    LLVMBasicBlockRef count_start = probe_rows;
+    if (plan->defer_build_count == 2) {
+      /* Check invariant phase flags once, before loading any table slot. */
+      LLVMBasicBlockRef count_rows = LLVMAppendBasicBlockInContext(
+          context, g.function, "count.scan");
+      LLVMBasicBlockRef skipped = LLVMAppendBasicBlockInContext(
+          context, g.function, "count.deferred");
+      LLVMValueRef building = LLVMBuildICmp(
+          g.builder, LLVMIntNE,
+          load_i64_field(&g, offsetof(aigen_join_io, run_build)), zero, "");
+      LLVMValueRef probing = LLVMBuildICmp(
+          g.builder, LLVMIntNE,
+          load_i64_field(&g, offsetof(aigen_join_io, run_probe)), zero, "");
+      LLVMValueRef clearing = LLVMBuildICmp(
+          g.builder, LLVMIntNE,
+          load_i64_field(&g, offsetof(aigen_join_io, clear_on_count)), zero, "");
+      LLVMValueRef required = LLVMBuildOr(
+          g.builder, LLVMBuildNot(g.builder, building, ""),
+          LLVMBuildOr(g.builder, probing, clearing, ""), "count.required");
+      LLVMBuildCondBr(g.builder, required, count_rows, skipped);
+      LLVMPositionBuilderAtEnd(g.builder, skipped);
+      LLVMSetAlignment(LLVMBuildStore(g.builder, zero,
+          typed(&g, field(&g, offsetof(aigen_join_io, groups_seen)), t_i64(&g))), 8);
+      LLVMBuildRetVoid(g.builder);
+      count_start = count_loop;
+      count_loop = count_rows;
+      LLVMPositionBuilderAtEnd(g.builder, count_loop);
+    }
     LLVMValueRef index = LLVMBuildPhi(g.builder, t_i64(&g), "ci");
     LLVMValueRef seen = LLVMBuildPhi(g.builder, t_i64(&g), "seen");
     LLVMValueRef more =
         LLVMBuildICmp(g.builder, LLVMIntULT, index, capacity_value, "");
+    if (plan->defer_build_count == 1) {
+      /* Split-phase callers discard build-only groups_seen. Do not read the
+       * shared table before all builders have joined; explicit clear overrides
+       * the deferral, including when probe is disabled. */
+      LLVMValueRef building = LLVMBuildICmp(
+          g.builder, LLVMIntNE,
+          load_i64_field(&g, offsetof(aigen_join_io, run_build)), zero, "");
+      LLVMValueRef probing = LLVMBuildICmp(
+          g.builder, LLVMIntNE,
+          load_i64_field(&g, offsetof(aigen_join_io, run_probe)), zero, "");
+      LLVMValueRef clearing = LLVMBuildICmp(
+          g.builder, LLVMIntNE,
+          load_i64_field(&g, offsetof(aigen_join_io, clear_on_count)), zero, "");
+      LLVMValueRef required = LLVMBuildOr(
+          g.builder, LLVMBuildNot(g.builder, building, ""),
+          LLVMBuildOr(g.builder, probing, clearing, ""), "count.required");
+      more = LLVMBuildAnd(g.builder, more, required, "count.more");
+    }
     /* The only edge into count.rows is the probe header's exit. */
     LLVMBuildCondBr(g.builder, more, count_body, finish);
 
@@ -1395,9 +1441,9 @@ count_groups:
       }
       LLVMBuildBr(g.builder, count_next);
       LLVMPositionBuilderAtEnd(g.builder, count_next);
-      LLVMAddIncoming(index, &zero, &probe_rows, 1);
+      LLVMAddIncoming(index, &zero, &count_start, 1);
       LLVMAddIncoming(index, &next_index, &count_next, 1);
-      LLVMAddIncoming(seen, &zero, &probe_rows, 1);
+      LLVMAddIncoming(seen, &zero, &count_start, 1);
       LLVMAddIncoming(seen, &next_seen, &count_next, 1);
       LLVMBuildBr(g.builder, count_loop);
     }

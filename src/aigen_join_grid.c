@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 17
+#define GRID_CANDIDATES 20
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -45,6 +45,7 @@ typedef struct {
   int low_hash;        /* slot = key & mask: sequential build, different probe spread */
   int compact_counts; /* validated whole-input bound permits uint32_t counts */
   int buffered_build; /* one-pass per-bucket keys and original-row buffers */
+  int defer_build_count; /* count after the build barrier, when probe finishes */
   /* (capacity is a knob, not a candidate: it is measured by running the grid at a
    * different --capacity, so every arm sees the same table size.) */
   /* (no "skip the predicate" diagnostic: it measured 93.05 ms against 57.47 ms
@@ -89,6 +90,11 @@ typedef struct {
   uint64_t digest;
   uint64_t object_bytes;
   uint64_t compile_cpu_ns;
+  size_t aggregate_count;
+  uint64_t expected_groups;
+  int clear_after_run;
+  int audit_before_clear;
+  int protocol_failed;
   char rejection[128];
 } GridCandidate;
 
@@ -160,7 +166,7 @@ static uint64_t elapsed(void (*call)(GridCandidate *), GridCandidate *candidate)
   return now_ns() - started;
 }
 
-static void run_candidate(GridCandidate *candidate) {
+static void run_pipeline(GridCandidate *candidate) {
   const uint32_t partitions = candidate->spec.partitions > 0
                                   ? candidate->spec.partitions
                                   : 1;
@@ -182,8 +188,8 @@ static void run_candidate(GridCandidate *candidate) {
     return;
   }
   if (candidate->spec.phases_split) {
-    /* Phase one builds the shared table; the join is the barrier. Phase two is
-     * read-only, so it needs no synchronisation of its own. */
+    /* Build and probe each join every worker. Probe writes aggregate arrays;
+     * clear must wait for the second barrier as well. */
     run_phase(candidate, partitions, 0);
     for (partition = 0; partition < partitions; ++partition) {
       GridWorker *worker = calloc(1, sizeof *worker);
@@ -212,6 +218,64 @@ static void run_candidate(GridCandidate *candidate) {
   }
   for (partition = 0; partition < partitions; ++partition)
     pthread_join(candidate->threads[partition], NULL);
+}
+
+/* Only used in untimed preflight: compare the actual pipeline result before
+ * destroying it. The oracle pass established the expected table contents. */
+static uint64_t table_digest(const GridCandidate *candidate) {
+  uint64_t hash = UINT64_C(14695981039346656037);
+  for (uint32_t slot = 0; slot < candidate->per_table_capacity; ++slot) {
+    if (candidate->keys[slot] == 0)
+      continue;
+    hash = (hash ^ candidate->keys[slot]) * UINT64_C(1099511628211);
+    const uint64_t count = candidate->spec.compact_counts
+                               ? candidate->counts32[slot] : candidate->counts[slot];
+    hash = (hash ^ count) * UINT64_C(1099511628211);
+    for (size_t aggregate = 0; aggregate < candidate->aggregate_count; ++aggregate) {
+      uint64_t bits;
+      memcpy(&bits, &candidate->sums[(size_t)slot * candidate->sums_stride + aggregate],
+             sizeof bits);
+      hash = (hash ^ bits) * UINT64_C(1099511628211);
+    }
+    for (size_t carried = 0; carried < AIGEN_JOIN_MAX_CARRIED; ++carried)
+      hash = (hash ^ (uint32_t)candidate->carried[
+          (size_t)slot * AIGEN_JOIN_MAX_CARRIED + carried]) * UINT64_C(1099511628211);
+  }
+  return hash;
+}
+
+static void run_candidate(GridCandidate *candidate) {
+  run_pipeline(candidate);
+  if (!candidate->clear_after_run)
+    return;
+  if (candidate->audit_before_clear && table_digest(candidate) != candidate->digest) {
+    candidate->protocol_failed = 1;
+    snprintf(candidate->rejection, sizeof candidate->rejection,
+             "timed protocol result differs before clear");
+  }
+  /* One owner clears the whole shared table after all producers have joined.
+   * No build/probe worker receives clear_on_count. A local io preserves the
+   * next round's phase flags and explicit-clear ABI contract. */
+  aigen_join_io clear = candidate->io[0];
+  clear.run_build = 0;
+  clear.run_probe = 0;
+  clear.clear_on_count = 1;
+  candidate->kernel(&clear);
+  if (candidate->audit_before_clear) {
+    int leftover = 0;
+    for (uint32_t slot = 0; slot < candidate->per_table_capacity; ++slot) {
+      leftover |= candidate->keys[slot] != 0;
+      leftover |= candidate->spec.compact_counts ? candidate->counts32[slot] != 0
+                                                 : candidate->counts[slot] != 0;
+      for (uint32_t aggregate = 0; aggregate < candidate->sums_stride; ++aggregate)
+        leftover |= candidate->sums[(size_t)slot * candidate->sums_stride + aggregate] != 0.0;
+    }
+    if (leftover || clear.groups_seen != candidate->expected_groups) {
+      candidate->protocol_failed = 1;
+      snprintf(candidate->rejection, sizeof candidate->rejection,
+               "timed protocol clear count or empty-table check failed");
+    }
+  }
 }
 
 /* S7: the first probe row whose predicate column can pass `cmp GT threshold`.
@@ -264,6 +328,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
   void *entry = NULL;
   jitkit_ledger ledger;
   size_t index;
+  candidate->aggregate_count = plan.aggregate_count;
 
   /* The shared table is only race-free while one worker builds it: two builders
    * insert into the same linear-probing chains, and the grid measured 4 lost
@@ -300,6 +365,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.low_hash = candidate->spec.low_hash;
     plan.compact_counts = candidate->spec.compact_counts;
     plan.buffered_build = candidate->spec.buffered_build;
+    plan.defer_build_count = candidate->spec.defer_build_count;
 
 
   candidate->range_start = 0;
@@ -526,9 +592,10 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
           mine[mine_count].key = (int32_t)candidate->keys[base + index];
           mine[mine_count].count = candidate->spec.compact_counts
               ? candidate->counts32[base + index] : candidate->counts[base + index];
+          memset(mine[mine_count].sums, 0, sizeof mine[mine_count].sums);
           memcpy(mine[mine_count].sums,
                  &candidate->sums[(base + index) * candidate->sums_stride],
-                 sizeof mine[mine_count].sums);
+                 plan.aggregate_count * sizeof *candidate->sums);
           memcpy(mine[mine_count].carried,
                  &candidate->carried[(base + index) * AIGEN_JOIN_MAX_CARRIED],
                  sizeof mine[mine_count].carried);
@@ -585,12 +652,28 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
         right += 1;
       }
     }
+    candidate->expected_groups = mine_count;
     free(mine);
     free(theirs);
     candidate->exact = mismatches == 0;
     if (!candidate->exact)
       snprintf(candidate->rejection, sizeof candidate->rejection,
                "%d group(s) differ from the reference", mismatches);
+  }
+  if (candidate->exact && candidate->spec.fused_clear) {
+    /* Replay the timed protocol, including reset, before any timer starts. */
+    candidate->digest = table_digest(candidate);
+    memset(candidate->keys, 0, (size_t)capacity * sizeof *candidate->keys);
+    memset(candidate->sums, 0, (size_t)capacity * candidate->sums_stride * sizeof *candidate->sums);
+    if (candidate->spec.compact_counts)
+      memset(candidate->counts32, 0, (size_t)capacity * sizeof *candidate->counts32);
+    else
+      memset(candidate->counts, 0, (size_t)capacity * sizeof *candidate->counts);
+    candidate->clear_after_run = 1;
+    candidate->audit_before_clear = 1;
+    run_candidate(candidate);
+    candidate->audit_before_clear = 0;
+    candidate->exact = !candidate->protocol_failed;
   }
   return candidate->exact;
 }
@@ -601,23 +684,26 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-{"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0},
-      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0},
-      {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0},
-      {"shared4_slots_lowhash_c32", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0},
-      {"shared4_slots_lowhash_c32_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0},
-      {"shared4_slots_lowhash_c32_buf8", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1},
-      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0},
-      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0},
-      {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0},
-      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2+split_scan", 0, 0, 4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+{"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0},
+      {"shared4_slots_lowhash_c32", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0},
+      {"shared4_slots_lowhash_c32_defer", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1},
+      {"shared4_slots_lowhash_c32_defer_entry", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 2},
+      {"shared2_slots_lowhash_c32_defer_entry", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 2},
+      {"shared4_slots_lowhash_c32_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0},
+      {"shared4_slots_lowhash_c32_buf8", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0},
+      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0},
+      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0},
+      {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0},
+      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2+split_scan", 0, 0, 4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;
@@ -709,19 +795,9 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
           !candidate->spec.depth_one && !candidate->spec.build_seq)
         continue;
       if (candidate->spec.fused_clear) {
-        /* The kernel clears while it counts, so the round needs no memset at all:
-         * the table is empty when it returns, which is what the next round needs.
-         * The exactness pass runs with the flag off (prepare), which is why the
-         * gather still finds its data. */
-        const uint32_t partitions = candidate->spec.partitions > 0
-                                        ? candidate->spec.partitions
-                                        : 1;
-        uint32_t partition;
-        for (partition = 0; partition < partitions; ++partition)
-          candidate->io[partition].clear_on_count = 1;
+        /* The timed call includes a single count/clear after both barriers.
+         * prepare replayed this same protocol with a pre-clear digest audit. */
         candidate->samples[candidate->sample_count++] = elapsed(run_candidate, candidate);
-        for (partition = 0; partition < partitions; ++partition)
-          candidate->io[partition].clear_on_count = 0;
         continue;
       }
       started = now_ns();
@@ -800,6 +876,7 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
           (unsigned long long)build->rows);
   fprintf(receipt,
           " \"protocol\":{\"rounds\":%u,\"margin_percent\":%.6g,"
+          "\"clear_protocol\":\"one count-only clear after build and probe barriers\","
           "\"max_relative_mad\":0.100,"
           "\"samples_order\":\"chronological\","
           "\"pairing\":\"one visit per candidate per round, forward on even "
@@ -819,12 +896,14 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     fprintf(receipt,
             "  {\"plan\":\"q3\",\"strategy\":\"%s\",\"opt_level\":3,"
             "\"prepared\":%s,\"exact\":%s,\"eligible\":%s,"
+            "\"timed_protocol_verified\":%s,"
             "\"median_ns\":%llu,\"best_ns\":%llu,\"relative_mad\":%.4f,"
             "\"digest\":\"%016llx\",\"object_bytes\":%llu,"
             "\"compile_cpu_ns\":%llu,\"rejection\":\"%s\",\"samples_ns\":[",
             candidate->spec.name, candidate->kernel != NULL ? "true" : "false",
             candidate->exact ? "true" : "false",
             candidate->eligible ? "true" : "false",
+            candidate->exact && !candidate->protocol_failed ? "true" : "false",
             (unsigned long long)candidate->median_ns,
             (unsigned long long)candidate->best_ns, candidate->relative_mad,
             (unsigned long long)candidate->digest,
@@ -853,6 +932,7 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
             candidate->rejection[0] != '\0' ? candidate->rejection : "");
   }
 
+  int protocol_failed = 0;
   for (index = 0; index < GRID_CANDIDATES; ++index) {
     GridCandidate *candidate = &candidates[index];
     if (candidate->engine != NULL)
@@ -863,7 +943,8 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     free(candidate->counts32);
     free(candidate->carried);
     free(candidate->bloom);
+    protocol_failed |= candidate->protocol_failed;
   }
   free(reference);
-  return 0;
+  return protocol_failed ? 1 : 0;
 }

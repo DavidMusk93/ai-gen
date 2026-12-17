@@ -1,0 +1,23 @@
+{
+  "source_sha256": "1722ab14e0159e9632f832a5ea5a4c25c3244abf98926a8097276c928f3c04d7",
+  "mutated_source_sha256": "3823b81c26a1686761c3ce346d7b6f83820f271808361458c1d2b26fa069f866",
+  "mutation": "Discard explicit clear when deciding whether a build-only call counts",
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "mutation_exit": 1,
+  "correct_exit": 0,
+  "engine_config": {
+    "jitkit": "9546554",
+    "llvm": "14.0.6"
+  }
+}

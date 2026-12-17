@@ -157,6 +157,12 @@ test-lane: check-env test build/aigen_bench build/aigen_autobench \
 	AIGEN_GATE_COUNTS32=1 ./build/test_join_kernel
 	AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 AIGEN_GATE_SLOTS_B8=1 ./build/test_join_kernel
 	AIGEN_GATE_BUFFER=1 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 ./build/test_join_kernel
+	AIGEN_GATE_DEFER_COUNT=1 ./build/test_join_kernel
+	AIGEN_GATE_DEFER_COUNT=1 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 ./build/test_join_kernel
+	AIGEN_GATE_DEFER_COUNT=1 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_SLOTS_B8=1 ./build/test_join_kernel
+	AIGEN_GATE_DEFER_COUNT=2 ./build/test_join_kernel
+	AIGEN_GATE_DEFER_COUNT=2 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 ./build/test_join_kernel
+	AIGEN_GATE_DEFER_COUNT=2 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_SLOTS_B8=1 ./build/test_join_kernel
 	@echo "lane binaries built: aigen_bench aigen_autobench aigen_join_bench"
 
 # Fil-C gates every translation unit that does not link LLVM: the dataset
@@ -311,8 +317,11 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0049-compact-counts-physical.md \
        feedback/0050-single-pass-build-buffer.md \
        feedback/0051-late-stage-margin-and-batch.md \
+       feedback/0052-timed-clear-protocol.md \
+       feedback/0053-count-entry-late-stage.md \
        docs/models/join-counts/README.md \
        docs/models/join-buffer/README.md \
+       docs/models/join-count-phase/README.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

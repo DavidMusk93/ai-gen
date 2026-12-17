@@ -1,0 +1,8 @@
+--- a/src/aigen_join_codegen.c
++++ b/src/aigen_join_codegen.c
+@@ -1343 +1343,4 @@
+-          LLVMBuildOr(g.builder, probing, clearing, ""), "count.required");
++          LLVMBuildOr(g.builder, probing,
++                      LLVMBuildAnd(g.builder, clearing,
++                          LLVMConstInt(LLVMInt1TypeInContext(context), 0, 0), ""),
++                      ""), "count.required");
