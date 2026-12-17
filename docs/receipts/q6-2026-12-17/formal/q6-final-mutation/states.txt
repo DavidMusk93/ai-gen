@@ -1,0 +1,840 @@
+partial TLC state dump
+Edges follow TLC's DOT dump; duplicate endpoints may coalesce.
+
+[S0] (initial)
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S1]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<1>>
+  /\ stage = "decode"
+
+[S2]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S3]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "decode"
+
+[S4]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<1>>
+  /\ stage = "decode"
+
+[S5]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S6]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S7]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "decode"
+
+[S8]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<1>>
+  /\ stage = "decode"
+
+[S9]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S10]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 1
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S11]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S12]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "decode"
+
+[S13]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<1>>
+  /\ stage = "decode"
+
+[S14]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S15]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 2
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S16]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 1
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S17]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S18]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "decode"
+
+[S19]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<1>>
+  /\ stage = "decode"
+
+[S20]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 2
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S21]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S22]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 2
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S23]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 1
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S24]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S25]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "decode"
+
+[S26]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 2
+  /\ queue = <<1>>
+  /\ stage = "decode"
+
+[S27]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S28]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<3>>
+  /\ stage = "decode"
+
+[S29]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S30]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 2
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S31]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 1
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S32]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S33]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "decode"
+
+[S34]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<1>>
+  /\ stage = "decode"
+
+[S35]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S36]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<3, 4>>
+  /\ stage = "decode"
+
+[S37]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<3>>
+  /\ stage = "decode"
+
+[S38]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S39]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 2
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S40]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 1
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S41]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S42]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<1, 2>>
+  /\ stage = "decode"
+
+[S43]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<1>>
+  /\ stage = "decode"
+
+[S44]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S45]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<3, 4>>
+  /\ stage = "aggregate"
+
+[S46]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<3, 4>>
+  /\ stage = "decode"
+
+[S47]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<3>>
+  /\ stage = "decode"
+
+[S48]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S49]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 2
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S50]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 1
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S51]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S52]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<1, 2>>
+  /\ stage = "decode"
+
+[S53]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<1>>
+  /\ stage = "decode"
+
+[S54]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 6
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S55]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 1
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<>>
+  /\ fbase = 0
+  /\ queue = <<3, 4>>
+  /\ stage = "aggregate"
+
+[S56]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<3, 4>>
+  /\ stage = "aggregate"
+
+[S57]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<1>>
+  /\ fbase = 0
+  /\ queue = <<3, 4>>
+  /\ stage = "decode"
+
+[S58]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<3>>
+  /\ stage = "decode"
+
+[S59]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<1>>
+  /\ base = 2
+  /\ fusedOut = <<1>>
+  /\ fbase = 2
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+[S60]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 2
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 2
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S61]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 1
+  /\ stagedOut = <<1>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S62]
+  /\ pos = 1
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<1, 2>>
+  /\ stage = "aggregate"
+
+[S63]
+  /\ pos = 2
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 4
+  /\ queue = <<1, 2>>
+  /\ stage = "decode"
+
+[S64]
+  /\ pos = 0
+  /\ done = FALSE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 6
+  /\ queue = <<1>>
+  /\ stage = "decode"
+
+[S65]
+  /\ pos = 0
+  /\ done = TRUE
+  /\ drain = 0
+  /\ stagedOut = <<>>
+  /\ base = 0
+  /\ fusedOut = <<1, 4>>
+  /\ fbase = 7
+  /\ queue = <<>>
+  /\ stage = "decode"
+
+Transitions:
+[S0] -- Decode --> [S1]
+[S0] -- FusedRow --> [S2]
+[S1] -- Decode --> [S3]
+[S1] -- FusedRow --> [S4]
+[S2] -- Decode --> [S4]
+[S2] -- FusedRow --> [S5]
+[S3] -- DecodeDone --> [S6]
+[S3] -- FusedRow --> [S7]
+[S4] -- Decode --> [S7]
+[S4] -- FusedRow --> [S8]
+[S5] -- Decode --> [S8]
+[S5] -- FusedBatch --> [S9]
+[S6] -- Aggregate --> [S10]
+[S6] -- FusedRow --> [S11]
+[S7] -- DecodeDone --> [S11]
+[S7] -- FusedRow --> [S12]
+[S8] -- Decode --> [S12]
+[S8] -- FusedBatch --> [S13]
+[S9] -- Decode --> [S13]
+[S9] -- FusedRow --> [S14]
+[S10] -- Aggregate --> [S15]
+[S10] -- FusedRow --> [S16]
+[S11] -- Aggregate --> [S16]
+[S11] -- FusedRow --> [S17]
+[S12] -- DecodeDone --> [S17]
+[S12] -- FusedBatch --> [S18]
+[S13] -- Decode --> [S18]
+[S13] -- FusedRow --> [S19]
+[S14] -- Decode --> [S19]
+[S14] -- FusedRow --> [S20]
+[S15] -- BatchDone --> [S21]
+[S15] -- FusedRow --> [S22]
+[S16] -- Aggregate --> [S22]
+[S16] -- FusedRow --> [S23]
+[S17] -- Aggregate --> [S23]
+[S17] -- FusedBatch --> [S24]
+[S18] -- DecodeDone --> [S24]
+[S18] -- FusedRow --> [S25]
+[S19] -- Decode --> [S25]
+[S19] -- FusedRow --> [S26]
+[S20] -- Decode --> [S26]
+[S20] -- FusedBatch --> [S27]
+[S21] -- Decode --> [S28]
+[S21] -- FusedRow --> [S29]
+[S22] -- BatchDone --> [S29]
+[S22] -- FusedRow --> [S30]
+[S23] -- Aggregate --> [S30]
+[S23] -- FusedBatch --> [S31]
+[S24] -- Aggregate --> [S31]
+[S24] -- FusedRow --> [S32]
+[S25] -- DecodeDone --> [S32]
+[S25] -- FusedRow --> [S33]
+[S26] -- Decode --> [S33]
+[S26] -- FusedBatch --> [S34]
+[S27] -- Decode --> [S34]
+[S27] -- FusedRow --> [S35]
+[S28] -- Decode --> [S36]
+[S28] -- FusedRow --> [S37]
+[S29] -- Decode --> [S37]
+[S29] -- FusedRow --> [S38]
+[S30] -- BatchDone --> [S38]
+[S30] -- FusedBatch --> [S39]
+[S31] -- Aggregate --> [S39]
+[S31] -- FusedRow --> [S40]
+[S32] -- Aggregate --> [S40]
+[S32] -- FusedRow --> [S41]
+[S33] -- DecodeDone --> [S41]
+[S33] -- FusedBatch --> [S42]
+[S34] -- Decode --> [S42]
+[S34] -- FusedRow --> [S43]
+[S35] -- Decode --> [S43]
+[S35] -- FusedRow --> [S44]
+[S36] -- DecodeDone --> [S45]
+[S36] -- FusedRow --> [S46]
+[S37] -- Decode --> [S46]
+[S37] -- FusedRow --> [S47]
+[S38] -- Decode --> [S47]
+[S38] -- FusedBatch --> [S48]
+[S39] -- BatchDone --> [S48]
+[S39] -- FusedRow --> [S49]
+[S40] -- Aggregate --> [S49]
+[S40] -- FusedRow --> [S50]
+[S41] -- Aggregate --> [S50]
+[S41] -- FusedBatch --> [S51]
+[S42] -- DecodeDone --> [S51]
+[S42] -- FusedRow --> [S52]
+[S43] -- Decode --> [S52]
+[S43] -- FusedRow --> [S53]
+[S44] -- Decode --> [S53]
+[S44] -- FusedBatch --> [S54]
+[S45] -- Aggregate --> [S55]
+[S45] -- FusedRow --> [S56]
+[S46] -- DecodeDone --> [S56]
+[S46] -- FusedRow --> [S57]
+[S47] -- Decode --> [S57]
+[S47] -- FusedBatch --> [S58]
+[S48] -- Decode --> [S58]
+[S48] -- FusedRow --> [S59]
+[S49] -- BatchDone --> [S59]
+[S49] -- FusedRow --> [S60]
+[S50] -- Aggregate --> [S60]
+[S50] -- FusedBatch --> [S61]
+[S51] -- Aggregate --> [S61]
+[S51] -- FusedRow --> [S62]
+[S52] -- DecodeDone --> [S62]
+[S52] -- FusedRow --> [S63]
+[S53] -- Decode --> [S63]
+[S53] -- FusedBatch --> [S64]
+[S54] -- Decode --> [S64]
+[S54] -- FusedBatch --> [S65]

@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-17T12:51:13.908944+00:00",
+  "claim_boundary": "Finite model/config only. Scope properties are author-declared; the archived config selects TLC checks. Source alignment and replay are separate gates.",
+  "scope": {
+    "schema_version": 1,
+    "claim": "implementation-model",
+    "subject": "Fused encoded Q6 preserves staged selection order, complete tails and exact decimal revenue atoms",
+    "bounds": {
+      "rows": 7,
+      "batch_width": 2,
+      "workers": 1
+    },
+    "properties": [
+      "TypeOK",
+      "BufferBound",
+      "StagedPrefix",
+      "FusedPrefix",
+      "StagedComplete",
+      "FusedComplete",
+      "SameRevenue"
+    ],
+    "assumptions": [
+      "Encoded fields are validated nonnegative integers",
+      "Consumer starts only after its batch decode returns",
+      "Input is immutable and scratch is caller-owned",
+      "Whole-input integer overflow is rejected before execution"
+    ],
+    "excluded": [
+      "Byte-load implementation",
+      "File parser bounds",
+      "General SQL NULL semantics",
+      "Multi-thread scheduling",
+      "Unbounded liveness",
+      "Performance and energy"
+    ],
+    "source_files": [
+      "src/aigen_q6.c",
+      "src/aigen_q6_codegen.c",
+      "tests/test_q6_kernel.c",
+      "include/aigen_q6.h"
+    ],
+    "action_mapping": [
+      {
+        "action": "Decode/DecodeDone",
+        "source": "src/aigen_q6_codegen.c emit_loop(decode=1): unsigned index<n loop writes widened columns; src/aigen_q6.c aigen_q6_run calls decode synchronously before aggregate",
+        "atomicity": "one worker, immutable input and caller-owned scratch; complete function return precedes consumer"
+      },
+      {
+        "action": "Aggregate/BatchDone",
+        "source": "src/aigen_q6_codegen.c emit_loop(decode=0,staged=1): exclusive row bound, Q6 comparisons and integer sum/count PHIs; aigen_q6_run advances base by io.rows",
+        "atomicity": "one row reduction; aggregate returns before host advances batch"
+      },
+      {
+        "action": "FusedRow/FusedBatch",
+        "source": "src/aigen_q6_codegen.c emit_loop(decode=0,staged=0): encoded unsigned loads with same predicates and reduction; aigen_q6_run min(remaining,2048) preserves tail",
+        "atomicity": "encoded load/filter/product and accumulator transition occur in one emitted row loop"
+      }
+    ],
+    "mutation": "DropTail skips the final partial fused batch; FusedComplete must fail",
+    "implementation_replay": "tests/test_q6_kernel.c: generic/native staged/fused exact at rows0,1,7,2047,2048,2049,4096,4097. Model row7 replay with admitted rows6 gives revenue33/count2 versus75/count3. Production-width DropTail replay truncates4097 to4096 before the real fused JIT: loses one selected row and UINT32_MAX*5 atoms. tests/test_q6.c checks byte parser, Q6 boundaries and overflow admission.",
+    "limits": "Finite ordering/reduction model uses batch2 and seven rows; implementation uses batch2048. Scalar decoded/encoded values are abstracted to immutable row identities, not a proof of byte parsing, vector machine code or LLVM. Real tests replay the selected-tail counterexample and both batch boundaries. No performance or energy property is modeled."
+  },
+  "repo": "<workspace>/.tmp/repos/aigen-v41/ai-gen",
+  "git": {
+    "head": "3c3f6778e943d6eb9c157eb3237e9532d7645b67",
+    "dirty_status": "M Makefile\n M scripts/auto_plan.py\n M tests/test_auto_plan.py\n?? docs/models/q6-pipeline/\n?? docs/q6-pipeline.md\n?? include/aigen_q6.h\n?? include/aigen_q6_codegen.h\n?? include/aigen_q6_lane.h\n?? scripts/bench_q6.py\n?? scripts/compare_q6.py\n?? scripts/export_q6.py\n?? scripts/q6_protocol.py\n?? src/aigen_q6.c\n?? src/aigen_q6_bench.c\n?? src/aigen_q6_codegen.c\n?? src/aigen_q6_lane.c\n?? tests/test_q6.c\n?? tests/test_q6_kernel.c\n?? tests/test_q6_tools.py"
+  },
+  "source_sha256": {
+    "src/aigen_q6.c": "95655ab90d71f72f9784f5667edd953e711ed7230ee0394b7659379812fa6e6e",
+    "src/aigen_q6_codegen.c": "eddbb4718d260782e184ba447e7e5e70ebce038e9070e05d1314e36ce9f64ba5",
+    "tests/test_q6_kernel.c": "8afd4ac60e3c6c4d11de057b13c082628bf4583d0f34577328af01f4b8e98ce6",
+    "include/aigen_q6.h": "b5ab7bf06011dc9883940e533569c2ad0365a40efec5db50bc20a47b8e5dc982"
+  },
+  "inputs_sha256": {
+    "Q6Pipeline.tla": "b4ed59de01d6d76e138796583c9153c5b11aa21c26dbff8041c0ba54e41d278a",
+    "Q6Pipeline.cfg": "cf91619dcceb6382e68b2e4ec6b4ca0ef2ea3f4e9a48a0c24b4c67fc57b960e1",
+    "scope.json": "9755702429b21abfe10a7ea35ae47dc5133bda8761bb8d58e54051dffa95f332"
+  },
+  "tools": {
+    "tlc_release": "1.7.4",
+    "tlc_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "python": "3.14.3 (main, Mar 24 2026, 22:50:36) [Clang 22.1.1 ]",
+    "python_runtime": "<home>/.local/share/uv/python/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14",
+    "java": "openjdk version \"17.0.6\" 2023-01-17\nOpenJDK Runtime Environment (ByteOpenJDK) (build 17.0.6+10)\nOpenJDK 64-Bit Server VM (ByteOpenJDK) (build 17.0.6+10, mixed mode, sharing)",
+    "graphviz": "dot - graphviz version 2.40.1 (20161225.0304)",
+    "runner_sha256": "caef8da475a02b1f964765fa510a678157410a30f039b84a9c099bb77d104e29",
+    "graph_converter_sha256": "31cb5b65bc4ed525218252cb2618f478cc45d17240fef51d9b7446441895ca03",
+    "graph_parser_sha256": "fb28f7df3f31f71bbb29467fbd195e25c68f2b15c88f7efa2ca6c61c5e88de59",
+    "pygraphviz": "2.0.4",
+    "graphviz_binding_sha256": "6e2960a04a405ee1d70982f82019d0e466eb5d093f21cdba72e703740fc1a346"
+  },
+  "command": [
+    "java",
+    "-Xmx1g",
+    "-XX:+UseParallelGC",
+    "-Djava.io.tmpdir=<workspace>/.tmp/aigen-pipeline/formal/q6-final-rerun",
+    "-cp",
+    "<workspace>/flowkit/tlc/1.7.4/tla2tools.jar",
+    "tlc2.TLC",
+    "-tool",
+    "-workers",
+    "1",
+    "-seed",
+    "1",
+    "-fp",
+    "0",
+    "-metadir",
+    "<workspace>/.tmp/aigen-pipeline/formal/q6-final-rerun/states",
+    "-dump",
+    "dot,actionlabels",
+    "<workspace>/.tmp/aigen-pipeline/formal/q6-final-rerun/states.dot",
+    "-config",
+    "<workspace>/.tmp/aigen-pipeline/formal/q6-final-rerun/input/Q6Pipeline.cfg",
+    "<workspace>/.tmp/aigen-pipeline/formal/q6-final-rerun/input/Q6Pipeline.tla"
+  ],
+  "result": {
+    "status": "pass",
+    "returncode": 0,
+    "timed_out": false,
+    "message_frames_complete": true,
+    "errors": [],
+    "violated_invariant": null,
+    "states_generated": 541,
+    "distinct_states": 288,
+    "states_left": 0
+  },
+  "graph": {
+    "nodes": 288,
+    "edges": 540,
+    "complete": true,
+    "text_and_mermaid": true,
+    "note": "Above 500 states only the full DOT and JSON are emitted. No projection."
+  },
+  "finished_at": "2026-12-17T12:51:15.077756+00:00",
+  "archive": {
+    "raw_sha256": "71e01c446ed7fcd5819f29f81d8eaa0dbefb3a504f01df19b41ca15c1ef48b7f",
+    "redaction": "private workspace prefixes anonymized; identity hashes preserved"
+  }
+}

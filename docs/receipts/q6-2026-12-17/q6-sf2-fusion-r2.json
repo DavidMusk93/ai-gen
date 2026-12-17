@@ -1,0 +1,557 @@
+{
+  "tool": "aigen_q6_grid",
+  "rows": 11997996,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 1,
+    "relmad_limit": 0.1,
+    "order": "alternating paired",
+    "live_lanes": 1,
+    "batch_rows": 2048,
+    "compile_oracle_warmup_timed": false,
+    "perf_scope": "user execution region including batch orchestration",
+    "energy_joules": null
+  },
+  "revenue_atoms": 2460935814185,
+  "count": 227679,
+  "candidates": [
+    {
+      "plan": "q6_encoded",
+      "strategy": "staged_generic",
+      "opt_level": 3,
+      "prepared": true,
+      "eligible": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "median_ns": 45169548,
+      "relative_mad": 0.00038499,
+      "compile_cpu_ns": 10738490,
+      "object_bytes": 928,
+      "object_hash": "d38c68a788e11fc3",
+      "target": {
+        "cpu": "generic",
+        "triple": "x86_64-pc-linux-gnu",
+        "features": ""
+      },
+      "samples_ns": [
+        45154053,
+        45116041,
+        45152003,
+        45199609,
+        45182356,
+        45132651,
+        45186938,
+        45182029,
+        45180916,
+        45129434,
+        45147954,
+        45163668,
+        45146903,
+        45188112,
+        45137546,
+        45169548,
+        45169760,
+        45168159,
+        45185505,
+        45190995,
+        45169717
+      ],
+      "compile_samples_ns": [
+        12417689,
+        10694965,
+        10733754,
+        10791151,
+        10806452,
+        10652777,
+        10738490,
+        10831895,
+        10786899,
+        10748930,
+        10700995,
+        10673265,
+        10863616,
+        10729430,
+        10715305,
+        10711022,
+        10788380,
+        10737743,
+        10789214,
+        10683452,
+        10767047
+      ],
+      "perf": [
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 135038250,
+          "instructions": 366431322,
+          "time_enabled": 45177590,
+          "time_running": 45177590
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134928185,
+          "instructions": 366431321,
+          "time_enabled": 45124431,
+          "time_running": 45124431
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134911538,
+          "instructions": 366431321,
+          "time_enabled": 45161633,
+          "time_running": 45161633
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 135037458,
+          "instructions": 366431321,
+          "time_enabled": 45208756,
+          "time_running": 45208756
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134971510,
+          "instructions": 366431322,
+          "time_enabled": 45191498,
+          "time_running": 45191498
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134854206,
+          "instructions": 366431321,
+          "time_enabled": 45141803,
+          "time_running": 45141803
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134963957,
+          "instructions": 366431322,
+          "time_enabled": 45196669,
+          "time_running": 45196669
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134969804,
+          "instructions": 366431321,
+          "time_enabled": 45191559,
+          "time_running": 45191559
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134975086,
+          "instructions": 366431321,
+          "time_enabled": 45190099,
+          "time_running": 45190099
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134852176,
+          "instructions": 366431321,
+          "time_enabled": 45138551,
+          "time_running": 45138551
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134867101,
+          "instructions": 366431321,
+          "time_enabled": 45157083,
+          "time_running": 45157083
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134914594,
+          "instructions": 366431321,
+          "time_enabled": 45173242,
+          "time_running": 45173242
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134870078,
+          "instructions": 366431321,
+          "time_enabled": 45156232,
+          "time_running": 45156232
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134884470,
+          "instructions": 366431321,
+          "time_enabled": 45168993,
+          "time_running": 45168993
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134854094,
+          "instructions": 366431321,
+          "time_enabled": 45147659,
+          "time_running": 45147659
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134933166,
+          "instructions": 366431321,
+          "time_enabled": 45179473,
+          "time_running": 45179473
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134937289,
+          "instructions": 366431321,
+          "time_enabled": 45178367,
+          "time_running": 45178367
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134923035,
+          "instructions": 366431321,
+          "time_enabled": 45177380,
+          "time_running": 45177380
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134953832,
+          "instructions": 366431322,
+          "time_enabled": 45194990,
+          "time_running": 45194990
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134938808,
+          "instructions": 366431321,
+          "time_enabled": 45191028,
+          "time_running": 45191028
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 134927186,
+          "instructions": 366431321,
+          "time_enabled": 45179898,
+          "time_running": 45179898
+        }
+      ]
+    },
+    {
+      "plan": "q6_encoded",
+      "strategy": "fused_generic",
+      "opt_level": 3,
+      "prepared": true,
+      "eligible": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "median_ns": 23063927,
+      "relative_mad": 0.0005937,
+      "compile_cpu_ns": 6066868,
+      "object_bytes": 672,
+      "object_hash": "75d90c71526a945b",
+      "target": {
+        "cpu": "generic",
+        "triple": "x86_64-pc-linux-gnu",
+        "features": ""
+      },
+      "samples_ns": [
+        23046068,
+        23034683,
+        23066247,
+        23064624,
+        23052665,
+        23066999,
+        23078663,
+        23063693,
+        23060869,
+        23097744,
+        23036819,
+        23066694,
+        23086462,
+        23044706,
+        23066414,
+        23048569,
+        23081541,
+        23063927,
+        23061857,
+        23050234,
+        23083735
+      ],
+      "compile_samples_ns": [
+        6065080,
+        5998068,
+        6089100,
+        6110171,
+        5988541,
+        5992852,
+        6076861,
+        6124225,
+        6048771,
+        6154432,
+        6029843,
+        6057417,
+        6087671,
+        6027471,
+        6099521,
+        6054714,
+        6145735,
+        6040290,
+        6105241,
+        6066868,
+        6104903
+      ],
+      "perf": [
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68862501,
+          "instructions": 276258841,
+          "time_enabled": 23047246,
+          "time_running": 23047246
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68902843,
+          "instructions": 276258841,
+          "time_enabled": 23043841,
+          "time_running": 23043841
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68918500,
+          "instructions": 276258841,
+          "time_enabled": 23075702,
+          "time_running": 23075702
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68903441,
+          "instructions": 276258841,
+          "time_enabled": 23073996,
+          "time_running": 23073996
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68887589,
+          "instructions": 276258841,
+          "time_enabled": 23066354,
+          "time_running": 23066354
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68937769,
+          "instructions": 276258841,
+          "time_enabled": 23075788,
+          "time_running": 23075788
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68961018,
+          "instructions": 276258842,
+          "time_enabled": 23088544,
+          "time_running": 23088544
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68906797,
+          "instructions": 276258842,
+          "time_enabled": 23073610,
+          "time_running": 23073610
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68896959,
+          "instructions": 276258841,
+          "time_enabled": 23070492,
+          "time_running": 23070492
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68870938,
+          "instructions": 276258841,
+          "time_enabled": 23081379,
+          "time_running": 23081379
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68825966,
+          "instructions": 276258841,
+          "time_enabled": 23045412,
+          "time_running": 23045412
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68916601,
+          "instructions": 276258841,
+          "time_enabled": 23075094,
+          "time_running": 23075094
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68945006,
+          "instructions": 276258841,
+          "time_enabled": 23095793,
+          "time_running": 23095793
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68842927,
+          "instructions": 276258841,
+          "time_enabled": 23053832,
+          "time_running": 23053832
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68912064,
+          "instructions": 276258841,
+          "time_enabled": 23075469,
+          "time_running": 23075469
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68831836,
+          "instructions": 276258841,
+          "time_enabled": 23057439,
+          "time_running": 23057439
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68950153,
+          "instructions": 276258841,
+          "time_enabled": 23091211,
+          "time_running": 23091211
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68889860,
+          "instructions": 276258841,
+          "time_enabled": 23074283,
+          "time_running": 23074283
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68902737,
+          "instructions": 276258841,
+          "time_enabled": 23071125,
+          "time_running": 23071125
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68875939,
+          "instructions": 276258841,
+          "time_enabled": 23059513,
+          "time_running": 23059513
+        },
+        {
+          "status": "ok",
+          "errno": 0,
+          "cycles": 68944166,
+          "instructions": 276258841,
+          "time_enabled": 23094786,
+          "time_running": 23094786
+        }
+      ]
+    }
+  ],
+  "host": {
+    "hostname": "benchmark-host",
+    "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16
+    ],
+    "smt_siblings": [
+      16,
+      80
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "engine_config": {
+    "threads": 1,
+    "affinity": [
+      16
+    ],
+    "batch_rows": 2048,
+    "llvm": "14",
+    "opt_level": 3,
+    "exact_integer_atoms": true
+  },
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "files_sha256": {
+      "include/aigen_q6.h": "b5ab7bf06011dc9883940e533569c2ad0365a40efec5db50bc20a47b8e5dc982",
+      "include/aigen_q6_codegen.h": "c859409136684aa7f6d9469d940c502b03dae99297160632abae56f9abf10dde",
+      "include/aigen_q6_lane.h": "d021e60dec33ba34c576032e9b1f855be3946521468d195920b3eff61dccb8bc",
+      "scripts/bench_q6.py": "9f1500d80660dd87c7ac85f26fa1bcecfbefcfdc78084e5696b951cba28def62",
+      "scripts/compare_q6.py": "1049f71d30b841d9a81a48cda43446455022543245a6e49c45c4214cf8f713ba",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/q6_protocol.py": "5f40ba17dfd80fb5d4063b0dde9ab16ab9b520b133a9e6e709e99fb91321f93b",
+      "src/aigen_q6.c": "95655ab90d71f72f9784f5667edd953e711ed7230ee0394b7659379812fa6e6e",
+      "src/aigen_q6_bench.c": "a0373f55f78293431e214c19e8a7892760a66ec3df2c39bcbbbb6830fa04e231",
+      "src/aigen_q6_codegen.c": "eddbb4718d260782e184ba447e7e5e70ebce038e9070e05d1314e36ce9f64ba5",
+      "src/aigen_q6_lane.c": "f9addf673ce3049b985b69832c0ae2f837f658daf4045dfc2e2339aab89f5b36"
+    }
+  },
+  "binary_sha256": "56a1cceb8c17b0bd5c344cb9528b7b635b6ea978c10e85fdbd89dec2737f6fca",
+  "lane_sha256": "ef67ce9b7a57705ce2c3794029c7af377fa1fd412214148f61b5b68c2ec61162",
+  "data_sha256": "2a76604b0d43c0c84d8219a5f5610111bfade2efa9b70b3359882ecbac86fc5e",
+  "host_quiet": {
+    "before": {
+      "idle_fraction": {
+        "cpu": 0.97734375,
+        "cpu16": 1.0,
+        "cpu80": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "3.09 3.21 3.13 5/7697 1615632"
+    },
+    "after": {
+      "idle_fraction": {
+        "cpu": 0.976171875,
+        "cpu16": 1.0,
+        "cpu80": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "3.00 3.19 3.12 4/7634 1615655"
+    },
+    "verified": true
+  },
+  "measurement_stderr": ""
+}

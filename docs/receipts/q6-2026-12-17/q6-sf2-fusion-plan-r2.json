@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "q6-sf2-fusion-r2.json",
+  "rows": 11997996,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 1,
+    "relmad_limit": 0.1,
+    "order": "alternating paired",
+    "live_lanes": 1,
+    "batch_rows": 2048,
+    "compile_oracle_warmup_timed": false,
+    "perf_scope": "user execution region including batch orchestration",
+    "energy_joules": null
+  },
+  "carried_forward": [
+    "q6_encoded/fused_generic/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q6_encoded",
+      "carried_forward": "q6_encoded/fused_generic/O3",
+      "median_ns": 23063927,
+      "relative_mad": 0.001,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q6_encoded/fused_generic/O3",
+          "median_ns": 23063927
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q6_encoded/staged_generic/O3",
+          "slower_percent": 95.85,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "domain_split": [],
+  "gaps": [],
+  "next": {
+    "rounds": 15,
+    "command": "python3 scripts/bench_q6.py --input <dataset> --pair fusion --rounds 15 --binary build/release/aigen_q6_bench --core 16 --out <receipt.json>",
+    "reason": "confirm each plan's carried-forward strategy"
+  },
+  "decision_trail": [
+    "2 candidates measured, 2 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+    "1 of 1 plans resolved",
+    "kept 1 candidates within 10% of their plan's winner",
+    "dropped 1 as dominated",
+    "retry 0, unresolved 0"
+  ]
+}

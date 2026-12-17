@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "claim": "implementation-model",
+  "subject": "Fused encoded Q6 preserves staged selection order, complete tails and exact decimal revenue atoms",
+  "bounds": {"rows": 7, "batch_width": 2, "workers": 1},
+  "properties": ["TypeOK", "BufferBound", "StagedPrefix", "FusedPrefix", "StagedComplete", "FusedComplete", "SameRevenue"],
+  "assumptions": ["Encoded fields are validated nonnegative integers", "Consumer starts only after its batch decode returns", "Input is immutable and scratch is caller-owned", "Whole-input integer overflow is rejected before execution"],
+  "excluded": ["Byte-load implementation", "File parser bounds", "General SQL NULL semantics", "Multi-thread scheduling", "Unbounded liveness", "Performance and energy"],
+  "source_files": ["src/aigen_q6.c", "src/aigen_q6_codegen.c", "tests/test_q6_kernel.c", "include/aigen_q6.h"],
+  "action_mapping": [
+    {"action": "Decode/DecodeDone", "source": "src/aigen_q6_codegen.c emit_loop(decode=1): unsigned index<n loop writes widened columns; src/aigen_q6.c aigen_q6_run calls decode synchronously before aggregate", "atomicity": "one worker, immutable input and caller-owned scratch; complete function return precedes consumer"},
+    {"action": "Aggregate/BatchDone", "source": "src/aigen_q6_codegen.c emit_loop(decode=0,staged=1): exclusive row bound, Q6 comparisons and integer sum/count PHIs; aigen_q6_run advances base by io.rows", "atomicity": "one row reduction; aggregate returns before host advances batch"},
+    {"action": "FusedRow/FusedBatch", "source": "src/aigen_q6_codegen.c emit_loop(decode=0,staged=0): encoded unsigned loads with same predicates and reduction; aigen_q6_run min(remaining,2048) preserves tail", "atomicity": "encoded load/filter/product and accumulator transition occur in one emitted row loop"}
+  ],
+  "mutation": "DropTail skips the final partial fused batch; FusedComplete must fail",
+  "implementation_replay": "tests/test_q6_kernel.c: generic/native staged/fused exact at rows0,1,7,2047,2048,2049,4096,4097. Model row7 replay with admitted rows6 gives revenue33/count2 versus75/count3. Production-width DropTail replay truncates4097 to4096 before the real fused JIT: loses one selected row and UINT32_MAX*5 atoms. tests/test_q6.c checks byte parser, Q6 boundaries and overflow admission.",
+  "limits": "Finite ordering/reduction model uses batch2 and seven rows; implementation uses batch2048. Scalar decoded/encoded values are abstracted to immutable row identities, not a proof of byte parsing, vector machine code or LLVM. Real tests replay the selected-tail counterexample and both batch boundaries. No performance or energy property is modeled."
+}

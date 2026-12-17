@@ -72,11 +72,15 @@ def main():
         raise SystemExit("auto-plan: margin must be a finite percentage in (0,100]")
     protocol = dict(receipt.get("protocol") or {}, margin_percent=args.margin)
     candidates = receipt["candidates"]
-    if receipt.get("tool") == "aigen_join_grid" and any(
+    if receipt.get("tool") in {"aigen_join_grid", "aigen_q6_grid"} and any(
             c.get("eligible") and (c.get("exact") is not True or
                                    c.get("timed_protocol_verified") is not True)
             for c in candidates):
-        raise SystemExit("auto-plan: join timings require exact results and verified timed protocol")
+        raise SystemExit("auto-plan: grid timings require exact results and verified timed protocol")
+    if receipt.get("tool") == "aigen_q6_grid" and (
+            (receipt.get("host_quiet") or {}).get("verified") is not True or
+            any(c.get("destroy_mapping_growth") != 0 for c in candidates)):
+        raise SystemExit("auto-plan: Q6 timings require a quiet host and zero mapping growth")
     diagnostic = [c for c in candidates if c.get("diagnostic")]
     eligible = [c for c in candidates if c.get("eligible")]
     unstable = [c for c in candidates
@@ -197,6 +201,8 @@ def main():
     implemented = {c["strategy"] for c in eligible}
     gaps = [{"strategy": name, "note": note}
             for name, note in UNIMPLEMENTED.items() if name not in implemented]
+    if receipt.get("tool") == "aigen_q6_grid":
+        gaps = []
 
     # The next round must contain a comparison, not a lone candidate: for each
     # plan it carries the winner plus the best candidate from a different
@@ -218,6 +224,13 @@ def main():
     targets += [c for c in eligible if label(c) in {r["candidate"] for r in retry}]
     only = ",".join(spec(c) for c in targets)
     next_rounds = args.rounds if (unresolved or retry) else args.rounds
+    next_command = ("./build/aigen_autobench <dataset> <receipt.json> "
+                    f"--rounds {next_rounds} --only {only}")
+    if receipt.get("tool") == "aigen_q6_grid":
+        pair = "fusion" if any(c["strategy"] == "staged_generic" for c in candidates) else "native"
+        next_command = ("python3 scripts/bench_q6.py --input <dataset> "
+                        f"--pair {pair} --rounds {next_rounds} "
+                        "--binary build/release/aigen_q6_bench --core 16 --out <receipt.json>")
 
     plan = {
         "schema": 1,
@@ -238,10 +251,7 @@ def main():
         "gaps": gaps,
         "next": {
             "rounds": next_rounds,
-            "command": (
-                "./build/aigen_autobench <dataset> <receipt.json> "
-                f"--rounds {next_rounds} --only {only}"
-            ),
+            "command": next_command,
             "reason": ("resolve decisions inside the margin and re-measure "
                        "unstable candidates with more rounds"
                        if (unresolved or retry) else

@@ -3,3 +3,4 @@ build-*/
 dist/
 .tmp/
 *.log
+!docs/receipts/q6-2026-12-17/formal/**/tlc.log

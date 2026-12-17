@@ -1,0 +1,953 @@
+{
+  "complete": false,
+  "nodes": [
+    {
+      "id": "S0",
+      "fingerprint": "-9064600703365098472",
+      "initial": true,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S1",
+      "fingerprint": "5361908303346669074",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<1>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S2",
+      "fingerprint": "-2403113629438282759",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S3",
+      "fingerprint": "2068899254431672290",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S4",
+      "fingerprint": "6361033112282939109",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<1>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S5",
+      "fingerprint": "-5044813929348152880",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S6",
+      "fingerprint": "3962514193962822534",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S7",
+      "fingerprint": "4410437671122360779",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S8",
+      "fingerprint": "1145640092962956943",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<1>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S9",
+      "fingerprint": "3178704447102680042",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S10",
+      "fingerprint": "5947650284623007226",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 1\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S11",
+      "fingerprint": "3505382149540576291",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S12",
+      "fingerprint": "3548335295780158548",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S13",
+      "fingerprint": "8109351675335553330",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<1>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S14",
+      "fingerprint": "1068537660791450125",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S15",
+      "fingerprint": "7434406184491717116",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 2\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S16",
+      "fingerprint": "4025896920123441807",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 1\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S17",
+      "fingerprint": "3247039658327453559",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S18",
+      "fingerprint": "-893680739266935552",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S19",
+      "fingerprint": "4761870177989212436",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<1>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S20",
+      "fingerprint": "-4946928868327516848",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 2\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S21",
+      "fingerprint": "-5825093235595487953",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S22",
+      "fingerprint": "76713152171683788",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 2\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S23",
+      "fingerprint": "-8852372089390279814",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 1\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S24",
+      "fingerprint": "-9075921500947105776",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S25",
+      "fingerprint": "-603507189203327371",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S26",
+      "fingerprint": "6439286621701150374",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 2\n/\\ queue = <<1>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S27",
+      "fingerprint": "-8297787459329697107",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S28",
+      "fingerprint": "-200957308404106395",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<3>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S29",
+      "fingerprint": "-3523178692305345921",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S30",
+      "fingerprint": "-5483027391653052871",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 2\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S31",
+      "fingerprint": "118798150134950840",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 1\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S32",
+      "fingerprint": "-8543917394415716644",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S33",
+      "fingerprint": "-922847629151411898",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S34",
+      "fingerprint": "9197618282557298783",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<1>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S35",
+      "fingerprint": "-4735555261794823541",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S36",
+      "fingerprint": "1438131460387737051",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<3, 4>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S37",
+      "fingerprint": "-3551167357563270467",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<3>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S38",
+      "fingerprint": "-7441094660456072683",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S39",
+      "fingerprint": "3992546169262917371",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 2\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S40",
+      "fingerprint": "-8208182021705332624",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 1\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S41",
+      "fingerprint": "-1172820296338516493",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S42",
+      "fingerprint": "5280367009481960396",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<1, 2>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S43",
+      "fingerprint": "8908800017434786602",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<1>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S44",
+      "fingerprint": "-1592266672635163935",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S45",
+      "fingerprint": "5588485706116424278",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<3, 4>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S46",
+      "fingerprint": "-5195950141402312524",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<3, 4>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S47",
+      "fingerprint": "-4414506692051357918",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<3>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S48",
+      "fingerprint": "3312052005686948781",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S49",
+      "fingerprint": "-5127070896933657293",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 2\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S50",
+      "fingerprint": "3964677578503793251",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 1\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S51",
+      "fingerprint": "4215531403288415586",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S52",
+      "fingerprint": "-4935000776508797208",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<1, 2>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S53",
+      "fingerprint": "8622519706487266997",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<1>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S54",
+      "fingerprint": "6677166926466237273",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 6\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S55",
+      "fingerprint": "6839913426516514388",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 1\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<3, 4>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S56",
+      "fingerprint": "-2627255318802888035",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<3, 4>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S57",
+      "fingerprint": "-9043092949779969419",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<3, 4>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S58",
+      "fingerprint": "-3395097070670844359",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<3>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S59",
+      "fingerprint": "2263478898842778507",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<1>>\n/\\ base = 2\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S60",
+      "fingerprint": "5005312506329822900",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 2\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 2\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S61",
+      "fingerprint": "7404076259388634598",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 1\n/\\ stagedOut = <<1>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S62",
+      "fingerprint": "-5390755150308086102",
+      "initial": false,
+      "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<1, 2>>\n/\\ stage = \"aggregate\""
+    },
+    {
+      "id": "S63",
+      "fingerprint": "-8149431961266482135",
+      "initial": false,
+      "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<1, 2>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S64",
+      "fingerprint": "7347591196412927918",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 6\n/\\ queue = <<1>>\n/\\ stage = \"decode\""
+    },
+    {
+      "id": "S65",
+      "fingerprint": "-477116912010166201",
+      "initial": false,
+      "state": "/\\ pos = 0\n/\\ done = TRUE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 7\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+    }
+  ],
+  "edges": [
+    {
+      "from": "S0",
+      "to": "S1",
+      "action": "Decode"
+    },
+    {
+      "from": "S0",
+      "to": "S2",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S1",
+      "to": "S3",
+      "action": "Decode"
+    },
+    {
+      "from": "S1",
+      "to": "S4",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S2",
+      "to": "S4",
+      "action": "Decode"
+    },
+    {
+      "from": "S2",
+      "to": "S5",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S3",
+      "to": "S6",
+      "action": "DecodeDone"
+    },
+    {
+      "from": "S3",
+      "to": "S7",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S4",
+      "to": "S7",
+      "action": "Decode"
+    },
+    {
+      "from": "S4",
+      "to": "S8",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S5",
+      "to": "S8",
+      "action": "Decode"
+    },
+    {
+      "from": "S5",
+      "to": "S9",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S6",
+      "to": "S10",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S6",
+      "to": "S11",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S7",
+      "to": "S11",
+      "action": "DecodeDone"
+    },
+    {
+      "from": "S7",
+      "to": "S12",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S8",
+      "to": "S12",
+      "action": "Decode"
+    },
+    {
+      "from": "S8",
+      "to": "S13",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S9",
+      "to": "S13",
+      "action": "Decode"
+    },
+    {
+      "from": "S9",
+      "to": "S14",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S10",
+      "to": "S15",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S10",
+      "to": "S16",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S11",
+      "to": "S16",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S11",
+      "to": "S17",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S12",
+      "to": "S17",
+      "action": "DecodeDone"
+    },
+    {
+      "from": "S12",
+      "to": "S18",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S13",
+      "to": "S18",
+      "action": "Decode"
+    },
+    {
+      "from": "S13",
+      "to": "S19",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S14",
+      "to": "S19",
+      "action": "Decode"
+    },
+    {
+      "from": "S14",
+      "to": "S20",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S15",
+      "to": "S21",
+      "action": "BatchDone"
+    },
+    {
+      "from": "S15",
+      "to": "S22",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S16",
+      "to": "S22",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S16",
+      "to": "S23",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S17",
+      "to": "S23",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S17",
+      "to": "S24",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S18",
+      "to": "S24",
+      "action": "DecodeDone"
+    },
+    {
+      "from": "S18",
+      "to": "S25",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S19",
+      "to": "S25",
+      "action": "Decode"
+    },
+    {
+      "from": "S19",
+      "to": "S26",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S20",
+      "to": "S26",
+      "action": "Decode"
+    },
+    {
+      "from": "S20",
+      "to": "S27",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S21",
+      "to": "S28",
+      "action": "Decode"
+    },
+    {
+      "from": "S21",
+      "to": "S29",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S22",
+      "to": "S29",
+      "action": "BatchDone"
+    },
+    {
+      "from": "S22",
+      "to": "S30",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S23",
+      "to": "S30",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S23",
+      "to": "S31",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S24",
+      "to": "S31",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S24",
+      "to": "S32",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S25",
+      "to": "S32",
+      "action": "DecodeDone"
+    },
+    {
+      "from": "S25",
+      "to": "S33",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S26",
+      "to": "S33",
+      "action": "Decode"
+    },
+    {
+      "from": "S26",
+      "to": "S34",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S27",
+      "to": "S34",
+      "action": "Decode"
+    },
+    {
+      "from": "S27",
+      "to": "S35",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S28",
+      "to": "S36",
+      "action": "Decode"
+    },
+    {
+      "from": "S28",
+      "to": "S37",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S29",
+      "to": "S37",
+      "action": "Decode"
+    },
+    {
+      "from": "S29",
+      "to": "S38",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S30",
+      "to": "S38",
+      "action": "BatchDone"
+    },
+    {
+      "from": "S30",
+      "to": "S39",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S31",
+      "to": "S39",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S31",
+      "to": "S40",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S32",
+      "to": "S40",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S32",
+      "to": "S41",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S33",
+      "to": "S41",
+      "action": "DecodeDone"
+    },
+    {
+      "from": "S33",
+      "to": "S42",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S34",
+      "to": "S42",
+      "action": "Decode"
+    },
+    {
+      "from": "S34",
+      "to": "S43",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S35",
+      "to": "S43",
+      "action": "Decode"
+    },
+    {
+      "from": "S35",
+      "to": "S44",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S36",
+      "to": "S45",
+      "action": "DecodeDone"
+    },
+    {
+      "from": "S36",
+      "to": "S46",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S37",
+      "to": "S46",
+      "action": "Decode"
+    },
+    {
+      "from": "S37",
+      "to": "S47",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S38",
+      "to": "S47",
+      "action": "Decode"
+    },
+    {
+      "from": "S38",
+      "to": "S48",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S39",
+      "to": "S48",
+      "action": "BatchDone"
+    },
+    {
+      "from": "S39",
+      "to": "S49",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S40",
+      "to": "S49",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S40",
+      "to": "S50",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S41",
+      "to": "S50",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S41",
+      "to": "S51",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S42",
+      "to": "S51",
+      "action": "DecodeDone"
+    },
+    {
+      "from": "S42",
+      "to": "S52",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S43",
+      "to": "S52",
+      "action": "Decode"
+    },
+    {
+      "from": "S43",
+      "to": "S53",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S44",
+      "to": "S53",
+      "action": "Decode"
+    },
+    {
+      "from": "S44",
+      "to": "S54",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S45",
+      "to": "S55",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S45",
+      "to": "S56",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S46",
+      "to": "S56",
+      "action": "DecodeDone"
+    },
+    {
+      "from": "S46",
+      "to": "S57",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S47",
+      "to": "S57",
+      "action": "Decode"
+    },
+    {
+      "from": "S47",
+      "to": "S58",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S48",
+      "to": "S58",
+      "action": "Decode"
+    },
+    {
+      "from": "S48",
+      "to": "S59",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S49",
+      "to": "S59",
+      "action": "BatchDone"
+    },
+    {
+      "from": "S49",
+      "to": "S60",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S50",
+      "to": "S60",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S50",
+      "to": "S61",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S51",
+      "to": "S61",
+      "action": "Aggregate"
+    },
+    {
+      "from": "S51",
+      "to": "S62",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S52",
+      "to": "S62",
+      "action": "DecodeDone"
+    },
+    {
+      "from": "S52",
+      "to": "S63",
+      "action": "FusedRow"
+    },
+    {
+      "from": "S53",
+      "to": "S63",
+      "action": "Decode"
+    },
+    {
+      "from": "S53",
+      "to": "S64",
+      "action": "FusedBatch"
+    },
+    {
+      "from": "S54",
+      "to": "S64",
+      "action": "Decode"
+    },
+    {
+      "from": "S54",
+      "to": "S65",
+      "action": "FusedBatch"
+    }
+  ]
+}

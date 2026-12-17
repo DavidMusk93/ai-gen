@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "subject": "complete encoded Q6 pipeline",
+  "host": "benchmark-host",
+  "toolchain": {
+    "zig": "0.17.0",
+    "llvm": "14.0.6",
+    "duckdb": "2.0.1"
+  },
+  "gates": {
+    "pure_c": "pass",
+    "native_lane": "pass",
+    "fil_c": "pass",
+    "asan_ubsan": "pass",
+    "join_policy": "pass",
+    "tools": "pass",
+    "formal": "good pass, DropTail FusedComplete counterexample, correct rerun pass",
+    "code_lint": "pass",
+    "md_lint": "pass",
+    "nmem_lint": "pass"
+  },
+  "manual_review": {
+    "dedicated_skill": "unavailable; manual diff scan performed",
+    "coverage": [
+      "parser bounds and endian",
+      "overflow admission",
+      "LLVM row/reduction PHIs",
+      "zero/full/partial batches",
+      "lane lifecycle and target",
+      "timing/perf region",
+      "exact DuckDB decimal result",
+      "RAPL package attribution and wrap",
+      "planner authority"
+    ],
+    "resolved": [
+      "perf cumulative enabled/running times replaced by region deltas and all shapes remeasured",
+      "raw TLC logs included through an explicit artifact ignore exception",
+      "fixed CPU accounting interval is intentional; readiness-sleep review does not apply"
+    ]
+  },
+  "gate_log_sha256": {
+    "release-gates.log": "b4e0e14d0d7d86f86296d0b8050768f0ecf115ecf8b0ac08c5c4133b7616551d",
+    "safety-gates.log": "5600f05da0dada8999287fe1706b1e794aa855e6f6201b54f83c2cda46faa232",
+    "final-local-test.log": "c50c647dadf2eb0c0c9f7a460181c8be5dc9482a79c8ab7b29aeb016eabf778e",
+    "md-lint.log": "124f4e5fbae96c8c9fae8fcba571d89e9e9a0d5237975f5c244607d8bf40d0bb",
+    "final-code-lint.jsonl": "cb39bc410f09863844e14258ff215a246a65b761d489c33794fc0f03db0d592d",
+    "nmem-lint.json": "cf4493df6192af38c50e46611fe768b36fac9cdfd7fed789d6bf91e6046c5408",
+    "duckdb-energy-r2.log": "ffdc71b0d706f113f416703bdfd73fe430b19320a42967ed60d6eb55df9b866b"
+  },
+  "scales": [
+    {
+      "scale": 1,
+      "rows": 6001215,
+      "fusion_time_reduction_percent": 48.751327732954955,
+      "native_time_reduction_percent": 74.48253060347321,
+      "aigen_over_duckdb": 0.1357584759488261,
+      "package_energy_reduction_percent": 84.8535728098371,
+      "aigen_region_ns": 3214553,
+      "duckdb_region_ns": 23678470,
+      "current_source_matches_latest_comparison": true,
+      "native_compile_cpu_ns": 12020359,
+      "ledger_compile_only_reuse_count_ceiling": 1,
+      "amortization_limit": "ledger CPU divided by single-core DuckDB comparison elapsed savings; excludes engine startup, generation and data load, not full break-even"
+    },
+    {
+      "scale": 2,
+      "rows": 11997996,
+      "fusion_time_reduction_percent": 48.93921232065461,
+      "native_time_reduction_percent": 71.81456139191017,
+      "aigen_over_duckdb": 0.14463897105295956,
+      "package_energy_reduction_percent": 84.69596285973122,
+      "aigen_region_ns": 6641916,
+      "duckdb_region_ns": 45920653,
+      "current_source_matches_latest_comparison": true,
+      "native_compile_cpu_ns": 12247465,
+      "ledger_compile_only_reuse_count_ceiling": 1,
+      "amortization_limit": "ledger CPU divided by single-core DuckDB comparison elapsed savings; excludes engine startup, generation and data load, not full break-even"
+    }
+  ]
+}

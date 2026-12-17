@@ -1,0 +1,299 @@
+{
+  "host": {
+    "hostname": "benchmark-host",
+    "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16
+    ],
+    "smt_siblings": [
+      16,
+      80
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "engine_config": {
+    "threads": 1,
+    "affinity": [
+      16
+    ],
+    "batch_rows": 2048,
+    "llvm": "14",
+    "opt_level": 3,
+    "exact_integer_atoms": true
+  },
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "files_sha256": {
+      "include/aigen_q6.h": "b5ab7bf06011dc9883940e533569c2ad0365a40efec5db50bc20a47b8e5dc982",
+      "include/aigen_q6_codegen.h": "c859409136684aa7f6d9469d940c502b03dae99297160632abae56f9abf10dde",
+      "include/aigen_q6_lane.h": "d021e60dec33ba34c576032e9b1f855be3946521468d195920b3eff61dccb8bc",
+      "scripts/bench_q6.py": "9f1500d80660dd87c7ac85f26fa1bcecfbefcfdc78084e5696b951cba28def62",
+      "scripts/compare_q6.py": "1049f71d30b841d9a81a48cda43446455022543245a6e49c45c4214cf8f713ba",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/q6_protocol.py": "5f40ba17dfd80fb5d4063b0dde9ab16ab9b520b133a9e6e709e99fb91321f93b",
+      "src/aigen_q6.c": "95655ab90d71f72f9784f5667edd953e711ed7230ee0394b7659379812fa6e6e",
+      "src/aigen_q6_bench.c": "a8141724ac9afde7703f5885ba23595582ce1ff9cc4060fb96b1812adfe879f1",
+      "src/aigen_q6_codegen.c": "eddbb4718d260782e184ba447e7e5e70ebce038e9070e05d1314e36ce9f64ba5",
+      "src/aigen_q6_lane.c": "f9addf673ce3049b985b69832c0ae2f837f658daf4045dfc2e2339aab89f5b36"
+    }
+  },
+  "binary_sha256": "04aa49bc9916448d1360d22e45a993a54174436e1f9bc2d392a535bcbc8ab231",
+  "lane_sha256": "ef67ce9b7a57705ce2c3794029c7af377fa1fd412214148f61b5b68c2ec61162",
+  "data_sha256": "2a76604b0d43c0c84d8219a5f5610111bfade2efa9b70b3359882ecbac86fc5e",
+  "tool": "compare_q6",
+  "duckdb_version": "2.0.1",
+  "shape": "fused_native",
+  "planner": {
+    "schema": 1,
+    "tool": "auto_plan",
+    "receipt": "q6-sf2-native-r1.json",
+    "rows": 11997996,
+    "protocol": {
+      "rounds": 21,
+      "margin_percent": 1,
+      "relmad_limit": 0.1,
+      "order": "alternating paired",
+      "live_lanes": 1,
+      "batch_rows": 2048,
+      "compile_oracle_warmup_timed": false,
+      "perf_scope": "user execution region including batch orchestration",
+      "energy_joules": null
+    },
+    "carried_forward": [
+      "q6_encoded/fused_native/O3"
+    ],
+    "per_plan": [
+      {
+        "plan": "q6_encoded",
+        "carried_forward": "q6_encoded/fused_native/O3",
+        "median_ns": 6552510,
+        "relative_mad": 0.003,
+        "lead_over_next_strategy_percent": null,
+        "resolved": true,
+        "kept": [
+          {
+            "candidate": "q6_encoded/fused_native/O3",
+            "median_ns": 6552510
+          }
+        ],
+        "dropped": [
+          {
+            "candidate": "q6_encoded/fused_generic/O3",
+            "slower_percent": 251.73,
+            "reason": "dominated within its plan beyond the keep band"
+          }
+        ]
+      }
+    ],
+    "retry": [],
+    "unresolved": [],
+    "rejected": [],
+    "diagnostics": [],
+    "cost_split": [],
+    "domain_split": [],
+    "gaps": [
+      {
+        "strategy": "local_partial_vec4",
+        "note": "the block-local stage accumulates scalar; combining it with the vector accumulator is the only candidate that attacks both measured terms at once"
+      },
+      {
+        "strategy": "prefilter_vec4",
+        "note": "the compaction strategy still accumulates scalar in its second pass; q6's winner is prefilter, so giving it vec4 is the same lever applied once more"
+      },
+      {
+        "strategy": "parallel_join",
+        "note": "partitioned per-thread tables: the codegen supports key partitioning, the thread harness and the merge are the missing pieces -- the structural lever a parallel engine uses"
+      },
+      {
+        "strategy": "vector_probe",
+        "note": "8-16 probe rows per iteration with their slots resolved together, which is the memory-level parallelism a single lookahead cannot produce"
+      }
+    ],
+    "next": {
+      "rounds": 15,
+      "command": "./build/aigen_autobench <dataset> <receipt.json> --rounds 15 --only q6_encoded:fused_native:3,q6_encoded:fused_generic:3",
+      "reason": "confirm each plan's carried-forward strategy"
+    },
+    "decision_trail": [
+      "2 candidates measured, 2 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+      "1 of 1 plans resolved",
+      "kept 1 candidates within 10% of their plan's winner",
+      "dropped 1 as dominated",
+      "retry 0, unresolved 0"
+    ]
+  },
+  "protocol": {
+    "rounds": 11,
+    "order": "alternating paired",
+    "threads": 1,
+    "live_lanes": 1,
+    "load_compile_oracle_warmup_timed": false
+  },
+  "query": "SELECT SUM(price * discount), COUNT(*) FROM q6\nWHERE shipdate >= 8766 AND shipdate < 9131\nAND quantity < 24 AND discount >= 0.05 AND discount <= 0.07",
+  "exact": true,
+  "revenue_atoms": 2460935814185,
+  "count": 227679,
+  "samples_ns": {
+    "aigen": [
+      6704269,
+      6740692,
+      6695100,
+      6721398,
+      6708642,
+      6807296,
+      6739703,
+      6769419,
+      6748871,
+      6736868,
+      6723987
+    ],
+    "duckdb": [
+      46477935,
+      45897212,
+      46256587,
+      46343767,
+      45479169,
+      46033467,
+      46563660,
+      46048038,
+      46680642,
+      46032909,
+      46216984
+    ]
+  },
+  "median_ns": {
+    "aigen": 6736868,
+    "duckdb": 46216984
+  },
+  "relative_mad": {
+    "aigen": 0.0022963192985226964,
+    "duckdb": 0.00398284319028693
+  },
+  "aigen_over_duckdb": 0.14576606729681885,
+  "host_quiet": {
+    "before": {
+      "idle_fraction": {
+        "cpu": 0.980461117624072,
+        "cpu16": 1.0,
+        "cpu80": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "3.32 3.23 3.12 4/7954 1612116"
+    },
+    "after": {
+      "idle_fraction": {
+        "cpu": 0.9894448788115715,
+        "cpu16": 1.0,
+        "cpu80": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "3.32 3.23 3.12 1/7953 1612117"
+    },
+    "verified": true
+  },
+  "eligible": true,
+  "aigen_target": {
+    "ready": true,
+    "compile_cpu_ns": 17549993,
+    "object_bytes": 1664,
+    "object_hash": "a6d0696a93a05fa4",
+    "cpu": "icelake-server",
+    "triple": "x86_64-pc-linux-gnu",
+    "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+  },
+  "aigen_region_perf": [
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 20025212,
+      "instructions": 50781114,
+      "time_enabled": 6727279,
+      "time_running": 6727279
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 20121533,
+      "instructions": 50781114,
+      "time_enabled": 13476389,
+      "time_running": 13476389
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 19933137,
+      "instructions": 50781114,
+      "time_enabled": 20162876,
+      "time_running": 20162876
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 20090675,
+      "instructions": 50781113,
+      "time_enabled": 26892310,
+      "time_running": 26892310
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 19994849,
+      "instructions": 50781113,
+      "time_enabled": 33591492,
+      "time_running": 33591492
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 20226323,
+      "instructions": 50781114,
+      "time_enabled": 40388851,
+      "time_running": 40388851
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 20052966,
+      "instructions": 50781114,
+      "time_enabled": 47117576,
+      "time_running": 47117576
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 20193790,
+      "instructions": 50781114,
+      "time_enabled": 53895586,
+      "time_running": 53895586
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 20087749,
+      "instructions": 50781114,
+      "time_enabled": 60636467,
+      "time_running": 60636467
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 20109959,
+      "instructions": 50781113,
+      "time_enabled": 67381372,
+      "time_running": 67381372
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 20075136,
+      "instructions": 50781113,
+      "time_enabled": 74111226,
+      "time_running": 74111226
+    }
+  ],
+  "energy_joules": null,
+  "scope": "both in-memory; ai-gen encoded8B vs DuckDB exact DECIMAL table; Q6 SUM plus audit COUNT; SQL dispatch/fetch included for DuckDB"
+}

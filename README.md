@@ -2,6 +2,11 @@
 
 Plan-driven code generation for data-flow kernels, in C.
 
+The [complete Q6 encoded pipeline](docs/q6-pipeline.md) generates decode,
+filter and exact decimal aggregation in LLVM IR. See
+[feedback0054](feedback/0054-q6-encoded-pipeline.md) for physical-host fusion,
+native target, DuckDB2.0.1 and measured package-energy comparisons.
+
 A plan says *what* the query is -- columns, predicate, group keys, aggregate
 expressions. A generator turns the plan into an LLVM module. `jitkit` compiles the
 module and hands back a function pointer. A harness checks the kernel against a

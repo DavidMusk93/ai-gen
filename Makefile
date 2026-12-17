@@ -24,10 +24,10 @@ INC    := -Iinclude -I$(JITKIT_DIR)/include -isystem $(LLVM_ROOT)/include
 LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
           $(JITKIT_DIR)/build/libjitkit.a
 
-.PHONY: all check-env test verify test-filc test-asan corpus generate compare \
+.PHONY: all check-env test verify test-filc test-asan release-q6 test-q6-tools corpus generate compare \
         autobench autoplan lint-public lint-docs hooks clean
 
-all: build/aigen_bench build/aigen_join_bench
+all: build/aigen_bench build/aigen_join_bench build/aigen_q6_bench
 
 check-env:
 	@test -n "$(LLVM_ROOT)" || { echo "set LLVM_ROOT=<llvm 14 with llvm-c headers>"; exit 2; }
@@ -53,6 +53,33 @@ build/aigen_bench.o: src/aigen_bench.c include/aigen.h include/aigen_codegen.h i
 
 build/aigen_join_policy.o: src/aigen_join_policy.c include/aigen_join_policy.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
+build/aigen_q6.o: src/aigen_q6.c include/aigen_q6.h | build
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
+build/aigen_q6_codegen.o: src/aigen_q6_codegen.c include/aigen_q6_codegen.h include/aigen_q6.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+build/aigen_q6_lane.o: src/aigen_q6_lane.c include/aigen_q6_lane.h include/aigen_q6_codegen.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+build/aigen_q6_bench.o: src/aigen_q6_bench.c include/aigen_q6_lane.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+build/test_q6.o: tests/test_q6.c include/aigen_q6.h | build
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
+build/test_q6: build/test_q6.o build/aigen_q6.o
+	$(CC) $^ -o $@
+
+build/test_q6_kernel.o: tests/test_q6_kernel.c include/aigen_q6_lane.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+build/test_q6_kernel: build/test_q6_kernel.o build/aigen_q6_lane.o build/aigen_q6_codegen.o build/aigen_q6.o
+	$(CC) $^ $(LD) -o $@
+
+build/aigen_q6_bench: build/aigen_q6_bench.o build/aigen_q6_lane.o build/aigen_q6_codegen.o build/aigen_q6.o
+	$(CC) $^ $(LD) -o $@
 
 build/aigen_join.o: src/aigen_join.c include/aigen_join.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
@@ -138,9 +165,10 @@ verify:
 
 # `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
 # Anything that links the lane is built by `make check-env` targets instead.
-test: verify build/test_plan build/test_join
+test: verify build/test_plan build/test_join build/test_q6
 	./build/test_plan
 	./build/test_join
+	./build/test_q6
 
 # Optional comparison tooling requires the operator's DuckDB Python environment.
 .PHONY: test-compare-q3
@@ -148,8 +176,14 @@ test-compare-q3:
 	$(PYTHON) tests/test_compare_q3.py
 	$(PYTHON) tests/test_auto_plan.py
 
+test-q6-tools:
+	$(PYTHON) tests/test_q6_tools.py
+	$(PYTHON) tests/test_auto_plan.py
+
 test-lane: check-env test build/aigen_bench build/aigen_autobench \
-           build/aigen_join_bench build/test_join_kernel build/test_join_policy
+           build/aigen_join_bench build/test_join_kernel build/test_join_policy \
+           build/aigen_q6_bench build/test_q6_kernel
+	./build/test_q6_kernel
 	./build/test_join_policy
 	./build/test_join_kernel
 	@# The order-preserving slot must be exact too: it changes where every key lives.
@@ -181,6 +215,9 @@ test-filc:
 	@command -v $(FILCC) >/dev/null 2>&1 || { echo "filcc not found (set FILCC)"; exit 2; }
 	@mkdir -p build/filc
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  tests/test_q6.c src/aigen_q6.c -o build/filc/test_q6
+	./build/filc/test_q6
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
 	  -c tests/test_plan.c -o build/filc/test_plan.o
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
 	  -c src/aigen_plan.c -o build/filc/aigen_plan.o
@@ -199,6 +236,10 @@ test-filc:
 
 test-asan: check-env
 	@mkdir -p build/asan
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_q6_kernel.c src/aigen_q6.c \
+	  src/aigen_q6_codegen.c src/aigen_q6_lane.c $(LD) -o build/asan/test_q6_kernel
+	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_q6_kernel
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L $(INC) -c src/aigen_codegen.c -o build/asan/aigen_codegen.o
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
@@ -266,6 +307,8 @@ lint-public:
 
 MD_LINT ?= md-lint
 DOCS = README.md AGENTS.md docs/dataset-format.md \
+       feedback/README.md feedback/0054-q6-encoded-pipeline.md \
+       docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
        feedback/0001-milestone-one.md feedback/0002-autonomy-loop.md \
        feedback/0003-masked-simd-and-tolerance.md \
@@ -333,7 +376,14 @@ hooks:
 	git config core.hooksPath .githooks
 	@echo "hooks installed: .githooks/pre-commit runs lint-public and lint-docs"
 
-release: check-env
+release-q6: check-env
+	@command -v $(ZIG) >/dev/null 2>&1 || { echo "zig not found (set ZIG)"; exit 2; }
+	@mkdir -p build/release
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
+	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_q6_bench.c src/aigen_q6.c \
+	  src/aigen_q6_codegen.c src/aigen_q6_lane.c $(LD) -o build/release/aigen_q6_bench
+
+release: check-env release-q6
 	@command -v $(ZIG) >/dev/null 2>&1 || { echo "zig not found (set ZIG)"; exit 2; }
 	@mkdir -p build/release
 	$(ZIG) cc -O3 -std=c11 -DNDEBUG -ffile-prefix-map=$(CURDIR)=. \

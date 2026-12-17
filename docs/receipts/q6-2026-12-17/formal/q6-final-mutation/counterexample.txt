@@ -1,0 +1,152 @@
+TLC safety counterexample (BFS, one worker):
+
+[1] Initial predicate
+/\ pos = 0
+/\ done = FALSE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<>>
+/\ fbase = 0
+/\ queue = <<>>
+/\ stage = "decode"
+
+    |
+    | FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+    v
+[2] FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+/\ pos = 1
+/\ done = FALSE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<1>>
+/\ fbase = 0
+/\ queue = <<>>
+/\ stage = "decode"
+
+    |
+    | FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+    v
+[3] FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+/\ pos = 2
+/\ done = FALSE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<1>>
+/\ fbase = 0
+/\ queue = <<>>
+/\ stage = "decode"
+
+    |
+    | FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline
+    v
+[4] FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline
+/\ pos = 0
+/\ done = FALSE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<1>>
+/\ fbase = 2
+/\ queue = <<>>
+/\ stage = "decode"
+
+    |
+    | FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+    v
+[5] FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+/\ pos = 1
+/\ done = FALSE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<1>>
+/\ fbase = 2
+/\ queue = <<>>
+/\ stage = "decode"
+
+    |
+    | FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+    v
+[6] FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+/\ pos = 2
+/\ done = FALSE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<1, 4>>
+/\ fbase = 2
+/\ queue = <<>>
+/\ stage = "decode"
+
+    |
+    | FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline
+    v
+[7] FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline
+/\ pos = 0
+/\ done = FALSE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<1, 4>>
+/\ fbase = 4
+/\ queue = <<>>
+/\ stage = "decode"
+
+    |
+    | FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+    v
+[8] FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+/\ pos = 1
+/\ done = FALSE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<1, 4>>
+/\ fbase = 4
+/\ queue = <<>>
+/\ stage = "decode"
+
+    |
+    | FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+    v
+[9] FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline
+/\ pos = 2
+/\ done = FALSE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<1, 4>>
+/\ fbase = 4
+/\ queue = <<>>
+/\ stage = "decode"
+
+    |
+    | FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline
+    v
+[10] FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline
+/\ pos = 0
+/\ done = FALSE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<1, 4>>
+/\ fbase = 6
+/\ queue = <<>>
+/\ stage = "decode"
+
+    |
+    | FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline
+    v
+[11] FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline
+/\ pos = 0
+/\ done = TRUE
+/\ drain = 0
+/\ stagedOut = <<>>
+/\ base = 0
+/\ fusedOut = <<1, 4>>
+/\ fbase = 7
+/\ queue = <<>>
+/\ stage = "decode"

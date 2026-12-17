@@ -1,0 +1,57 @@
+[
+  {
+    "index": 1,
+    "action": "Initial predicate",
+    "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<>>\n/\\ fbase = 0\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  },
+  {
+    "index": 2,
+    "action": "FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline",
+    "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  },
+  {
+    "index": 3,
+    "action": "FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline",
+    "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 0\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  },
+  {
+    "index": 4,
+    "action": "FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline",
+    "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  },
+  {
+    "index": 5,
+    "action": "FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline",
+    "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1>>\n/\\ fbase = 2\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  },
+  {
+    "index": 6,
+    "action": "FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline",
+    "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 2\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  },
+  {
+    "index": 7,
+    "action": "FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline",
+    "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  },
+  {
+    "index": 8,
+    "action": "FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline",
+    "state": "/\\ pos = 1\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  },
+  {
+    "index": 9,
+    "action": "FusedRow line 39, col 13 to line 44, col 78 of module Q6Pipeline",
+    "state": "/\\ pos = 2\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 4\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  },
+  {
+    "index": 10,
+    "action": "FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline",
+    "state": "/\\ pos = 0\n/\\ done = FALSE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 6\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  },
+  {
+    "index": 11,
+    "action": "FusedBatch line 45, col 15 to line 49, col 77 of module Q6Pipeline",
+    "state": "/\\ pos = 0\n/\\ done = TRUE\n/\\ drain = 0\n/\\ stagedOut = <<>>\n/\\ base = 0\n/\\ fusedOut = <<1, 4>>\n/\\ fbase = 7\n/\\ queue = <<>>\n/\\ stage = \"decode\""
+  }
+]

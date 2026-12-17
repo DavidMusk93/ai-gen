@@ -1,0 +1,15 @@
+{
+  "rows": 6001215,
+  "encoded_bytes": 48009788,
+  "payload_bytes_per_row": 8,
+  "source_sha256": "c7cecc67239e57c3af0328897a3bde23b0df11d51a6c29095c42c87d29721dfb",
+  "encoded_sha256": "c59d69521f047946e5e316cf8b861dc67be6aeb4b0c9785c6d28f6f7b2120731",
+  "exact_reconstruction": true,
+  "ordering": "source Parquet, unchanged",
+  "storage": [
+    "shipdate:u16",
+    "quantity:u8",
+    "discount_percent:u8",
+    "price_cents:u32"
+  ]
+}

@@ -1,0 +1,1175 @@
+{
+  "name": "DiskGraph",
+  "directed": true,
+  "strict": true,
+  "objects": [
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "filled",
+      "_gvid": 0,
+      "name": "-9064600703365098472"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 1,
+      "name": "5361908303346669074"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 2,
+      "name": "-2403113629438282759"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 3,
+      "name": "2068899254431672290"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 4,
+      "name": "6361033112282939109"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 5,
+      "name": "-5044813929348152880"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 6,
+      "name": "3962514193962822534"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 7,
+      "name": "4410437671122360779"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 8,
+      "name": "1145640092962956943"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 9,
+      "name": "3178704447102680042"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 1\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 10,
+      "name": "5947650284623007226"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 11,
+      "name": "3505382149540576291"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 12,
+      "name": "3548335295780158548"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 13,
+      "name": "8109351675335553330"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 14,
+      "name": "1068537660791450125"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 2\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 15,
+      "name": "7434406184491717116"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 1\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 16,
+      "name": "4025896920123441807"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 17,
+      "name": "3247039658327453559"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 18,
+      "name": "-893680739266935552"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 19,
+      "name": "4761870177989212436"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 20,
+      "name": "-4946928868327516848"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 21,
+      "name": "-5825093235595487953"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 2\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 22,
+      "name": "76713152171683788"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 1\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 23,
+      "name": "-8852372089390279814"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 24,
+      "name": "-9075921500947105776"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 25,
+      "name": "-603507189203327371"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 26,
+      "name": "6439286621701150374"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 27,
+      "name": "-8297787459329697107"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<3>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 28,
+      "name": "-200957308404106395"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 29,
+      "name": "-3523178692305345921"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 2\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 30,
+      "name": "-5483027391653052871"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 1\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 31,
+      "name": "118798150134950840"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 32,
+      "name": "-8543917394415716644"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 33,
+      "name": "-922847629151411898"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<1>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 34,
+      "name": "9197618282557298783"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 35,
+      "name": "-4735555261794823541"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<3, 4>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 36,
+      "name": "1438131460387737051"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<3>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 37,
+      "name": "-3551167357563270467"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 38,
+      "name": "-7441094660456072683"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 2\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 39,
+      "name": "3992546169262917371"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 1\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 40,
+      "name": "-8208182021705332624"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 41,
+      "name": "-1172820296338516493"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 42,
+      "name": "5280367009481960396"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<1>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 43,
+      "name": "8908800017434786602"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 44,
+      "name": "-1592266672635163935"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<3, 4>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 45,
+      "name": "5588485706116424278"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<3, 4>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 46,
+      "name": "-5195950141402312524"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<3>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 47,
+      "name": "-4414506692051357918"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 48,
+      "name": "3312052005686948781"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 2\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 49,
+      "name": "-5127070896933657293"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 1\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 50,
+      "name": "3964677578503793251"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 51,
+      "name": "4215531403288415586"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 52,
+      "name": "-4935000776508797208"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<1>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 53,
+      "name": "8622519706487266997"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 6\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 54,
+      "name": "6677166926466237273"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 1\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<3, 4>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 55,
+      "name": "6839913426516514388"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<3, 4>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 56,
+      "name": "-2627255318802888035"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 0\\n/\\\\ queue = <<3, 4>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 57,
+      "name": "-9043092949779969419"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<3>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 58,
+      "name": "-3395097070670844359"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 2\\n/\\\\ fusedOut = <<1>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 59,
+      "name": "2263478898842778507"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 2\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 2\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 60,
+      "name": "5005312506329822900"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 1\\n/\\\\ stagedOut = <<1>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 61,
+      "name": "7404076259388634598"
+    },
+    {
+      "label": "/\\\\ pos = 1\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"aggregate\"",
+      "style": "",
+      "_gvid": 62,
+      "name": "-5390755150308086102"
+    },
+    {
+      "label": "/\\\\ pos = 2\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 4\\n/\\\\ queue = <<1, 2>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 63,
+      "name": "-8149431961266482135"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = FALSE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 6\\n/\\\\ queue = <<1>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 64,
+      "name": "7347591196412927918"
+    },
+    {
+      "label": "/\\\\ pos = 0\\n/\\\\ done = TRUE\\n/\\\\ drain = 0\\n/\\\\ stagedOut = <<>>\\n/\\\\ base = 0\\n/\\\\ fusedOut = <<1, 4>>\\n/\\\\ fbase = 7\\n/\\\\ queue = <<>>\\n/\\\\ stage = \"decode\"",
+      "style": "",
+      "_gvid": 65,
+      "name": "-477116912010166201"
+    }
+  ],
+  "edges": [
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 0,
+      "head": 1
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 0,
+      "head": 2
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 1,
+      "head": 3
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 1,
+      "head": 4
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 2,
+      "head": 4
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 2,
+      "head": 5
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "DecodeDone",
+      "tail": 3,
+      "head": 6
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 3,
+      "head": 7
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 4,
+      "head": 7
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 4,
+      "head": 8
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 5,
+      "head": 8
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 5,
+      "head": 9
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 6,
+      "head": 10
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 6,
+      "head": 11
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "DecodeDone",
+      "tail": 7,
+      "head": 11
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 7,
+      "head": 12
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 8,
+      "head": 12
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 8,
+      "head": 13
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 9,
+      "head": 13
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 9,
+      "head": 14
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 10,
+      "head": 15
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 10,
+      "head": 16
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 11,
+      "head": 16
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 11,
+      "head": 17
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "DecodeDone",
+      "tail": 12,
+      "head": 17
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 12,
+      "head": 18
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 13,
+      "head": 18
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 13,
+      "head": 19
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 14,
+      "head": 19
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 14,
+      "head": 20
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "BatchDone",
+      "tail": 15,
+      "head": 21
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 15,
+      "head": 22
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 16,
+      "head": 22
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 16,
+      "head": 23
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 17,
+      "head": 23
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 17,
+      "head": 24
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "DecodeDone",
+      "tail": 18,
+      "head": 24
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 18,
+      "head": 25
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 19,
+      "head": 25
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 19,
+      "head": 26
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 20,
+      "head": 26
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 20,
+      "head": 27
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 21,
+      "head": 28
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 21,
+      "head": 29
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "BatchDone",
+      "tail": 22,
+      "head": 29
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 22,
+      "head": 30
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 23,
+      "head": 30
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 23,
+      "head": 31
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 24,
+      "head": 31
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 24,
+      "head": 32
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "DecodeDone",
+      "tail": 25,
+      "head": 32
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 25,
+      "head": 33
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 26,
+      "head": 33
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 26,
+      "head": 34
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 27,
+      "head": 34
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 27,
+      "head": 35
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 28,
+      "head": 36
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 28,
+      "head": 37
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 29,
+      "head": 37
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 29,
+      "head": 38
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "BatchDone",
+      "tail": 30,
+      "head": 38
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 30,
+      "head": 39
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 31,
+      "head": 39
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 31,
+      "head": 40
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 32,
+      "head": 40
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 32,
+      "head": 41
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "DecodeDone",
+      "tail": 33,
+      "head": 41
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 33,
+      "head": 42
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 34,
+      "head": 42
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 34,
+      "head": 43
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 35,
+      "head": 43
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 35,
+      "head": 44
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "DecodeDone",
+      "tail": 36,
+      "head": 45
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 36,
+      "head": 46
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 37,
+      "head": 46
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 37,
+      "head": 47
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 38,
+      "head": 47
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 38,
+      "head": 48
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "BatchDone",
+      "tail": 39,
+      "head": 48
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 39,
+      "head": 49
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 40,
+      "head": 49
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 40,
+      "head": 50
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 41,
+      "head": 50
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 41,
+      "head": 51
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "DecodeDone",
+      "tail": 42,
+      "head": 51
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 42,
+      "head": 52
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 43,
+      "head": 52
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 43,
+      "head": 53
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 44,
+      "head": 53
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 44,
+      "head": 54
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 45,
+      "head": 55
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 45,
+      "head": 56
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "DecodeDone",
+      "tail": 46,
+      "head": 56
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 46,
+      "head": 57
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 47,
+      "head": 57
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 47,
+      "head": 58
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 48,
+      "head": 58
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 48,
+      "head": 59
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "BatchDone",
+      "tail": 49,
+      "head": 59
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 49,
+      "head": 60
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 50,
+      "head": 60
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 50,
+      "head": 61
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Aggregate",
+      "tail": 51,
+      "head": 61
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 51,
+      "head": 62
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "DecodeDone",
+      "tail": 52,
+      "head": 62
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedRow",
+      "tail": 52,
+      "head": 63
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 53,
+      "head": 63
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 53,
+      "head": 64
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Decode",
+      "tail": 54,
+      "head": 64
+    },
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "FusedBatch",
+      "tail": 54,
+      "head": 65
+    }
+  ]
+}
