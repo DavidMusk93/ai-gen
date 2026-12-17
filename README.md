@@ -71,11 +71,12 @@ design decision below was made by a receipt, not by preference.
         orders (build, sorted by o_orderkey)
              |
              v  phase 1: slot-range owners insert their own range
-   +-----------------------------------------------+
+   +------------------------------------------------+
    | table: capacity slots, split into N contiguous |
-   | ranges, one owner each (S6); chains stay inside |
-   | their range, so no two builders touch a slot    |
-   +-----------------------------------------------+
+   | ranges, one owner each (S6); chains stay       |
+   | inside their range, so no two builders touch   |
+   | the same slot                                  |
+   +------------------------------------------------+
              |  barrier
              v  phase 2: read-only probe over disjoint row windows (S4)
         lineitem (probe)  ->  groups, counts, sums (packed stride, S3/L1)
