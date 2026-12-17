@@ -85,6 +85,10 @@ typedef struct {
    * row it will insert a few rows later. Inserts miss by construction (random
    * slots), so unlike the probe this does not depend on the working set. */
   int build_prefetch_distance;
+  /* Diagnostic only: insert at slot = row & mask instead of the hash slot, so the
+   * build walks the table sequentially. It is the ceiling for any build-layout
+   * change (radix partitioning, sorting); results are wrong by construction. */
+  int build_seq_slots;
   /* Emit a prefetch of the next probe row's slot before the current row's chain:
    * the cost split says probe latency dominates, and the next slot is known one
    * iteration early. */

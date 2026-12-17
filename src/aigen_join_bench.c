@@ -184,6 +184,11 @@ int main(int argc, char **argv) {
   plan.runtime_filter = runtime_filter;
   plan.prefetch_distance = prefetch_distance;
   plan.partition_count = 1;
+  /* Diagnostic hook: measure the build phase with sequential slots to see the
+   * ceiling for a build-layout change (radix partitioning). Wrong results, so it is
+   * never part of a receipt's answer. */
+  if (getenv("AIGEN_BUILD_SEQ") != NULL)
+    plan.build_seq_slots = 1;
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
       AIGEN_OK) {
     fprintf(stderr, "plan: %s\n", err);

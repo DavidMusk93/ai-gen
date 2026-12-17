@@ -44,6 +44,9 @@ typedef struct {
   LLVMValueRef io;
   const aigen_join_plan *plan;
   const aigen_join_layout *layout;
+  /* Set while emitting the build path, so the diagnostic slot mode can replace the
+   * chain's first slot with a sequential one. NULL means "hash the key". */
+  LLVMValueRef row_for_slot;
   const char *error;
 } JoinGen;
 
@@ -314,6 +317,15 @@ static LLVMValueRef emit_slot_for(JoinGen *g, LLVMValueRef key) {
   }
 }
 
+static LLVMValueRef emit_slot_for_row(JoinGen *g, LLVMValueRef key,
+                                      LLVMValueRef row) {
+  if (g->plan->build_seq_slots)
+    return LLVMBuildAnd(
+        g->builder, row,
+        c_i64(g, (int64_t)(g->plan->table_capacity - 1)), "seq.slot");
+  return emit_slot_for(g, key);
+}
+
 static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
                             LLVMBasicBlockRef *out_empty,
                             LLVMBasicBlockRef *out_occupied,
@@ -338,7 +350,8 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
   LLVMValueRef is_empty;
   LLVMValueRef partition_base = NULL;
 
-  first_slot = emit_slot_for(g, key);
+  first_slot = g->row_for_slot != NULL ? emit_slot_for_row(g, key, g->row_for_slot)
+                                     : emit_slot_for(g, key);
   /* S6: a slot-partitioned table confines the chain to the partition that owns
    * the key's first slot, so two builders never write the same chain. */
   if (g->plan->slot_partition_shift > 0) {
@@ -689,9 +702,11 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
       LLVMBuildCondBr(g.builder, mine, proceed, build_next);
       LLVMPositionBuilderAtEnd(g.builder, proceed);
     }
+    g.row_for_slot = build_index;
     if (!emit_probe_chain(&g, key, &build_empty, &build_occupied, &slot))
       return NULL;
 
+    g.row_for_slot = NULL;
     LLVMPositionBuilderAtEnd(g.builder, build_empty);
     emit_claim_slot(&g, slot);
     emit_store_key(&g, slot, key);
