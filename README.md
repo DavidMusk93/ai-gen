@@ -59,6 +59,68 @@ more cores. Read the boundary before quoting a ratio: DuckDB's engine is general
 group domain (3 x 2) and runs on one core. Both the single-table and join comparisons alternate the arms inside one loop
 (feedback/0019); every receipt carries the host and engine configuration.
 
+
+## Join milestone (current state)
+
+The second query is TPC-H Q3: `lineitem` probes a hash table built from `orders`,
+grouped by `(l_orderkey, o_orderdate, o_shippriority)` with `SUM(price*(1-discount))`
+and `COUNT(*)`. The kernel is generated from the same plan data as Q1, and every
+design decision below was made by a receipt, not by preference.
+
+```text
+        orders (build, sorted by o_orderkey)
+             |
+             v  phase 1: slot-range owners insert their own range
+   +-----------------------------------------------+
+   | table: capacity slots, split into N contiguous |
+   | ranges, one owner each (S6); chains stay inside |
+   | their range, so no two builders touch a slot    |
+   +-----------------------------------------------+
+             |  barrier
+             v  phase 2: read-only probe over disjoint row windows (S4)
+        lineitem (probe)  ->  groups, counts, sums (packed stride, S3/L1)
+```
+
+| Change                                          | Effect (SF1, cc, paired)                                      | Note                                              |
+| ----------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------- |
+| slot-range partitioning with a phase barrier    | 52.08 ms vs 100.79 ms key partitioning (1.94x)                | [0030](feedback/0030-shared-table-slots.md)       |
+| packed aggregate stride                         | 117.62 vs 133.38 ms at SF2, nothing at SF1                    | [0033](feedback/0033-compact-sums.md)             |
+| clearing the table while counting               | 49.67 vs 53.81 ms                                             | [0039](feedback/0039-fused-clear-and-capacity.md) |
+| **order-preserving slot** (`slot = key & mask`) | **build 4-6x faster** (144.97 -> 22.50 ms), probe also faster | [0045](feedback/0045-order-preserving-slot.md)    |
+| batched probe header ignoring `run_probe`       | fixed: every two-phase arm had counted each row twice         | [0047](feedback/0047-batched-phase-gate-bug.md)   |
+
+The order-preserving slot works because both files are clustered by the join key:
+the hash was destroying locality the data already had. It requires the table to hold
+every key, which the policy checks.
+
+Against DuckDB, both arms at the same thread count, alternating inside one loop:
+
+| Scale                   | Arm                          | ours      | DuckDB    | ratio | rounds won |
+| ----------------------- | ---------------------------- | --------: | --------: | ----: | ---------: |
+| SF1 (1.5M / 6.0M rows)  | 4 slot owners vs `threads=4` | 61.26 ms  | 162.50 ms | 0.377 | 11/11      |
+| SF1                     | 2 owners vs `threads=2`      | 93.03 ms  | 246.37 ms | 0.383 | 11/11      |
+| SF2 (3.0M / 12.0M rows) | 4 owners vs `threads=4`      | 168.90 ms | 280.20 ms | 0.487 | 11/11      |
+
+Ratio = ours / DuckDB. The relMAD of the ratio was 0.10-0.26, so the claim is
+"faster in every paired round" plus the median; receipts in
+[docs/receipts/](docs/receipts/).
+
+### The plan is a function of the data
+
+`src/aigen_join_policy.c` maps measured inputs (groups, cores, free memory,
+aggregate and carried counts, whether the inputs are clustered by the join key) to a
+candidate, and `scripts/check_policy.py` fails when the policy disagrees with a
+receipt. Thresholds cite the feedback note that measured them.
+
+### What the join line closed
+
+Each of these was measured and rejected, with the number that rejected it:
+probe prefetch, batched probe (unresolved, not rejected), runtime filter, build
+prefetch (+83%), permutation-array radix build, bucketed build input (the scatter
+costs what the build saves), epoch table reset, sorted-predicate row skip (needs the
+wrong clustering), probe prefilter (49% pass rate makes compaction a byte loss).
+See `feedback/` 0015-0047.
+
 ## A second operator stage inside the kernel
 
 `local_partial` keeps a block-local accumulator and merges once per block, so the
@@ -117,6 +179,9 @@ through LLVM's C API.
 make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit test        # plan/oracle gates
 make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit build/aigen_bench
 make FILCC=/opt/fil/bin/filcc test-filc                          # Fil-C over the core
+make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit test-lane    # join kernel + policy gates
+make verify                                                      # formal model of the join kernel
+make check-policy                                                # policy vs the scale receipts
 make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit test-asan   # ASan + UBSan
 make ZIG=zig release                                             # Zig release build
 ```
@@ -126,13 +191,16 @@ make ZIG=zig release                                             # Zig release b
 
 ## What is gated
 
-| Gate            | Command                     | What it proves                                                                                                                                                          |
-| --------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| plan and oracle | `make test`                 | group indexing follows declared domains; unknown key values are not groups; capacity, duplicate values, thresholds outside i32 and unknown expression nodes are refused |
-| Fil-C core      | `make test-filc`            | dataset validator, plan, oracle and their test pass under Fil-C 0.686                                                                                                   |
-| memory safety   | `make test-asan`            | ASan + UBSan over the generator and the harness                                                                                                                         |
-| exactness       | harness                     | the kernel's counts and sums must equal the oracle's before any timing is printed; a mismatch exits non-zero                                                            |
-| cross-engine    | `scripts/compare_duckdb.py` | every group's count and every aggregate matches DuckDB, slot by slot                                                                                                    |
+| Gate               | Command                     | What it proves                                                                                                                                                          |
+| ------------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| plan and oracle    | `make test`                 | group indexing follows declared domains; unknown key values are not groups; capacity, duplicate values, thresholds outside i32 and unknown expression nodes are refused |
+| Fil-C core         | `make test-filc`            | dataset validator, plan, oracle and their test pass under Fil-C 0.686                                                                                                   |
+| memory safety      | `make test-asan`            | ASan + UBSan over the generator and the harness                                                                                                                         |
+| exactness          | harness                     | the kernel's counts and sums must equal the oracle's before any timing is printed; a mismatch exits non-zero                                                            |
+| cross-engine       | `scripts/compare_duckdb.py` | every group's count and every aggregate matches DuckDB, slot by slot                                                                                                    |
+| formal model       | `make verify`               | nine kernel invariants (S1, S2, S2b, S3, S4, S5, S6, S7, L1) enumerated exhaustively, with mutations that must be caught                                                |
+| join kernel        | `make test-lane`            | partitions 1/2/4, batches 1-8, private and slot-partitioned tables, both slot functions, the fused clear contract, and the adaptive policy cases                        |
+| policy vs receipts | `make check-policy`         | the policy's candidate must be the fastest eligible arm of the scale receipt that decided it                                                                            |
 
 The first bug this caught is worth keeping in the record: the generated filter
 used an element-index GEP on a typed column, so an `i32` date column was read at
