@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
 #include <time.h>
 
 #include "aigen_codegen.h"
@@ -26,6 +27,14 @@
 #include "aigen_plans.h"
 #include "jitkit.h"
 #include "jitkit_ir.h"
+
+/* The lane resolves only published symbols. LLVM lowers a block-wide clear to a
+ * memset call, so the runtime surface the generated code needs includes it. */
+static void publish_runtime_symbols(jitkit_engine *engine, char *err,
+                                    size_t errlen) {
+  (void)jitkit_add_host_symbol(engine, "memset", (void *)&memset, err, errlen);
+  (void)jitkit_add_host_symbol(engine, "memcpy", (void *)&memcpy, err, errlen);
+}
 
 static uint64_t now_ns(void) {
   struct timespec value;
@@ -223,6 +232,7 @@ int main(int argc, char **argv) {
     aigen_dataset_close(&dataset);
     return 1;
   }
+  publish_runtime_symbols(engine, err, sizeof err);
   context = LLVMContextCreate();
   module = aigen_codegen_build(&plan, &layout, context, &generator_problem);
   if (module == NULL) {

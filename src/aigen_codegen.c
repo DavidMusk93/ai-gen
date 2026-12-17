@@ -964,6 +964,266 @@ static void emit_loop_hash(Generator *g) {
   LLVMPositionBuilderAtEnd(g->builder, done);
 }
 
+/* ---- local partial aggregation -------------------------------------------
+ *
+ * The cost split says accumulation is the dominant term because every row does a
+ * load/add/store against the global table. This strategy keeps a block-local
+ * copy of the accumulator (capacity x 8 doubles, L1 resident), accumulates into
+ * it for a whole block, and merges once per block. The table is touched
+ * rows/block_size times instead of once per row.
+ */
+
+static void emit_local_merge(Generator *g, LLVMValueRef local_sums,
+                             LLVMValueRef local_counts) {
+  const size_t sums_base = offsetof(aigen_kernel_io, sums);
+  const size_t counts_base = offsetof(aigen_kernel_io, counts);
+  uint64_t group;
+  for (group = 0; group < g->plan->group_capacity; ++group) {
+    size_t aggregate;
+    for (aggregate = 0; aggregate < g->plan->aggregate_count; ++aggregate) {
+      LLVMValueRef local;
+      LLVMValueRef global;
+      if (g->plan->aggregates[aggregate].kind == AIGEN_AGG_COUNT)
+        continue;
+      /* LLVMBuildArrayAlloca hands back a pointer to the element type, so the
+       * index is a single linear element offset (group * 8 + aggregate). */
+      local = LLVMBuildInBoundsGEP2(
+          g->builder, type_i64(g), local_sums,
+          &(LLVMValueRef){const_i64(
+              g, (int64_t)(group * AIGEN_MAX_AGGREGATES + aggregate))},
+          1, "");
+      global = typed(g,
+                     array_element(g, sums_base, 8,
+                                   const_i64(g,
+                                             (int64_t)(group *
+                                                           AIGEN_MAX_AGGREGATES +
+                                                       aggregate))),
+                     type_f64(g));
+      {
+        LLVMValueRef local_value = LLVMBuildLoad2(
+            g->builder, type_f64(g), typed(g, local, type_f64(g)), "");
+        LLVMValueRef global_value =
+            LLVMBuildLoad2(g->builder, type_f64(g), global, "");
+        LLVMSetAlignment(global_value, 8);
+        LLVMSetAlignment(
+            LLVMBuildStore(
+                g->builder,
+                LLVMBuildFAdd(g->builder, global_value, local_value, ""),
+                global),
+            8);
+      }
+    }
+    {
+      LLVMValueRef local = LLVMBuildInBoundsGEP2(
+          g->builder, type_i64(g), local_counts, &(LLVMValueRef){const_i64(
+              g, (int64_t)group)},
+          1, "");
+      LLVMValueRef global = typed(
+          g, array_element(g, counts_base, 8, const_i64(g, (int64_t)group)),
+          type_i64(g));
+      LLVMValueRef local_value =
+          LLVMBuildLoad2(g->builder, type_i64(g), local, "");
+      LLVMValueRef global_value =
+          LLVMBuildLoad2(g->builder, type_i64(g), global, "");
+      LLVMSetAlignment(global_value, 8);
+      LLVMSetAlignment(
+          LLVMBuildStore(
+              g->builder,
+              LLVMBuildAdd(g->builder, global_value, local_value, ""), global),
+          8);
+    }
+  }
+}
+
+/* Zero the local block before each block is accumulated into it. */
+static void emit_local_clear(Generator *g, LLVMValueRef local_sums,
+                             LLVMValueRef local_counts) {
+  const uint64_t slots =
+      (uint64_t)g->plan->group_capacity * AIGEN_MAX_AGGREGATES;
+  uint64_t index;
+  for (index = 0; index < slots; ++index) {
+    LLVMValueRef pointer = typed(
+        g,
+        LLVMBuildInBoundsGEP2(g->builder, type_i64(g), local_sums,
+                              &(LLVMValueRef){const_i64(g, (int64_t)index)}, 1,
+                              ""),
+        type_f64(g));
+    LLVMSetAlignment(
+        LLVMBuildStore(g->builder, const_f64(g, 0.0), pointer), 8);
+  }
+  for (index = 0; index < g->plan->group_capacity; ++index) {
+    LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+        g->builder, type_i64(g), local_counts,
+        &(LLVMValueRef){const_i64(g, (int64_t)index)}, 1, "");
+    LLVMSetAlignment(LLVMBuildStore(g->builder, const_i64(g, 0), pointer), 8);
+  }
+}
+
+/* Accumulate one row into the local block instead of the global table. */
+static int emit_row_local(Generator *g, LLVMValueRef row,
+                          LLVMBasicBlockRef next_block, LLVMValueRef local_sums,
+                          LLVMValueRef local_counts) {
+  LLVMBasicBlockRef group_block =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "lp.group");
+  LLVMBasicBlockRef acc_block =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "lp.acc");
+  LLVMValueRef keep = emit_filter_ok(g, row);
+  LLVMValueRef group;
+  LLVMValueRef valid;
+  size_t index;
+
+  if (keep == NULL)
+    return 0;
+  LLVMBuildCondBr(g->builder, keep, group_block, next_block);
+
+  LLVMPositionBuilderAtEnd(g->builder, group_block);
+  group = emit_group(g, row);
+  if (group == NULL)
+    return 0;
+  valid = LLVMBuildICmp(g->builder, LLVMIntSGE, group, const_i64(g, 0), "");
+  LLVMBuildCondBr(g->builder, valid, acc_block, next_block);
+
+  LLVMPositionBuilderAtEnd(g->builder, acc_block);
+  for (index = 0; index < g->plan->aggregate_count; ++index) {
+    const aigen_aggregate *aggregate = &g->plan->aggregates[index];
+    LLVMValueRef value;
+    LLVMValueRef pointer;
+    LLVMValueRef current;
+    if (aggregate->kind == AIGEN_AGG_COUNT)
+      continue;
+    value = emit_expr(g, aggregate->value, row);
+    if (value == NULL)
+      return 0;
+    {
+      LLVMValueRef linear =
+          LLVMBuildAdd(g->builder,
+                       LLVMBuildMul(g->builder, group,
+                                    const_i64(g, AIGEN_MAX_AGGREGATES), ""),
+                       const_i64(g, (int64_t)index), "");
+      pointer = typed(g,
+                      LLVMBuildInBoundsGEP2(g->builder, type_i64(g), local_sums,
+                                            &linear, 1, ""),
+                      type_f64(g));
+    }
+    current = LLVMBuildLoad2(g->builder, type_f64(g), pointer, "");
+    LLVMSetAlignment(current, 8);
+    LLVMSetAlignment(
+        LLVMBuildStore(g->builder,
+                       LLVMBuildFAdd(g->builder, current, value, ""), pointer),
+        8);
+  }
+  {
+    LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+        g->builder, type_i64(g), local_counts, &group, 1, "");
+    LLVMValueRef current = LLVMBuildLoad2(g->builder, type_i64(g), pointer, "");
+    LLVMSetAlignment(current, 8);
+    LLVMSetAlignment(
+        LLVMBuildStore(g->builder,
+                       LLVMBuildAdd(g->builder, current, const_i64(g, 1), ""),
+                       pointer),
+        8);
+  }
+  LLVMBuildBr(g->builder, next_block);
+  return 1;
+}
+
+/* Block loop: clear, accumulate a block locally, merge once. */
+static int emit_loop_local_partial(Generator *g) {
+  const size_t block_size_offset = offsetof(aigen_kernel_io, block_size);
+  const size_t block_count_offset = offsetof(aigen_kernel_io, block_count);
+  LLVMBasicBlockRef entry = LLVMGetInsertBlock(g->builder);
+  LLVMBasicBlockRef blocks =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "blocks");
+  LLVMBasicBlockRef block_body =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "block.body");
+  LLVMBasicBlockRef rows =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "rows");
+  LLVMBasicBlockRef row_body =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "row");
+  LLVMBasicBlockRef row_next =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "row.next");
+  LLVMBasicBlockRef merge =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "block.merge");
+  LLVMBasicBlockRef next =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "block.next");
+  LLVMBasicBlockRef done =
+      LLVMAppendBasicBlockInContext(g->context, g->function, "done");
+  LLVMValueRef local_sums =
+      LLVMBuildArrayAlloca(g->builder, type_i64(g),
+                           const_i64(g, (int64_t)g->plan->group_capacity *
+                                             AIGEN_MAX_AGGREGATES),
+                           "local.sums");
+  LLVMValueRef local_counts =
+      LLVMBuildArrayAlloca(g->builder, type_i64(g),
+                           const_i64(g, (int64_t)g->plan->group_capacity),
+                           "local.counts");
+  LLVMValueRef zero = const_i64(g, 0);
+  LLVMValueRef block_size;
+  LLVMValueRef block_count;
+  LLVMValueRef block;
+  LLVMValueRef more;
+  LLVMValueRef first_row;
+  LLVMValueRef last_row;
+  LLVMValueRef row;
+  LLVMValueRef row_more;
+
+  block_size = LLVMBuildLoad2(
+      g->builder, type_i64(g),
+      typed(g, field_ptr(g, block_size_offset), type_i64(g)), "block.size");
+  block_count = LLVMBuildLoad2(
+      g->builder, type_i64(g),
+      typed(g, field_ptr(g, block_count_offset), type_i64(g)), "block.count");
+
+  LLVMBuildBr(g->builder, blocks);
+  LLVMPositionBuilderAtEnd(g->builder, blocks);
+  block = LLVMBuildPhi(g->builder, type_i64(g), "b");
+  more = LLVMBuildICmp(g->builder, LLVMIntULT, block, block_count, "");
+  LLVMBuildCondBr(g->builder, more, block_body, done);
+
+  LLVMPositionBuilderAtEnd(g->builder, block_body);
+  emit_local_clear(g, local_sums, local_counts);
+  first_row = LLVMBuildMul(g->builder, block, block_size, "first.row");
+  last_row = LLVMBuildAdd(g->builder, first_row, block_size, "last.row");
+  last_row = LLVMBuildSelect(
+      g->builder,
+      LLVMBuildICmp(g->builder, LLVMIntULT, last_row, g->rows, ""), last_row,
+      g->rows, "last.clamped");
+  LLVMBuildBr(g->builder, rows);
+
+  LLVMPositionBuilderAtEnd(g->builder, rows);
+  row = LLVMBuildPhi(g->builder, type_i64(g), "i");
+  row_more = LLVMBuildICmp(g->builder, LLVMIntULT, row, last_row, "");
+  LLVMBuildCondBr(g->builder, row_more, row_body, merge);
+
+  LLVMPositionBuilderAtEnd(g->builder, row_body);
+  if (!emit_row_local(g, row, row_next, local_sums, local_counts))
+    return 0;
+
+  LLVMPositionBuilderAtEnd(g->builder, row_next);
+  {
+    LLVMValueRef following = LLVMBuildAdd(g->builder, row, const_i64(g, 1), "");
+    LLVMBuildBr(g->builder, rows);
+    LLVMAddIncoming(row, &first_row, &block_body, 1);
+    LLVMAddIncoming(row, &following, &row_next, 1);
+  }
+
+  LLVMPositionBuilderAtEnd(g->builder, merge);
+  emit_local_merge(g, local_sums, local_counts);
+  LLVMBuildBr(g->builder, next);
+
+  LLVMPositionBuilderAtEnd(g->builder, next);
+  {
+    LLVMValueRef following =
+        LLVMBuildAdd(g->builder, block, const_i64(g, 1), "b.next");
+    LLVMBuildBr(g->builder, blocks);
+    LLVMAddIncoming(block, &zero, &entry, 1);
+    LLVMAddIncoming(block, &following, &next, 1);
+  }
+
+  LLVMPositionBuilderAtEnd(g->builder, done);
+  return 1;
+}
+
 /* ---- block pruning -------------------------------------------------------
  *
  * A columnar engine ships per-block bounds with its data; the harness builds the
@@ -1436,7 +1696,16 @@ LLVMModuleRef aigen_codegen_build(const aigen_plan *plan,
       "rows");
   LLVMSetAlignment(g.rows, 8);
 
-  if (plan->block_skip && plan->strategy != AIGEN_STRATEGY_HASH_GROUP &&
+  if (plan->strategy == AIGEN_STRATEGY_LOCAL_PARTIAL) {
+    if (!emit_loop_local_partial(&g)) {
+      LLVMDisposeBuilder(g.builder);
+      LLVMDisposeModule(g.module);
+      if (error != NULL)
+        *error = g.error != NULL ? g.error : "local-partial loop failed";
+      return NULL;
+    }
+    emit_finalize(&g);
+  } else if (plan->block_skip && plan->strategy != AIGEN_STRATEGY_HASH_GROUP &&
       plan->strategy != AIGEN_STRATEGY_HASH_VEC4 &&
       plan->strategy != AIGEN_STRATEGY_PREFILTER &&
       plan->strategy != AIGEN_STRATEGY_MASKED_SIMD) {

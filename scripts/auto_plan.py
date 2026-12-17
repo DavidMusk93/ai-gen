@@ -29,12 +29,15 @@ KEEP_BAND = 0.10
 MARGIN = 3.0
 NEXT_ROUNDS = 15
 UNIMPLEMENTED = {
-    "vec8_accumulate": "two <4 x double> accumulator updates per row so an "
-                       "eight-aggregate plan costs two RMWs; the lever that "
-                       "made vec4 win, applied to the widest plan",
+    "local_partial_vec4": "the block-local stage accumulates scalar; combining "
+                          "it with the vector accumulator is the only candidate "
+                          "that attacks both measured terms at once",
     "prefilter_vec4": "the compaction strategy still accumulates scalar in its "
                       "second pass; q6's winner is prefilter, so giving it vec4 "
                       "is the same lever applied once more",
+    "join_pipeline": "a second input (join) is the one shape this plan space "
+                     "cannot express yet: every measurement so far is one "
+                     "table, and a real query plan is not",
 }
 
 

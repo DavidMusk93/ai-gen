@@ -38,3 +38,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0007](0007-open-domain-and-the-moat.md)          | Open-domain grouping works, and the closed domain turns out not to be the moat | done   |
 | [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4 closes the open-domain gap, and the domain costs +-4%                | done   |
 | [0009](0009-block-pruning-and-layout.md)          | Block pruning pays 1.7x on clustered data and nothing on unclustered           | done   |
+| [0010](0010-local-partial-stage.md)               | A second operator stage: block-local accumulation beats scalar, loses to vec4  | done   |

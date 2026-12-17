@@ -54,6 +54,8 @@ const char *aigen_strategy_name(aigen_strategy strategy) {
     return "hash_group";
   case AIGEN_STRATEGY_HASH_VEC4:
     return "hash_vec4";
+  case AIGEN_STRATEGY_LOCAL_PARTIAL:
+    return "local_partial";
   }
   return "unknown";
 }
@@ -95,6 +97,10 @@ int aigen_strategy_parse(const char *name, aigen_strategy *out) {
   }
   if (strcmp(name, "hash_vec4") == 0) {
     *out = AIGEN_STRATEGY_HASH_VEC4;
+    return 1;
+  }
+  if (strcmp(name, "local_partial") == 0) {
+    *out = AIGEN_STRATEGY_LOCAL_PARTIAL;
     return 1;
   }
   return 0;
@@ -270,7 +276,8 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
       /* Open domain: only the hash strategy can group it, and the table lives
        * in the kernel ABI (64 slots, one reserved as the empty marker). */
       if (plan->strategy != AIGEN_STRATEGY_HASH_GROUP &&
-          plan->strategy != AIGEN_STRATEGY_HASH_VEC4)
+          plan->strategy != AIGEN_STRATEGY_HASH_VEC4 &&
+      plan->strategy != AIGEN_STRATEGY_LOCAL_PARTIAL)
         return fail(err, errlen,
                     "a group key without a declared domain requires a hash "
                     "strategy");
@@ -357,7 +364,8 @@ aigen_status aigen_plan_validate(const aigen_plan *plan,
       plan->strategy != AIGEN_STRATEGY_PREFILTER &&
       plan->strategy != AIGEN_STRATEGY_PIPELINED &&
       plan->strategy != AIGEN_STRATEGY_VEC4 &&
-      plan->strategy != AIGEN_STRATEGY_HASH_VEC4)
+      plan->strategy != AIGEN_STRATEGY_HASH_VEC4 &&
+      plan->strategy != AIGEN_STRATEGY_LOCAL_PARTIAL)
     return fail(err, errlen, "unknown code generation strategy");
 
   for (index = 0; index < plan->aggregate_count; ++index) {

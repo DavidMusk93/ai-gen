@@ -155,7 +155,12 @@ typedef enum {
   AIGEN_STRATEGY_PIPELINED = 6,
   AIGEN_STRATEGY_VEC4 = 7,
   AIGEN_STRATEGY_HASH_GROUP = 8,
-  AIGEN_STRATEGY_HASH_VEC4 = 9
+  AIGEN_STRATEGY_HASH_VEC4 = 9,
+  /* Two operator stages inside one kernel: a block-local accumulator (small
+   * enough to stay in L1) is merged into the global table once per block. The
+   * measured cost split says accumulation is the dominant term, and this is the
+   * change that reduces how often the global table is touched. */
+  AIGEN_STRATEGY_LOCAL_PARTIAL = 10
 } aigen_strategy;
 
 const char *aigen_strategy_name(aigen_strategy strategy);

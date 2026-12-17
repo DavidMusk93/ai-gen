@@ -89,6 +89,22 @@ And the same query against DuckDB, which is the uncomfortable half:
 the kernel's behaviour is predicted by a number rather than explained after the
 fact.
 
+## A second operator stage inside the kernel
+
+`local_partial` keeps a block-local accumulator and merges once per block, so the
+global table is touched `rows / block_size` times instead of once per row. On SF1
+it beats the scalar baseline by 12% (62.45 vs 71.27 ms) and still loses to the
+vector accumulator (54.40 ms): reducing *how often* the table is touched is worth
+less than touching it with one vector operation instead of four scalars.
+
+| Strategy (SF1, `q1_noavg`) | median   | ns/row |
+| -------------------------- | -------: | -----: |
+| `scalar`                   | 71.27 ms | 11.88  |
+| `local_partial`            | 62.45 ms | 10.41  |
+| `vec4`                     | 54.40 ms | 9.07   |
+
+The next candidate the split names is `local_partial_vec4`: both levers at once.
+
 ## The loop that chooses the kernel
 
 The direction is not chosen by a reviewer. `aigen_autobench` measures the cross
