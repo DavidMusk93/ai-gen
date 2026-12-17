@@ -605,6 +605,166 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   LLVMPositionBuilderAtEnd(g.builder, latch);
   LLVMBuildBr(g.builder, probe_rows);
 
+  /* Batched probe: `plan->batch` rows per iteration. Phase one computes the
+   * key and slot for every lane and issues the prefetches; phase two resolves
+   * the chains one after another, so several memory accesses are in flight at
+   * once. S3 in scripts/formal_join.py: every row exactly once, tails included. */
+  if (plan->batch > 1) {
+    const int lanes = plan->batch > 8 ? 8 : plan->batch;
+    LLVMBasicBlockRef lane_entry[8];
+    LLVMBasicBlockRef lane_pred[8];
+    LLVMBasicBlockRef lane_chain[8];
+    LLVMValueRef keys[8];
+    LLVMValueRef slots[8];
+    LLVMValueRef in_range[8];
+    /* Resolved after the insert point moves into probe_body: these are IR
+     * instructions, and emitting them while the builder sits in a terminated
+     * block appends code after its terminator. */
+    LLVMValueRef probe_keys_base;
+    LLVMValueRef keys_base;
+    LLVMValueRef sums_base;
+    int lane;
+
+    LLVMPositionBuilderAtEnd(g.builder, probe_rows);
+    probe_index = LLVMBuildPhi(g.builder, t_i64(&g), "pi");
+    {
+      LLVMValueRef more = LLVMBuildICmp(g.builder, LLVMIntULT, probe_index,
+                                        probe_rows_value, "");
+      LLVMBuildCondBr(g.builder, more, probe_body, count_loop);
+    }
+
+    /* Every lane block exists before any branch names it: a branch to a block
+     * that does not exist yet is a null pointer inside LLVM. */
+    for (lane = 0; lane < lanes; ++lane) {
+      lane_entry[lane] = LLVMAppendBasicBlockInContext(context, g.function, "lane");
+      lane_pred[lane] = LLVMAppendBasicBlockInContext(context, g.function, "lane.pred");
+      lane_chain[lane] = LLVMAppendBasicBlockInContext(context, g.function, "lane.chain");
+    }
+
+    LLVMPositionBuilderAtEnd(g.builder, probe_body);
+    probe_keys_base = pointer_slot(&g, offsetof(aigen_join_io, probe_key), 0);
+    keys_base = pointer_slot(&g, offsetof(aigen_join_io, keys), 0);
+    sums_base = pointer_slot(&g, offsetof(aigen_join_io, sums), 0);
+    for (lane = 0; lane < lanes; ++lane) {
+      LLVMValueRef row = LLVMBuildAdd(g.builder, probe_index, c_i64(&g, lane), "");
+      LLVMValueRef range = LLVMBuildICmp(g.builder, LLVMIntULT, row,
+                                         probe_rows_value, "");
+      LLVMValueRef safe = LLVMBuildSelect(g.builder, range, row, probe_index, "");
+      LLVMValueRef raw =
+          column_value(&g, probe_keys_base, safe, t_i32(&g), 4);
+      keys[lane] = LLVMBuildSExt(g.builder, raw, t_i64(&g), "");
+      slots[lane] = emit_slot_for(&g, keys[lane]);
+      in_range[lane] = range;
+      {
+        LLVMValueRef key_pointer = LLVMBuildInBoundsGEP2(
+            g.builder, t_i32(&g), typed(&g, keys_base, t_i32(&g)), &slots[lane],
+            1, "");
+        LLVMValueRef sums_linear = LLVMBuildMul(
+            g.builder, slots[lane], c_i64(&g, AIGEN_JOIN_MAX_AGGS), "");
+        LLVMValueRef sums_pointer = LLVMBuildInBoundsGEP2(
+            g.builder, t_f64(&g), typed(&g, sums_base, t_f64(&g)),
+            &sums_linear, 1, "");
+        emit_prefetch(&g, LLVMBuildBitCast(g.builder, key_pointer,
+                                           LLVMPointerType(t_i8(&g), 0), ""));
+        emit_prefetch(&g, LLVMBuildBitCast(g.builder, sums_pointer,
+                                           LLVMPointerType(t_i8(&g), 0), ""));
+      }
+    }
+    LLVMBuildBr(g.builder, lane_entry[0]);
+
+    for (lane = 0; lane < lanes; ++lane) {
+      LLVMBasicBlockRef chain_next =
+          lane + 1 < lanes ? lane_entry[lane + 1] : probe_next;
+      LLVMValueRef row;
+
+      /* Position first, then build: an instruction built while the builder sits
+       * in a terminated block is appended after that block's terminator. */
+      LLVMPositionBuilderAtEnd(g.builder, lane_entry[lane]);
+      row = LLVMBuildAdd(g.builder, probe_index, c_i64(&g, lane), "");
+      LLVMBuildCondBr(g.builder, in_range[lane], lane_pred[lane], chain_next);
+
+      LLVMPositionBuilderAtEnd(g.builder, lane_pred[lane]);
+      {
+        LLVMValueRef keep = emit_predicates(
+            &g, row, plan->probe.predicates, layout->probe_predicates,
+            layout->probe_predicate_count,
+            offsetof(aigen_join_io, probe_predicate_columns));
+        if (keep == NULL)
+          return NULL;
+        LLVMBuildCondBr(g.builder, keep, lane_chain[lane], chain_next);
+      }
+
+      LLVMPositionBuilderAtEnd(g.builder, lane_chain[lane]);
+      {
+        LLVMBasicBlockRef empty = NULL;
+        LLVMBasicBlockRef occupied = NULL;
+        LLVMValueRef slot = NULL;
+        size_t aggregate_index;
+        if (!emit_probe_chain(&g, keys[lane], &empty, &occupied, &slot))
+          return NULL;
+        LLVMPositionBuilderAtEnd(g.builder, empty);
+        LLVMBuildBr(g.builder, chain_next);
+        LLVMPositionBuilderAtEnd(g.builder, occupied);
+        for (aggregate_index = 0; aggregate_index < plan->aggregate_count;
+             ++aggregate_index) {
+          const aigen_aggregate *aggregate = &plan->aggregates[aggregate_index];
+          LLVMValueRef value;
+          LLVMValueRef linear;
+          LLVMValueRef pointer;
+          LLVMValueRef current;
+          if (aggregate->kind == AIGEN_AGG_COUNT)
+            continue;
+          value = emit_expression(&g, aggregate->value, row);
+          if (value == NULL)
+            return NULL;
+          linear = LLVMBuildAdd(
+              g.builder,
+              LLVMBuildMul(g.builder, slot, c_i64(&g, AIGEN_JOIN_MAX_AGGS), ""),
+              c_i64(&g, (int64_t)aggregate_index), "");
+          pointer = LLVMBuildInBoundsGEP2(g.builder, t_f64(&g),
+                                          typed(&g, sums_base, t_f64(&g)),
+                                          &linear, 1, "");
+          current = LLVMBuildLoad2(g.builder, t_f64(&g), pointer, "");
+          LLVMSetAlignment(current, 8);
+          LLVMSetAlignment(
+              LLVMBuildStore(
+                  g.builder,
+                  LLVMBuildFAdd(g.builder, current, value, ""), pointer),
+              8);
+        }
+        {
+          LLVMValueRef counts =
+              pointer_slot(&g, offsetof(aigen_join_io, counts), 0);
+          LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+              g.builder, t_i64(&g), typed(&g, counts, t_i64(&g)), &slot, 1, "");
+          LLVMValueRef current = LLVMBuildLoad2(g.builder, t_i64(&g), pointer, "");
+          LLVMSetAlignment(current, 8);
+          LLVMSetAlignment(
+              LLVMBuildStore(
+                  g.builder,
+                  LLVMBuildAdd(g.builder, current, one, ""), pointer),
+              8);
+        }
+        LLVMBuildBr(g.builder, chain_next);
+      }
+    }
+
+    LLVMPositionBuilderAtEnd(g.builder, probe_next);
+    {
+      LLVMValueRef following = LLVMBuildAdd(
+          g.builder, probe_index, c_i64(&g, lanes), "pi.next");
+      LLVMBuildBr(g.builder, probe_rows);
+      LLVMAddIncoming(probe_index, &zero, &latch, 1);
+      LLVMAddIncoming(probe_index, &following, &probe_next, 1);
+    }
+    /* probe_key is unreachable in batched mode; terminate it so the module
+     * verifies without pretending it is part of the loop. */
+    LLVMPositionBuilderAtEnd(g.builder, probe_key);
+    LLVMBuildUnreachable(g.builder);
+    LLVMPositionBuilderAtEnd(g.builder, count_loop);
+    goto count_groups;
+  }
+
   LLVMPositionBuilderAtEnd(g.builder, probe_rows);
   probe_index = LLVMBuildPhi(g.builder, t_i64(&g), "pi");
   {
@@ -766,6 +926,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   }
 
   /* ---- count groups ----------------------------------------------------- */
+count_groups:
   LLVMPositionBuilderAtEnd(g.builder, count_loop);
   {
     LLVMValueRef index = LLVMBuildPhi(g.builder, t_i64(&g), "ci");

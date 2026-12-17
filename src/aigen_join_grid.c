@@ -29,6 +29,7 @@ typedef struct {
   int runtime_filter;
   int prefetch_distance;
   uint32_t partitions;
+  int batch;
 } GridSpec;
 
 /* One worker per partition: the kernel reads its partition index from the io it
@@ -146,6 +147,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
 
   plan.runtime_filter = candidate->spec.runtime_filter;
   plan.prefetch_distance = candidate->spec.prefetch_distance;
+  plan.batch = candidate->spec.batch;
   /* Each partition owns its own table slice, and the generated mask must match
    * that slice, not the sum of all slices: baking the full capacity would let a
    * partition index past its own allocation. */
@@ -303,9 +305,12 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1},   {"parallel2", 0, 0, 2},
-      {"parallel4", 0, 0, 4},  {"filter", 1, 0, 1},
-      {"parallel4+filter", 1, 0, 4}, {"prefetch2", 0, 2, 1},
+      {"baseline", 0, 0, 1, 1},
+      {"parallel2", 0, 0, 2, 1},
+      {"parallel2+batch8", 0, 0, 2, 8},
+      {"parallel4", 0, 0, 4, 1},
+      {"parallel4+batch8", 0, 0, 4, 8},
+      {"prefetch2", 0, 2, 1, 1},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;

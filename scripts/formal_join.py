@@ -13,6 +13,8 @@ Semantics modelled (the kernel's, not an idealised one):
   * probe(key): hit, miss on an empty slot, or miss on exhausting the bound.
 
 Invariants
+  S3   a batched probe window processes every row exactly once: no row is
+  skipped because its lane was out of range, and no row is counted twice
   S1   a partition's table holds only keys owned by that partition
   S2   a probe never reports a hit for a key that is not in the table
   S2b  a probe never reports a miss for a key that is in the table, while the
@@ -80,6 +82,41 @@ def run_partition(size, keys, hash_fn, bound, partition, partition_count,
             continue
         table, _placed = insert(table, key, hash_fn, bound)
     return table
+
+
+def batched_rows(rows, lanes, guard=True):
+    """Rows a batched window visits, mirroring the kernel's lane guards.
+
+    With the guard, a lane whose index is past the end contributes nothing; the
+    window still covers every row exactly once. Without it, the window also
+    reports out-of-range rows, which must show up as duplicates or phantoms.
+    """
+    visited = []
+    start = 0
+    while start < rows:
+        for lane in range(lanes):
+            row = start + lane
+            if not guard and row >= rows:
+                visited.append(row)  # phantom: a row that does not exist
+                continue
+            if row < rows:
+                visited.append(row)
+        start += lanes
+    return visited
+
+
+def check_window(rows, lanes, guard=True):
+    """S3: every real row visited exactly once, and no phantom row."""
+    visited = batched_rows(rows, lanes, guard)
+    violations = []
+    for row in range(rows):
+        count = visited.count(row)
+        if count != 1:
+            violations.append(("S3", rows, lanes, row, count))
+    for row in visited:
+        if row >= rows:
+            violations.append(("S3-phantom", rows, lanes, row, 0))
+    return len(visited), violations
 
 
 def check(size, keys, hash_fn, bound, partition_count=1, guard=True):
@@ -154,24 +191,48 @@ def main():
                                             partition_count=4, guard=False)
         unguarded += sum(1 for v in violations if v[0] == "S1")
 
+    # S3: batched windows cover every row exactly once, for awkward tails too.
+    window_configs = 0
+    window_violations = 0
+    for rows in range(0, 40):
+        for lanes in (1, 2, 4, 8):
+            _visited, violations = check_window(rows, lanes)
+            window_configs += 1
+            window_violations += len(violations)
+    # Mutation C: drop the lane guard -> phantoms must appear.
+    unguarded_windows = 0
+    for rows in range(1, 20):
+        for lanes in (2, 8):
+            _visited, violations = check_window(rows, lanes, guard=False)
+            unguarded_windows += sum(1 for v in violations if v[0] == "S3-phantom")
+
     print(f"configurations checked: {configurations}")
+    print(f"batched windows checked: {window_configs}")
+    print(f"batched window violations: {window_violations}")
     print(f"partition tables: {states}")
     print(f"violations: {violations_total}")
     print(f"full tables reached: {full_tables}")
     print(f"keys dropped only in full tables: {dropped_without_full == 0}")
     print(f"mutation A (no probe bound) detected: {unbounded}")
     print(f"mutation B (no partition guard) detected: {unguarded}")
+    print(f"mutation C (no lane guard) detected: {unguarded_windows}")
 
     if violations_total != 0:
         print("FAIL: S1/S2/S2b do not hold")
         return 1
+    if window_violations != 0:
+        print("FAIL: S3 does not hold")
+        return 1
     if dropped_without_full != 0:
         print("FAIL: a key was dropped while the table had free slots")
+        return 1
+    if unguarded_windows == 0:
+        print("FAIL: the lane-guard mutation was not caught")
         return 1
     if unbounded == 0 or unguarded == 0:
         print("FAIL: a mutated model was not caught; the checker proves nothing")
         return 1
-    print('{"status":"passed","invariants":["S1","S2","S2b","L1"],'
+    print('{"status":"passed","invariants":["S1","S2","S2b","S3","L1"],'
           '"consequence":"capacity must exceed the key count"}')
     return 0
 

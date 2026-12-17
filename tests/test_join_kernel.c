@@ -175,13 +175,15 @@ static aigen_join_plan plan_for(uint32_t capacity, uint32_t partitions) {
 
 /* One variant: compile, run every partition, merge the slices, compare with the
  * reference. Returns 0 when the kernel agrees with the reference. */
-static int run_variant(uint32_t capacity, uint32_t partitions, int *exact,
-                       int *groups_out, char *err, size_t errlen) {
+static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
+                                  int batch, int *exact, int *groups_out,
+                                  char *err, size_t errlen) {
   const char *build_path = "build/test_join_kernel_build.aigen";
   const char *probe_path = "build/test_join_kernel_probe.aigen";
   aigen_dataset build;
   aigen_dataset probe;
   aigen_join_plan plan = plan_for(capacity / partitions, partitions);
+  plan.batch = batch;
   aigen_join_layout layout;
   aigen_join_group *reference;
   aigen_join_group *mine;
@@ -239,6 +241,11 @@ static int run_variant(uint32_t capacity, uint32_t partitions, int *exact,
   publish_runtime_symbols(engine, err, errlen);
   context = LLVMContextCreate();
   module = aigen_join_codegen_build(&plan, &layout, context, &problem);
+  if (module != NULL && getenv("AIGEN_DUMP_IR") != NULL) {
+    char *text = LLVMPrintModuleToString(module);
+    fprintf(stderr, "%s\n", text);
+    LLVMDisposeMessage(text);
+  }
   if (module == NULL || jitkit_add_module(engine, module, err, errlen) !=
                             JITKIT_OK ||
       jitkit_lookup(engine, "aigen_join_kernel", &entry, err, errlen) !=
@@ -344,6 +351,12 @@ static int run_variant(uint32_t capacity, uint32_t partitions, int *exact,
   return 1;
 }
 
+static int run_variant(uint32_t capacity, uint32_t partitions, int *exact,
+                       int *groups_out, char *err, size_t errlen) {
+  return run_variant_with_batch(capacity, partitions, 0, exact, groups_out, err,
+                                errlen);
+}
+
 int main(void) {
   char err[512] = {0};
   int exact = 0;
@@ -371,6 +384,38 @@ int main(void) {
       } else {
         printf("case partitions=%u: %d groups exact\n", partitions, groups);
       }
+    }
+  }
+
+  /* Batched probe: the window must cover every row exactly once, including the
+   * tail when the row count is not a multiple of the batch. */
+  {
+    static const int kBathes[] = {1, 2, 4, 8, 16};
+    size_t index;
+    for (index = 0; index < sizeof kBathes / sizeof kBathes[0]; ++index) {
+      alarm(30);
+      CHECK(run_variant_with_batch(4096, 1, kBathes[index], &exact, &groups, err,
+                                   sizeof err),
+            err);
+      alarm(0);
+      if (!exact) {
+        printf("FAIL batch=%d: %d groups, differs from reference\n",
+               kBathes[index], groups);
+        failures += 1;
+      } else {
+        printf("case batch=%d: %d groups exact\n", kBathes[index], groups);
+      }
+    }
+    /* Batched probe together with partitioning. */
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 2, 8, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    if (!exact) {
+      printf("FAIL batch=8 partitions=2: differs from reference\n");
+      failures += 1;
+    } else {
+      printf("case batch=8 partitions=2: %d groups exact\n", groups);
     }
   }
 

@@ -51,6 +51,10 @@ typedef struct {
   uint32_t partition_count;
   /* Which partition this instance owns. */
   uint32_t partition_index;
+  /* Probe rows per iteration: 1 is the scalar loop, 8 computes eight slots and
+   * issues their prefetches before resolving any chain (S3 in
+   * scripts/formal_join.py: every row exactly once, tails included). */
+  int batch;
   /* Prefetch distance in probe rows: 0 disables it, N prefetches the slots for
    * rows i+1..i+N on every iteration, so a chain at row i finds its table line
    * already requested by an earlier iteration. */
