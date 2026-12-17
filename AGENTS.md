@@ -14,13 +14,13 @@ Repo-local contract. It extends the machine-wide rules; it never relaxes them.
 
 ## 2. Measurement contract
 
-| Rule                          | Detail                                                                                                                                                        |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Oracle first                  | A kernel must match `aigen_reference_run`'s digest before any timer starts. A mismatch exits non-zero; it is not a tolerance question.                        |
-| Direction comes from receipts | Optimization decisions come from `aigen_autobench` + `scripts/auto_plan.py`. Do not pick a winner by reading the code or by preference.                       |
-| Never lower a floor           | If a measurement contradicts an expectation, record the measurement. Do not relax the margin, the relMAD gate or the exactness check to make a candidate win. |
-| Commit the artefacts          | `docs/receipts/autobench-*.json` and `autoplan-*.json` are part of the change that produced them.                                                             |
-| Isolate the lane              | One engine per candidate while measuring; the same binary measured 6.96 ms with 18 live engines and 6.29 ms with 4. Report the protocol, not just the number. |
+| Rule                          | Detail                                                                                                                                                                                                         |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Oracle first                  | A kernel must match `aigen_reference_run`'s digest before any timer starts. A mismatch exits non-zero; it is not a tolerance question.                                                                         |
+| Direction comes from receipts | Optimization decisions come from `aigen_autobench` + `scripts/auto_plan.py`. Do not pick a winner by reading the code or by preference.                                                                        |
+| Predeclare the decision floor | The user authorized 1% for late-stage rounds on 2026-12-17. Declare it before new measurement with JOIN_GRID_MARGIN=1. Preserve historical margins; do not change relMAD or exactness to make a candidate win. |
+| Commit the artefacts          | `docs/receipts/autobench-*.json` and `autoplan-*.json` are part of the change that produced them.                                                                                                              |
+| Isolate the lane              | One engine per candidate while measuring; the same binary measured 6.96 ms with 18 live engines and 6.29 ms with 4. Report the protocol, not just the number.                                                  |
 
 ## 3. Change discipline
 

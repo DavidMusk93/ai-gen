@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 15
+#define GRID_CANDIDATES 17
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -44,6 +44,7 @@ typedef struct {
   int build_seq;       /* diagnostic: sequential build slots, wrong by construction */
   int low_hash;        /* slot = key & mask: sequential build, different probe spread */
   int compact_counts; /* validated whole-input bound permits uint32_t counts */
+  int buffered_build; /* one-pass per-bucket keys and original-row buffers */
   /* (capacity is a knob, not a candidate: it is measured by running the grid at a
    * different --capacity, so every arm sees the same table size.) */
   /* (no "skip the predicate" diagnostic: it measured 93.05 ms against 57.47 ms
@@ -298,13 +299,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.build_seq_slots = candidate->spec.build_seq;
     plan.low_hash = candidate->spec.low_hash;
     plan.compact_counts = candidate->spec.compact_counts;
-    if (plan.compact_counts) {
-      aigen_join_layout checked;
-      if (aigen_join_validate(&plan, build, probe, &checked, err, errlen) != AIGEN_OK) {
-        snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
-        return 0;
-      }
-    }
+    plan.buffered_build = candidate->spec.buffered_build;
 
 
   candidate->range_start = 0;
@@ -340,6 +335,13 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
       while ((1u << shift) < size)
         shift += 1;
       plan.slot_partition_shift = shift;
+    }
+    if (plan.compact_counts || plan.buffered_build) {
+      aigen_join_layout checked;
+      if (aigen_join_validate(&plan, build, probe, &checked, err, errlen) != AIGEN_OK) {
+        snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
+        return 0;
+      }
     }
     if (getenv("JOIN_DEBUG") != NULL)
       fprintf(stderr, "prepare %s: partitions=%u plan.capacity=%u per=%u\n",
@@ -599,21 +601,23 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0},
-      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0},
-      {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0},
-      {"shared4_slots_lowhash_c32", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1},
-      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0},
-      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0},
-      {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0},
-      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0},
-      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+{"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0},
+      {"shared4_slots_lowhash_c32", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0},
+      {"shared4_slots_lowhash_c32_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0},
+      {"shared4_slots_lowhash_c32_buf8", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1},
+      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0},
+      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0},
+      {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0},
+      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2+split_scan", 0, 0, 4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;
@@ -622,6 +626,18 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   uint32_t round;
   size_t index;
   FILE *receipt;
+  double margin = 3.0;
+  const char *margin_text = getenv("JOIN_GRID_MARGIN");
+
+  if (margin_text != NULL) {
+    char *end = NULL;
+    margin = strtod(margin_text, &end);
+    if (end == margin_text || *end != '\0' || !isfinite(margin) ||
+        margin <= 0.0 || margin > 100.0) {
+      fprintf(stderr, "JOIN_GRID_MARGIN must be a finite percentage in (0,100]\n");
+      return 1;
+    }
+  }
 
   if (getenv("JOIN_GRID_ROUNDS") != NULL)
     rounds = (uint32_t)atoi(getenv("JOIN_GRID_ROUNDS"));
@@ -783,12 +799,12 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                                             : probe->path,
           (unsigned long long)build->rows);
   fprintf(receipt,
-          " \"protocol\":{\"rounds\":%u,\"margin_percent\":3.00,"
+          " \"protocol\":{\"rounds\":%u,\"margin_percent\":%.6g,"
           "\"max_relative_mad\":0.100,"
           "\"samples_order\":\"chronological\","
           "\"pairing\":\"one visit per candidate per round, forward on even "
           "rounds and reversed on odd rounds\"},\n",
-          rounds);
+          rounds, margin);
   fprintf(receipt, " \"candidates\":[\n");
   {
     int first = 1;

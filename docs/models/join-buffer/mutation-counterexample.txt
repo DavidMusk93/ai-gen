@@ -1,0 +1,193 @@
+TLC safety counterexample (BFS, one worker):
+
+[1] Initial predicate
+/\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 0
+
+    |
+    | Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+    v
+[2] Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+/\ buffers = (0 :> <<>> @@ 1 :> <<1>>)
+/\ pos = 0
+/\ emitted = <<>>
+/\ active = 1
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 1
+
+    |
+    | Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+    v
+[3] Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+/\ buffers = (0 :> <<2>> @@ 1 :> <<1>>)
+/\ pos = 0
+/\ emitted = <<>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 2
+
+    |
+    | Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+    v
+[4] Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+/\ buffers = (0 :> <<2>> @@ 1 :> <<1>>)
+/\ pos = 0
+/\ emitted = <<>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 3
+
+    |
+    | Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+    v
+[5] Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+/\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)
+/\ pos = 0
+/\ emitted = <<>>
+/\ active = 1
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 4
+
+    |
+    | Insert line 41, col 11 to line 44, col 77 of module BuildBuffer
+    v
+[6] Insert line 41, col 11 to line 44, col 77 of module BuildBuffer
+/\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)
+/\ pos = 1
+/\ emitted = <<1>>
+/\ active = 1
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 4
+
+    |
+    | Insert line 41, col 11 to line 44, col 77 of module BuildBuffer
+    v
+[7] Insert line 41, col 11 to line 44, col 77 of module BuildBuffer
+/\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)
+/\ pos = 2
+/\ emitted = <<1, 4>>
+/\ active = 1
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 4
+
+    |
+    | DrainDone line 46, col 14 to line 50, col 67 of module BuildBuffer
+    v
+[8] DrainDone line 46, col 14 to line 50, col 67 of module BuildBuffer
+/\ buffers = (0 :> <<2>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4>>
+/\ active = 1
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 4
+
+    |
+    | Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+    v
+[9] Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+/\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 5
+
+    |
+    | Insert line 41, col 11 to line 44, col 77 of module BuildBuffer
+    v
+[10] Insert line 41, col 11 to line 44, col 77 of module BuildBuffer
+/\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)
+/\ pos = 1
+/\ emitted = <<1, 4, 2>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 5
+
+    |
+    | Insert line 41, col 11 to line 44, col 77 of module BuildBuffer
+    v
+[11] Insert line 41, col 11 to line 44, col 77 of module BuildBuffer
+/\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)
+/\ pos = 2
+/\ emitted = <<1, 4, 2, 5>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 5
+
+    |
+    | DrainDone line 46, col 14 to line 50, col 67 of module BuildBuffer
+    v
+[12] DrainDone line 46, col 14 to line 50, col 67 of module BuildBuffer
+/\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4, 2, 5>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 5
+
+    |
+    | Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+    v
+[13] Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+/\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4, 2, 5>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 6
+
+    |
+    | Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+    v
+[14] Scan line 20, col 9 to line 29, col 52 of module BuildBuffer
+/\ buffers = (0 :> <<7>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4, 2, 5>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 7
+
+    |
+    | EndScan line 31, col 12 to line 34, col 79 of module BuildBuffer
+    v
+[15] EndScan line 31, col 12 to line 34, col 79 of module BuildBuffer
+/\ buffers = (0 :> <<7>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4, 2, 5>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "done"
+/\ drainingTail = FALSE
+/\ cursor = 7

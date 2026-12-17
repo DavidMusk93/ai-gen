@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "claim": "implementation-model",
+  "subject": "Single-pass owned build rows drain full and tail key buffers exactly once",
+  "bounds": {"workers": 1, "buckets": 2, "buffer_width": 2, "rows": 7},
+  "properties": ["TypeOK", "BufferBound", "Ownership", "ExactlyOnce", "TailComplete"],
+  "assumptions": ["Slot-range ownership is stable", "The table has free slots", "Key and carried metadata use the same original row", "One scanner per worker; builders complete before probe"],
+  "excluded": ["Hash-chain implementation", "Duplicate-key aggregation", "Floating-point arithmetic", "Thread scheduling", "Unbounded liveness"],
+  "source_files": ["src/aigen_join_codegen.c", "src/aigen_join_grid.c", "tests/test_join_kernel.c"],
+  "action_mapping": [
+    {"action": "Scan", "source": "emit_buffered_build buffer.predicate, buffer.owner and buffer.append"},
+    {"action": "Insert", "source": "buffer.insert loads stored key and original row; emit_probe_chain resolves target"},
+    {"action": "DrainDone", "source": "buffer.drain.done resets count; buffer.is.tail selects return path"},
+    {"action": "Finish", "source": "buffer.tail completes all 16 buckets before latch and probe"}
+  ],
+  "implementation_replay": "AIGEN_GATE_BUFFER=1 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 build/test_join_kernel: correct kernel passes; a test-only zero EOF bucket bound fails four slot-owner cases. Archived source hashes and mutation patch bind the replay.",
+  "mutation": "DropTail bypasses tail drain, violating TailComplete",
+  "limits": "Finite design evidence; real-kernel tail regression and source alignment required separately"
+}

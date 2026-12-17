@@ -1,0 +1,55 @@
+"""A late-stage measured improvement must use the predeclared decision margin."""
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "auto_plan.py"
+
+
+class MarginContract(unittest.TestCase):
+    def plan(self, margin=None, override=None):
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = pathlib.Path(directory) / "receipt.json"
+            output = pathlib.Path(directory) / "plan.json"
+            value = {"rows": 100, "candidates": [
+                {"plan": "q3", "strategy": name, "opt_level": 3,
+                 "prepared": True, "eligible": True, "median_ns": time,
+                 "relative_mad": 0.001, "compile_cpu_ns": compile_time}
+                for name, time, compile_time in (("candidate", 1000, 20),
+                                                  ("control", 1015, 10))]}
+            if margin is not None:
+                value["protocol"] = {"margin_percent": margin}
+            receipt.write_text(json.dumps(value))
+            command = [sys.executable, str(SCRIPT), "--receipt", str(receipt),
+                       "--out", str(output)]
+            if override is not None:
+                command += ["--margin", str(override)]
+            result = subprocess.run(command, capture_output=True, text=True)
+            return result, json.loads(output.read_text()) if output.exists() else None
+
+    def test_one_percent_predeclared_gain_is_resolved(self):
+        result, plan = self.plan(1.0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(plan["per_plan"][0]["resolved"])
+        self.assertEqual(plan["protocol"]["margin_percent"], 1.0)
+        self.assertEqual(plan["carried_forward"], ["q3/candidate/O3"])
+
+    def test_legacy_receipt_and_override_keep_three_percent(self):
+        for margin, override in ((None, None), (1.0, 3.0)):
+            result, plan = self.plan(margin, override)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(plan["per_plan"][0]["resolved"])
+            self.assertEqual(plan["protocol"]["margin_percent"], 3.0)
+
+    def test_invalid_margin_is_refused(self):
+        for margin in (0, -1, 101, "one", float("nan"), True):
+            result, plan = self.plan(margin)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(plan)
+
+
+if __name__ == "__main__":
+    unittest.main()

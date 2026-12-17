@@ -22,6 +22,7 @@ Rules for one plan:
 
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -57,12 +58,19 @@ def main():
     parser.add_argument("--receipt", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--keep-band", type=float, default=KEEP_BAND)
-    parser.add_argument("--margin", type=float, default=MARGIN)
+    parser.add_argument("--margin", type=float, default=None,
+                        help="override the receipt's predeclared margin")
     parser.add_argument("--rounds", type=int, default=NEXT_ROUNDS)
     args = parser.parse_args()
 
     with open(args.receipt) as handle:
         receipt = json.load(handle)
+    if args.margin is None:
+        args.margin = (receipt.get("protocol") or {}).get("margin_percent", MARGIN)
+    if not isinstance(args.margin, (int, float)) or isinstance(args.margin, bool) \
+            or not math.isfinite(args.margin) or not 0 < args.margin <= 100:
+        raise SystemExit("auto-plan: margin must be a finite percentage in (0,100]")
+    protocol = dict(receipt.get("protocol") or {}, margin_percent=args.margin)
     candidates = receipt["candidates"]
     diagnostic = [c for c in candidates if c.get("diagnostic")]
     eligible = [c for c in candidates if c.get("eligible")]
@@ -211,7 +219,7 @@ def main():
         "tool": "auto_plan",
         "receipt": os.path.basename(args.receipt),
         "rows": receipt.get("rows"),
-        "protocol": receipt.get("protocol"),
+        "protocol": protocol,
         "carried_forward": [p["carried_forward"] for p in per_plan],
         "per_plan": per_plan,
         "retry": retry,

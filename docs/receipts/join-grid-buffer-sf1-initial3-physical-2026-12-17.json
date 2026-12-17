@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "tool": "aigen_join_grid",
+  "dataset": "ord_sf1.aigen + li_sf1j.aigen",
+  "rows": 1500000,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "samples_order": "chronological",
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "candidates": [
+    {
+      "plan": "q3",
+      "strategy": "shared4_slots_lowhash_c32",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "eligible": true,
+      "median_ns": 24967858,
+      "best_ns": 24452407,
+      "relative_mad": 0.0041,
+      "digest": "0000000000000000",
+      "object_bytes": 1872,
+      "compile_cpu_ns": 24775897,
+      "rejection": "",
+      "samples_ns": [
+        24910383,
+        24940100,
+        24704526,
+        25004062,
+        24650438,
+        24936944,
+        24678147,
+        24884949,
+        25056165,
+        25319846,
+        24961232,
+        25070541,
+        24741278,
+        25170217,
+        24452407,
+        25315503,
+        24982756,
+        25234719,
+        24967858,
+        25397670,
+        25067154
+      ]
+    },
+    {
+      "plan": "q3",
+      "strategy": "shared4_slots_lowhash_c32_buf8",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "eligible": true,
+      "median_ns": 25974484,
+      "best_ns": 25685495,
+      "relative_mad": 0.0061,
+      "digest": "0000000000000000",
+      "object_bytes": 2160,
+      "compile_cpu_ns": 27828712,
+      "rejection": "",
+      "samples_ns": [
+        25685495,
+        25750943,
+        26003373,
+        25847622,
+        25888794,
+        25816740,
+        25937846,
+        25728518,
+        26135548,
+        25719361,
+        25970029,
+        26645553,
+        26036913,
+        26133313,
+        26097763,
+        25840955,
+        25974484,
+        26143085,
+        26181967,
+        25983664,
+        26150177
+      ]
+    }
+  ],
+  "winner": null,
+  "decision": "measured",
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64",
+    "load1_samples": [
+      3.52,
+      3.72
+    ],
+    "quiet": true
+  },
+  "engine_config": {
+    "aigen": "6243a0b + buffered build and late-stage margin",
+    "jitkit": "9546554",
+    "compiler": "gcc 12.2.0",
+    "llvm": "14.0.6",
+    "cflags": "-O2 -g -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror",
+    "jit_opt_level": 3,
+    "duckdb_version": "2.0.1",
+    "aigen_binary_sha256": "960ecd166ca7b72f6517689a1f6d136e3e3d69a49e25a01a4697edca424d2745",
+    "lane_sha256": "eb444db79283a746ab8876ccb9e2bba583ca59709d41753606349f97b156ae02",
+    "capacity": 2097152,
+    "workers": 4,
+    "source_sha256": {
+      "include/aigen_join.h": "87af7e67412ddd299e404ee26ef38a1bf7f39a76b32a25f3f108b8f14a23868d",
+      "src/aigen_join.c": "318963b8fc1b4e6a5491acbbc887d72c5e9141bcbb97fd69172d818d9c27ee1e",
+      "src/aigen_join_codegen.c": "1593d1f0570c5a87b74b78b392227e28ac7bf45c11d3e924c8a351989792e326"
+    },
+    "source_scope": "ABI and generated kernel; harness identity is the archived binary, before late-stage metadata and batch arm"
+  },
+  "paired_summary": {
+    "candidate_over_control_median": 1.0396965010585701,
+    "candidate_wins": 0,
+    "pairs": 21,
+    "bootstrap_paired_median_95_interval": [
+      1.0338987634654184,
+      1.0486268786052853
+    ],
+    "bootstrap_seed": 17,
+    "bootstrap_resamples": 10000,
+    "qualification": "Descriptive interval only; auto_plan owns the decision."
+  },
+  "qualification": "Initial three-percent experiment; threshold unchanged retrospectively."
+}

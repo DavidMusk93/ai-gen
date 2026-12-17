@@ -146,6 +146,7 @@ test: verify build/test_plan build/test_join
 .PHONY: test-compare-q3
 test-compare-q3:
 	$(PYTHON) tests/test_compare_q3.py
+	$(PYTHON) tests/test_auto_plan.py
 
 test-lane: check-env test build/aigen_bench build/aigen_autobench \
            build/aigen_join_bench build/test_join_kernel build/test_join_policy
@@ -155,6 +156,7 @@ test-lane: check-env test build/aigen_bench build/aigen_autobench \
 	AIGEN_GATE_LOW_HASH=1 ./build/test_join_kernel
 	AIGEN_GATE_COUNTS32=1 ./build/test_join_kernel
 	AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 AIGEN_GATE_SLOTS_B8=1 ./build/test_join_kernel
+	AIGEN_GATE_BUFFER=1 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 ./build/test_join_kernel
 	@echo "lane binaries built: aigen_bench aigen_autobench aigen_join_bench"
 
 # Fil-C gates every translation unit that does not link LLVM: the dataset
@@ -209,6 +211,7 @@ test-asan: check-env
 	  src/aigen_join_codegen.c src/aigen_join.c src/aigen_data.c $(LD) \
 	  -o build/asan/test_join_kernel
 	AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 AIGEN_GATE_SLOTS_B8=1 ./build/asan/test_join_kernel
+	AIGEN_GATE_BUFFER=1 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 ./build/asan/test_join_kernel
 	@echo "asan build ready: .tmp/tpch_sf01.aigen + build/asan/aigen_bench"
 
 # --- autonomy loop -----------------------------------------------------------
@@ -306,7 +309,10 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0047-batched-phase-gate-bug.md \
        feedback/0048-physical-duckdb2-baseline.md \
        feedback/0049-compact-counts-physical.md \
+       feedback/0050-single-pass-build-buffer.md \
+       feedback/0051-late-stage-margin-and-batch.md \
        docs/models/join-counts/README.md \
+       docs/models/join-buffer/README.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

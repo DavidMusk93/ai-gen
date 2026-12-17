@@ -119,6 +119,16 @@ static int build_tables(const char *build_path, const char *probe_path) {
     /* Half the orders are before the cutoff, half after. */
     order_date[index] = index < ORDERS / 2 ? 100 : 400;
     priority[index] = index % 4;
+    if (getenv("AIGEN_GATE_BUFFER") != NULL) {
+      /* An owned bucket retains seven tail rows, while the last scanned row
+       * (2999) fills another bucket. Shuffled rows and varied carried metadata
+       * catch using the scanner row while draining a stored key. */
+      order_key[index] = index < ORDERS - 2
+                             ? (index * 997) % (ORDERS - 2) + 1
+                             : index + 1;
+      order_date[index] = order_key[index] == 2048 ? 400 : 100 + index % 17;
+      priority[index] = index % 19;
+    }
   }
   for (index = 0; index < ITEMS; ++index) {
     const int order = index / 4;
@@ -628,10 +638,12 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
    * builder. A design that forgets to claim shows up as missing groups. */
   plan.epoch_slots = epoch;
   plan.compact_counts = narrow;
+  const int buffered = getenv("AIGEN_GATE_BUFFER") != NULL && workers > 1 && !epoch;
+  plan.buffered_build = buffered;
   plan.batch = getenv("AIGEN_GATE_SLOTS_B8") != NULL ? 8 : 1;
   /* Order-preserving slot: the build file is sorted by key, so slot = key & mask
    * makes the build walk the table in order. Exactness must not depend on it. */
-  plan.low_hash = getenv("AIGEN_GATE_LOW_HASH") != NULL;
+  plan.low_hash = buffered || getenv("AIGEN_GATE_LOW_HASH") != NULL;
   stride = aigen_join_sums_stride(&plan);
   {
     uint32_t size = capacity / workers;
@@ -644,6 +656,8 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   if (aigen_dataset_open(build_path, &build, err, errlen) != AIGEN_OK ||
       aigen_dataset_open(probe_path, &probe, err, errlen) != AIGEN_OK)
     return 0;
+  if (buffered)
+    build.rows = ORDERS - 1;
   if (narrow) {
     const uint64_t rows = probe.rows;
     probe.rows = (uint64_t)UINT32_MAX + 1;
@@ -681,6 +695,7 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
 
   {
     aigen_join_plan oracle = plan;
+    oracle.buffered_build = 0;
     oracle.partition_count = 1;
     oracle.no_key_partition = 0;
     oracle.no_probe_partition = 0;
@@ -767,6 +782,8 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
       continue;
     mine[mine_count].key = (int32_t)keys[index];
     mine[mine_count].count = narrow ? counts32[index] : counts[index];
+    memcpy(mine[mine_count].carried, &carried[index * AIGEN_JOIN_MAX_CARRIED],
+           sizeof mine[mine_count].carried);
     memcpy(mine[mine_count].sums, &sums[index * stride],
            plan.aggregate_count * sizeof *sums);
     mine_count += 1;
@@ -801,6 +818,8 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
         const double scale =
             fabs(expected) > fabs(actual) ? fabs(expected) : fabs(actual);
         if (mine[left].count != theirs[right].count ||
+            memcmp(mine[left].carried, theirs[right].carried,
+                   plan.carried_count * sizeof(int32_t)) != 0 ||
             fabs(expected - actual) > 1e-9 * (scale > 0.0 ? scale : 1.0)) {
           if (getenv("AIGEN_SLOTS_DEBUG") != NULL && mismatches < 5)
             printf("  key %d: count %llu vs %llu, sum %.6f vs %.6f\n",

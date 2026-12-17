@@ -74,6 +74,9 @@ typedef struct {
    * Caller starts counts at zero for each whole run; split phases/windows share
    * that run. The default retains uint64_t storage. */
   int compact_counts;
+  /* Experimental single-pass build: 16 local buckets of 8 keys and original
+   * rows, drained on full and at EOF. Requires slot-range ownership. */
+  int buffered_build;
   /* Diagnostic only: stop after the first slot instead of walking the chain. It
    * measures how much of the probe is the chain walk (and therefore how much a
    * wider probe vector could win); results are wrong by construction. */

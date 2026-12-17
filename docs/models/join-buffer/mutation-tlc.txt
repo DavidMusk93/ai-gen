@@ -1,0 +1,230 @@
+@!@!@STARTMSG 2262:0 @!@!@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+@!@!@ENDMSG 2262 @!@!@
+@!@!@STARTMSG 2187:0 @!@!@
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 64 cores with 981MB heap and 64MB offheap memory [pid: 3601019] (Linux 5.15.198.bsk.1-amd64 amd64, ByteOpenJDK 17.0.6 x86_64, MSBDiskFPSet, DiskStateQueue).
+@!@!@ENDMSG 2187 @!@!@
+@!@!@STARTMSG 2220:0 @!@!@
+Starting SANY...
+@!@!@ENDMSG 2220 @!@!@
+Parsing file ./formal/buffer-mutation/input/BuildBuffer.tla
+Parsing file ./formal/buffer-mutation/Naturals.tla
+Parsing file ./formal/buffer-mutation/Sequences.tla
+Parsing file ./formal/buffer-mutation/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module BuildBuffer
+@!@!@STARTMSG 2219:0 @!@!@
+SANY finished.
+@!@!@ENDMSG 2219 @!@!@
+@!@!@STARTMSG 2185:0 @!@!@
+Starting... (2026-12-17 19:46:27)
+@!@!@ENDMSG 2185 @!@!@
+@!@!@STARTMSG 2189:0 @!@!@
+Computing initial states...
+@!@!@ENDMSG 2189 @!@!@
+@!@!@STARTMSG 2190:0 @!@!@
+Finished computing initial states: 1 distinct state generated at 2026-12-17 19:46:27.
+@!@!@ENDMSG 2190 @!@!@
+@!@!@STARTMSG 2110:1 @!@!@
+Invariant TailComplete is violated.
+@!@!@ENDMSG 2110 @!@!@
+@!@!@STARTMSG 2121:1 @!@!@
+The behavior up to this point is:
+@!@!@ENDMSG 2121 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+1: <Initial predicate>
+/\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 0
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+2: <Scan line 20, col 9 to line 29, col 52 of module BuildBuffer>
+/\ buffers = (0 :> <<>> @@ 1 :> <<1>>)
+/\ pos = 0
+/\ emitted = <<>>
+/\ active = 1
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 1
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+3: <Scan line 20, col 9 to line 29, col 52 of module BuildBuffer>
+/\ buffers = (0 :> <<2>> @@ 1 :> <<1>>)
+/\ pos = 0
+/\ emitted = <<>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 2
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+4: <Scan line 20, col 9 to line 29, col 52 of module BuildBuffer>
+/\ buffers = (0 :> <<2>> @@ 1 :> <<1>>)
+/\ pos = 0
+/\ emitted = <<>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 3
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+5: <Scan line 20, col 9 to line 29, col 52 of module BuildBuffer>
+/\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)
+/\ pos = 0
+/\ emitted = <<>>
+/\ active = 1
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 4
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+6: <Insert line 41, col 11 to line 44, col 77 of module BuildBuffer>
+/\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)
+/\ pos = 1
+/\ emitted = <<1>>
+/\ active = 1
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 4
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+7: <Insert line 41, col 11 to line 44, col 77 of module BuildBuffer>
+/\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)
+/\ pos = 2
+/\ emitted = <<1, 4>>
+/\ active = 1
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 4
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+8: <DrainDone line 46, col 14 to line 50, col 67 of module BuildBuffer>
+/\ buffers = (0 :> <<2>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4>>
+/\ active = 1
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 4
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+9: <Scan line 20, col 9 to line 29, col 52 of module BuildBuffer>
+/\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 5
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+10: <Insert line 41, col 11 to line 44, col 77 of module BuildBuffer>
+/\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)
+/\ pos = 1
+/\ emitted = <<1, 4, 2>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 5
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+11: <Insert line 41, col 11 to line 44, col 77 of module BuildBuffer>
+/\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)
+/\ pos = 2
+/\ emitted = <<1, 4, 2, 5>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "drain"
+/\ drainingTail = FALSE
+/\ cursor = 5
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+12: <DrainDone line 46, col 14 to line 50, col 67 of module BuildBuffer>
+/\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4, 2, 5>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 5
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+13: <Scan line 20, col 9 to line 29, col 52 of module BuildBuffer>
+/\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4, 2, 5>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 6
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+14: <Scan line 20, col 9 to line 29, col 52 of module BuildBuffer>
+/\ buffers = (0 :> <<7>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4, 2, 5>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "scan"
+/\ drainingTail = FALSE
+/\ cursor = 7
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2217:4 @!@!@
+15: <EndScan line 31, col 12 to line 34, col 79 of module BuildBuffer>
+/\ buffers = (0 :> <<7>> @@ 1 :> <<>>)
+/\ pos = 0
+/\ emitted = <<1, 4, 2, 5>>
+/\ active = 0
+/\ tail = 0
+/\ phase = "done"
+/\ drainingTail = FALSE
+/\ cursor = 7
+
+@!@!@ENDMSG 2217 @!@!@
+@!@!@STARTMSG 2200:0 @!@!@
+Progress(15) at 2026-12-17 19:46:27: 15 states generated (1,836 s/min), 15 distinct states found (1,836 ds/min), 0 states left on queue.
+@!@!@ENDMSG 2200 @!@!@
+@!@!@STARTMSG 2199:0 @!@!@
+15 states generated, 15 distinct states found, 0 states left on queue.
+@!@!@ENDMSG 2199 @!@!@
+@!@!@STARTMSG 2194:0 @!@!@
+The depth of the complete state graph search is 15.
+@!@!@ENDMSG 2194 @!@!@
+@!@!@STARTMSG 2268:0 @!@!@
+The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 1 and the 95th percentile is 1).
+@!@!@ENDMSG 2268 @!@!@
+@!@!@STARTMSG 2186:0 @!@!@
+Finished in 498ms at (2026-12-17 19:46:27)
+@!@!@ENDMSG 2186 @!@!@

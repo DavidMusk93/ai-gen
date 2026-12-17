@@ -1,0 +1,234 @@
+complete TLC state dump
+Edges follow TLC's DOT dump; duplicate endpoints may coalesce.
+
+[S0] (initial)
+  /\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "scan"
+  /\ drainingTail = FALSE
+  /\ cursor = 0
+
+[S1]
+  /\ buffers = (0 :> <<>> @@ 1 :> <<1>>)
+  /\ pos = 0
+  /\ emitted = <<>>
+  /\ active = 1
+  /\ tail = 0
+  /\ phase = "scan"
+  /\ drainingTail = FALSE
+  /\ cursor = 1
+
+[S2]
+  /\ buffers = (0 :> <<2>> @@ 1 :> <<1>>)
+  /\ pos = 0
+  /\ emitted = <<>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "scan"
+  /\ drainingTail = FALSE
+  /\ cursor = 2
+
+[S3]
+  /\ buffers = (0 :> <<2>> @@ 1 :> <<1>>)
+  /\ pos = 0
+  /\ emitted = <<>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "scan"
+  /\ drainingTail = FALSE
+  /\ cursor = 3
+
+[S4]
+  /\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)
+  /\ pos = 0
+  /\ emitted = <<>>
+  /\ active = 1
+  /\ tail = 0
+  /\ phase = "drain"
+  /\ drainingTail = FALSE
+  /\ cursor = 4
+
+[S5]
+  /\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)
+  /\ pos = 1
+  /\ emitted = <<1>>
+  /\ active = 1
+  /\ tail = 0
+  /\ phase = "drain"
+  /\ drainingTail = FALSE
+  /\ cursor = 4
+
+[S6]
+  /\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)
+  /\ pos = 2
+  /\ emitted = <<1, 4>>
+  /\ active = 1
+  /\ tail = 0
+  /\ phase = "drain"
+  /\ drainingTail = FALSE
+  /\ cursor = 4
+
+[S7]
+  /\ buffers = (0 :> <<2>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4>>
+  /\ active = 1
+  /\ tail = 0
+  /\ phase = "scan"
+  /\ drainingTail = FALSE
+  /\ cursor = 4
+
+[S8]
+  /\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "drain"
+  /\ drainingTail = FALSE
+  /\ cursor = 5
+
+[S9]
+  /\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)
+  /\ pos = 1
+  /\ emitted = <<1, 4, 2>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "drain"
+  /\ drainingTail = FALSE
+  /\ cursor = 5
+
+[S10]
+  /\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)
+  /\ pos = 2
+  /\ emitted = <<1, 4, 2, 5>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "drain"
+  /\ drainingTail = FALSE
+  /\ cursor = 5
+
+[S11]
+  /\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4, 2, 5>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "scan"
+  /\ drainingTail = FALSE
+  /\ cursor = 5
+
+[S12]
+  /\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4, 2, 5>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "scan"
+  /\ drainingTail = FALSE
+  /\ cursor = 6
+
+[S13]
+  /\ buffers = (0 :> <<7>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4, 2, 5>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "scan"
+  /\ drainingTail = FALSE
+  /\ cursor = 7
+
+[S14]
+  /\ buffers = (0 :> <<7>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4, 2, 5>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "tail"
+  /\ drainingTail = FALSE
+  /\ cursor = 7
+
+[S15]
+  /\ buffers = (0 :> <<7>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4, 2, 5>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "drain"
+  /\ drainingTail = TRUE
+  /\ cursor = 7
+
+[S16]
+  /\ buffers = (0 :> <<7>> @@ 1 :> <<>>)
+  /\ pos = 1
+  /\ emitted = <<1, 4, 2, 5, 7>>
+  /\ active = 0
+  /\ tail = 0
+  /\ phase = "drain"
+  /\ drainingTail = TRUE
+  /\ cursor = 7
+
+[S17]
+  /\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4, 2, 5, 7>>
+  /\ active = 0
+  /\ tail = 1
+  /\ phase = "tail"
+  /\ drainingTail = TRUE
+  /\ cursor = 7
+
+[S18]
+  /\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4, 2, 5, 7>>
+  /\ active = 1
+  /\ tail = 1
+  /\ phase = "drain"
+  /\ drainingTail = TRUE
+  /\ cursor = 7
+
+[S19]
+  /\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4, 2, 5, 7>>
+  /\ active = 1
+  /\ tail = 2
+  /\ phase = "tail"
+  /\ drainingTail = TRUE
+  /\ cursor = 7
+
+[S20]
+  /\ buffers = (0 :> <<>> @@ 1 :> <<>>)
+  /\ pos = 0
+  /\ emitted = <<1, 4, 2, 5, 7>>
+  /\ active = 1
+  /\ tail = 2
+  /\ phase = "done"
+  /\ drainingTail = TRUE
+  /\ cursor = 7
+
+Transitions:
+[S0] -- Scan --> [S1]
+[S1] -- Scan --> [S2]
+[S2] -- Scan --> [S3]
+[S3] -- Scan --> [S4]
+[S4] -- Insert --> [S5]
+[S5] -- Insert --> [S6]
+[S6] -- DrainDone --> [S7]
+[S7] -- Scan --> [S8]
+[S8] -- Insert --> [S9]
+[S9] -- Insert --> [S10]
+[S10] -- DrainDone --> [S11]
+[S11] -- Scan --> [S12]
+[S12] -- Scan --> [S13]
+[S13] -- EndScan --> [S14]
+[S14] -- StartTail --> [S15]
+[S15] -- Insert --> [S16]
+[S16] -- DrainDone --> [S17]
+[S17] -- StartTail --> [S18]
+[S18] -- DrainDone --> [S19]
+[S19] -- Finish --> [S20]

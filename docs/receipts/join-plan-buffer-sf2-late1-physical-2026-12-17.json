@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "join-grid-buffer-sf2-late1-physical-2026-12-17.json",
+  "rows": 3000000,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 1,
+    "max_relative_mad": 0.1,
+    "samples_order": "chronological",
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": [
+    "q3/shared4_slots_lowhash_c32/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q3",
+      "carried_forward": "q3/shared4_slots_lowhash_c32/O3",
+      "median_ns": 50614399,
+      "relative_mad": 0.011,
+      "lead_over_next_strategy_percent": 3.41,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q3/shared4_slots_lowhash_c32/O3",
+          "median_ns": 50614399
+        },
+        {
+          "candidate": "q3/shared4_slots_lowhash_c32_buf8/O3",
+          "median_ns": 52339288
+        }
+      ],
+      "dropped": []
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "domain_split": [],
+  "gaps": [
+    {
+      "strategy": "local_partial_vec4",
+      "note": "the block-local stage accumulates scalar; combining it with the vector accumulator is the only candidate that attacks both measured terms at once"
+    },
+    {
+      "strategy": "prefilter_vec4",
+      "note": "the compaction strategy still accumulates scalar in its second pass; q6's winner is prefilter, so giving it vec4 is the same lever applied once more"
+    },
+    {
+      "strategy": "parallel_join",
+      "note": "partitioned per-thread tables: the codegen supports key partitioning, the thread harness and the merge are the missing pieces -- the structural lever a parallel engine uses"
+    },
+    {
+      "strategy": "vector_probe",
+      "note": "8-16 probe rows per iteration with their slots resolved together, which is the memory-level parallelism a single lookahead cannot produce"
+    }
+  ],
+  "next": {
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt.json> --rounds 15 --only q3:shared4_slots_lowhash_c32:3,q3:shared4_slots_lowhash_c32_buf8:3",
+    "reason": "confirm each plan's carried-forward strategy"
+  },
+  "decision_trail": [
+    "2 candidates measured, 2 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+    "1 of 1 plans resolved",
+    "kept 2 candidates within 10% of their plan's winner",
+    "dropped 0 as dominated",
+    "retry 0, unresolved 0"
+  ],
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64",
+    "load1_samples": [
+      3.09,
+      3.16,
+      3.39
+    ],
+    "quiet": true,
+    "quiet_rule": "load1 below half of logical CPUs; same affinity and no overlapping task benchmark"
+  },
+  "engine_config": {
+    "aigen": "6243a0b + buffered build and late-stage margin",
+    "jitkit": "9546554",
+    "compiler": "gcc 12.2.0",
+    "llvm": "14.0.6",
+    "cflags": "-O2 -g -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror",
+    "jit_opt_level": 3,
+    "duckdb_version": "2.0.1",
+    "aigen_binary_sha256": "2328d4973d429109bba1dd1b3d9eb1ce7602f2d11c58d7a1ffb5cd8a7d3b9804",
+    "lane_sha256": "eb444db79283a746ab8876ccb9e2bba583ca59709d41753606349f97b156ae02",
+    "capacity": 4194304,
+    "workers": 4,
+    "source_sha256": {
+      "include/aigen_join.h": "87af7e67412ddd299e404ee26ef38a1bf7f39a76b32a25f3f108b8f14a23868d",
+      "src/aigen_join.c": "318963b8fc1b4e6a5491acbbc887d72c5e9141bcbb97fd69172d818d9c27ee1e",
+      "src/aigen_join_codegen.c": "1593d1f0570c5a87b74b78b392227e28ac7bf45c11d3e924c8a351989792e326",
+      "src/aigen_join_grid.c": "9af58ee305a464ef5279fe0829cef3530dbe6c98f8c25734cedabcaba5866755",
+      "tests/test_join_kernel.c": "76b6b2cc6b38966a8b6aa33af05954ff23caa7329340b35131d50e3195531d19",
+      "scripts/auto_plan.py": "32f2aaba287eef5f0adcd43e858198f26d5dc05ddc1d60dd2896841cf74eaf58",
+      "tests/test_auto_plan.py": "20b8af1f7fcc60feb816661acba40c8077027ab2448d091b1348f3e0150c6915"
+    }
+  }
+}

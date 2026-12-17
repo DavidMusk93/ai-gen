@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "tool": "aigen_join_grid",
+  "dataset": "ord_sf1.aigen + li_sf1j.aigen",
+  "rows": 1500000,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 1,
+    "max_relative_mad": 0.1,
+    "samples_order": "chronological",
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "candidates": [
+    {
+      "plan": "q3",
+      "strategy": "shared4_slots_lowhash_c32",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "eligible": true,
+      "median_ns": 25025742,
+      "best_ns": 24652959,
+      "relative_mad": 0.0107,
+      "digest": "0000000000000000",
+      "object_bytes": 1872,
+      "compile_cpu_ns": 24809403,
+      "rejection": "",
+      "samples_ns": [
+        25102255,
+        25104703,
+        24829820,
+        37959570,
+        24757170,
+        25748843,
+        24730585,
+        24984794,
+        24652959,
+        24962761,
+        25440721,
+        24901134,
+        25021149,
+        25025742,
+        24848554,
+        25065400,
+        24732173,
+        25677391,
+        25465025,
+        25421826,
+        26639423
+      ]
+    },
+    {
+      "plan": "q3",
+      "strategy": "shared4_slots_lowhash_c32_b8",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "eligible": true,
+      "median_ns": 25662871,
+      "best_ns": 25288320,
+      "relative_mad": 0.012,
+      "digest": "0000000000000000",
+      "object_bytes": 3696,
+      "compile_cpu_ns": 56114373,
+      "rejection": "",
+      "samples_ns": [
+        25593975,
+        25304135,
+        25775327,
+        37476690,
+        26105534,
+        27029164,
+        25474549,
+        26802686,
+        25644357,
+        35537182,
+        25637529,
+        25311434,
+        25662871,
+        25288320,
+        25611294,
+        25500186,
+        27710575,
+        25680435,
+        25560621,
+        26202468,
+        25971987
+      ]
+    }
+  ],
+  "winner": null,
+  "decision": "measured",
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "kernel": "5.15.152.bsk.15-amd64",
+    "load1_samples": [
+      3.25,
+      3.15,
+      3.46
+    ],
+    "quiet": true,
+    "quiet_rule": "load1 below half of logical CPUs; same affinity and no overlapping task benchmark"
+  },
+  "engine_config": {
+    "aigen": "6243a0b + buffered build and late-stage margin",
+    "jitkit": "9546554",
+    "compiler": "gcc 12.2.0",
+    "llvm": "14.0.6",
+    "cflags": "-O2 -g -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror",
+    "jit_opt_level": 3,
+    "duckdb_version": "2.0.1",
+    "aigen_binary_sha256": "2328d4973d429109bba1dd1b3d9eb1ce7602f2d11c58d7a1ffb5cd8a7d3b9804",
+    "lane_sha256": "eb444db79283a746ab8876ccb9e2bba583ca59709d41753606349f97b156ae02",
+    "capacity": 2097152,
+    "workers": 4,
+    "source_sha256": {
+      "include/aigen_join.h": "87af7e67412ddd299e404ee26ef38a1bf7f39a76b32a25f3f108b8f14a23868d",
+      "src/aigen_join.c": "318963b8fc1b4e6a5491acbbc887d72c5e9141bcbb97fd69172d818d9c27ee1e",
+      "src/aigen_join_codegen.c": "1593d1f0570c5a87b74b78b392227e28ac7bf45c11d3e924c8a351989792e326",
+      "src/aigen_join_grid.c": "9af58ee305a464ef5279fe0829cef3530dbe6c98f8c25734cedabcaba5866755",
+      "tests/test_join_kernel.c": "76b6b2cc6b38966a8b6aa33af05954ff23caa7329340b35131d50e3195531d19",
+      "scripts/auto_plan.py": "32f2aaba287eef5f0adcd43e858198f26d5dc05ddc1d60dd2896841cf74eaf58",
+      "tests/test_auto_plan.py": "20b8af1f7fcc60feb816661acba40c8077027ab2448d091b1348f3e0150c6915"
+    }
+  },
+  "paired_summary": {
+    "candidate_over_control_median": 1.025647183508639,
+    "candidate_wins": 2,
+    "pairs": 21,
+    "bootstrap_paired_median_95_interval": [
+      1.0104923162717814,
+      1.0380794947365708
+    ],
+    "bootstrap_seed": 17,
+    "bootstrap_resamples": 10000,
+    "qualification": "Descriptive interval only; auto_plan owns the decision."
+  },
+  "measurement_status": "qualified"
+}

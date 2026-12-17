@@ -1,0 +1,5 @@
+--- src/aigen_join_codegen.c
++++ mutant/aigen_join_codegen.c
+@@ -640 +640 @@
+-      b, LLVMBuildICmp(b, LLVMIntULT, tail_bucket, c_i64(g, BUCKETS), ""),
++      b, LLVMBuildICmp(b, LLVMIntULT, tail_bucket, c_i64(g, 0), ""),

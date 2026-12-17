@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-17T11:46:26.994056+00:00",
+  "claim_boundary": "Finite model/config only. Scope properties are author-declared; the archived config selects TLC checks. Source alignment and replay are separate gates.",
+  "scope": {
+    "schema_version": 1,
+    "claim": "design-only",
+    "subject": "Single-pass owned build rows drain full and tail key buffers exactly once",
+    "bounds": {
+      "workers": 1,
+      "buckets": 2,
+      "buffer_width": 2,
+      "rows": 7
+    },
+    "properties": [
+      "TypeOK",
+      "BufferBound",
+      "Ownership",
+      "ExactlyOnce",
+      "TailComplete"
+    ],
+    "assumptions": [
+      "Slot-range ownership is stable",
+      "The table has free slots",
+      "Key and carried metadata use the same original row",
+      "One scanner per worker; builders complete before probe"
+    ],
+    "excluded": [
+      "Hash-chain implementation",
+      "Duplicate-key aggregation",
+      "Floating-point arithmetic",
+      "Thread scheduling",
+      "Unbounded liveness"
+    ],
+    "source_files": [
+      "src/aigen_join_codegen.c",
+      "src/aigen_join_grid.c",
+      "tests/test_join_kernel.c"
+    ],
+    "action_mapping": [
+      {
+        "action": "Scan",
+        "source": "planned emit_buffered_build: filter and ownership before append"
+      },
+      {
+        "action": "Insert",
+        "source": "planned shared full/tail drain using stored key and original row"
+      },
+      {
+        "action": "DrainDone",
+        "source": "planned buffer reset and return to scan or next tail"
+      },
+      {
+        "action": "Finish",
+        "source": "planned all tails completed before latch and probe"
+      }
+    ],
+    "mutation": "DropTail bypasses tail drain, violating TailComplete",
+    "limits": "Finite design evidence; real-kernel tail regression and source alignment required separately"
+  },
+  "repo": ".",
+  "git": {
+    "head": "6243a0be352b6694eabe6932bddfb1e2b80700ff",
+    "dirty_status": "?? docs/models/join-buffer/"
+  },
+  "source_sha256": {
+    "src/aigen_join_codegen.c": "750560763a399a6fe52f0c86449bf2bbf32fb24d2b819ba3836ba577306941cf",
+    "src/aigen_join_grid.c": "5c69b1080a6c4c940944e1d5116224c5065e744421142b8be3804c0f034aa53a",
+    "tests/test_join_kernel.c": "2001ae65a74c293fb6de1fa03534ceaedba20817d4f889684ab934b4f39a8dee"
+  },
+  "inputs_sha256": {
+    "BuildBuffer.tla": "b89ccd3afb92f9492915799837e8211f115f43c5118bbb5fb7326e2b30480bd1",
+    "BuildBuffer-mutation.cfg": "ab73ad2e714ca2cdc512598728cf54a890847e0e3db9e9eca639704e92243d0b",
+    "scope.json": "0fec5105af76878f742d311de45a6627789b4597921827c68cc50d21a6bfd993"
+  },
+  "tools": {
+    "tlc_release": "1.7.4",
+    "tlc_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "python": "3.14.3 (main, Mar 24 2026, 22:50:36) [Clang 22.1.1 ]",
+    "python_runtime": "local/.local/share/uv/python/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14",
+    "java": "openjdk version \"17.0.6\" 2023-01-17\nOpenJDK Runtime Environment (ByteOpenJDK) (build 17.0.6+10)\nOpenJDK 64-Bit Server VM (ByteOpenJDK) (build 17.0.6+10, mixed mode, sharing)",
+    "graphviz": "dot - graphviz version 2.40.1 (20161225.0304)",
+    "runner_sha256": "caef8da475a02b1f964765fa510a678157410a30f039b84a9c099bb77d104e29",
+    "graph_converter_sha256": "31cb5b65bc4ed525218252cb2618f478cc45d17240fef51d9b7446441895ca03",
+    "graph_parser_sha256": "fb28f7df3f31f71bbb29467fbd195e25c68f2b15c88f7efa2ca6c61c5e88de59",
+    "pygraphviz": "2.0.4",
+    "graphviz_binding_sha256": "6e2960a04a405ee1d70982f82019d0e466eb5d093f21cdba72e703740fc1a346"
+  },
+  "command": [
+    "java",
+    "-Xmx1g",
+    "-XX:+UseParallelGC",
+    "-Djava.io.tmpdir=./formal/buffer-mutation",
+    "-cp",
+    "local/.cache/flowkit/tlc/1.7.4/tla2tools.jar",
+    "tlc2.TLC",
+    "-tool",
+    "-workers",
+    "1",
+    "-seed",
+    "1",
+    "-fp",
+    "0",
+    "-metadir",
+    "./formal/buffer-mutation/states",
+    "-dump",
+    "dot,actionlabels",
+    "./formal/buffer-mutation/states.dot",
+    "-config",
+    "./formal/buffer-mutation/input/BuildBuffer-mutation.cfg",
+    "./formal/buffer-mutation/input/BuildBuffer.tla"
+  ],
+  "result": {
+    "status": "counterexample",
+    "returncode": 12,
+    "timed_out": false,
+    "message_frames_complete": true,
+    "errors": [
+      "Invariant TailComplete is violated.",
+      "The behavior up to this point is:"
+    ],
+    "violated_invariant": "Invariant TailComplete is violated.",
+    "states_generated": 15,
+    "distinct_states": 15,
+    "states_left": 0,
+    "trace_states": 15
+  },
+  "graph": {
+    "nodes": 15,
+    "edges": 14,
+    "complete": false,
+    "text_and_mermaid": true,
+    "note": "Above 500 states only the full DOT and JSON are emitted. No projection."
+  },
+  "finished_at": "2026-12-17T11:46:28.037522+00:00"
+}

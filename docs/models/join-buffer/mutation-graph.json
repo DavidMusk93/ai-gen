@@ -1,0 +1,167 @@
+{
+  "complete": false,
+  "nodes": [
+    {
+      "id": "S0",
+      "fingerprint": "-1630765234047459690",
+      "initial": true,
+      "state": "/\\ buffers = (0 :> <<>> @@ 1 :> <<>>)\n/\\ pos = 0\n/\\ emitted = <<>>\n/\\ active = 0\n/\\ tail = 0\n/\\ phase = \"scan\"\n/\\ drainingTail = FALSE\n/\\ cursor = 0"
+    },
+    {
+      "id": "S1",
+      "fingerprint": "-7423653760191304077",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<>> @@ 1 :> <<1>>)\n/\\ pos = 0\n/\\ emitted = <<>>\n/\\ active = 1\n/\\ tail = 0\n/\\ phase = \"scan\"\n/\\ drainingTail = FALSE\n/\\ cursor = 1"
+    },
+    {
+      "id": "S2",
+      "fingerprint": "5147273404136725648",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<2>> @@ 1 :> <<1>>)\n/\\ pos = 0\n/\\ emitted = <<>>\n/\\ active = 0\n/\\ tail = 0\n/\\ phase = \"scan\"\n/\\ drainingTail = FALSE\n/\\ cursor = 2"
+    },
+    {
+      "id": "S3",
+      "fingerprint": "7038110973562683808",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<2>> @@ 1 :> <<1>>)\n/\\ pos = 0\n/\\ emitted = <<>>\n/\\ active = 0\n/\\ tail = 0\n/\\ phase = \"scan\"\n/\\ drainingTail = FALSE\n/\\ cursor = 3"
+    },
+    {
+      "id": "S4",
+      "fingerprint": "-2580965709373759114",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)\n/\\ pos = 0\n/\\ emitted = <<>>\n/\\ active = 1\n/\\ tail = 0\n/\\ phase = \"drain\"\n/\\ drainingTail = FALSE\n/\\ cursor = 4"
+    },
+    {
+      "id": "S5",
+      "fingerprint": "138115738362877411",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)\n/\\ pos = 1\n/\\ emitted = <<1>>\n/\\ active = 1\n/\\ tail = 0\n/\\ phase = \"drain\"\n/\\ drainingTail = FALSE\n/\\ cursor = 4"
+    },
+    {
+      "id": "S6",
+      "fingerprint": "8238868136141138925",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<2>> @@ 1 :> <<1, 4>>)\n/\\ pos = 2\n/\\ emitted = <<1, 4>>\n/\\ active = 1\n/\\ tail = 0\n/\\ phase = \"drain\"\n/\\ drainingTail = FALSE\n/\\ cursor = 4"
+    },
+    {
+      "id": "S7",
+      "fingerprint": "2031688059522823854",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<2>> @@ 1 :> <<>>)\n/\\ pos = 0\n/\\ emitted = <<1, 4>>\n/\\ active = 1\n/\\ tail = 0\n/\\ phase = \"scan\"\n/\\ drainingTail = FALSE\n/\\ cursor = 4"
+    },
+    {
+      "id": "S8",
+      "fingerprint": "139977188238523697",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)\n/\\ pos = 0\n/\\ emitted = <<1, 4>>\n/\\ active = 0\n/\\ tail = 0\n/\\ phase = \"drain\"\n/\\ drainingTail = FALSE\n/\\ cursor = 5"
+    },
+    {
+      "id": "S9",
+      "fingerprint": "-3959784063604413180",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)\n/\\ pos = 1\n/\\ emitted = <<1, 4, 2>>\n/\\ active = 0\n/\\ tail = 0\n/\\ phase = \"drain\"\n/\\ drainingTail = FALSE\n/\\ cursor = 5"
+    },
+    {
+      "id": "S10",
+      "fingerprint": "7880064839178329684",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<2, 5>> @@ 1 :> <<>>)\n/\\ pos = 2\n/\\ emitted = <<1, 4, 2, 5>>\n/\\ active = 0\n/\\ tail = 0\n/\\ phase = \"drain\"\n/\\ drainingTail = FALSE\n/\\ cursor = 5"
+    },
+    {
+      "id": "S11",
+      "fingerprint": "-7404197090182356133",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<>> @@ 1 :> <<>>)\n/\\ pos = 0\n/\\ emitted = <<1, 4, 2, 5>>\n/\\ active = 0\n/\\ tail = 0\n/\\ phase = \"scan\"\n/\\ drainingTail = FALSE\n/\\ cursor = 5"
+    },
+    {
+      "id": "S12",
+      "fingerprint": "-974758628003675125",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<>> @@ 1 :> <<>>)\n/\\ pos = 0\n/\\ emitted = <<1, 4, 2, 5>>\n/\\ active = 0\n/\\ tail = 0\n/\\ phase = \"scan\"\n/\\ drainingTail = FALSE\n/\\ cursor = 6"
+    },
+    {
+      "id": "S13",
+      "fingerprint": "-2695765410319469891",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<7>> @@ 1 :> <<>>)\n/\\ pos = 0\n/\\ emitted = <<1, 4, 2, 5>>\n/\\ active = 0\n/\\ tail = 0\n/\\ phase = \"scan\"\n/\\ drainingTail = FALSE\n/\\ cursor = 7"
+    },
+    {
+      "id": "S14",
+      "fingerprint": "-4659450874072193670",
+      "initial": false,
+      "state": "/\\ buffers = (0 :> <<7>> @@ 1 :> <<>>)\n/\\ pos = 0\n/\\ emitted = <<1, 4, 2, 5>>\n/\\ active = 0\n/\\ tail = 0\n/\\ phase = \"done\"\n/\\ drainingTail = FALSE\n/\\ cursor = 7"
+    }
+  ],
+  "edges": [
+    {
+      "from": "S0",
+      "to": "S1",
+      "action": "Scan"
+    },
+    {
+      "from": "S1",
+      "to": "S2",
+      "action": "Scan"
+    },
+    {
+      "from": "S2",
+      "to": "S3",
+      "action": "Scan"
+    },
+    {
+      "from": "S3",
+      "to": "S4",
+      "action": "Scan"
+    },
+    {
+      "from": "S4",
+      "to": "S5",
+      "action": "Insert"
+    },
+    {
+      "from": "S5",
+      "to": "S6",
+      "action": "Insert"
+    },
+    {
+      "from": "S6",
+      "to": "S7",
+      "action": "DrainDone"
+    },
+    {
+      "from": "S7",
+      "to": "S8",
+      "action": "Scan"
+    },
+    {
+      "from": "S8",
+      "to": "S9",
+      "action": "Insert"
+    },
+    {
+      "from": "S9",
+      "to": "S10",
+      "action": "Insert"
+    },
+    {
+      "from": "S10",
+      "to": "S11",
+      "action": "DrainDone"
+    },
+    {
+      "from": "S11",
+      "to": "S12",
+      "action": "Scan"
+    },
+    {
+      "from": "S12",
+      "to": "S13",
+      "action": "Scan"
+    },
+    {
+      "from": "S13",
+      "to": "S14",
+      "action": "EndScan"
+    }
+  ]
+}
