@@ -279,6 +279,77 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
   return 1;
 }
 
+/* Runtime filter: set both bits of a key during the build phase. */
+static void emit_bloom_set(JoinGen *g, LLVMValueRef key) {
+  const uint32_t bits = g->plan->bloom_bits;
+  LLVMValueRef bloom = pointer_slot(g, offsetof(aigen_join_io, bloom), 0);
+  uint32_t h = 0;
+  for (h = 0; h < 2; ++h) {
+    LLVMValueRef mixed =
+        h == 0 ? LLVMBuildMul(g->builder, key, c_i64(g, 2654435761ll), "")
+               : LLVMBuildLShr(
+                     g->builder,
+                     LLVMBuildMul(g->builder, key, c_i64(g, 2246822519ll), ""),
+                     c_i64(g, 7), "");
+    LLVMValueRef bit = LLVMBuildAnd(
+        g->builder, LLVMBuildAnd(g->builder, mixed, c_i64(g, 0xFFFFFFFFll), ""),
+        c_i64(g, (int64_t)(bits - 1)), "");
+    LLVMValueRef byte_index = LLVMBuildLShr(g->builder, bit, c_i64(g, 3), "");
+    LLVMValueRef mask = LLVMBuildShl(
+        g->builder, c_i64(g, 1),
+        LLVMBuildAnd(g->builder, bit, c_i64(g, 7), ""), "");
+    LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+        g->builder, t_i8(g), bloom, &byte_index, 1, "");
+    LLVMValueRef current = LLVMBuildLoad2(g->builder, t_i8(g), pointer, "");
+    LLVMBuildStore(
+        g->builder,
+        LLVMBuildTrunc(g->builder,
+                       LLVMBuildOr(g->builder,
+                                   LLVMBuildZExt(g->builder, current, t_i64(g),
+                                                 ""),
+                                   mask, ""),
+                       t_i8(g), ""),
+        pointer);
+  }
+}
+
+/* `true` when both bits are set: the row may be in the build side. */
+static LLVMValueRef emit_bloom_maybe(JoinGen *g, LLVMValueRef key) {
+  const uint32_t bits = g->plan->bloom_bits;
+  LLVMValueRef bloom = pointer_slot(g, offsetof(aigen_join_io, bloom), 0);
+  LLVMValueRef result = NULL;
+  uint32_t h = 0;
+  for (h = 0; h < 2; ++h) {
+    LLVMValueRef mixed =
+        h == 0 ? LLVMBuildMul(g->builder, key, c_i64(g, 2654435761ll), "")
+               : LLVMBuildLShr(
+                     g->builder,
+                     LLVMBuildMul(g->builder, key, c_i64(g, 2246822519ll), ""),
+                     c_i64(g, 7), "");
+    LLVMValueRef bit = LLVMBuildAnd(
+        g->builder, LLVMBuildAnd(g->builder, mixed, c_i64(g, 0xFFFFFFFFll), ""),
+        c_i64(g, (int64_t)(bits - 1)), "");
+    LLVMValueRef byte_index = LLVMBuildLShr(g->builder, bit, c_i64(g, 3), "");
+    /* Shift *left* by the bit position: shifting right tested only bit 0 and
+     * made the filter reject keys it had itself inserted (false negatives are
+     * the one error a bloom filter must not have). */
+    LLVMValueRef mask = LLVMBuildShl(
+        g->builder, c_i64(g, 1),
+        LLVMBuildAnd(g->builder, bit, c_i64(g, 7), ""), "");
+    LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+        g->builder, t_i8(g), bloom, &byte_index, 1, "");
+    LLVMValueRef byte_value = LLVMBuildLoad2(g->builder, t_i8(g), pointer, "");
+    LLVMValueRef set = LLVMBuildICmp(
+        g->builder, LLVMIntNE,
+        LLVMBuildAnd(g->builder,
+                     LLVMBuildZExt(g->builder, byte_value, t_i64(g), ""), mask,
+                     ""),
+        c_i64(g, 0), "");
+    result = result == NULL ? set : LLVMBuildAnd(g->builder, result, set, "");
+  }
+  return result;
+}
+
 /* keys[slot] = key (the table stores the i32 key, zero means empty). */
 static void emit_store_key(JoinGen *g, LLVMValueRef slot, LLVMValueRef key) {
   LLVMValueRef keys = pointer_slot(g, offsetof(aigen_join_io, keys), 0);
@@ -414,6 +485,8 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
 
     LLVMPositionBuilderAtEnd(g.builder, build_empty);
     emit_store_key(&g, slot, key);
+    if (plan->runtime_filter && plan->bloom_bits != 0)
+      emit_bloom_set(&g, key);
     {
       size_t carried_index;
       for (carried_index = 0; carried_index < layout->carried_count;
@@ -486,6 +559,19 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, probe_key), 0),
                      probe_index, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, probe_key_value, t_i64(&g), "");
+    if (plan->runtime_filter && plan->bloom_bits != 0) {
+      /* Runtime filter first: two bit tests reject rows that cannot be in the
+       * build side without any table traffic. */
+      LLVMValueRef maybe = emit_bloom_maybe(&g, key);
+      if (maybe == NULL)
+        return NULL;
+      {
+        LLVMBasicBlockRef chain =
+            LLVMAppendBasicBlockInContext(context, g.function, "probe.chain");
+        LLVMBuildCondBr(g.builder, maybe, chain, probe_next);
+        LLVMPositionBuilderAtEnd(g.builder, chain);
+      }
+    }
     if (!emit_probe_chain(&g, key, &probe_empty, &probe_occupied, &slot))
       return NULL;
 

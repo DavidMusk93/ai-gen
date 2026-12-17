@@ -239,6 +239,14 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
   build_keys = aigen_column_bytes(build, layout.build_key);
   probe_keys = aigen_column_bytes(probe, layout.probe_key);
 
+  const int bloom_on = plan->runtime_filter && plan->bloom_bits != 0;
+  uint8_t *bloom = NULL;
+  if (bloom_on) {
+    bloom = calloc((size_t)plan->bloom_bits / 8, 1);
+    if (bloom == NULL)
+      return fail(err, errlen, "cannot allocate the runtime filter");
+  }
+
   /* Build. */
   for (row = 0; plan->phases != AIGEN_JOIN_PHASE_PROBE && row < build->rows;
        ++row) {
@@ -266,6 +274,13 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
     }
     if (groups[slot].key == 0) {
       size_t carried_index;
+      if (bloom_on) {
+        const uint32_t bits = plan->bloom_bits;
+        const uint32_t h1 = (key * 2654435761u) & (bits - 1);
+        const uint32_t h2 = ((key * 2246822519u) >> 7) & (bits - 1);
+        bloom[h1 >> 3] |= (uint8_t)(1u << (h1 & 7));
+        bloom[h2 >> 3] |= (uint8_t)(1u << (h2 & 7));
+      }
       groups[slot].key = (int32_t)key;
       groups[slot].count = 0;
       for (carried_index = 0; carried_index < AIGEN_JOIN_MAX_CARRIED;
@@ -296,6 +311,17 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
     if (!keep)
       continue;
     key = (uint32_t)probe_keys[row];
+    if (bloom_on) {
+      const uint32_t bits = plan->bloom_bits;
+      const uint32_t h1 = (key * 2654435761u) & (bits - 1);
+      const uint32_t h2 = ((key * 2246822519u) >> 7) & (bits - 1);
+      const int hit = ((bloom[h1 >> 3] >> (h1 & 7)) & 1u) &&
+                      ((bloom[h2 >> 3] >> (h2 & 7)) & 1u);
+      if (!hit) {
+        stats->runtime_filtered += 1;
+        continue;
+      }
+    }
     {
       const uint32_t mixed = key * 2654435761u;
       slot = (mixed >> (32 - log2_capacity)) & mask;
@@ -321,6 +347,7 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
   for (slot = 0; slot < capacity; ++slot)
     if (groups[slot].key != 0)
       stats->groups += 1;
+  free(bloom);
   return AIGEN_OK;
 }
 

@@ -41,6 +41,10 @@ typedef struct {
   size_t carried_count;
   /* Power-of-two table size, allocated by the caller. */
   uint32_t table_capacity;
+  /* Build a bloom filter over the build keys and consult it before probing.
+   * `bloom_bits` is caller-chosen (power of two); 0 disables it. */
+  int runtime_filter;
+  uint32_t bloom_bits;
   /* Which phases the kernel and the reference run. Splitting them is how the
    * cost of a two-input pipeline is attributed: build, probe, or both. */
   int phases; /* AIGEN_JOIN_PHASE_* */
@@ -69,6 +73,13 @@ typedef struct {
    * with no second module and no separate symbol. */
   int64_t run_build;
   int64_t run_probe;
+  /* Runtime filter: a bloom filter over the build keys, built by the build
+   * phase and consulted before the table is touched. A probe row that cannot be
+   * in the build side stops after two bit tests instead of walking a chain to
+   * prove absence. Caller-allocated, `bloom_bits` a power of two. */
+  uint8_t *bloom;
+  uint32_t bloom_bits;
+  int64_t runtime_filter;
   uint32_t table_capacity;
   uint32_t *keys;
   double *sums;     /* capacity * AIGEN_JOIN_MAX_AGGS */
@@ -114,6 +125,8 @@ typedef struct {
   uint64_t probe_steps;
   uint64_t build_attempts;
   uint64_t build_steps;
+  /* Probe rows the runtime filter stopped before the table was touched. */
+  uint64_t runtime_filtered;
 } aigen_join_stats;
 
 /* Plain C reference: the same build/probe hash join. */

@@ -96,6 +96,11 @@ static aigen_join_plan q3_plan(uint32_t capacity) {
   plan.carried_count = 2;
   plan.table_capacity = capacity;
   plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  /* Measured to lose on this shape (feedback/0014): a runtime filter costs a
+   * bitmap cache miss per probe row and saves a chain that is already ~1 step.
+   * It stays selectable because the trade flips when the table is much larger. */
+  plan.runtime_filter = 0;
+  plan.bloom_bits = 1u << 23; /* 1 MiB: about 2.6% false positive at SF1 */
   return plan;
 }
 
@@ -104,6 +109,8 @@ int main(int argc, char **argv) {
   const char *probe_path = NULL;
   int repeats = 5;
   uint32_t capacity = 1u << 20;
+  uint32_t bloom_bits = 1u << 23;
+  int runtime_filter = 0;
   aigen_dataset build;
   aigen_dataset probe;
   aigen_join_plan plan;
@@ -124,12 +131,19 @@ int main(int argc, char **argv) {
   double *sums;
   uint64_t *counts;
   int32_t *carried;
+  uint8_t *bloom;
+  uint64_t filter_off_ns = 0;
+  uint64_t runtime_filtered = 0;
   aigen_join_io io;
   int mismatched_groups = 0;
 
   for (int index = 1; index < argc; ++index) {
     if (strcmp(argv[index], "--capacity") == 0 && index + 1 < argc)
       capacity = (uint32_t)strtoul(argv[++index], NULL, 10);
+    else if (strcmp(argv[index], "--bloom-bits") == 0 && index + 1 < argc)
+      bloom_bits = (uint32_t)strtoul(argv[++index], NULL, 10);
+    else if (strcmp(argv[index], "--runtime-filter") == 0)
+      runtime_filter = 1;
     else if (strcmp(argv[index], "--repeats") == 0 && index + 1 < argc)
       repeats = atoi(argv[++index]);
     else if (build_path == NULL)
@@ -154,6 +168,8 @@ int main(int argc, char **argv) {
     return 1;
   }
   plan = q3_plan(capacity);
+  plan.bloom_bits = bloom_bits;
+  plan.runtime_filter = runtime_filter;
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
       AIGEN_OK) {
     fprintf(stderr, "plan: %s\n", err);
@@ -172,9 +188,10 @@ int main(int argc, char **argv) {
   sums = calloc((size_t)capacity * AIGEN_JOIN_MAX_AGGS, sizeof *sums);
   counts = calloc(capacity, sizeof *counts);
   carried = calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *carried);
+  bloom = calloc((size_t)plan.bloom_bits / 8, 1);
   if (groups == NULL || copy == NULL || samples == NULL ||
       kernel_samples == NULL || keys == NULL ||
-      sums == NULL || counts == NULL || carried == NULL) {
+      sums == NULL || counts == NULL || carried == NULL || bloom == NULL) {
     fprintf(stderr, "out of memory (capacity %u needs %zu bytes)\n", capacity,
             (size_t)capacity * (sizeof *groups + sizeof *copy));
     return 1;
@@ -189,6 +206,9 @@ int main(int argc, char **argv) {
   digest = aigen_join_top_digest(copy, capacity, 10, answer, sizeof answer);
   fprintf(stderr, "reference answer: %s\n", answer);
   fprintf(stderr, "reference digest: %016llx\n", (unsigned long long)digest);
+  fprintf(stderr, "filter: plan.runtime_filter=%d bloom_bits=%u filtered=%llu\n",
+          plan.runtime_filter, plan.bloom_bits,
+          (unsigned long long)stats.runtime_filtered);
 
   /* Reference timing first, so the JSON below reports both arms of the same run. */
   for (run = 0; run < repeats; ++run) {
@@ -221,6 +241,9 @@ int main(int argc, char **argv) {
     io.table_capacity = capacity;
     io.run_build = 1;
     io.run_probe = 1;
+    io.bloom = bloom;
+    io.bloom_bits = plan.bloom_bits;
+    io.runtime_filter = plan.runtime_filter;
     io.keys = keys;
     io.sums = sums;
     io.counts = counts;
@@ -379,6 +402,7 @@ int main(int argc, char **argv) {
       memset(keys, 0, capacity * sizeof *keys);
       memset(counts, 0, capacity * sizeof *counts);
       memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
+      memset(bloom, 0, plan.bloom_bits / 8);
       kernel(&io);
       kernel_samples[run] = now_ns() - start;
     }
@@ -408,6 +432,28 @@ int main(int argc, char **argv) {
       io.run_probe = 1;
     }
 
+    /* Runtime filter off: same kernel, one io flag, so the delta is the filter
+     * and nothing else. */
+    {
+      uint64_t *without = calloc((size_t)repeats, sizeof *without);
+      if (without != NULL) {
+        io.runtime_filter = 0;
+        for (run = 0; run < repeats; ++run) {
+          const uint64_t start = now_ns();
+          memset(keys, 0, capacity * sizeof *keys);
+          memset(counts, 0, capacity * sizeof *counts);
+          memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
+          kernel(&io);
+          without[run] = now_ns() - start;
+        }
+        qsort(without, (size_t)repeats, sizeof *without, cmp_u64);
+        filter_off_ns = without[repeats / 2];
+        free(without);
+        io.runtime_filter = plan.runtime_filter;
+      }
+    }
+    runtime_filtered = stats.runtime_filtered;
+
     printf("{\"schema\":1,\"query\":\"q3\",\"build_rows\":%llu,"
            "\"probe_rows\":%llu,\"capacity\":%u,\"groups\":%llu,"
            "\"joined_rows\":%llu,\"reference_median_ns\":%llu,"
@@ -417,7 +463,9 @@ int main(int argc, char **argv) {
            "\"compile_cpu_ns\":%llu,\"phase_build_ns\":%llu,"
            "\"phase_probe_ns\":%llu,\"probe_attempts\":%llu,"
            "\"probe_steps\":%llu,\"build_attempts\":%llu,"
-           "\"build_steps\":%llu,\"arm\":\"kernel\"}\n",
+           "\"build_steps\":%llu,\"runtime_filtered\":%llu,"
+           "\"kernel_filter_off_ns\":%llu,\"bloom_bits\":%u,"
+           "\"arm\":\"kernel\"}\n",
            (unsigned long long)build.rows, (unsigned long long)probe.rows,
            capacity, (unsigned long long)stats.groups,
            (unsigned long long)stats.joined_rows,
@@ -432,7 +480,9 @@ int main(int argc, char **argv) {
            (unsigned long long)stats.probe_attempts,
            (unsigned long long)stats.probe_steps,
            (unsigned long long)stats.build_attempts,
-           (unsigned long long)stats.build_steps);
+           (unsigned long long)stats.build_steps,
+           (unsigned long long)runtime_filtered,
+           (unsigned long long)filter_off_ns, plan.bloom_bits);
     fprintf(stderr,
             "join kernel: median=%.2f ms object=%llu B compile=%.1f ms "
             "mismatched_groups=%d\n",
@@ -457,6 +507,7 @@ int main(int argc, char **argv) {
   free(sums);
   free(counts);
   free(carried);
+  free(bloom);
   aigen_dataset_close(&build);
   aigen_dataset_close(&probe);
   return 0;
