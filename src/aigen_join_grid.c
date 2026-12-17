@@ -38,6 +38,9 @@ typedef struct {
   int compact_sums;   /* pack the plan's aggregates into the probe stride */
   int depth_one;      /* diagnostic: no chain walk, results wrong by construction */
   int predicate_range; /* S7: skip the rows the probe predicate provably rejects */
+  /* (no "skip the predicate" diagnostic: it measured 93.05 ms against 57.47 ms
+   * because dropping the predicate also doubles the table probes, so the number
+   * cannot isolate the predicate's cost -- feedback/0037.) */
 } GridSpec;
 
 /* One worker per partition: the kernel reads its partition index from the io it
@@ -269,6 +272,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.no_probe_partition = candidate->spec.phases_split;
     plan.compact_sums = candidate->spec.compact_sums ? plan.aggregate_count : 0;
     plan.probe_depth_one = candidate->spec.depth_one;
+
   candidate->range_start = 0;
   if (candidate->spec.predicate_range) {
     const aigen_predicate *predicate =
