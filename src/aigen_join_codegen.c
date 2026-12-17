@@ -588,36 +588,40 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, probe_key), 0),
                      probe_index, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, probe_key_value, t_i64(&g), "");
-    if (plan->prefetch) {
-      /* Prefetch next row's key slot and its aggregate line: one iteration of
-       * lookahead is enough to overlap the miss with the current chain. */
+    if (plan->prefetch_distance > 0) {
+      /* Deeper prefetch: every iteration requests the table line for the rows it
+       * will probe a few iterations later, so the miss is in flight before the
+       * chain needs it. Slot arithmetic is one multiply-shift per row. */
       LLVMValueRef probe_keys_base =
           pointer_slot(&g, offsetof(aigen_join_io, probe_key), 0);
-      LLVMValueRef next_row = LLVMBuildAdd(g.builder, probe_index, one, "");
-      LLVMValueRef in_range = LLVMBuildICmp(g.builder, LLVMIntULT, next_row,
-                                            probe_rows_value, "");
-      LLVMValueRef safe_row = LLVMBuildSelect(g.builder, in_range, next_row,
-                                              probe_index, "safe.row");
-      LLVMValueRef next_key =
-          LLVMBuildSExt(g.builder,
-                        column_value(&g, probe_keys_base, safe_row, t_i32(&g),
-                                     4),
-                        t_i64(&g), "");
-      LLVMValueRef next_slot = emit_slot_for(&g, next_key);
       LLVMValueRef keys_base = pointer_slot(&g, offsetof(aigen_join_io, keys), 0);
-      LLVMValueRef key_pointer = LLVMBuildInBoundsGEP2(
-          g.builder, t_i32(&g), typed(&g, keys_base, t_i32(&g)), &next_slot, 1,
-          "");
       LLVMValueRef sums_base = pointer_slot(&g, offsetof(aigen_join_io, sums), 0);
-      LLVMValueRef sums_linear = LLVMBuildMul(
-          g.builder, next_slot, c_i64(&g, AIGEN_JOIN_MAX_AGGS), "");
-      LLVMValueRef sums_pointer = LLVMBuildInBoundsGEP2(
-          g.builder, t_f64(&g), typed(&g, sums_base, t_f64(&g)), &sums_linear,
-          1, "");
-      emit_prefetch(&g, LLVMBuildBitCast(g.builder, key_pointer,
-                                         LLVMPointerType(t_i8(&g), 0), ""));
-      emit_prefetch(&g, LLVMBuildBitCast(g.builder, sums_pointer,
-                                         LLVMPointerType(t_i8(&g), 0), ""));
+      int step;
+      for (step = 1; step <= plan->prefetch_distance; ++step) {
+        LLVMValueRef next_row = LLVMBuildAdd(g.builder, probe_index,
+                                             c_i64(&g, step), "");
+        LLVMValueRef in_range =
+            LLVMBuildICmp(g.builder, LLVMIntULT, next_row, probe_rows_value, "");
+        LLVMValueRef safe_row =
+            LLVMBuildSelect(g.builder, in_range, next_row, probe_index, "");
+        LLVMValueRef next_key = LLVMBuildSExt(
+            g.builder,
+            column_value(&g, probe_keys_base, safe_row, t_i32(&g), 4),
+            t_i64(&g), "");
+        LLVMValueRef next_slot = emit_slot_for(&g, next_key);
+        LLVMValueRef key_pointer = LLVMBuildInBoundsGEP2(
+            g.builder, t_i32(&g), typed(&g, keys_base, t_i32(&g)), &next_slot,
+            1, "");
+        LLVMValueRef sums_linear = LLVMBuildMul(
+            g.builder, next_slot, c_i64(&g, AIGEN_JOIN_MAX_AGGS), "");
+        LLVMValueRef sums_pointer = LLVMBuildInBoundsGEP2(
+            g.builder, t_f64(&g), typed(&g, sums_base, t_f64(&g)),
+            &sums_linear, 1, "");
+        emit_prefetch(&g, LLVMBuildBitCast(g.builder, key_pointer,
+                                           LLVMPointerType(t_i8(&g), 0), ""));
+        emit_prefetch(&g, LLVMBuildBitCast(g.builder, sums_pointer,
+                                           LLVMPointerType(t_i8(&g), 0), ""));
+      }
     }
     if (plan->runtime_filter && plan->bloom_bits != 0) {
       /* Runtime filter first: two bit tests reject rows that cannot be in the

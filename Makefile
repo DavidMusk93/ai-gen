@@ -212,6 +212,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0013-join-cost-split.md \
        feedback/0014-runtime-filter.md \
        feedback/0015-prefetch.md \
+       feedback/0016-process-and-the-systemic-gap.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

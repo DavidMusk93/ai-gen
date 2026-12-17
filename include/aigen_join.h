@@ -45,6 +45,10 @@ typedef struct {
    * `bloom_bits` is caller-chosen (power of two); 0 disables it. */
   int runtime_filter;
   uint32_t bloom_bits;
+  /* Prefetch distance in probe rows: 0 disables it, N prefetches the slots for
+   * rows i+1..i+N on every iteration, so a chain at row i finds its table line
+   * already requested by an earlier iteration. */
+  int prefetch_distance;
   /* Emit a prefetch of the next probe row's slot before the current row's chain:
    * the cost split says probe latency dominates, and the next slot is known one
    * iteration early. */
