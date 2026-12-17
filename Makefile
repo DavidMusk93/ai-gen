@@ -278,6 +278,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0036-adaptive-policy.md \
        feedback/0037-prefilter-not-for-this-join.md \
        feedback/0038-epoch-reset.md \
+       feedback/0039-fused-clear-and-capacity.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

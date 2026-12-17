@@ -787,6 +787,41 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
     }
   }
 
+  /* Fused-clear contract: one more call with build and probe off counts the
+   * groups and zeroes every slot, so the caller may skip its own clear. The
+   * groups counted in that call must equal the ones just gathered, and nothing
+   * may stay occupied. */
+  {
+    aigen_join_io io;
+    uint32_t leftover = 0;
+    memset(&io, 0, sizeof io);
+    io.build_rows = (int64_t)build.rows;
+    io.probe_rows = (int64_t)probe.rows;
+    io.build_key = aigen_column_bytes(&build, layout.build_key);
+    io.probe_key = aigen_column_bytes(&probe, layout.probe_key);
+    io.table_capacity = capacity;
+    io.run_build = 0;
+    io.run_probe = 0;
+    io.clear_on_count = 1;
+    io.partition_count = 1;
+    io.partition_index = 0;
+    io.keys = keys;
+    io.epochs = epochs;
+    io.epoch = 1;
+    io.sums = sums;
+    io.counts = counts;
+    io.carried = carried;
+    ((void (*)(aigen_join_io *))entry)(&io);
+    for (index = 0; index < capacity; ++index)
+      if (epoch ? epochs[index] == 1 : keys[index] != 0)
+        leftover += 1;
+    if (io.groups_seen != mine_count || leftover != 0) {
+      printf("FAIL fused clear: counted %llu (expected %zu), %u slot(s) left\n",
+             (unsigned long long)io.groups_seen, mine_count, leftover);
+      mismatches += 1;
+    }
+  }
+
   *groups_out = (int)mine_count;
   *exact = mismatches == 0;
   free(reference);

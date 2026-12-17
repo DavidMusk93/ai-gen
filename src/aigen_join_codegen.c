@@ -1061,17 +1061,74 @@ count_groups:
       /* Occupied is the negation of empty, so there is exactly one definition of
        * "empty" shared by build, probe and this count. */
       LLVMValueRef empty = emit_slot_empty(&g, index);
+      LLVMBasicBlockRef clear_body =
+          LLVMAppendBasicBlockInContext(context, g.function, "count.clear");
+      LLVMBasicBlockRef count_next =
+          LLVMAppendBasicBlockInContext(context, g.function, "count.next");
+      LLVMValueRef clear_requested = LLVMBuildICmp(
+          g.builder, LLVMIntNE,
+          LLVMBuildLoad2(g.builder, t_i64(&g),
+                         typed(&g, field(&g, offsetof(aigen_join_io,
+                                                     clear_on_count)),
+                               t_i64(&g)),
+                         ""),
+          zero, "clear.requested");
       LLVMValueRef nonzero = LLVMBuildXor(
           g.builder, empty,
           LLVMConstInt(LLVMInt1TypeInContext(context), 1, 0), "");
       LLVMValueRef next_index = LLVMBuildAdd(g.builder, index, one, "");
       LLVMValueRef next_seen = LLVMBuildAdd(
           g.builder, seen, LLVMBuildZExt(g.builder, nonzero, t_i64(&g), ""), "");
-      LLVMBuildBr(g.builder, count_loop);
+      LLVMBuildCondBr(g.builder, clear_requested, clear_body, count_next);
+      LLVMPositionBuilderAtEnd(g.builder, clear_body);
+      {
+        /* Fused clear: the slot was just loaded for the count, so zeroing it here
+         * costs stores without a second pass over the table. */
+        LLVMValueRef keys = pointer_slot(&g, offsetof(aigen_join_io, keys), 0);
+        LLVMValueRef counts =
+            pointer_slot(&g, offsetof(aigen_join_io, counts), 0);
+        LLVMValueRef sums = pointer_slot(&g, offsetof(aigen_join_io, sums), 0);
+        LLVMValueRef key_pointer = LLVMBuildInBoundsGEP2(
+            g.builder, t_i32(&g), typed(&g, keys, t_i32(&g)), &index, 1, "");
+        LLVMValueRef count_pointer = LLVMBuildInBoundsGEP2(
+            g.builder, t_i64(&g), typed(&g, counts, t_i64(&g)), &index, 1, "");
+        LLVMValueRef base = LLVMBuildMul(
+            g.builder, index,
+            c_i64(&g, (int64_t)aigen_join_sums_stride(g.plan)), "");
+        int aggregate;
+        LLVMSetAlignment(LLVMBuildStore(g.builder, c_i32(&g, 0), key_pointer), 4);
+        if (g.plan->epoch_slots) {
+          /* "Empty" is epoch-defined here, so clearing must invalidate the epoch
+           * too -- zeroing the key alone leaves the slot occupied. */
+          LLVMValueRef epochs =
+              pointer_slot(&g, offsetof(aigen_join_io, epochs), 0);
+          LLVMValueRef epoch_pointer = LLVMBuildInBoundsGEP2(
+              g.builder, t_i32(&g), typed(&g, epochs, t_i32(&g)), &index, 1, "");
+          LLVMSetAlignment(
+              LLVMBuildStore(g.builder, c_i32(&g, 0), epoch_pointer), 4);
+        }
+        LLVMSetAlignment(
+            LLVMBuildStore(g.builder, zero, count_pointer), 8);
+        for (aggregate = 0; aggregate < (int)aigen_join_sums_stride(g.plan);
+             ++aggregate) {
+          LLVMValueRef linear =
+              LLVMBuildAdd(g.builder, base, c_i64(&g, aggregate), "");
+          LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+              g.builder, t_f64(&g), typed(&g, sums, t_f64(&g)), &linear, 1, "");
+          LLVMSetAlignment(
+              LLVMBuildStore(g.builder,
+                             LLVMConstReal(LLVMDoubleTypeInContext(context), 0.0),
+                             pointer),
+              8);
+        }
+      }
+      LLVMBuildBr(g.builder, count_next);
+      LLVMPositionBuilderAtEnd(g.builder, count_next);
       LLVMAddIncoming(index, &zero, &probe_rows, 1);
-      LLVMAddIncoming(index, &next_index, &count_body, 1);
+      LLVMAddIncoming(index, &next_index, &count_next, 1);
       LLVMAddIncoming(seen, &zero, &probe_rows, 1);
-      LLVMAddIncoming(seen, &next_seen, &count_body, 1);
+      LLVMAddIncoming(seen, &next_seen, &count_next, 1);
+      LLVMBuildBr(g.builder, count_loop);
     }
     LLVMPositionBuilderAtEnd(g.builder, finish);
     LLVMSetAlignment(

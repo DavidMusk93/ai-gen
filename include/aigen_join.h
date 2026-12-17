@@ -140,6 +140,11 @@ typedef struct {
    * sentinel meaning and must be read through the epoch test. */
   uint32_t *epochs;
   int64_t epoch;
+  /* Clear-on-count contract: when set, the kernel zeroes each slot while the count
+   * phase walks it, so the caller does not clear the table between runs. The
+   * caller must then NOT read the table after the run -- the result is gone. Set
+   * it only for timed rounds; exactness and digest passes need clear = 0. */
+  int64_t clear_on_count;
   int32_t *carried; /* capacity * AIGEN_JOIN_MAX_CARRIED */
   uint64_t groups_seen; /* out */
 } aigen_join_io;

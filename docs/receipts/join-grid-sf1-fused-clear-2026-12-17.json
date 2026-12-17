@@ -1,0 +1,9 @@
+{"schema":1,"tool":"aigen_join_grid",
+ "dataset":"ord_sf1.aigen + li_sf1j.aigen","rows":1500000,
+ "protocol":{"rounds":15,"margin_percent":3.00,"max_relative_mad":0.100,"pairing":"one visit per candidate per round, forward on even rounds and reversed on odd rounds"},
+ "candidates":[
+  {"plan":"q3","strategy":"shared4_slots_compact","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":53813614,"best_ns":45276080,"relative_mad":0.0590,"digest":"0000000000000000","object_bytes":1904,"compile_cpu_ns":61681360,"rejection":"","samples_ns":[45276080,48953875,49021470,50638888,52332349,53182278,53490203,53813614,54079594,54597380,54941539,57474941,61127152,63834141,69662408]},
+  {"plan":"q3","strategy":"shared4_slots_fused","opt_level":3,"prepared":true,"exact":true,"eligible":true,"median_ns":49668044,"best_ns":39815227,"relative_mad":0.0894,"digest":"0000000000000000","object_bytes":1904,"compile_cpu_ns":50492832,"rejection":"","samples_ns":[39815227,43871919,45226558,46035532,46350299,46814074,48646336,49668044,52116187,52170978,55048824,55614074,62541835,65286567,65792211]}
+ ],
+ "winner":null,
+ "decision":"measured"}
