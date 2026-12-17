@@ -4,8 +4,8 @@ Plan-driven code generation for data-flow kernels, in C.
 
 The [composable flow IR](docs/flow-pipeline.md) expresses full Q1 and Q6 with
 the same bounded unsigned DAG, fixed-domain grouping, exact integer sums and
-strict post-aggregation means. Its native direct/masked grid and complete Q1
-DuckDB comparator keep measurement and planner decisions separate.
+strict post-aggregation means. Its native direct/masked/packed grid and complete
+Q1 DuckDB comparator keep measurement and planner decisions separate.
 
 The [complete Q6 encoded pipeline](docs/q6-pipeline.md) generates decode,
 filter and exact decimal aggregation in LLVM IR. See

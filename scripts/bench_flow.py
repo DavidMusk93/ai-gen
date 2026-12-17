@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure alternating direct/masked visits; delegate all choices to auto-plan."""
+"""Measure alternating strategy visits; delegate all choices to auto-plan."""
 import argparse
 import json
 from pathlib import Path
@@ -14,17 +14,25 @@ def main():
     parser.add_argument("--query", choices=("q1", "q6"), default="q1")
     parser.add_argument("--rounds", type=int, default=21)
     parser.add_argument("--core", type=int, default=16)
+    parser.add_argument("--strategies", default="direct,masked,packed",
+                        help="comma-separated accumulator strategies")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if not 3 <= args.rounds <= 101 or not args.rounds % 2:
         raise SystemExit("flow grid needs 3..101 odd rounds")
+    strategies = args.strategies.split(",")
+    if (len(strategies) < 2 or len(set(strategies)) != len(strategies) or
+            any(s not in {"direct", "masked", "packed"} for s in strategies)):
+        raise SystemExit("flow grid needs two or more distinct direct/masked/packed strategies")
     binary = args.binary.resolve()
     metadata = identity(binary, args.input, args.core)
     before = quiet(args.core)
-    visits = {"direct": [], "masked": []}
+    visits = {strategy: [] for strategy in strategies}
     result = None
     for index in range(args.rounds):
-        for strategy in (("direct", "masked") if index % 2 == 0 else ("masked", "direct")):
+        shift = index % len(strategies)
+        order = strategies[shift:] + strategies[:shift]
+        for strategy in order:
             session = FlowSession(binary, args.input, args.query, strategy, args.core)
             try:
                 timed = session.run()
@@ -54,10 +62,11 @@ def main():
                            "object_bytes": rows[0]["ready"]["object_bytes"], "object_hash": hashes.pop(),
                            "target": {k: rows[0]["ready"][k] for k in ("cpu", "triple", "features")},
                            "visits": rows})
-    value = dict(metadata, tool="aigen_flow_grid", rows=visits["direct"][0]["ready"]["rows"],
+    value = dict(metadata, tool="aigen_flow_grid", rows=visits[strategies[0]][0]["ready"]["rows"],
                  host_quiet=host_quiet, result=result, candidates=candidates,
                  protocol={"rounds": args.rounds, "margin_percent": 1, "relmad_limit": .10,
-                           "order": "alternating paired", "live_lanes": 1, "batch_rows": 2048,
+                           "order": "alternating paired", "strategies": strategies,
+                           "live_lanes": 1, "batch_rows": 2048,
                            "variable": "accumulator strategy", "native": True,
                            "compile_oracle_warmup_timed": False,
                            "perf_scope": "task user execution including batch orchestration and mean finalization"})

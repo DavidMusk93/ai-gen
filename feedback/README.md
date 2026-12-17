@@ -11,6 +11,7 @@ withdraws affected historical fused-clear claims. 0053 records correct-protocol
 one-percent optimization rounds and fresh DuckDB 2.0.1 comparisons. 0054 adds
 the independent complete Q6 encoded pipeline, native target and package energy.
 0055 adds bounded composable flow IR and complete Q1 physical-host evidence.
+0056 adds the packed vector accumulator and its physical Q1 evidence.
 
 ```text
 ---
@@ -55,3 +56,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0053](0053-count-entry-late-stage.md)            | Count entry gains and corrected DuckDB 2.0.1 comparisons          | done   |
 | [0054](0054-q6-encoded-pipeline.md)               | Q6 encoded fusion, native target and paired package energy        | done   |
 | [0055](0055-composable-flow-q1.md)                | Composable flow IR and complete Q1 physical-host evidence         | done   |
+| [0056](0056-packed-vector-accumulator.md)         | Packed vector accumulator: branchless mask and physical Q1 gain   | done   |

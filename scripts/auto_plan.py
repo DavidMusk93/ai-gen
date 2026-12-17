@@ -250,8 +250,10 @@ def main():
                         "--binary build/release/aigen_q6_bench --core 16 --out <receipt.json>")
     if receipt.get("tool") == "aigen_flow_grid":
         query = candidates[0]["plan"].removesuffix("_flow")
+        strategies = protocol.get("strategies")
+        strategy_arg = f" --strategies {','.join(strategies)}" if strategies else ""
         next_command = (f"python3 scripts/bench_flow.py --input <dataset> --query {query} "
-                        f"--rounds {next_rounds} --binary build/release/aigen_flow_bench "
+                        f"--rounds {next_rounds}{strategy_arg} --binary build/release/aigen_flow_bench "
                         "--core 16 --out <receipt.json>")
 
     plan = {

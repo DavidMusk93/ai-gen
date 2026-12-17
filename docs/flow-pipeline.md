@@ -54,14 +54,21 @@ empty groups have zero means and are absent from the SQL result. DuckDB emits
 DOUBLE averages; the external comparator checks exact integer sums/counts
 and predeclares relative/absolute AVG bounds of1e-12, recording observed deltas.
 
-Direct indexing and masked per-group PHIs differ only in accumulator strategy.
-Both use native targeting, the same plans, source order, predicates, expressions
-and scheduling. The grid records21 alternating pairs with one live lane per
-visit. It records compile, complete C startup, preparation, oracle and input
-load wall times separately from execution. User-region perf uses enabled/running
-deltas and rejects multiplexed counters. Grid candidates never choose themselves;
-`auto_plan.py` owns the1% margin and relMAD≤10% decision. An unquiet host yields
-an unresolved plan. Rejected candidates retain their samples and object identity.
+Direct indexing, masked per-group PHIs and packed vector lanes differ only in
+accumulator strategy. All use native targeting, the same plans, source order,
+predicates, expressions and scheduling. Packed splits each group's eight sum
+lanes into power-of-two vector chunks (4+2 for Q1), builds atoms, applies one
+vector predicate mask, and performs one load/add/store per chunk; unused lanes
+remain zero. On this host jitkit's native `default<O3>` SLP-vectorizes scalar
+direct IR into the same 4+2 object as a scalar-select packed variant, so the
+explicit packed candidate instead uses a branchless vector mask to reduce
+instructions per row. The grid records21 alternating pairs with one live lane
+per visit. It records compile, complete C startup, preparation, oracle and
+input load wall times separately from execution. User-region perf uses
+enabled/running deltas and rejects multiplexed counters. Grid candidates never
+choose themselves; `auto_plan.py` owns the1% margin and relMAD≤10% decision. An
+unquiet host yields an unresolved plan. Rejected candidates retain their samples
+and object identity.
 
 ```sh
 make LLVM_ROOT=/usr/lib/llvm-14 test-lane
@@ -85,8 +92,9 @@ including background, idle and ai-gen IPC; they are neither task-only energy
 nor additive totals. Quiet and stability gates apply independently to energy.
 
 The finite [group model](models/group-pipeline/README.md) precedes implementation.
-DropTail and AliasStride mutants fail the intended invariants. Kernel tests
-replay selected tails at2049/4097 and mutate the named actual LLVM group-stride
-operand before compilation. Model/source alignment is a separate acceptance
-gate, not an unbounded proof of generated code. Pure C, Fil-C, Zig, ASAN/UBSAN,
-lane, existing join/policy and external tooling gates cover the implementation.
+DropTail, AliasStride, DropMask and MisplaceLane mutants fail the intended
+invariants. Kernel tests replay selected tails at2049/4097 and mutate the named
+actual LLVM group-stride and packed-lane operands before compilation.
+Model/source alignment is a separate acceptance gate, not an unbounded proof of
+generated code. Pure C, Fil-C, Zig, ASAN/UBSAN, lane, existing join/policy and
+external tooling gates cover the implementation.

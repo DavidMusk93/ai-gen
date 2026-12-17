@@ -95,6 +95,28 @@ static LLVMValueRef sum_pointer(FlowGenerator *g, LLVMValueRef group,
   LLVMValueRef base = field(g, offsetof(aigen_flow_io, result.sum), it(g, 64));
   return LLVMBuildInBoundsGEP2(g->b, it(g, 64), base, &index, 1, "accumulator");
 }
+static LLVMValueRef packed_pointer(FlowGenerator *g, LLVMValueRef group,
+                                   unsigned offset, LLVMTypeRef vec) {
+  LLVMValueRef index =
+      LLVMBuildMul(g->b, group, ci(g, AIGEN_FLOW_SUMS), "packed.index");
+  if (offset)
+    index = LLVMBuildAdd(g->b, index, ci(g, offset), "packed.offset");
+  LLVMValueRef base = field(g, offsetof(aigen_flow_io, result.sum), it(g, 64));
+  LLVMValueRef p = LLVMBuildInBoundsGEP2(g->b, it(g, 64), base, &index, 1,
+                                         "packed.accumulator");
+  return LLVMBuildBitCast(g->b, p, LLVMPointerType(vec, 0), "");
+}
+static LLVMValueRef splat_bool(FlowGenerator *g, LLVMValueRef ok,
+                               unsigned width) {
+  LLVMTypeRef mt = LLVMVectorType(it(g, 1), width);
+  LLVMValueRef lane =
+      LLVMBuildInsertElement(g->b, LLVMConstNull(mt), ok, ci(g, 0), "");
+  LLVMValueRef indices[8];
+  for (unsigned i = 0; i < width; ++i)
+    indices[i] = LLVMConstInt(it(g, 32), 0, 0);
+  return LLVMBuildShuffleVector(g->b, lane, LLVMGetUndef(mt),
+                                LLVMConstVector(indices, width), "packed.ok");
+}
 static LLVMValueRef function(FlowGenerator *g, const char *name) {
   LLVMTypeRef ptr = LLVMPointerType(it(g, 8), 0);
   LLVMTypeRef ft = LLVMFunctionType(LLVMVoidTypeInContext(g->c), &ptr, 1, 0);
@@ -143,6 +165,39 @@ static void aggregate(FlowGenerator *g, const aigen_flow_plan *p,
       LLVMValueRef add =
           LLVMBuildSelect(g->b, ok, v[p->sum[s]], zero, "selected.atom");
       LLVMBuildStore(g->b, LLVMBuildAdd(g->b, old, add, "next.sum"), dest);
+    }
+  if (strategy == FLOW_PACKED)
+    for (unsigned base = 0; base < p->sums;) {
+      unsigned remaining = p->sums - base;
+      unsigned width = remaining >= 4 ? 4 : (remaining >= 2 ? 2 : 1);
+      if (width == 1) {
+        LLVMValueRef dest = sum_pointer(g, index, base);
+        LLVMValueRef old = LLVMBuildLoad2(g->b, it(g, 64), dest, "packed.old");
+        LLVMValueRef add =
+            LLVMBuildSelect(g->b, ok, v[p->sum[base]], zero, "selected.atom");
+        LLVMBuildStore(g->b, LLVMBuildAdd(g->b, old, add, "packed.sum"), dest);
+      } else {
+        LLVMTypeRef vec = LLVMVectorType(it(g, 64), width);
+        LLVMValueRef atoms = LLVMConstNull(vec);
+        for (unsigned lane = 0; lane < width; ++lane) {
+          unsigned s = base + lane;
+          LLVMValueRef atom = s < p->sums ? v[p->sum[s]] : zero;
+          const char *name =
+              s == 0 ? "packed.lane"
+                     : (s + 1 == p->sums ? "packed.atoms" : "packed.atom");
+          atoms = LLVMBuildInsertElement(g->b, atoms, atom, ci(g, lane), name);
+        }
+        LLVMValueRef selected =
+            LLVMBuildSelect(g->b, splat_bool(g, ok, width), atoms,
+                            LLVMConstNull(vec), "packed.selected");
+        LLVMValueRef dest = packed_pointer(g, index, base, vec);
+        LLVMValueRef old = LLVMBuildLoad2(g->b, vec, dest, "packed.old");
+        LLVMSetAlignment(old, 8);
+        LLVMValueRef sum = LLVMBuildAdd(g->b, old, selected, "packed.sum");
+        LLVMValueRef store = LLVMBuildStore(g->b, sum, dest);
+        LLVMSetAlignment(store, 8);
+      }
+      base += width;
     }
   if (strategy == FLOW_MASKED)
     for (unsigned group = 0; group < p->groups; ++group) {
@@ -213,7 +268,8 @@ LLVMModuleRef aigen_flow_codegen(const aigen_flow_plan *p,
                                  char *error, size_t cap) {
   if (!aigen_flow_admit(p, d, error, cap))
     return NULL;
-  if (strategy != FLOW_DIRECT && strategy != FLOW_MASKED) {
+  if (strategy != FLOW_DIRECT && strategy != FLOW_MASKED &&
+      strategy != FLOW_PACKED) {
     snprintf(error, cap, "flow codegen: invalid accumulator strategy");
     return NULL;
   }
