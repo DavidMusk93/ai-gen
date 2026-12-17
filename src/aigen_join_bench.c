@@ -269,6 +269,81 @@ int main(int argc, char **argv) {
     char kernel_answer[512] = {0};
     jitkit_ledger ledger = {0};
 
+    /* Bucketed build side: materialise key + build predicate + carried columns in
+     * bucket order, so the kernel's inserts walk each bucket's ~16K-slot span
+     * instead of jumping across the whole table. The scatter cost is reported as
+     * partition_ns, because we would have to pay it too. */
+    int32_t *part_keys = NULL;
+    int32_t *part_predicate = NULL;
+    int32_t *part_carried = NULL;
+    uint64_t partition_ns = 0;
+    if (getenv("AIGEN_BUILD_PARTITION") != NULL && build.rows > 0) {
+      const uint64_t partition_start = now_ns();
+      const uint32_t buckets = 64;
+      const uint32_t mask = plan.table_capacity - 1;
+      const int32_t *keys = aigen_column_bytes(&build, layout.build_key);
+      const int32_t *predicate = layout.build_predicate_count > 0
+                                     ? aigen_column_bytes(
+                                           &build, layout.build_predicates[0])
+                                     : NULL;
+      const uint32_t carried_count = (uint32_t)layout.carried_count;
+      /* Hoist the column pointers: looking them up per row made the scatter ~4x
+       * more expensive than the streams it copies. */
+      const int32_t *carried_source[AIGEN_JOIN_MAX_CARRIED];
+      uint32_t column;
+      for (column = 0; column < carried_count; ++column)
+        carried_source[column] = aigen_column_bytes(&build, layout.carried[column]);
+      uint32_t *counts_by_bucket = calloc(buckets + 1, sizeof *counts_by_bucket);
+      uint32_t *cursor = calloc(buckets, sizeof *cursor);
+      part_keys = calloc(build.rows, sizeof *part_keys);
+      part_predicate = predicate != NULL
+                           ? calloc(build.rows, sizeof *part_predicate)
+                           : NULL;
+      /* Column-major, like the file: io.carried_columns wants one pointer per
+       * column, not interleaved rows. */
+      part_carried = carried_count > 0
+                         ? calloc((size_t)build.rows * carried_count,
+                                  sizeof *part_carried)
+                         : NULL;
+      if (counts_by_bucket != NULL && cursor != NULL && part_keys != NULL &&
+          (predicate == NULL || part_predicate != NULL) &&
+          (carried_count == 0 || part_carried != NULL)) {
+        uint64_t row;
+        uint32_t bucket;
+        for (row = 0; row < build.rows; ++row) {
+          const uint64_t slot =
+              ((uint64_t)(uint32_t)keys[row] * AIGEN_JOIN_HASH_MULT) & mask;
+          counts_by_bucket[(slot >> 14) & (buckets - 1)] += 1;
+        }
+        for (bucket = 1; bucket <= buckets; ++bucket)
+          counts_by_bucket[bucket] += counts_by_bucket[bucket - 1];
+        for (row = 0; row < build.rows; ++row) {
+          const uint64_t slot =
+              ((uint64_t)(uint32_t)keys[row] * AIGEN_JOIN_HASH_MULT) & mask;
+          const uint32_t owner = (uint32_t)((slot >> 14) & (buckets - 1));
+          const uint32_t position =
+              (owner == 0 ? 0 : counts_by_bucket[owner - 1]) + cursor[owner]++;
+          uint32_t column;
+          part_keys[position] = keys[row];
+          if (predicate != NULL)
+            part_predicate[position] = predicate[row];
+          for (column = 0; column < carried_count; ++column)
+            part_carried[(size_t)column * (size_t)build.rows + position] =
+                carried_source[column][row];
+        }
+      } else {
+        free(part_keys);
+        free(part_predicate);
+        free(part_carried);
+        part_keys = NULL;
+        part_predicate = NULL;
+        part_carried = NULL;
+      }
+      free(counts_by_bucket);
+      free(cursor);
+      partition_ns = now_ns() - partition_start;
+    }
+
     memset(&io, 0, sizeof io);
     /* Radix order: 256 buckets over the table, filled by counting sort on the
      * slot's high bits. The permutation is built once and its cost is reported, so
@@ -333,15 +408,21 @@ int main(int argc, char **argv) {
     io.sums = sums;
     io.counts = counts;
     io.carried = carried;
+    if (part_keys != NULL)
+      io.build_key = part_keys;
     for (size_t index = 0; index < layout.build_predicate_count; ++index)
       io.build_predicate_columns[index] =
-          aigen_column_bytes(&build, layout.build_predicates[index]);
+          part_predicate != NULL && index == 0
+              ? part_predicate
+              : aigen_column_bytes(&build, layout.build_predicates[index]);
     for (size_t index = 0; index < layout.probe_predicate_count; ++index)
       io.probe_predicate_columns[index] =
           aigen_column_bytes(&probe, layout.probe_predicates[index]);
     for (size_t index = 0; index < layout.carried_count; ++index)
       io.carried_columns[index] =
-          aigen_column_bytes(&build, layout.carried[index]);
+          part_carried != NULL
+              ? part_carried + (size_t)index * (size_t)build.rows
+              : aigen_column_bytes(&build, layout.carried[index]);
     for (size_t index = 0; index < layout.probe_column_count; ++index)
       io.probe_columns[index] =
           aigen_column_bytes(&probe, layout.probe_columns[index]);
@@ -550,7 +631,8 @@ int main(int argc, char **argv) {
            "\"probe_steps\":%llu,\"build_attempts\":%llu,"
            "\"build_steps\":%llu,\"runtime_filtered\":%llu,"
            "\"kernel_filter_off_ns\":%llu,\"bloom_bits\":%u,"
-           "\"radix_order_ns\":%llu,\"arm\":\"kernel\"}\n",
+           "\"radix_order_ns\":%llu,\"partition_ns\":%llu,"
+           "\"arm\":\"kernel\"}\n",
            (unsigned long long)build.rows, (unsigned long long)probe.rows,
            capacity, (unsigned long long)stats.groups,
            (unsigned long long)stats.joined_rows,
@@ -568,7 +650,7 @@ int main(int argc, char **argv) {
            (unsigned long long)stats.build_steps,
            (unsigned long long)runtime_filtered,
            (unsigned long long)filter_off_ns, plan.bloom_bits,
-           (unsigned long long)order_ns);
+           (unsigned long long)order_ns, (unsigned long long)partition_ns);
     fprintf(stderr,
             "join kernel: median=%.2f ms object=%llu B compile=%.1f ms "
             "mismatched_groups=%d\n",

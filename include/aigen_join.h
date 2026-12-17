@@ -21,6 +21,11 @@ extern "C" {
 #define AIGEN_JOIN_MAX_AGGS 4u
 #define AIGEN_JOIN_MAX_CARRIED 2u
 
+/* The slot hash, in one place: the generated kernel bakes it and a harness that
+ * pre-orders the build side by slot must use the same multiplier, or the order it
+ * produces has nothing to do with the order the kernel inserts in. */
+#define AIGEN_JOIN_HASH_MULT 2654435761u
+
 /* One side of the join: its join-key column, its own predicate list, and (build
  * side only) the columns carried into the result. */
 typedef struct {

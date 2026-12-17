@@ -307,7 +307,7 @@ static LLVMValueRef emit_slot_for(JoinGen *g, LLVMValueRef key) {
     return LLVMBuildAnd(g->builder, key, c_i64(g, (int64_t)mask), "slot0");
   {
     LLVMValueRef mixed =
-        LLVMBuildMul(g->builder, key, c_i64(g, 2654435761ll), "");
+        LLVMBuildMul(g->builder, key, c_i64(g, (int64_t)AIGEN_JOIN_HASH_MULT), "");
     mixed = LLVMBuildAnd(g->builder, mixed, c_i64(g, 0xFFFFFFFFll), "");
     return LLVMBuildAnd(
         g->builder,
@@ -435,7 +435,7 @@ static void emit_bloom_set(JoinGen *g, LLVMValueRef key) {
   uint32_t h = 0;
   for (h = 0; h < 2; ++h) {
     LLVMValueRef mixed =
-        h == 0 ? LLVMBuildMul(g->builder, key, c_i64(g, 2654435761ll), "")
+        h == 0 ? LLVMBuildMul(g->builder, key, c_i64(g, (int64_t)AIGEN_JOIN_HASH_MULT), "")
                : LLVMBuildLShr(
                      g->builder,
                      LLVMBuildMul(g->builder, key, c_i64(g, 2246822519ll), ""),
@@ -470,7 +470,7 @@ static LLVMValueRef emit_bloom_maybe(JoinGen *g, LLVMValueRef key) {
   uint32_t h = 0;
   for (h = 0; h < 2; ++h) {
     LLVMValueRef mixed =
-        h == 0 ? LLVMBuildMul(g->builder, key, c_i64(g, 2654435761ll), "")
+        h == 0 ? LLVMBuildMul(g->builder, key, c_i64(g, (int64_t)AIGEN_JOIN_HASH_MULT), "")
                : LLVMBuildLShr(
                      g->builder,
                      LLVMBuildMul(g->builder, key, c_i64(g, 2246822519ll), ""),
