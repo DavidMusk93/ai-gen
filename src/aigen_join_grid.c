@@ -420,8 +420,14 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     return 1;
   }
   fprintf(receipt, "{\"schema\":1,\"tool\":\"aigen_join_grid\",\n");
-  fprintf(receipt, " \"dataset\":\"%s + %s\",\"rows\":%llu,\n", build->path,
-          probe->path, (unsigned long long)build->rows);
+  /* Basenames only: a receipt is a public artefact, and an absolute operator
+   * path is exactly what the privacy gate rejects. */
+  fprintf(receipt, " \"dataset\":\"%s + %s\",\"rows\":%llu,\n",
+          strrchr(build->path, '/') != NULL ? strrchr(build->path, '/') + 1
+                                            : build->path,
+          strrchr(probe->path, '/') != NULL ? strrchr(probe->path, '/') + 1
+                                            : probe->path,
+          (unsigned long long)build->rows);
   fprintf(receipt,
           " \"protocol\":{\"rounds\":%u,\"margin_percent\":3.00,"
           "\"max_relative_mad\":0.100,"
