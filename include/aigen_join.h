@@ -81,6 +81,10 @@ typedef struct {
    * rows i+1..i+N on every iteration, so a chain at row i finds its table line
    * already requested by an earlier iteration. */
   int prefetch_distance;
+  /* Build-side prefetch depth: each build iteration requests the table line for a
+   * row it will insert a few rows later. Inserts miss by construction (random
+   * slots), so unlike the probe this does not depend on the working set. */
+  int build_prefetch_distance;
   /* Emit a prefetch of the next probe row's slot before the current row's chain:
    * the cost split says probe latency dominates, and the next slot is known one
    * iteration early. */

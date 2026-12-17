@@ -100,9 +100,12 @@ int aigen_join_choose(const aigen_join_inputs *inputs,
                          ? "groups and slots justify slot-range owners"
                          : "one owner: the table is below the measured "
                            "partitioning threshold";
+  /* The fused-clear contract measured non-negative at both scales (7.7% at SF1,
+   * 1.5% at SF2, feedback/0039), so the policy names the fused arm: it is the
+   * compact arm plus a cheaper reset. */
   if (decision->partitions > 1)
     snprintf(decision->candidate, sizeof decision->candidate,
-             "shared%u_slots%s", decision->partitions,
+             "shared%u_slots%s_fused", decision->partitions,
              decision->compact_sums ? "_compact" : "");
   else
     snprintf(decision->candidate, sizeof decision->candidate, "single_slots");

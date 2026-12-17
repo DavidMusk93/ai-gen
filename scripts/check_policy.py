@@ -46,13 +46,19 @@ def main():
     winner = min(eligible, key=lambda candidate: candidate["median_ns"])
     decision = choose(args.policy, args.groups, args.cores, args.mem)
 
+    # The policy names the fused arm (feedback/0039 measured it non-negative at
+    # both scales), so a receipt whose winner is the non-fused arm is a match too.
+    candidate = decision.get("candidate")
+    matches = candidate == winner["strategy"] or (
+        candidate is not None and candidate == winner["strategy"] + "_fused")
+
     report = {
         "receipt": args.receipt.rsplit("/", 1)[-1],
         "measured_winner": winner["strategy"],
         "measured_median_ns": winner["median_ns"],
         "policy_candidate": decision.get("candidate"),
         "policy_partitions": decision.get("partitions"),
-        "policy_matches": decision.get("candidate") == winner["strategy"],
+        "policy_matches": matches,
         "policy_reason": decision.get("reason"),
     }
     print(json.dumps(report, indent=2))

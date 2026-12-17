@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 18
+#define GRID_CANDIDATES 19
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -40,6 +40,7 @@ typedef struct {
   int predicate_range; /* S7: skip the rows the probe predicate provably rejects */
   int epoch_reset;     /* clear the table with an epoch counter, not a memset */
   int fused_clear;     /* let the count phase clear, so rounds skip the memset */
+  int build_prefetch;  /* build-side prefetch distance (0 = off) */
   /* (capacity is a knob, not a candidate: it is measured by running the grid at a
    * different --capacity, so every arm sees the same table size.) */
   /* (no "skip the predicate" diagnostic: it measured 93.05 ms against 57.47 ms
@@ -289,6 +290,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.compact_sums = candidate->spec.compact_sums ? plan.aggregate_count : 0;
     plan.probe_depth_one = candidate->spec.depth_one;
     plan.epoch_slots = candidate->spec.epoch_reset;
+    plan.build_prefetch_distance = candidate->spec.build_prefetch;
 
 
   candidate->range_start = 0;
@@ -575,24 +577,25 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
-      {"shared2_slots", 0, 0, 2, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0},
-      {"shared2_slots_compact", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0},
-      {"shared2_slots_epoch", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0},
-      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1},
-      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0},
-      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0},
-      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0},
-      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1},
-      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0},
-      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0},
-      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0},
+      {"shared2_slots", 0, 0, 2, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared2_slots_compact", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0},
+      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0},
+      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0},
+      {"shared4_slots_bf2", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 2},
+      {"shared4_slots_bf4", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 4},
+      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0},
+      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0},
+      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0},
+      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;

@@ -621,6 +621,40 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, build_key), 0),
                      build_index, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, build_key_value, t_i64(&g), "");
+    if (plan->build_prefetch_distance > 0) {
+      /* Every insert lands on a random slot, so the miss is unavoidable; issue it
+       * a few rows early instead of paying it in the chain walk. */
+      LLVMValueRef keys_base = pointer_slot(&g, offsetof(aigen_join_io, keys), 0);
+      LLVMValueRef sums_base = pointer_slot(&g, offsetof(aigen_join_io, sums), 0);
+      LLVMValueRef build_keys =
+          pointer_slot(&g, offsetof(aigen_join_io, build_key), 0);
+      int step;
+      for (step = 1; step <= plan->build_prefetch_distance; ++step) {
+        LLVMValueRef next_row =
+            LLVMBuildAdd(g.builder, build_index, c_i64(&g, step), "");
+        LLVMValueRef in_range = LLVMBuildICmp(g.builder, LLVMIntULT, next_row,
+                                              build_rows_value, "");
+        LLVMValueRef safe_row =
+            LLVMBuildSelect(g.builder, in_range, next_row, build_index, "");
+        LLVMValueRef next_key = LLVMBuildSExt(
+            g.builder,
+            column_value(&g, build_keys, safe_row, t_i32(&g), 4), t_i64(&g), "");
+        LLVMValueRef next_slot = emit_slot_for(&g, next_key);
+        LLVMValueRef key_pointer = LLVMBuildInBoundsGEP2(
+            g.builder, t_i32(&g), typed(&g, keys_base, t_i32(&g)), &next_slot, 1,
+            "");
+        LLVMValueRef linear = LLVMBuildMul(
+            g.builder, next_slot,
+            c_i64(&g, (int64_t)aigen_join_sums_stride(g.plan)), "");
+        LLVMValueRef sums_pointer = LLVMBuildInBoundsGEP2(
+            g.builder, t_f64(&g), typed(&g, sums_base, t_f64(&g)), &linear, 1,
+            "");
+        emit_prefetch(&g, LLVMBuildBitCast(g.builder, key_pointer,
+                                           LLVMPointerType(t_i8(&g), 0), ""));
+        emit_prefetch(&g, LLVMBuildBitCast(g.builder, sums_pointer,
+                                           LLVMPointerType(t_i8(&g), 0), ""));
+      }
+    }
     if (plan->partition_count > 1 && plan->slot_partition_shift > 0) {
       /* S6: a builder owns the slot range that its keys hash into, so the guard
        * is on the first slot, not on the key's low bits. */
