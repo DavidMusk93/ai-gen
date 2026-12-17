@@ -509,6 +509,23 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, build_key), 0),
                      build_index, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, build_key_value, t_i64(&g), "");
+    if (plan->partition_count > 1) {
+      /* Partition p owns the keys whose low bits equal p; other rows belong to
+       * another instance's table and must not be inserted here. */
+      LLVMValueRef mask = c_i64(&g, (int64_t)(plan->partition_count - 1));
+      LLVMValueRef index = LLVMBuildLoad2(
+          g.builder, t_i64(&g),
+          typed(&g, field(&g, offsetof(aigen_join_io, partition_index)),
+                t_i64(&g)),
+          "partition");
+      LLVMValueRef mine = LLVMBuildICmp(
+          g.builder, LLVMIntEQ, LLVMBuildAnd(g.builder, key, mask, ""), index,
+          "");
+      LLVMBasicBlockRef proceed =
+          LLVMAppendBasicBlockInContext(context, g.function, "build.mine");
+      LLVMBuildCondBr(g.builder, mine, proceed, build_next);
+      LLVMPositionBuilderAtEnd(g.builder, proceed);
+    }
     if (!emit_probe_chain(&g, key, &build_empty, &build_occupied, &slot))
       return NULL;
 
@@ -588,6 +605,21 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, probe_key), 0),
                      probe_index, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, probe_key_value, t_i64(&g), "");
+    if (plan->partition_count > 1) {
+      LLVMValueRef mask = c_i64(&g, (int64_t)(plan->partition_count - 1));
+      LLVMValueRef index = LLVMBuildLoad2(
+          g.builder, t_i64(&g),
+          typed(&g, field(&g, offsetof(aigen_join_io, partition_index)),
+                t_i64(&g)),
+          "partition");
+      LLVMValueRef mine = LLVMBuildICmp(
+          g.builder, LLVMIntEQ, LLVMBuildAnd(g.builder, key, mask, ""), index,
+          "");
+      LLVMBasicBlockRef proceed =
+          LLVMAppendBasicBlockInContext(context, g.function, "probe.mine");
+      LLVMBuildCondBr(g.builder, mine, proceed, probe_next);
+      LLVMPositionBuilderAtEnd(g.builder, proceed);
+    }
     if (plan->prefetch_distance > 0) {
       /* Deeper prefetch: every iteration requests the table line for the rows it
        * will probe a few iterations later, so the miss is in flight before the

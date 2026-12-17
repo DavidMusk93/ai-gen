@@ -119,6 +119,14 @@ less than touching it with one vector operation instead of four scalars.
 
 The next candidate the split names is `local_partial_vec4`: both levers at once.
 
+### The join is in the loop too
+
+`JOIN_GRID_RECEIPT=<path> ./build/aigen_join_bench <orders> <lineitem>` measures six
+join candidates with paired rounds and writes an auto-bench receipt, so
+`scripts/auto_plan.py` decides the join round exactly as it decides a single-table
+one. SF0.1 result: baseline 12.08 ms, runtime filter +8.6%, prefetch +9.9 to
++35.1% -- all dropped, all with their relMAD.
+
 ## The loop that chooses the kernel
 
 The direction is not chosen by a reviewer. `aigen_autobench` measures the cross

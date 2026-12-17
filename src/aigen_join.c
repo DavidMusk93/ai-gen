@@ -247,6 +247,9 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
       return fail(err, errlen, "cannot allocate the runtime filter");
   }
 
+  const uint32_t partition_mask = plan->partition_count > 1
+                                      ? plan->partition_count - 1
+                                      : 0;
   /* Build. */
   for (row = 0; plan->phases != AIGEN_JOIN_PHASE_PROBE && row < build->rows;
        ++row) {
@@ -263,6 +266,9 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
     if (!keep)
       continue;
     key = (uint32_t)build_keys[row];
+    if (partition_mask != 0 && (key & partition_mask) !=
+                                   (uint32_t)plan->partition_index)
+      continue;
     {
       const uint32_t mixed = key * 2654435761u;
       slot = (mixed >> (32 - log2_capacity)) & mask;
@@ -311,6 +317,9 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
     if (!keep)
       continue;
     key = (uint32_t)probe_keys[row];
+    if (partition_mask != 0 && (key & partition_mask) !=
+                                   (uint32_t)plan->partition_index)
+      continue;
     if (bloom_on) {
       const uint32_t bits = plan->bloom_bits;
       const uint32_t h1 = (key * 2654435761u) & (bits - 1);

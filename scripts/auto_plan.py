@@ -35,9 +35,12 @@ UNIMPLEMENTED = {
     "prefilter_vec4": "the compaction strategy still accumulates scalar in its "
                       "second pass; q6's winner is prefilter, so giving it vec4 "
                       "is the same lever applied once more",
-    "join_pipeline": "a second input (join) is the one shape this plan space "
-                     "cannot express yet: every measurement so far is one "
-                     "table, and a real query plan is not",
+    "parallel_join": "partitioned per-thread tables: the codegen supports key "
+                     "partitioning, the thread harness and the merge are the "
+                     "missing pieces -- the structural lever a parallel engine uses",
+    "vector_probe": "8-16 probe rows per iteration with their slots resolved "
+                    "together, which is the memory-level parallelism a single "
+                    "lookahead cannot produce",
 }
 
 

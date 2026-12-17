@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "join-grid-sf01.json",
+  "rows": 150000,
+  "protocol": {
+    "rounds": 9,
+    "margin_percent": 3.0,
+    "max_relative_mad": 0.1,
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": [
+    "q3/baseline/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q3",
+      "carried_forward": "q3/baseline/O3",
+      "median_ns": 12076452,
+      "relative_mad": 0.048,
+      "lead_over_next_strategy_percent": 8.61,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q3/baseline/O3",
+          "median_ns": 12076452
+        },
+        {
+          "candidate": "q3/filter/O3",
+          "median_ns": 13116810
+        },
+        {
+          "candidate": "q3/prefetch2/O3",
+          "median_ns": 13274679
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q3/prefetch4/O3",
+          "slower_percent": 19.13,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q3/filter+prefetch2/O3",
+          "slower_percent": 30.54,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q3/filter+prefetch4/O3",
+          "slower_percent": 35.08,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "domain_split": [],
+  "gaps": [
+    {
+      "strategy": "local_partial_vec4",
+      "note": "the block-local stage accumulates scalar; combining it with the vector accumulator is the only candidate that attacks both measured terms at once"
+    },
+    {
+      "strategy": "prefilter_vec4",
+      "note": "the compaction strategy still accumulates scalar in its second pass; q6's winner is prefilter, so giving it vec4 is the same lever applied once more"
+    },
+    {
+      "strategy": "join_pipeline",
+      "note": "a second input (join) is the one shape this plan space cannot express yet: every measurement so far is one table, and a real query plan is not"
+    }
+  ],
+  "next": {
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt.json> --rounds 15 --only q3:baseline:3,q3:filter:3",
+    "reason": "confirm each plan's carried-forward strategy"
+  },
+  "decision_trail": [
+    "6 candidates measured, 6 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+    "1 of 1 plans resolved",
+    "kept 3 candidates within 10% of their plan's winner",
+    "dropped 3 as dominated",
+    "retry 0, unresolved 0"
+  ]
+}

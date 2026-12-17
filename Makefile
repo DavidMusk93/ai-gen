@@ -62,8 +62,13 @@ build/aigen_join_codegen.o: src/aigen_join_codegen.c include/aigen_join.h \
                             include/aigen_join_codegen.h | build
 	$(CC) $(CFLAGS) $(INC) -c $< -o $@
 
+build/aigen_join_grid.o: src/aigen_join_grid.c include/aigen_join.h \
+                         include/aigen_join_codegen.h | build
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
 build/aigen_join_bench: build/aigen_join_bench.o build/aigen_join.o \
-                        build/aigen_join_codegen.o build/aigen_data.o
+                        build/aigen_join_codegen.o build/aigen_join_grid.o \
+                        build/aigen_data.o
 	@test -f $(JITKIT_DIR)/build/libjitkit.a || { \
 	  echo "missing lane: $(JITKIT_DIR)/build/libjitkit.a"; exit 2; }
 	$(CC) $^ $(LD) -o $@
@@ -213,6 +218,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0014-runtime-filter.md \
        feedback/0015-prefetch.md \
        feedback/0016-process-and-the-systemic-gap.md \
+       feedback/0017-join-grid.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

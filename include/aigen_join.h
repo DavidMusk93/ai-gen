@@ -45,6 +45,12 @@ typedef struct {
    * `bloom_bits` is caller-chosen (power of two); 0 disables it. */
   int runtime_filter;
   uint32_t bloom_bits;
+  /* Shared-nothing partitioning: partition p owns the keys where
+   * `key & (partition_count-1) == p`. Each partition gets its own table, so a
+   * thread per partition can build and probe independently. */
+  uint32_t partition_count;
+  /* Which partition this instance owns. */
+  uint32_t partition_index;
   /* Prefetch distance in probe rows: 0 disables it, N prefetches the slots for
    * rows i+1..i+N on every iteration, so a chain at row i finds its table line
    * already requested by an earlier iteration. */
@@ -89,6 +95,10 @@ typedef struct {
   uint32_t bloom_bits;
   int64_t runtime_filter;
   uint32_t table_capacity;
+  /* Which partition this instance owns, and how many exist. The kernel skips
+   * rows belonging to other partitions. */
+  int64_t partition_index;
+  int64_t partition_count;
   uint32_t *keys;
   double *sums;     /* capacity * AIGEN_JOIN_MAX_AGGS */
   uint64_t *counts; /* capacity */
@@ -150,6 +160,15 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
  * `out` with "<key>:<sum0> " entries when it is large enough. */
 uint64_t aigen_join_top_digest(aigen_join_group *groups, size_t capacity,
                                size_t top, char *out, size_t outlen);
+
+/* Candidate grid over the join plan: paired rounds, relMAD eligibility, and a
+ * receipt in the same schema `aigen_autobench` uses, so `auto_plan.py` decides.
+ * Returns 0 when the receipt was written. */
+int aigen_join_grid(const aigen_join_plan *base_plan,
+                    const aigen_join_layout *layout,
+                    const aigen_dataset *build, const aigen_dataset *probe,
+                    uint32_t capacity, uint32_t rounds,
+                    const char *receipt_path);
 
 #ifdef __cplusplus
 }

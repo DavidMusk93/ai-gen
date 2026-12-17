@@ -1,0 +1,394 @@
+/* Join candidate grid: the measurement discipline the join was missing.
+ *
+ * Candidates vary one thing at a time. Rounds are paired: each round visits every
+ * candidate once, forward on even rounds and reversed on odd, so machine drift
+ * lands on all of them. The receipt uses the same schema as `aigen_autobench`, so
+ * `scripts/auto_plan.py` decides -- this file measures, it does not choose.
+ */
+
+#include "aigen_join.h"
+
+#include <llvm-c/Core.h>
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "aigen_join_codegen.h"
+#include "jitkit.h"
+#include "jitkit_ir.h"
+
+#define GRID_CANDIDATES 6
+#define GRID_ROUNDS 21
+
+typedef struct {
+  const char *name;
+  int runtime_filter;
+  int prefetch_distance;
+} GridSpec;
+
+typedef struct {
+  GridSpec spec;
+  jitkit_engine *engine;
+  void (*kernel)(aigen_join_io *);
+  aigen_join_io io;
+  uint32_t *keys;
+  double *sums;
+  uint64_t *counts;
+  int32_t *carried;
+  uint8_t *bloom;
+  uint64_t samples[GRID_ROUNDS];
+  uint32_t sample_count;
+  uint64_t median_ns;
+  uint64_t best_ns;
+  double relative_mad;
+  int eligible;
+  int exact;
+  uint64_t digest;
+  uint64_t object_bytes;
+  uint64_t compile_cpu_ns;
+  char rejection[128];
+} GridCandidate;
+
+static uint64_t now_ns(void) {
+  struct timespec value;
+  clock_gettime(CLOCK_MONOTONIC, &value);
+  return (uint64_t)value.tv_sec * 1000000000ull + (uint64_t)value.tv_nsec;
+}
+
+static int cmp_u64(const void *left, const void *right) {
+  const uint64_t a = *(const uint64_t *)left;
+  const uint64_t b = *(const uint64_t *)right;
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+static double median_of(const uint64_t *values, uint32_t count) {
+  if (count == 0)
+    return 0.0;
+  if (count % 2 == 1)
+    return (double)values[count / 2];
+  return 0.5 * ((double)values[count / 2 - 1] + (double)values[count / 2]);
+}
+
+static void publish_runtime_symbols(jitkit_engine *engine, char *err,
+                                    size_t errlen) {
+  (void)jitkit_add_host_symbol(engine, "memset", (void *)&memset, err, errlen);
+  (void)jitkit_add_host_symbol(engine, "memcpy", (void *)&memcpy, err, errlen);
+}
+
+static int compare_groups(const void *left, const void *right) {
+  const aigen_join_group *a = left;
+  const aigen_join_group *b = right;
+  if (a->key < b->key)
+    return -1;
+  if (a->key > b->key)
+    return 1;
+  return 0;
+}
+
+/* Compile one candidate and verify it against the reference before timing. */
+static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
+                   const aigen_join_layout *layout, const aigen_dataset *build,
+                   const aigen_dataset *probe,
+                   const aigen_join_group *reference, uint32_t capacity,
+                   char *err, size_t errlen) {
+  aigen_join_plan plan = *base_plan;
+  jitkit_config config;
+  LLVMContextRef context;
+  LLVMModuleRef module;
+  const char *problem = NULL;
+  void *entry = NULL;
+  jitkit_ledger ledger;
+  size_t index;
+
+  plan.runtime_filter = candidate->spec.runtime_filter;
+  plan.prefetch_distance = candidate->spec.prefetch_distance;
+  memset(&config, 0, sizeof config);
+  config.max_object_bytes = 4u << 20;
+  config.opt_level = 3;
+  if (jitkit_create(&config, &candidate->engine, err, errlen) != JITKIT_OK)
+    return 0;
+  publish_runtime_symbols(candidate->engine, err, errlen);
+  context = LLVMContextCreate();
+  module = aigen_join_codegen_build(&plan, layout, context, &problem);
+  if (module == NULL || jitkit_add_module(candidate->engine, module, err,
+                                          errlen) != JITKIT_OK ||
+      jitkit_lookup(candidate->engine, "aigen_join_kernel", &entry, err,
+                    errlen) != JITKIT_OK) {
+    if (module != NULL)
+      LLVMDisposeModule(module);
+    LLVMContextDispose(context);
+    snprintf(candidate->rejection, sizeof candidate->rejection, "%s",
+             problem != NULL ? problem : err);
+    return 0;
+  }
+  LLVMDisposeModule(module);
+  LLVMContextDispose(context);
+  candidate->kernel = (void (*)(aigen_join_io *))entry;
+  memset(&ledger, 0, sizeof ledger);
+  jitkit_ledger_read(candidate->engine, &ledger);
+  candidate->object_bytes = ledger.generated_bytes;
+  candidate->compile_cpu_ns = ledger.compile_cpu_ns;
+
+  candidate->keys = calloc(capacity, sizeof *candidate->keys);
+  candidate->sums =
+      calloc((size_t)capacity * AIGEN_JOIN_MAX_AGGS, sizeof *candidate->sums);
+  candidate->counts = calloc(capacity, sizeof *candidate->counts);
+  candidate->carried =
+      calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *candidate->carried);
+  candidate->bloom = calloc((size_t)plan.bloom_bits / 8, 1);
+  if (candidate->keys == NULL || candidate->sums == NULL ||
+      candidate->counts == NULL || candidate->carried == NULL ||
+      candidate->bloom == NULL) {
+    snprintf(candidate->rejection, sizeof candidate->rejection,
+             "out of memory for capacity %u", capacity);
+    return 0;
+  }
+
+  memset(&candidate->io, 0, sizeof candidate->io);
+  candidate->io.build_rows = (int64_t)build->rows;
+  candidate->io.probe_rows = (int64_t)probe->rows;
+  candidate->io.build_key = aigen_column_bytes(build, layout->build_key);
+  candidate->io.probe_key = aigen_column_bytes(probe, layout->probe_key);
+  candidate->io.table_capacity = capacity;
+  candidate->io.run_build = 1;
+  candidate->io.run_probe = 1;
+  candidate->io.bloom = candidate->bloom;
+  candidate->io.bloom_bits = plan.bloom_bits;
+  candidate->io.runtime_filter = candidate->spec.runtime_filter;
+  candidate->io.keys = candidate->keys;
+  candidate->io.sums = candidate->sums;
+  candidate->io.counts = candidate->counts;
+  candidate->io.carried = candidate->carried;
+  for (index = 0; index < layout->build_predicate_count; ++index)
+    candidate->io.build_predicate_columns[index] =
+        aigen_column_bytes(build, layout->build_predicates[index]);
+  for (index = 0; index < layout->probe_predicate_count; ++index)
+    candidate->io.probe_predicate_columns[index] =
+        aigen_column_bytes(probe, layout->probe_predicates[index]);
+  for (index = 0; index < layout->carried_count; ++index)
+    candidate->io.carried_columns[index] =
+        aigen_column_bytes(build, layout->carried[index]);
+  for (index = 0; index < layout->probe_column_count; ++index)
+    candidate->io.probe_columns[index] =
+        aigen_column_bytes(probe, layout->probe_columns[index]);
+
+  /* Exactness first: dense + sort both sides, merge-compare. */
+  candidate->kernel(&candidate->io);
+  {
+    aigen_join_group *mine = malloc((size_t)capacity * sizeof *mine);
+    aigen_join_group *theirs = malloc((size_t)capacity * sizeof *theirs);
+    size_t mine_count = 0;
+    size_t theirs_count = 0;
+    size_t left = 0;
+    size_t right = 0;
+    int mismatches = 0;
+    for (index = 0; index < capacity; ++index) {
+      if (candidate->keys[index] != 0) {
+        mine[mine_count].key = (int32_t)candidate->keys[index];
+        mine[mine_count].count = candidate->counts[index];
+        memcpy(mine[mine_count].sums,
+               &candidate->sums[index * AIGEN_JOIN_MAX_AGGS],
+               sizeof mine[mine_count].sums);
+        mine_count += 1;
+      }
+      if (reference[index].key != 0)
+        theirs[theirs_count++] = reference[index];
+    }
+    qsort(mine, mine_count, sizeof *mine, compare_groups);
+    qsort(theirs, theirs_count, sizeof *theirs, compare_groups);
+    if (mine_count != theirs_count)
+      mismatches += 1;
+    while (left < mine_count && right < theirs_count) {
+      if (mine[left].key < theirs[right].key) {
+        mismatches += 1;
+        left += 1;
+      } else if (mine[left].key > theirs[right].key) {
+        mismatches += 1;
+        right += 1;
+      } else {
+        if (mine[left].count != theirs[right].count ||
+            mine[left].sums[0] != theirs[right].sums[0])
+          mismatches += 1;
+        left += 1;
+        right += 1;
+      }
+    }
+    free(mine);
+    free(theirs);
+    candidate->exact = mismatches == 0;
+    if (!candidate->exact)
+      snprintf(candidate->rejection, sizeof candidate->rejection,
+               "%d group(s) differ from the reference", mismatches);
+  }
+  return candidate->exact;
+}
+
+int aigen_join_grid(const aigen_join_plan *base_plan,
+                    const aigen_join_layout *layout,
+                    const aigen_dataset *build, const aigen_dataset *probe,
+                    uint32_t capacity, uint32_t rounds,
+                    const char *receipt_path) {
+  static const GridSpec kSpecs[GRID_CANDIDATES] = {
+      {"baseline", 0, 0},    {"filter", 1, 0},    {"prefetch2", 0, 2},
+      {"prefetch4", 0, 4},   {"filter+prefetch2", 1, 2},
+      {"filter+prefetch4", 1, 4},
+  };
+  GridCandidate candidates[GRID_CANDIDATES];
+  aigen_join_group *reference;
+  aigen_join_stats stats;
+  char err[512] = {0};
+  uint32_t round;
+  size_t index;
+  FILE *receipt;
+
+  if (rounds < 3)
+    rounds = 3;
+  if (rounds > GRID_ROUNDS)
+    rounds = GRID_ROUNDS;
+  memset(candidates, 0, sizeof candidates);
+  reference = calloc(capacity, sizeof *reference);
+  if (reference == NULL)
+    return 1;
+  /* The reference runs with partitioning off and the filter off: it is the
+   * oracle, not a candidate. */
+  {
+    aigen_join_plan oracle_plan = *base_plan;
+    oracle_plan.runtime_filter = 0;
+    oracle_plan.prefetch_distance = 0;
+    oracle_plan.partition_count = 1;
+    if (aigen_join_reference(&oracle_plan, build, probe, reference, &stats, err,
+                             sizeof err) != AIGEN_OK) {
+      fprintf(stderr, "reference: %s\n", err);
+      free(reference);
+      return 1;
+    }
+  }
+
+  for (index = 0; index < GRID_CANDIDATES; ++index) {
+    candidates[index].spec = kSpecs[index];
+    if (!prepare(&candidates[index], base_plan, layout, build, probe, reference,
+                 capacity, err, sizeof err)) {
+      /* A candidate that fails is reported, not removed: its rejection is part
+       * of the round's evidence. */
+      if (candidates[index].rejection[0] == '\0')
+        snprintf(candidates[index].rejection,
+                 sizeof candidates[index].rejection, "%s", err);
+    }
+  }
+
+  /* Paired rounds: forward on even rounds, reversed on odd. */
+  for (round = 0; round < rounds; ++round) {
+    const int forward = (round % 2) == 0;
+    size_t step;
+    for (step = 0; step < GRID_CANDIDATES; ++step) {
+      GridCandidate *candidate =
+          &candidates[forward ? step : GRID_CANDIDATES - 1 - step];
+      uint64_t started;
+      if (candidate->kernel == NULL || !candidate->exact)
+        continue;
+      started = now_ns();
+      memset(candidate->keys, 0, (size_t)capacity * sizeof *candidate->keys);
+      memset(candidate->counts, 0, (size_t)capacity * sizeof *candidate->counts);
+      memset(candidate->sums, 0,
+             (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *candidate->sums);
+      memset(candidate->bloom, 0, candidate->io.bloom_bits / 8);
+      candidate->kernel(&candidate->io);
+      candidate->samples[candidate->sample_count++] = now_ns() - started;
+    }
+  }
+
+  for (index = 0; index < GRID_CANDIDATES; ++index) {
+    GridCandidate *candidate = &candidates[index];
+    uint64_t deviations[GRID_ROUNDS];
+    double median;
+    uint32_t sample;
+    if (candidate->sample_count == 0)
+      continue;
+    qsort(candidate->samples, candidate->sample_count, sizeof(uint64_t),
+          cmp_u64);
+    candidate->best_ns = candidate->samples[0];
+    median = median_of(candidate->samples, candidate->sample_count);
+    candidate->median_ns = (uint64_t)median;
+    for (sample = 0; sample < candidate->sample_count; ++sample)
+      deviations[sample] =
+          (uint64_t)fabs((double)candidate->samples[sample] - median);
+    qsort(deviations, candidate->sample_count, sizeof(uint64_t), cmp_u64);
+    candidate->relative_mad =
+        median > 0.0 ? median_of(deviations, candidate->sample_count) / median
+                     : 1.0;
+    candidate->eligible = candidate->exact && candidate->relative_mad <= 0.10;
+    if (!candidate->eligible && candidate->rejection[0] == '\0')
+      snprintf(candidate->rejection, sizeof candidate->rejection,
+               "relMAD %.3f above 0.100", candidate->relative_mad);
+  }
+
+  receipt = fopen(receipt_path, "we");
+  if (receipt == NULL) {
+    fprintf(stderr, "cannot write %s\n", receipt_path);
+    return 1;
+  }
+  fprintf(receipt, "{\"schema\":1,\"tool\":\"aigen_join_grid\",\n");
+  fprintf(receipt, " \"dataset\":\"%s + %s\",\"rows\":%llu,\n", build->path,
+          probe->path, (unsigned long long)build->rows);
+  fprintf(receipt,
+          " \"protocol\":{\"rounds\":%u,\"margin_percent\":3.00,"
+          "\"max_relative_mad\":0.100,"
+          "\"pairing\":\"one visit per candidate per round, forward on even "
+          "rounds and reversed on odd rounds\"},\n",
+          rounds);
+  fprintf(receipt, " \"candidates\":[\n");
+  for (index = 0; index < GRID_CANDIDATES; ++index) {
+    GridCandidate *candidate = &candidates[index];
+    uint32_t sample;
+    fprintf(receipt,
+            "  {\"plan\":\"q3\",\"strategy\":\"%s\",\"opt_level\":3,"
+            "\"prepared\":%s,\"exact\":%s,\"eligible\":%s,"
+            "\"median_ns\":%llu,\"best_ns\":%llu,\"relative_mad\":%.4f,"
+            "\"digest\":\"%016llx\",\"object_bytes\":%llu,"
+            "\"compile_cpu_ns\":%llu,\"rejection\":\"%s\",\"samples_ns\":[",
+            candidate->spec.name, candidate->kernel != NULL ? "true" : "false",
+            candidate->exact ? "true" : "false",
+            candidate->eligible ? "true" : "false",
+            (unsigned long long)candidate->median_ns,
+            (unsigned long long)candidate->best_ns, candidate->relative_mad,
+            (unsigned long long)candidate->digest,
+            (unsigned long long)candidate->object_bytes,
+            (unsigned long long)candidate->compile_cpu_ns,
+            candidate->rejection);
+    for (sample = 0; sample < candidate->sample_count; ++sample)
+      fprintf(receipt, "%s%llu", sample == 0 ? "" : ",",
+              (unsigned long long)candidate->samples[sample]);
+    fprintf(receipt, "]}%s\n", index + 1 < GRID_CANDIDATES ? "," : "");
+  }
+  fprintf(receipt, " ],\n \"winner\":null,\n \"decision\":\"measured\"}\n");
+  fclose(receipt);
+
+  fprintf(stderr, "join grid: %u candidates, %u rounds\n", GRID_CANDIDATES,
+          rounds);
+  for (index = 0; index < GRID_CANDIDATES; ++index) {
+    GridCandidate *candidate = &candidates[index];
+    fprintf(stderr,
+            "  %-18s median=%8.3f ms relMAD=%.3f %s%s%s\n",
+            candidate->spec.name, (double)candidate->median_ns / 1e6,
+            candidate->relative_mad,
+            candidate->eligible ? "eligible" : "ineligible",
+            candidate->rejection[0] != '\0' ? " (" : "",
+            candidate->rejection[0] != '\0' ? candidate->rejection : "");
+  }
+
+  for (index = 0; index < GRID_CANDIDATES; ++index) {
+    GridCandidate *candidate = &candidates[index];
+    if (candidate->engine != NULL)
+      jitkit_destroy(candidate->engine, NULL, err, sizeof err);
+    free(candidate->keys);
+    free(candidate->sums);
+    free(candidate->counts);
+    free(candidate->carried);
+    free(candidate->bloom);
+  }
+  free(reference);
+  return 0;
+}

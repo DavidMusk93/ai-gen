@@ -104,6 +104,13 @@ static aigen_join_plan q3_plan(uint32_t capacity) {
   return plan;
 }
 
+/* Declared in include/aigen_join.h. */
+int aigen_join_grid(const aigen_join_plan *base_plan,
+                    const aigen_join_layout *layout,
+                    const aigen_dataset *build, const aigen_dataset *probe,
+                    uint32_t capacity, uint32_t rounds,
+                    const char *receipt_path);
+
 int main(int argc, char **argv) {
   const char *build_path = NULL;
   const char *probe_path = NULL;
@@ -112,6 +119,7 @@ int main(int argc, char **argv) {
   uint32_t bloom_bits = 1u << 23;
   int runtime_filter = 0;
   int prefetch_distance = 0;
+
   aigen_dataset build;
   aigen_dataset probe;
   aigen_join_plan plan;
@@ -174,6 +182,7 @@ int main(int argc, char **argv) {
   plan.bloom_bits = bloom_bits;
   plan.runtime_filter = runtime_filter;
   plan.prefetch_distance = prefetch_distance;
+  plan.partition_count = 1;
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
       AIGEN_OK) {
     fprintf(stderr, "plan: %s\n", err);
@@ -184,6 +193,14 @@ int main(int argc, char **argv) {
 
   fprintf(stderr, "join: capacity=%u, harness bytes~%zu MB\n", capacity,
           byte_budget(capacity) / (1024 * 1024));
+  if (getenv("JOIN_GRID_RECEIPT") != NULL) {
+    int status = aigen_join_grid(&plan, &layout, &build, &probe, capacity, 9,
+                                 getenv("JOIN_GRID_RECEIPT"));
+    aigen_dataset_close(&build);
+    aigen_dataset_close(&probe);
+    return status;
+  }
+
   groups = calloc(capacity, sizeof *groups);
   copy = calloc(capacity, sizeof *copy);
   samples = calloc((size_t)repeats, sizeof *samples);
