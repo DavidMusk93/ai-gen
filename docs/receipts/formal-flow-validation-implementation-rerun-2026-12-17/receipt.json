@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-17T14:36:07.902296+00:00",
+  "claim_boundary": "Finite model/config only. Scope properties are author-declared; the archived config selects TLC checks. Source alignment and replay are separate gates.",
+  "scope": {
+    "schema_version": 1,
+    "subject": "Exact fixed-domain grouped integer pipeline with complete batches and packed lanes",
+    "claim": "implementation-model",
+    "bounds": {
+      "rows": 7,
+      "batch_rows": 2,
+      "groups": 6,
+      "lanes": 8,
+      "workers": 1
+    },
+    "properties": [
+      "TypeOK",
+      "DirectPrefix",
+      "MaskedPrefix",
+      "DirectComplete",
+      "SameGroups",
+      "PackedPrefix",
+      "PackedComplete",
+      "SamePacked"
+    ],
+    "assumptions": [
+      "Immutable unsigned input",
+      "No integer overflow",
+      "One owned accumulator per strategy",
+      "Each batch is one finite transition; row updates preserve input order",
+      "Unused packed lanes remain zero"
+    ],
+    "excluded": [
+      "LLVM correctness",
+      "Memory safety",
+      "File parsing",
+      "Performance",
+      "Liveness",
+      "Concurrency",
+      "General expression semantics and floating point finalization"
+    ],
+    "source_files": [
+      "include/aigen_flow.h",
+      "src/aigen_flow_plan.c",
+      "src/aigen_flow_codegen.c",
+      "tests/test_flow_kernel.c"
+    ],
+    "action_mapping": [
+      {
+        "action": "DirectBatch",
+        "source": "src/aigen_flow_plan.c:aigen_flow_run + src/aigen_flow_codegen.c:aggregate FLOW_DIRECT",
+        "alignment": "one model transition projects a complete scheduled batch; row updates retain source order"
+      },
+      {
+        "action": "MaskedBatch",
+        "source": "src/aigen_flow_codegen.c:aggregate FLOW_MASKED",
+        "alignment": "per-group PHIs receive selected atoms and preserve exact grouped prefixes"
+      },
+      {
+        "action": "PackedBatch",
+        "source": "src/aigen_flow_codegen.c:aggregate FLOW_PACKED + splat_bool",
+        "alignment": "chunked vector insert, masked select, load/add/store preserve exact lanes and unused lanes stay zero; test mutates actual LLVM packed.lane index"
+      },
+      {
+        "action": "DirectGroup",
+        "source": "src/aigen_flow_codegen.c:group_index",
+        "alignment": "mixed radix matches fixed returnflag/status domains; test mutates named group.stride operand"
+      },
+      {
+        "action": "DropTail",
+        "source": "tests/test_flow_kernel.c:main",
+        "alignment": "truncate selected last row at production lengths2049/4097; observed count differs by one"
+      },
+      {
+        "action": "AliasStride",
+        "source": "tests/test_flow_kernel.c:alias_replay",
+        "alignment": "mutate actual LLVM group.stride2->1 before jitkit_add_module; exact output differs"
+      },
+      {
+        "action": "DropMask",
+        "source": "tests/test_flow_kernel.c:main",
+        "alignment": "model accumulates ineligible row; admission/oracle tests keep predicate-masked additions exact"
+      },
+      {
+        "action": "MisplaceLane",
+        "source": "tests/test_flow_kernel.c:lane_replay",
+        "alignment": "mutate actual LLVM packed.lane index0->1 before jitkit_add_module; exact output differs"
+      }
+    ],
+    "mutations": [
+      "DropTail loses selected row 7",
+      "AliasStride replaces group radix 2 with 1",
+      "DropMask accumulates ineligible row 6",
+      "MisplaceLane swaps price and count lanes"
+    ]
+  },
+  "repo": "<repository>",
+  "git": {
+    "head": "da8fb74a25b72483bf1490f9d630ac00f39b3215",
+    "dirty_status": "M Makefile\n M README.md\n M docs/flow-pipeline.md\n M scripts/compare_flow.py\n M tests/test_flow_kernel.c\n M tests/test_flow_tools.py"
+  },
+  "source_sha256": {
+    "include/aigen_flow.h": "61a02264d37010f8f4c35e00f9aa2a83b39bed405dc85bb121323604e33e1f1f",
+    "src/aigen_flow_plan.c": "f81cfd6d82ddef43ca7d6959652a2c42f48b9860279c14e5eff1ee6fc514f0cb",
+    "src/aigen_flow_codegen.c": "0cf7ca1314d869ad47e7ee3547d05d1958467a38d9ef24c3ff6907cf602c50f0",
+    "tests/test_flow_kernel.c": "2fef15afe11222df063e72af7c21620995bff01870abf22a77a6852f75bfd685"
+  },
+  "inputs_sha256": {
+    "GroupPipeline.tla": "382fbe299d964ed54198bb383d95a3bc2c9e379b8ff4bf33d8d33818231238c2",
+    "GroupPipeline.cfg": "7db2c11cc00ba2f9f5a99fc44a186517d5095f058fd7afdabd806f02a720ded6",
+    "scope.json": "5d4c64a71b3bfddad5b452180bf27785231d8d1801ac506f2632fc7718157033"
+  },
+  "tools": {
+    "tlc_release": "1.7.4",
+    "tlc_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "python": "3.14.3 (main, Mar 24 2026, 22:50:36) [Clang 22.1.1 ]",
+    "python_runtime": "<python-install>/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14",
+    "java": "openjdk version \"17.0.6\" 2023-01-17\nOpenJDK Runtime Environment (ByteOpenJDK) (build 17.0.6+10)\nOpenJDK 64-Bit Server VM (ByteOpenJDK) (build 17.0.6+10, mixed mode, sharing)",
+    "graphviz": "dot - graphviz version 2.40.1 (20161225.0304)",
+    "runner_sha256": "caef8da475a02b1f964765fa510a678157410a30f039b84a9c099bb77d104e29",
+    "graph_converter_sha256": "31cb5b65bc4ed525218252cb2618f478cc45d17240fef51d9b7446441895ca03",
+    "graph_parser_sha256": "fb28f7df3f31f71bbb29467fbd195e25c68f2b15c88f7efa2ca6c61c5e88de59",
+    "pygraphviz": "2.0.4",
+    "graphviz_binding_sha256": "6e2960a04a405ee1d70982f82019d0e466eb5d093f21cdba72e703740fc1a346"
+  },
+  "command": [
+    "java",
+    "-Xmx1g",
+    "-XX:+UseParallelGC",
+    "-Djava.io.tmpdir=<formal-evidence>/implementation-rerun",
+    "-cp",
+    "<tool-cache>/tlc/1.7.4/tla2tools.jar",
+    "tlc2.TLC",
+    "-tool",
+    "-workers",
+    "1",
+    "-seed",
+    "1",
+    "-fp",
+    "0",
+    "-metadir",
+    "<formal-evidence>/implementation-rerun/states",
+    "-dump",
+    "dot,actionlabels",
+    "<formal-evidence>/implementation-rerun/states.dot",
+    "-config",
+    "<formal-evidence>/implementation-rerun/input/GroupPipeline.cfg",
+    "<formal-evidence>/implementation-rerun/input/GroupPipeline.tla"
+  ],
+  "result": {
+    "status": "pass",
+    "returncode": 0,
+    "timed_out": false,
+    "message_frames_complete": true,
+    "errors": [],
+    "violated_invariant": null,
+    "states_generated": 301,
+    "distinct_states": 125,
+    "states_left": 0
+  },
+  "graph": {
+    "nodes": 125,
+    "edges": 300,
+    "complete": true,
+    "text_and_mermaid": true,
+    "note": "Above 500 states only the full DOT and JSON are emitted. No projection."
+  },
+  "finished_at": "2026-12-17T14:36:09.075551+00:00"
+}
