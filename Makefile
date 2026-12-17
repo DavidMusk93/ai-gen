@@ -249,6 +249,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0028-private-tables-rejected.md \
        feedback/0029-shared-table-races.md \
        feedback/0030-shared-table-slots.md \
+       feedback/0031-duckdb-q3-aligned.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

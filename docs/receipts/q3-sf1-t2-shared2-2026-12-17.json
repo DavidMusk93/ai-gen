@@ -1,0 +1,53 @@
+{
+  "query": "q3",
+  "aigen": {
+    "arm": "kernel",
+    "median_ns": 93029764,
+    "samples_ns": [
+      83415625,
+      81540565,
+      100389721,
+      127350772,
+      164834306,
+      107297042,
+      99430640,
+      89392210,
+      83310722,
+      88296608,
+      93029764
+    ],
+    "reference_median_ns": null,
+    "groups": null,
+    "joined_rows": null,
+    "digest": null,
+    "mismatched_groups": 0,
+    "object_bytes": null
+  },
+  "duckdb": {
+    "median_ns": 246369480,
+    "samples_ns": [
+      217894953,
+      206130023,
+      246369480,
+      370169821,
+      540238528,
+      244819046,
+      290739398,
+      213848087,
+      311367093,
+      612951507,
+      230534216
+    ],
+    "threads": 2,
+    "memory_limit": "1GB"
+  },
+  "aigen_over_duckdb": 0.3776026316246639,
+  "mismatches": [],
+  "answer_checked_against_duckdb": false,
+  "boundary": [
+    "both sides exclude file parsing: parquet is loaded into duckdb tables and our side mmaps its columnar files before timing",
+    "our arm includes clearing the hash table each run; so does duckdb",
+    "our arm is the grid candidate shared2_slots with 2 slot-range owners; duckdb is run with threads=2, so both arms execute with the same parallelism",
+    "the kernel arm's exactness is checked against the plan oracle, not against duckdb: the grid compares every group and the top-10 answer is compared here only for the single-partition bench"
+  ]
+}

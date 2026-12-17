@@ -38,6 +38,16 @@ LIMIT 10
 """
 
 
+def candidate_workers(candidate):
+    """Slot-range owners for a grid candidate name (the number in the name)."""
+    if candidate is None:
+        return 1
+    for digits in ("2", "4"):
+        if digits in candidate:
+            return int(digits)
+    return 1
+
+
 def bench_once(binary, orders, lineitem, capacity, candidate=None):
     """One measured kernel pass, no internal repeats, so the pairing loop owns the
     repetitions.
@@ -131,7 +141,7 @@ def main():
                         help="duckdb threads; 1 aligns with the single-threaded "
                              "kernel, the default matches duckdb's own default")
     parser.add_argument("--memory-limit", default="1GB")
-    parser.add_argument("--kernel-candidate", default=None,
+    parser.add_argument("--kernel-candidate", default=None, metavar="NAME",
                         help="measure this grid candidate (for example "
                              "parallel2) instead of the single-partition bench")
     args = parser.parse_args()
@@ -173,6 +183,7 @@ def main():
     # reference and reports only a timing plus an exactness flag, so for it the
     # cross-engine key check is reported as skipped instead of faked.
     problems = []
+    workers = candidate_workers(args.kernel_candidate)
     answer_checked = args.kernel_candidate is None
     if answer_checked:
         ours_map = {}
@@ -222,8 +233,15 @@ def main():
             "both sides exclude file parsing: parquet is loaded into duckdb "
             "tables and our side mmaps its columnar files before timing",
             "our arm includes clearing the hash table each run; so does duckdb",
+            ("our arm is the grid candidate "
+             f"{args.kernel_candidate} with {workers} slot-range owners; duckdb is "
+             f"run with threads={args.threads}, so both arms execute with the same "
+             "parallelism") if args.kernel_candidate else
             "our arm is the generated kernel, single-threaded; duckdb is run "
             "with --threads so both arms execute with the same parallelism",
+            "the kernel arm's exactness is checked against the plan oracle, not "
+            "against duckdb: the grid compares every group and the top-10 answer "
+            "is compared here only for the single-partition bench",
         ],
     }
 
