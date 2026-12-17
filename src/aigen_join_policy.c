@@ -18,6 +18,12 @@
  * nothing at SF1 (28 MB, inside noise) -- feedback/0033. Below this table size the
  * measured answer is "do not bother", so the policy does not. */
 #define AIGEN_POLICY_COMPACT_MIN_TABLE_BYTES (48ull * 1024ull * 1024ull)
+/* An order-preserving slot (slot = key & mask) made the build 4-6x faster at SF1
+ * because the build input is sorted by key and the table is then walked in order
+ * (feedback/0045). It needs the table to hold every key without wrapping, so it is
+ * only chosen when the capacity has room for the groups with the usual margin. */
+#define AIGEN_POLICY_LOW_HASH_MIN_SLACK_NUM 14u
+#define AIGEN_POLICY_LOW_HASH_MIN_SLACK_DEN 10u
 /* Leave room for the OS: the harness may use at most half of what is free. */
 #define AIGEN_POLICY_MEMORY_SHARE 2u
 
@@ -96,6 +102,14 @@ int aigen_join_choose(const aigen_join_inputs *inputs,
       shift += 1;
     decision->slot_partition_shift = decision->partitions > 1 ? shift : 0;
   }
+  /* Order-preserving slot: only when the inputs are sorted by key *and* the table
+   * has room for every key, because slot = key & mask wraps and wrapping is what
+   * makes chains long. */
+  decision->low_hash = 0;
+  if (inputs->keys_sorted &&
+      (uint64_t)capacity * AIGEN_POLICY_LOW_HASH_MIN_SLACK_DEN >=
+          inputs->groups_estimate * AIGEN_POLICY_LOW_HASH_MIN_SLACK_NUM)
+    decision->low_hash = 1;
   decision->reason = decision->partitions > 1
                          ? "groups and slots justify slot-range owners"
                          : "one owner: the table is below the measured "
@@ -105,8 +119,9 @@ int aigen_join_choose(const aigen_join_inputs *inputs,
    * compact arm plus a cheaper reset. */
   if (decision->partitions > 1)
     snprintf(decision->candidate, sizeof decision->candidate,
-             "shared%u_slots%s_fused", decision->partitions,
-             decision->compact_sums ? "_compact" : "");
+             "shared%u_slots%s_fused%s", decision->partitions,
+             decision->compact_sums ? "_compact" : "",
+             decision->low_hash ? "_lowhash" : "");
   else
     snprintf(decision->candidate, sizeof decision->candidate, "single_slots");
   return 1;

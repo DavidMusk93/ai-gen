@@ -194,6 +194,9 @@ int main(int argc, char **argv) {
    * it is work we would have to pay for too. */
   if (getenv("AIGEN_RADIX_BUILD") != NULL)
     plan.radix_build = 1;
+  /* Slot = key & mask: sequential build when the build side is sorted by key. */
+  if (getenv("AIGEN_LOW_HASH") != NULL)
+    plan.low_hash = 1;
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
       AIGEN_OK) {
     fprintf(stderr, "plan: %s\n", err);

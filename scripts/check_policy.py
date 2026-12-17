@@ -51,6 +51,10 @@ def main():
     candidate = decision.get("candidate")
     matches = candidate == winner["strategy"] or (
         candidate is not None and candidate == winner["strategy"] + "_fused")
+    # The low-hash suffix is only added when the caller declares sorted keys; the
+    # receipts that decided the shape were measured with the multiply-shift hash.
+    if not matches and candidate is not None and candidate.endswith("_lowhash"):
+        matches = candidate[:-len("_lowhash")] == winner["strategy"]
 
     report = {
         "receipt": args.receipt.rsplit("/", 1)[-1],

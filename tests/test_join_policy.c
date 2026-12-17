@@ -140,6 +140,34 @@ int main(int argc, char **argv) {
                                   .cores = 2},
               "shared_slots_compact", 2, 2097152);
 
+  /* Sorted inputs with room to spare pick the order-preserving slot; unsorted
+   * inputs never do, because slot = key & mask would wrap and lengthen chains. */
+  {
+    aigen_join_decision decision;
+    aigen_join_inputs sorted = {.build_rows = 1500000,
+                                .probe_rows = 6001215,
+                                .groups_estimate = 1400000,
+                                .mem_available_bytes = 2 * gib,
+                                .aggregate_count = 1,
+                                .carried_count = 2,
+                                .cores = 4,
+                                .keys_sorted = 1};
+    aigen_join_inputs unsorted = sorted;
+    unsorted.keys_sorted = 0;
+    if (!aigen_join_choose(&sorted, &decision) || !decision.low_hash) {
+      printf("FAIL sorted-keys: expected low_hash\n");
+      failures += 1;
+    } else {
+      printf("case sorted-keys: %s\n", decision.candidate);
+    }
+    if (!aigen_join_choose(&unsorted, &decision) || decision.low_hash) {
+      printf("FAIL unsorted-keys: low_hash must stay off\n");
+      failures += 1;
+    } else {
+      printf("case unsorted-keys: %s\n", decision.candidate);
+    }
+  }
+
   /* Unknown inputs are not guessed: no groups, no cores, no decision. */
   {
     aigen_join_decision decision;
@@ -155,6 +183,6 @@ int main(int argc, char **argv) {
     printf("ai-gen join policy gates FAILED: %d case(s)\n", failures);
     return 1;
   }
-  printf("{\"status\":\"passed\",\"cases\":6}\n");
+  printf("{\"status\":\"passed\",\"cases\":8}\n");
   return 0;
 }

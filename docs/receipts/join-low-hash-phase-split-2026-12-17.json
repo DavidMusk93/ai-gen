@@ -1,0 +1,1 @@
+{"sf1_capacity_2097152":{"multiply_shift":{"build_ms":[144.97,183.38,117.52],"probe_ms":[169.85,196.86,91.06]},"low_hash":{"build_ms":[22.50,29.05,29.63],"probe_ms":[93.80,67.43,67.16]},"note":"bench phase split, repeats=3, mismatched_groups=0 in both; build 4-6x faster and probe faster too, because both inputs are clustered by the join key"}}

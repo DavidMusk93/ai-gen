@@ -625,6 +625,9 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   /* Epoch reset: the table starts stale, so every slot must be claimed by a
    * builder. A design that forgets to claim shows up as missing groups. */
   plan.epoch_slots = epoch;
+  /* Order-preserving slot: the build file is sorted by key, so slot = key & mask
+   * makes the build walk the table in order. Exactness must not depend on it. */
+  plan.low_hash = getenv("AIGEN_GATE_LOW_HASH") != NULL;
   stride = aigen_join_sums_stride(&plan);
   {
     uint32_t size = capacity / workers;

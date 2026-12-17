@@ -32,6 +32,9 @@ typedef struct {
   /* Bytes a harness needs per group beyond the table: row buffers, passenger
    * columns, the harness's own dense copy for exactness checks. */
   uint64_t harness_bytes_per_group;
+  /* Set when the build (and probe) inputs are clustered by the join key: then the
+   * order-preserving slot makes both phases walk the table in order. */
+  int keys_sorted;
 } aigen_join_inputs;
 
 typedef struct {
@@ -40,6 +43,8 @@ typedef struct {
   uint32_t table_capacity; /* slots, a power of two */
   uint32_t compact_sums;   /* stride = aggregate_count when set */
   uint32_t slot_partition_shift;
+  /* 1 when the decision uses slot = key & mask (keys_sorted and room to spare). */
+  uint32_t low_hash;
   uint64_t table_bytes;
   /* Why this shape: short, stable strings so a receipt can be compared. */
   const char *reason;

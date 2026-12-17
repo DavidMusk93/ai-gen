@@ -303,7 +303,7 @@ static LLVMValueRef emit_slot_for(JoinGen *g, LLVMValueRef key) {
   uint64_t log2_capacity = 0;
   while ((1ull << log2_capacity) < capacity)
     log2_capacity += 1;
-  if (log2_capacity >= 32)
+  if (log2_capacity >= 32 || g->plan->low_hash)
     return LLVMBuildAnd(g->builder, key, c_i64(g, (int64_t)mask), "slot0");
   {
     LLVMValueRef mixed =

@@ -146,6 +146,8 @@ test-lane: check-env test build/aigen_bench build/aigen_autobench \
            build/aigen_join_bench build/test_join_kernel build/test_join_policy
 	./build/test_join_policy
 	./build/test_join_kernel
+	@# The order-preserving slot must be exact too: it changes where every key lives.
+	AIGEN_GATE_LOW_HASH=1 ./build/test_join_kernel
 	@echo "lane binaries built: aigen_bench aigen_autobench aigen_join_bench"
 
 # Fil-C gates every translation unit that does not link LLVM: the dataset
@@ -284,6 +286,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0042-radix-order-rejected.md \
        feedback/0043-bucketed-build.md \
        feedback/0044-radix-build-closed.md \
+       feedback/0045-order-preserving-slot.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

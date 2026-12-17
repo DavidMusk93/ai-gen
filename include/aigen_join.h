@@ -99,6 +99,12 @@ typedef struct {
    * rather than a runtime NULL check because a load through a null base cannot be
    * made safe by a select. */
   int radix_build;
+  /* Hash choice. 0: multiply-shift (spreads keys over the table). 1: low bits of the
+   * key (slot = key & mask). The second is not a hash at all: it is sequential when
+   * the build side is sorted by key, which is how a sorted input makes the build
+   * walk the table in order instead of jumping. The cost is the probe's
+   * distribution, so both phases have to be measured. */
+  int low_hash;
   /* Emit a prefetch of the next probe row's slot before the current row's chain:
    * the cost split says probe latency dominates, and the next slot is known one
    * iteration early. */
