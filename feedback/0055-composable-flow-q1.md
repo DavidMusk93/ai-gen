@@ -130,6 +130,10 @@ workspace prefixes while retaining those identities.
 6. An unquiet flow receipt produces an unresolved auto-plan with no ranking.
    Every grid candidate must retain exact protocol and zero mapping growth;
    malformed or incomplete evidence is rejected before decision-making.
+7. The first GitHub run failed before native lane checks: Ubuntu22.04 supplied
+   Python3.10, whereas the published DuckDB2.0.1 metadata requires Python3.11
+   or newer. CI now selects Python3.11 explicitly, matching the physical-host
+   environment and preserving the measured engine version.
 
 Authoritative raw files are under `docs/receipts/flow-q1-2026-12-17/`: final
 `flow-grid-sf1-r2.json`/`flow-grid-sf2-r2.json`, their `flow-plan-*-r2.json`,
