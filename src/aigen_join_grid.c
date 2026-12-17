@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 15
+#define GRID_CANDIDATES 17
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -38,6 +38,7 @@ typedef struct {
   int compact_sums;   /* pack the plan's aggregates into the probe stride */
   int depth_one;      /* diagnostic: no chain walk, results wrong by construction */
   int predicate_range; /* S7: skip the rows the probe predicate provably rejects */
+  int epoch_reset;     /* clear the table with an epoch counter, not a memset */
   /* (no "skip the predicate" diagnostic: it measured 93.05 ms against 57.47 ms
    * because dropping the predicate also doubles the table probes, so the number
    * cannot isolate the predicate's cost -- feedback/0037.) */
@@ -62,6 +63,8 @@ typedef struct {
   int32_t *carried;
   size_t tables;
   uint32_t sums_stride;
+  uint32_t *epochs;
+  int64_t epoch;
   int64_t range_start;
   int monotone;
   uint32_t per_table_capacity;
@@ -272,6 +275,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.no_probe_partition = candidate->spec.phases_split;
     plan.compact_sums = candidate->spec.compact_sums ? plan.aggregate_count : 0;
     plan.probe_depth_one = candidate->spec.depth_one;
+    plan.epoch_slots = candidate->spec.epoch_reset;
 
   candidate->range_start = 0;
   if (candidate->spec.predicate_range) {
@@ -356,6 +360,10 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     candidate->sums = calloc((size_t)capacity * tables * candidate->sums_stride,
                              sizeof *candidate->sums);
     candidate->counts = calloc((size_t)capacity * tables, sizeof *candidate->counts);
+    if (candidate->spec.epoch_reset) {
+      candidate->epochs = calloc((size_t)capacity * tables, sizeof *candidate->epochs);
+      candidate->epoch = 1;
+    }
     candidate->carried = calloc((size_t)capacity * tables * AIGEN_JOIN_MAX_CARRIED,
                                 sizeof *candidate->carried);
   }
@@ -430,6 +438,10 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
         const size_t offset =
             candidate->spec.phases_split ? 0 : (size_t)partition * per;
         io->keys = candidate->keys + offset;
+      if (candidate->spec.epoch_reset) {
+        io->epochs = candidate->epochs + offset;
+        io->epoch = candidate->epoch;
+      }
         io->sums = candidate->sums + offset * candidate->sums_stride;
         io->counts = candidate->counts + offset;
         io->carried = candidate->carried + offset * AIGEN_JOIN_MAX_CARRIED;
@@ -465,8 +477,13 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
       for (table = 0; table < candidate->tables; ++table) {
         const size_t base = table * (size_t)candidate->per_table_capacity;
         for (index = 0; index < candidate->per_table_capacity; ++index) {
-          if (candidate->keys[base + index] == 0)
+          if (candidate->spec.epoch_reset) {
+            if (candidate->epochs[base + index] !=
+                (uint32_t)candidate->epoch)
+              continue;
+          } else if (candidate->keys[base + index] == 0) {
             continue;
+          }
           mine[mine_count].key = (int32_t)candidate->keys[base + index];
           mine[mine_count].count = candidate->counts[base + index];
           memcpy(mine[mine_count].sums,
@@ -544,21 +561,23 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0},
-      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0},
-      {"shared2_slots", 0, 0, 2, 1, 0, 0, 1, 0, 1, 0, 0, 0},
-      {"shared2_slots_compact", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0},
-      {"shared2_slots_range", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 1},
-      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0, 0, 0, 0, 0},
-      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1, 0, 0, 0, 0},
-      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0},
-      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0},
-      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1},
-      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0},
-      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0},
+      {"shared2_slots", 0, 0, 2, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0},
+      {"shared2_slots_compact", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0},
+      {"shared2_slots_epoch", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1},
+      {"shared2_slots_range", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0},
+      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0},
+      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0},
+      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1},
+      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0},
+      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0},
+      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;
@@ -638,6 +657,17 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
           !candidate->spec.depth_one)
         continue;
       started = now_ns();
+      if (candidate->spec.epoch_reset) {
+        /* The point of the arm: clearing the table costs one increment instead of
+         * capacity*stride bytes inside the timed region. */
+        const uint32_t partitions = candidate->spec.partitions > 0
+                                        ? candidate->spec.partitions
+                                        : 1;
+        uint32_t partition;
+        candidate->epoch += 1;
+        for (partition = 0; partition < partitions; ++partition)
+          candidate->io[partition].epoch = candidate->epoch;
+      }
       memset(candidate->keys, 0, (size_t)capacity * sizeof *candidate->keys);
       memset(candidate->counts, 0, (size_t)capacity * sizeof *candidate->counts);
       /* Reset with the candidate's own stride: the allocation is

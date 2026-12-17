@@ -217,6 +217,52 @@ static LLVMValueRef emit_expression(JoinGen *g, const aigen_expr *expr,
   return NULL;
 }
 
+/* A slot is empty when its epoch is stale (epoch mode) or when its key is zero
+ * (the default mode). One place decides, so the build, the probe and the count
+ * phase cannot disagree about what "empty" means. */
+static LLVMValueRef emit_slot_empty(JoinGen *g, LLVMValueRef slot) {
+  if (g->plan->epoch_slots) {
+    LLVMValueRef epochs = pointer_slot(g, offsetof(aigen_join_io, epochs), 0);
+    LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+        g->builder, t_i32(g), typed(g, epochs, t_i32(g)), &slot, 1, "");
+    LLVMValueRef stored = LLVMBuildLoad2(g->builder, t_i32(g), pointer, "");
+    LLVMValueRef current = LLVMBuildTrunc(
+        g->builder,
+        LLVMBuildLoad2(g->builder, t_i64(g),
+                       typed(g, field(g, offsetof(aigen_join_io, epoch)),
+                             t_i64(g)),
+                       ""),
+        t_i32(g), "");
+    LLVMSetAlignment(stored, 4);
+    return LLVMBuildICmp(g->builder, LLVMIntNE, stored, current, "");
+  }
+  {
+    LLVMValueRef keys = pointer_slot(g, offsetof(aigen_join_io, keys), 0);
+    LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+        g->builder, t_i32(g), typed(g, keys, t_i32(g)), &slot, 1, "");
+    LLVMValueRef stored = LLVMBuildLoad2(g->builder, t_i32(g), pointer, "");
+    LLVMSetAlignment(stored, 4);
+    return LLVMBuildICmp(g->builder, LLVMIntEQ, stored, c_i32(g, 0), "");
+  }
+}
+
+/* Claim a slot: mark the epoch when epoch mode is on, and always write the key. */
+static void emit_claim_slot(JoinGen *g, LLVMValueRef slot) {
+  if (g->plan->epoch_slots) {
+    LLVMValueRef epochs = pointer_slot(g, offsetof(aigen_join_io, epochs), 0);
+    LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+        g->builder, t_i32(g), typed(g, epochs, t_i32(g)), &slot, 1, "");
+    LLVMValueRef current = LLVMBuildTrunc(
+        g->builder,
+        LLVMBuildLoad2(g->builder, t_i64(g),
+                       typed(g, field(g, offsetof(aigen_join_io, epoch)),
+                             t_i64(g)),
+                       ""),
+        t_i32(g), "");
+    LLVMSetAlignment(LLVMBuildStore(g->builder, current, pointer), 4);
+  }
+}
+
 /* The probe chain: slot = key & mask, walk forward while the slot is occupied by
  * a different key. On return the builder sits in a fresh block, and the caller
  * positions at `out_empty` or `out_occupied`; `out_slot` is the phi that holds
@@ -314,7 +360,7 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
                                                1, ""),
                          "entry");
   LLVMSetAlignment(entry, 4);
-  is_empty = LLVMBuildICmp(g->builder, LLVMIntEQ, entry, c_i32(g, 0), "");
+  is_empty = emit_slot_empty(g, slot);
   LLVMBuildCondBr(g->builder, is_empty, empty, check);
 
   LLVMPositionBuilderAtEnd(g->builder, check);
@@ -613,6 +659,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
       return NULL;
 
     LLVMPositionBuilderAtEnd(g.builder, build_empty);
+    emit_claim_slot(&g, slot);
     emit_store_key(&g, slot, key);
     if (plan->runtime_filter && plan->bloom_bits != 0)
       emit_bloom_set(&g, key);
@@ -1006,20 +1053,17 @@ count_groups:
     LLVMValueRef seen = LLVMBuildPhi(g.builder, t_i64(&g), "seen");
     LLVMValueRef more =
         LLVMBuildICmp(g.builder, LLVMIntULT, index, capacity_value, "");
-    LLVMValueRef keys;
     /* The only edge into count.rows is the probe header's exit. */
     LLVMBuildCondBr(g.builder, more, count_body, finish);
 
     LLVMPositionBuilderAtEnd(g.builder, count_body);
-    keys = pointer_slot(&g, offsetof(aigen_join_io, keys), 0);
     {
-      LLVMValueRef entry_value = LLVMBuildLoad2(
-          g.builder, t_i32(&g),
-          LLVMBuildInBoundsGEP2(g.builder, t_i32(&g), typed(&g, keys, t_i32(&g)),
-                                &index, 1, ""),
-          "");
-      LLVMValueRef nonzero =
-          LLVMBuildICmp(g.builder, LLVMIntNE, entry_value, c_i32(&g, 0), "");
+      /* Occupied is the negation of empty, so there is exactly one definition of
+       * "empty" shared by build, probe and this count. */
+      LLVMValueRef empty = emit_slot_empty(&g, index);
+      LLVMValueRef nonzero = LLVMBuildXor(
+          g.builder, empty,
+          LLVMConstInt(LLVMInt1TypeInContext(context), 1, 0), "");
       LLVMValueRef next_index = LLVMBuildAdd(g.builder, index, one, "");
       LLVMValueRef next_seen = LLVMBuildAdd(
           g.builder, seen, LLVMBuildZExt(g.builder, nonzero, t_i64(&g), ""), "");

@@ -69,6 +69,10 @@ typedef struct {
    * measures how much of the probe is the chain walk (and therefore how much a
    * wider probe vector could win); results are wrong by construction. */
   int probe_depth_one;
+  /* Epoch reset: a slot is empty when its epoch is stale, so the harness clears
+   * the table by incrementing a counter instead of writing capacity*stride bytes
+   * inside the timed region. Requires io->epochs. */
+  int epoch_slots;
   /* Probe rows per iteration: 1 is the scalar loop, 8 computes eight slots and
    * issues their prefetches before resolving any chain (S3 in
    * scripts/formal_join.py: every row exactly once, tails included). */
@@ -130,6 +134,12 @@ typedef struct {
   uint32_t *keys;
   double *sums;     /* capacity * aigen_join_sums_stride(plan) */
   uint64_t *counts; /* capacity */
+  /* Epoch reset: when `epochs` is non-NULL a slot is occupied iff
+   * epochs[slot] == epoch, so a round clears the table by incrementing `epoch`
+   * instead of writing capacity*stride bytes. keys[] then carries no empty
+   * sentinel meaning and must be read through the epoch test. */
+  uint32_t *epochs;
+  int64_t epoch;
   int32_t *carried; /* capacity * AIGEN_JOIN_MAX_CARRIED */
   uint64_t groups_seen; /* out */
 } aigen_join_io;

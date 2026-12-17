@@ -584,7 +584,8 @@ static int run_private(uint32_t capacity, uint32_t workers, int *exact,
  * then the read-only probes. Exactness with two and four owners proves that no
  * chain is written twice and that no probe searches the wrong range. */
 static int run_slots(uint32_t capacity, uint32_t workers, int compact,
-                     int *exact, int *groups_out, char *err, size_t errlen) {
+                     int epoch, int *exact, int *groups_out, char *err,
+                     size_t errlen) {
   uint32_t stride;
   const char *build_path = "build/test_join_kernel_build.aigen";
   const char *probe_path = "build/test_join_kernel_probe.aigen";
@@ -606,6 +607,7 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   double *sums = NULL;
   uint64_t *counts = NULL;
   int32_t *carried = NULL;
+  uint32_t *epochs = NULL;
   size_t mine_count = 0;
   size_t theirs_count = 0;
   size_t index;
@@ -620,6 +622,9 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   /* The compact layout is what the probe writes; the harness and the kernel must
    * agree on the stride or every aggregate lands in the wrong slot. */
   plan.compact_sums = compact ? plan.aggregate_count : 0;
+  /* Epoch reset: the table starts stale, so every slot must be claimed by a
+   * builder. A design that forgets to claim shows up as missing groups. */
+  plan.epoch_slots = epoch;
   stride = aigen_join_sums_stride(&plan);
   {
     uint32_t size = capacity / workers;
@@ -640,6 +645,7 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   mine = calloc(capacity, sizeof *mine);
   theirs = calloc(capacity, sizeof *theirs);
   keys = calloc(capacity, sizeof *keys);
+  epochs = calloc(capacity, sizeof *epochs);
   sums = calloc((size_t)capacity * stride, sizeof *sums);
   counts = calloc(capacity, sizeof *counts);
   carried = calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *carried);
@@ -707,6 +713,8 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
                                             : io.row_begin + per;
         }
         io.keys = keys;
+        io.epochs = epochs;
+        io.epoch = 1;
         io.sums = sums;
         io.counts = counts;
         io.carried = carried;
@@ -728,7 +736,7 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   }
 
   for (index = 0; index < capacity; ++index) {
-    if (keys[index] == 0)
+    if (epoch ? epochs[index] != 1 : keys[index] == 0)
       continue;
     mine[mine_count].key = (int32_t)keys[index];
     mine[mine_count].count = counts[index];
@@ -785,6 +793,7 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   free(mine);
   free(theirs);
   free(keys);
+  free(epochs);
   free(sums);
   free(counts);
   free(carried);
@@ -878,18 +887,23 @@ int main(void) {
     uint32_t owners;
     for (owners = 1; owners <= 4; owners *= 2) {
       int compact;
+      int epoch;
       for (compact = 0; compact <= 1; ++compact) {
-        alarm(30);
-        CHECK(run_slots(4096, owners, compact, &exact, &groups, err, sizeof err),
-              err);
-        alarm(0);
-        if (!exact) {
-          printf("FAIL slots owners=%u compact=%d: differs from reference\n",
-                 owners, compact);
-          failures += 1;
-        } else {
-          printf("case slots owners=%u compact=%d: %d groups exact\n", owners,
-                 compact, groups);
+        for (epoch = 0; epoch <= 1; ++epoch) {
+          alarm(30);
+          CHECK(run_slots(4096, owners, compact, epoch, &exact, &groups, err,
+                          sizeof err),
+                err);
+          alarm(0);
+          if (!exact) {
+            printf("FAIL slots owners=%u compact=%d epoch=%d: differs from "
+                   "reference\n",
+                   owners, compact, epoch);
+            failures += 1;
+          } else {
+            printf("case slots owners=%u compact=%d epoch=%d: %d groups exact\n",
+                   owners, compact, epoch, groups);
+          }
         }
       }
     }
