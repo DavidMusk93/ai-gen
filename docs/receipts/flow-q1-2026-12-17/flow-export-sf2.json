@@ -1,0 +1,30 @@
+{
+  "schema": "AIGFLOW1",
+  "rows": 11997996,
+  "encoded_bytes": 131978220,
+  "payload_bytes_per_row": 11,
+  "source_sha256": "fd549681e1d9ea971541d69463b276db8f79d7a19c24e97217fe755d28db15ee",
+  "encoded_sha256": "f08d1b87f663acc01c19e522cbfd2e83c465fa268516acdbaca1782e8540ba30",
+  "exact_reconstruction": true,
+  "ordering": "source Parquet, unchanged",
+  "storage": [
+    "shipdate:u16",
+    "quantity:u8",
+    "discount_percent:u8",
+    "price_cents:u32",
+    "tax_percent:u8",
+    "returnflag_index:u8",
+    "linestatus_index:u8"
+  ],
+  "domains": {
+    "returnflag": [
+      "A",
+      "N",
+      "R"
+    ],
+    "linestatus": [
+      "F",
+      "O"
+    ]
+  }
+}

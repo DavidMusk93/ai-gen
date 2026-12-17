@@ -1,0 +1,92 @@
+# Bounded composable flow IR
+
+`aigen_flow` emits row decoding, predicates, a typed unsigned expression DAG,
+fixed-domain grouping, multiple exact reductions and strict post-aggregation
+means through LLVM C and the existing jitkit lane. Query formulas live in
+declarative plans; `aigen_flow_codegen.c` has no query-specific branch.
+Q1, Q6 and a custom addition DAG exercise the same API. Existing APIs remain
+independent.
+
+```text
+[immutable AIGFLOW1 SoA] -> [actual ranges + overflow admission]
+                                         |
+                              [declarative expression DAG]
+                                         |
+                             [LLVM C -> jitkit native lane]
+                                         |
+                      [decode/filter/group/sums in one row loop]
+                                         |
+                       [strict means after complete input]
+```
+
+The API has24 topologically ordered CONST/COLUMN/ADD/SUB/MUL nodes, eight sums,
+eight groups, two mixed-radix group columns, eight predicates and four means.
+Unsigned subtraction requires nonnegative interval bounds; arithmetic and
+whole-input reductions must fit u64. The loader scans immutable real input
+ranges before admission. Callers constructing in-memory data must call
+`aigen_flow_measure` and retain the admitted data/plan unchanged while the lane
+is used. The scheduler supplies complete2048-row batches including partial
+tails. All hot row arithmetic is IR; Python exports and measures only.
+
+The AIGFLOW1 little-endian header is128 bytes, encoded by `<8sIIQ8Q40x>`:
+magic, version1, seven columns, row count, eight offsets (the last zero), and
+40 reserved zero bytes. Each column starts at a canonical64-byte offset;
+the loader requires exact file size, domains, zero reserved bytes and a
+little-endian host, and owns a64-byte-aligned allocation. The exporter rejects
+NULL, unknown flags and lossy decimal reconstruction and preserves source order.
+
+| Column        | Encoding       | Domain       |
+| ------------- | -------------- | ------------ |
+| shipdate      | u16 epoch days | 0–65535      |
+| quantity      | u8             | 0–255        |
+| discount      | u8 percent     | 0–100        |
+| extendedprice | u32 cents      | 0–4294967295 |
+| tax           | u8 percent     | 0–100        |
+| returnflag    | u8 index       | A/N/R→0/1/2  |
+| linestatus    | u8 index       | F/O→0/1      |
+
+The payload is11 bytes per row. Q1 selects shipdate≤10471 (1998-09-02), groups
+by `returnflag*2+linestatus`, and returns six integer reductions: quantity,
+base price, discounted price, charge, discount and count. Their scales are
+1,100,10000,1000000,100,1. Three means use quantity, base price and discount
+sums/count. C and generated IR use the same strict two-division f64 ordering;
+empty groups have zero means and are absent from the SQL result. DuckDB emits
+DOUBLE averages; the external comparator checks exact integer sums/counts
+and predeclares relative/absolute AVG bounds of1e-12, recording observed deltas.
+
+Direct indexing and masked per-group PHIs differ only in accumulator strategy.
+Both use native targeting, the same plans, source order, predicates, expressions
+and scheduling. The grid records21 alternating pairs with one live lane per
+visit. It records compile, complete C startup, preparation, oracle and input
+load wall times separately from execution. User-region perf uses enabled/running
+deltas and rejects multiplexed counters. Grid candidates never choose themselves;
+`auto_plan.py` owns the1% margin and relMAD≤10% decision. An unquiet host yields
+an unresolved plan. Rejected candidates retain their samples and object identity.
+
+```sh
+make LLVM_ROOT=/usr/lib/llvm-14 test-lane
+make LLVM_ROOT=/usr/lib/llvm-14 release-flow ZIG=zig
+python3 scripts/export_flow.py --source .tmp/li_sf1.parquet \
+  --out .tmp/li_sf1.flow --receipt .tmp/flow/export-sf1.json
+python3 scripts/bench_flow.py --input .tmp/li_sf1.flow --query q1 \
+  --rounds 21 --core 16 --out .tmp/flow/grid-sf1.json
+python3 scripts/auto_plan.py --receipt .tmp/flow/grid-sf1.json \
+  --out .tmp/flow/plan-sf1.json
+python3 scripts/compare_flow.py --input .tmp/li_sf1.flow \
+  --parquet .tmp/li_sf1.parquet --plan .tmp/flow/plan-sf1.json \
+  --rounds 11 --core 16 --out .tmp/flow/compare-sf1.json
+```
+
+The comparison runs complete in-memory DuckDB Q1 with exact DECIMAL price,
+discount and tax, threads1 on the same core. Parsing, loading, compilation,
+oracle and warmup are excluded from both execution timings. DuckDB SQL dispatch
+and fetch remain included. RAPL package/DRAM domains are separate observations
+including background, idle and ai-gen IPC; they are neither task-only energy
+nor additive totals. Quiet and stability gates apply independently to energy.
+
+The finite [group model](models/group-pipeline/README.md) precedes implementation.
+DropTail and AliasStride mutants fail the intended invariants. Kernel tests
+replay selected tails at2049/4097 and mutate the named actual LLVM group-stride
+operand before compilation. Model/source alignment is a separate acceptance
+gate, not an unbounded proof of generated code. Pure C, Fil-C, Zig, ASAN/UBSAN,
+lane, existing join/policy and external tooling gates cover the implementation.

@@ -24,6 +24,11 @@ jobs:
       - name: Plan and oracle gates (no LLVM needed)
         run: make test
 
+      - name: Exact flow export and decision tooling
+        run: |
+          python3 -m pip install duckdb==2.0.1 pyarrow
+          make test-flow-tools
+
       - name: Build the harness against the jitkit lane
         run: |
           git clone --depth 1 https://github.com/DavidMusk93/jitkit.git ../jitkit

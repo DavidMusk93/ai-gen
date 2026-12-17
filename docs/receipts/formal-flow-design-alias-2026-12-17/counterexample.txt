@@ -1,0 +1,55 @@
+TLC safety counterexample (BFS, one worker):
+
+[1] Initial predicate
+/\ direct = ( 0 :> <<0, 0>> @@
+  1 :> <<0, 0>> @@
+  2 :> <<0, 0>> @@
+  3 :> <<0, 0>> @@
+  4 :> <<0, 0>> @@
+  5 :> <<0, 0>> )
+/\ directPos = 0
+/\ masked = ( 0 :> <<0, 0>> @@
+  1 :> <<0, 0>> @@
+  2 :> <<0, 0>> @@
+  3 :> <<0, 0>> @@
+  4 :> <<0, 0>> @@
+  5 :> <<0, 0>> )
+/\ maskedPos = 0
+
+    |
+    | DirectBatch line 29, col 16 to line 33, col 36 of module GroupPipeline
+    v
+[2] DirectBatch line 29, col 16 to line 33, col 36 of module GroupPipeline
+/\ direct = ( 0 :> <<1, 1>> @@
+  1 :> <<2, 1>> @@
+  2 :> <<0, 0>> @@
+  3 :> <<0, 0>> @@
+  4 :> <<0, 0>> @@
+  5 :> <<0, 0>> )
+/\ directPos = 2
+/\ masked = ( 0 :> <<0, 0>> @@
+  1 :> <<0, 0>> @@
+  2 :> <<0, 0>> @@
+  3 :> <<0, 0>> @@
+  4 :> <<0, 0>> @@
+  5 :> <<0, 0>> )
+/\ maskedPos = 0
+
+    |
+    | DirectBatch line 29, col 16 to line 33, col 36 of module GroupPipeline
+    v
+[3] DirectBatch line 29, col 16 to line 33, col 36 of module GroupPipeline
+/\ direct = ( 0 :> <<1, 1>> @@
+  1 :> <<5, 2>> @@
+  2 :> <<4, 1>> @@
+  3 :> <<0, 0>> @@
+  4 :> <<0, 0>> @@
+  5 :> <<0, 0>> )
+/\ directPos = 4
+/\ masked = ( 0 :> <<0, 0>> @@
+  1 :> <<0, 0>> @@
+  2 :> <<0, 0>> @@
+  3 :> <<0, 0>> @@
+  4 :> <<0, 0>> @@
+  5 :> <<0, 0>> )
+/\ maskedPos = 0

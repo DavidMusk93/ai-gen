@@ -10,6 +10,7 @@ Current timing authority: 0052 corrects the shared-table clear protocol and
 withdraws affected historical fused-clear claims. 0053 records correct-protocol
 one-percent optimization rounds and fresh DuckDB 2.0.1 comparisons. 0054 adds
 the independent complete Q6 encoded pipeline, native target and package energy.
+0055 adds bounded composable flow IR and complete Q1 physical-host evidence.
 
 ```text
 ---
@@ -53,3 +54,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0052](0052-timed-clear-protocol.md)              | Correct the timed clear barrier and withdraw affected claims      | done   |
 | [0053](0053-count-entry-late-stage.md)            | Count entry gains and corrected DuckDB 2.0.1 comparisons          | done   |
 | [0054](0054-q6-encoded-pipeline.md)               | Q6 encoded fusion, native target and paired package energy        | done   |
+| [0055](0055-composable-flow-q1.md)                | Composable flow IR and complete Q1 physical-host evidence         | done   |
