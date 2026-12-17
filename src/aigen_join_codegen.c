@@ -290,8 +290,16 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
   LLVMValueRef steps;
   LLVMValueRef entry;
   LLVMValueRef is_empty;
+  LLVMValueRef partition_base = NULL;
 
   first_slot = emit_slot_for(g, key);
+  /* S6: a slot-partitioned table confines the chain to the partition that owns
+   * the key's first slot, so two builders never write the same chain. */
+  if (g->plan->slot_partition_shift > 0) {
+    const uint64_t size = (uint64_t)1 << g->plan->slot_partition_shift;
+    partition_base = LLVMBuildAnd(g->builder, first_slot,
+                                  c_i64(g, -(int64_t)size), "chain.base");
+  }
   LLVMBuildBr(g->builder, probe);
 
   LLVMPositionBuilderAtEnd(g->builder, probe);
@@ -319,15 +327,29 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
 
   LLVMPositionBuilderAtEnd(g->builder, advance);
   {
-    LLVMValueRef next_slot = LLVMBuildAnd(
-        g->builder, LLVMBuildAdd(g->builder, slot, c_i64(g, 1), ""),
-        c_i64(g, (int64_t)mask), "");
+    LLVMValueRef next_slot;
+    if (g->plan->slot_partition_shift > 0) {
+      const uint64_t size = (uint64_t)1 << g->plan->slot_partition_shift;
+      next_slot = LLVMBuildOr(
+          g->builder, partition_base,
+          LLVMBuildAnd(g->builder,
+                       LLVMBuildAdd(g->builder, slot, c_i64(g, 1), ""),
+                       c_i64(g, (int64_t)(size - 1)), ""),
+          "");
+    } else {
+      next_slot = LLVMBuildAnd(
+          g->builder, LLVMBuildAdd(g->builder, slot, c_i64(g, 1), ""),
+          c_i64(g, (int64_t)mask), "");
+    }
     LLVMValueRef next_steps =
         LLVMBuildAdd(g->builder, steps, c_i64(g, 1), "steps.next");
     LLVMBasicBlockRef exhausted =
         LLVMAppendBasicBlockInContext(g->context, g->function, "probe.full");
+    const uint64_t bound = g->plan->slot_partition_shift > 0
+                               ? ((uint64_t)1 << g->plan->slot_partition_shift)
+                               : mask + 1;
     LLVMValueRef overflow = LLVMBuildICmp(
-        g->builder, LLVMIntUGE, next_steps, c_i64(g, (int64_t)(mask + 1)), "");
+        g->builder, LLVMIntUGE, next_steps, c_i64(g, (int64_t)bound), "");
     LLVMValueRef zero_steps = c_i64(g, 0);
     LLVMBuildCondBr(g->builder, overflow, exhausted, probe);
     LLVMPositionBuilderAtEnd(g->builder, exhausted);
@@ -550,7 +572,24 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, build_key), 0),
                      build_index, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, build_key_value, t_i64(&g), "");
-    if (plan->partition_count > 1 && !plan->no_key_partition) {
+    if (plan->partition_count > 1 && plan->slot_partition_shift > 0) {
+      /* S6: a builder owns the slot range that its keys hash into, so the guard
+       * is on the first slot, not on the key's low bits. */
+      LLVMValueRef index = LLVMBuildLoad2(
+          g.builder, t_i64(&g),
+          typed(&g, field(&g, offsetof(aigen_join_io, partition_index)),
+                t_i64(&g)),
+          "partition");
+      LLVMValueRef owner = LLVMBuildLShr(
+          g.builder, emit_slot_for(&g, key),
+          c_i64(&g, (int64_t)plan->slot_partition_shift), "slot.owner");
+      LLVMValueRef mine =
+          LLVMBuildICmp(g.builder, LLVMIntEQ, owner, index, "build.mine");
+      LLVMBasicBlockRef proceed =
+          LLVMAppendBasicBlockInContext(context, g.function, "build.owned");
+      LLVMBuildCondBr(g.builder, mine, proceed, build_next);
+      LLVMPositionBuilderAtEnd(g.builder, proceed);
+    } else if (plan->partition_count > 1 && !plan->no_key_partition) {
       /* Partition p owns the keys whose low bits equal p; other rows belong to
        * another instance's table and must not be inserted here. */
       LLVMValueRef mask = c_i64(&g, (int64_t)(plan->partition_count - 1));

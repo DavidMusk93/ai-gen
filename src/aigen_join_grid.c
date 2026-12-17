@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 8
+#define GRID_CANDIDATES 10
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -34,6 +34,7 @@ typedef struct {
   int private_tables; /* one full table per worker, merged afterwards */
   int phases_split;   /* one shared table, build and probe as separate phases */
   int serial_only;    /* shared-table build races: exact only with one builder */
+  int slot_partition; /* S6: contiguous slot ranges, probing confined to one */
 } GridSpec;
 
 /* One worker per partition: the kernel reads its partition index from the io it
@@ -224,6 +225,22 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.partition_count = partitions;
     plan.no_key_partition = candidate->spec.private_tables;
     plan.no_probe_partition = candidate->spec.phases_split;
+    plan.slot_partition_shift = 0;
+    if (candidate->spec.slot_partition) {
+      /* The table splits into contiguous slot ranges of capacity/partitions,
+       * which must be a power of two for the wrap-around to stay inside one. */
+      uint32_t size = capacity / partitions;
+      uint32_t shift = 0;
+      if (size == 0 || (size & (size - 1)) != 0) {
+        snprintf(candidate->rejection, sizeof candidate->rejection,
+                 "capacity %u over %u partitions is not a power-of-two slot range",
+                 capacity, partitions);
+        return 0;
+      }
+      while ((1u << shift) < size)
+        shift += 1;
+      plan.slot_partition_shift = shift;
+    }
     if (getenv("JOIN_DEBUG") != NULL)
       fprintf(stderr, "prepare %s: partitions=%u plan.capacity=%u per=%u\n",
               candidate->spec.name, partitions, plan.table_capacity,
@@ -457,14 +474,16 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0},
-      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0},
-      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1},
-      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0},
-      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0},
-      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1},
-      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0},
+      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0},
+      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0, 0},
+      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1, 0},
+      {"shared2_slots", 0, 0, 2, 1, 0, 0, 1, 0, 1},
+      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0, 0},
+      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0, 0},
+      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1, 0},
+      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1},
+      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;

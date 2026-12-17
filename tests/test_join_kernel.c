@@ -578,6 +578,217 @@ static int run_private(uint32_t capacity, uint32_t workers, int *exact,
   return 1;
 }
 
+
+/* S6: one shared table split into contiguous slot ranges, one owner each, with
+ * probing confined to the key's own range. Builds run first (the phase barrier),
+ * then the read-only probes. Exactness with two and four owners proves that no
+ * chain is written twice and that no probe searches the wrong range. */
+static int run_slots(uint32_t capacity, uint32_t workers, int *exact,
+                     int *groups_out, char *err, size_t errlen) {
+  const char *build_path = "build/test_join_kernel_build.aigen";
+  const char *probe_path = "build/test_join_kernel_probe.aigen";
+  aigen_dataset build;
+  aigen_dataset probe;
+  aigen_join_plan plan;
+  aigen_join_layout layout;
+  aigen_join_group *reference = NULL;
+  aigen_join_group *mine = NULL;
+  aigen_join_group *theirs = NULL;
+  aigen_join_stats stats;
+  jitkit_config config;
+  jitkit_engine *engine = NULL;
+  LLVMContextRef context;
+  LLVMModuleRef module;
+  const char *problem = NULL;
+  void *entry = NULL;
+  uint32_t *keys = NULL;
+  double *sums = NULL;
+  uint64_t *counts = NULL;
+  int32_t *carried = NULL;
+  size_t mine_count = 0;
+  size_t theirs_count = 0;
+  size_t index;
+  uint32_t worker;
+  int mismatches = 0;
+
+  *exact = 0;
+  *groups_out = 0;
+  plan = plan_for(capacity, workers);
+  plan.no_key_partition = 0;
+  plan.no_probe_partition = 1;
+  {
+    uint32_t size = capacity / workers;
+    uint32_t shift = 0;
+    while ((1u << shift) < size)
+      shift += 1;
+    plan.slot_partition_shift = shift;
+  }
+
+  if (aigen_dataset_open(build_path, &build, err, errlen) != AIGEN_OK ||
+      aigen_dataset_open(probe_path, &probe, err, errlen) != AIGEN_OK)
+    return 0;
+  if (aigen_join_validate(&plan, &build, &probe, &layout, err, errlen) !=
+      AIGEN_OK)
+    return 0;
+
+  reference = calloc(capacity, sizeof *reference);
+  mine = calloc(capacity, sizeof *mine);
+  theirs = calloc(capacity, sizeof *theirs);
+  keys = calloc(capacity, sizeof *keys);
+  sums = calloc((size_t)capacity * AIGEN_JOIN_MAX_AGGS, sizeof *sums);
+  counts = calloc(capacity, sizeof *counts);
+  carried = calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *carried);
+  if (reference == NULL || mine == NULL || theirs == NULL || keys == NULL ||
+      sums == NULL || counts == NULL || carried == NULL)
+    return 0;
+
+  {
+    aigen_join_plan oracle = plan;
+    oracle.partition_count = 1;
+    oracle.no_key_partition = 0;
+    oracle.no_probe_partition = 0;
+    oracle.slot_partition_shift = 0;
+    if (aigen_join_reference(&oracle, &build, &probe, reference, &stats, err,
+                             errlen) != AIGEN_OK)
+      return 0;
+  }
+
+  memset(&config, 0, sizeof config);
+  config.max_object_bytes = 4u << 20;
+  config.opt_level = 3;
+  if (jitkit_create(&config, &engine, err, errlen) != JITKIT_OK)
+    return 0;
+  publish_runtime_symbols(engine, err, errlen);
+  context = LLVMContextCreate();
+  module = aigen_join_codegen_build(&plan, &layout, context, &problem);
+  if (module == NULL ||
+      jitkit_add_module(engine, module, err, errlen) != JITKIT_OK ||
+      jitkit_lookup(engine, "aigen_join_kernel", &entry, err, errlen) !=
+          JITKIT_OK) {
+    if (module != NULL)
+      LLVMDisposeModule(module);
+    LLVMContextDispose(context);
+    jitkit_destroy(engine, NULL, err, errlen);
+    return 0;
+  }
+  LLVMDisposeModule(module);
+  LLVMContextDispose(context);
+
+  /* Phase one: every worker's build. Phase two: every worker's probe. The split
+   * is the barrier; running it serially is the same contract as the grid's
+   * two-phase threading. */
+  {
+    int phase;
+    for (phase = 0; phase < 2; ++phase) {
+      for (worker = 0; worker < workers; ++worker) {
+        aigen_join_io io;
+        memset(&io, 0, sizeof io);
+        io.build_rows = (int64_t)build.rows;
+        io.probe_rows = (int64_t)probe.rows;
+        io.build_key = aigen_column_bytes(&build, layout.build_key);
+        io.probe_key = aigen_column_bytes(&probe, layout.probe_key);
+        io.table_capacity = capacity;
+        io.run_build = phase == 0;
+        io.run_probe = phase == 1;
+        io.partition_count = workers;
+        io.partition_index = worker;
+        /* Each worker probes its own row window (S4): without it every worker
+         * would probe the whole input and the aggregates would be added once per
+         * worker, which is exactly the doubling this case caught. */
+        {
+          const int64_t per = (int64_t)(probe.rows / workers);
+          io.row_begin = (int64_t)worker * per;
+          io.row_end = worker + 1 == workers ? (int64_t)probe.rows
+                                            : io.row_begin + per;
+        }
+        io.keys = keys;
+        io.sums = sums;
+        io.counts = counts;
+        io.carried = carried;
+        for (index = 0; index < layout.build_predicate_count; ++index)
+          io.build_predicate_columns[index] =
+              aigen_column_bytes(&build, layout.build_predicates[index]);
+        for (index = 0; index < layout.probe_predicate_count; ++index)
+          io.probe_predicate_columns[index] =
+              aigen_column_bytes(&probe, layout.probe_predicates[index]);
+        for (index = 0; index < layout.carried_count; ++index)
+          io.carried_columns[index] =
+              aigen_column_bytes(&build, layout.carried[index]);
+        for (index = 0; index < layout.probe_column_count; ++index)
+          io.probe_columns[index] =
+              aigen_column_bytes(&probe, layout.probe_columns[index]);
+        ((void (*)(aigen_join_io *))entry)(&io);
+      }
+    }
+  }
+
+  for (index = 0; index < capacity; ++index) {
+    if (keys[index] == 0)
+      continue;
+    mine[mine_count].key = (int32_t)keys[index];
+    mine[mine_count].count = counts[index];
+    memcpy(mine[mine_count].sums, &sums[index * AIGEN_JOIN_MAX_AGGS],
+           sizeof mine[mine_count].sums);
+    mine_count += 1;
+  }
+  for (index = 0; index < capacity; ++index)
+    if (reference[index].key != 0)
+      theirs[theirs_count++] = reference[index];
+  qsort(mine, mine_count, sizeof *mine, compare_window_keys);
+  qsort(theirs, theirs_count, sizeof *theirs, compare_window_keys);
+  if (getenv("AIGEN_SLOTS_DEBUG") != NULL)
+    printf("  slots debug: %zu groups vs %zu expected\n", mine_count,
+           theirs_count);
+  if (mine_count != theirs_count)
+    mismatches += 1;
+  {
+    size_t left = 0;
+    size_t right = 0;
+    while (left < mine_count && right < theirs_count) {
+      if (mine[left].key != theirs[right].key) {
+        if (getenv("AIGEN_SLOTS_DEBUG") != NULL && mismatches < 5)
+          printf("  key %d (count %llu) vs %d (count %llu)\n", mine[left].key,
+                 (unsigned long long)mine[left].count, theirs[right].key,
+                 (unsigned long long)theirs[right].count);
+        mismatches += 1;
+        left += 1;
+        right += 1;
+        continue;
+      }
+      {
+        const double expected = theirs[right].sums[0];
+        const double actual = mine[left].sums[0];
+        const double scale =
+            fabs(expected) > fabs(actual) ? fabs(expected) : fabs(actual);
+        if (mine[left].count != theirs[right].count ||
+            fabs(expected - actual) > 1e-9 * (scale > 0.0 ? scale : 1.0)) {
+          if (getenv("AIGEN_SLOTS_DEBUG") != NULL && mismatches < 5)
+            printf("  key %d: count %llu vs %llu, sum %.6f vs %.6f\n",
+                   mine[left].key, (unsigned long long)mine[left].count,
+                   (unsigned long long)theirs[right].count, actual, expected);
+          mismatches += 1;
+        }
+      }
+      left += 1;
+      right += 1;
+    }
+  }
+
+  *groups_out = (int)mine_count;
+  *exact = mismatches == 0;
+  free(reference);
+  free(mine);
+  free(theirs);
+  free(keys);
+  free(sums);
+  free(counts);
+  free(carried);
+  jitkit_destroy(engine, NULL, err, errlen);
+  aigen_dataset_close(&build);
+  aigen_dataset_close(&probe);
+  return 1;
+}
+
 int main(void) {
   char err[512] = {0};
   int exact = 0;
@@ -653,6 +864,22 @@ int main(void) {
         failures += 1;
       } else {
         printf("case private workers=%u: %d groups exact\n", workers, groups);
+      }
+    }
+  }
+
+  /* S6: one shared table, contiguous slot ranges, probing confined to a range. */
+  {
+    uint32_t owners;
+    for (owners = 1; owners <= 4; owners *= 2) {
+      alarm(30);
+      CHECK(run_slots(4096, owners, &exact, &groups, err, sizeof err), err);
+      alarm(0);
+      if (!exact) {
+        printf("FAIL slots owners=%u: differs from reference\n", owners);
+        failures += 1;
+      } else {
+        printf("case slots owners=%u: %d groups exact\n", owners, groups);
       }
     }
   }

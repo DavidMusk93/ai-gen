@@ -57,6 +57,10 @@ typedef struct {
   /* Probe side only: the probe scans every row of its window and looks keys up in
    * the one shared table, so it must not drop keys it did not build. */
   int no_probe_partition;
+  /* S6: split the table into `partition_count` contiguous slot ranges, each owned
+   * by one worker, and confine probing to the key's own range. Non-zero is
+   * log2(partition size). Builders then never write another worker's chain. */
+  uint32_t slot_partition_shift;
   /* Probe rows per iteration: 1 is the scalar loop, 8 computes eight slots and
    * issues their prefetches before resolving any chain (S3 in
    * scripts/formal_join.py: every row exactly once, tails included). */

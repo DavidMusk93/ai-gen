@@ -13,6 +13,9 @@ Semantics modelled (the kernel's, not an idealised one):
   * probe(key): hit, miss on an empty slot, or miss on exhausting the bound.
 
 Invariants
+  S6   a slot-partitioned table confines every chain to its owner's slot range:
+  the builder writes only its own range and the probe searches only that range, so
+  two builders never touch the same slot and every key stays reachable
   S5   a shared table is written by one worker per chain: partitioning the build
   by key does not partition the linear-probing chains it writes, so two builders
   can insert into the same chain and lose one of the two rows
@@ -173,6 +176,34 @@ def check_shared_build(capacity, writers, groups, probes):
     return violations
 
 
+def confined_chain(slot, capacity, size, steps):
+    """S6: linear probing that wraps inside the key's own slot range."""
+    base = (slot // size) * size
+    return [base + ((slot - base + step) % size) for step in range(steps)]
+
+
+def global_chain(slot, capacity, steps):
+    """Probing that wraps over the whole table: crosses owner boundaries."""
+    return [(slot + step) % capacity for step in range(steps)]
+
+
+def check_slot_partition(capacity, parts, keys, steps=8):
+    """S6: confined chains stay inside the owner's range; the global variant does not."""
+    size = capacity // parts
+    violations = []
+    crossed = 0
+    for key in keys:
+        slot = (key * 2654435761) % capacity
+        owner = slot // size
+        for cell in confined_chain(slot, capacity, size, steps):
+            if cell // size != owner:
+                violations.append(("S6", capacity, parts, key, cell))
+        for cell in global_chain(slot, capacity, steps):
+            if cell // size != owner:
+                crossed += 1
+    return violations, crossed
+
+
 def check_window(rows, lanes, guard=True):
     """S3: every real row visited exactly once, and no phantom row."""
     visited = batched_rows(rows, lanes, guard)
@@ -294,7 +325,24 @@ def main():
             shared_configs += 1
             shared_violations += len(violations)
     print(f"row-window configurations checked: {row_window_configs}")
+    slot_configs = 0
+    slot_violations = 0
+    slot_crossings = 0
+    for capacity in (16, 32, 64, 128):
+        for parts in (1, 2, 4):
+            if capacity % parts != 0:
+                continue
+            size = capacity // parts
+            if size & (size - 1):
+                continue
+            violations, crossed = check_slot_partition(capacity, parts,
+                                                      range(0, 64))
+            slot_configs += 1
+            slot_violations += len(violations)
+            slot_crossings += crossed
     print(f"shared-build configurations checked: {shared_configs}")
+    print(f"slot-partition configurations checked: {slot_configs}")
+    print(f"slot-partition crossings with a whole-table wrap: {slot_crossings}")
     print(f"shared-build chain conflicts: {shared_violations}")
     print(f"row-window head-start defects: {row_window_violations}")
     print(f"batched window violations: {window_violations}")
@@ -312,6 +360,12 @@ def main():
     if window_violations != 0:
         print("FAIL: S3 does not hold")
         return 1
+    if slot_violations != 0:
+        print("FAIL: S6 does not hold")
+        return 1
+    if slot_crossings == 0:
+        print("FAIL: the whole-table wrap was not detected as crossing")
+        return 1
     if shared_violations == 0:
         print("FAIL: the shared-build chain conflict was not detected")
         return 1
@@ -327,7 +381,7 @@ def main():
     if unbounded == 0 or unguarded == 0:
         print("FAIL: a mutated model was not caught; the checker proves nothing")
         return 1
-    print('{"status":"passed","invariants":["S1","S2","S2b","S3","S4","S5","L1"],'
+    print('{"status":"passed","invariants":["S1","S2","S2b","S3","S4","S5","S6","L1"],'
           '"consequence":"capacity must exceed the key count"}')
     return 0
 
