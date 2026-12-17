@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include <time.h>
+#include <unistd.h>
 
 #include "aigen_codegen.h"
 #include "aigen_kernel.h"
@@ -85,6 +86,55 @@ typedef struct {
   int eligible;
   char rejection[160];
 } Candidate;
+
+/* Host facts the receipt has to carry: a ratio measured on a machine whose
+ * resources changed mid-run is not a ratio. */
+typedef struct {
+  long cores;
+  uint64_t mem_available_bytes;
+  double load1;
+  char cpu_model[96];
+} HostFacts;
+
+static int read_host_facts(HostFacts *out) {
+  FILE *file;
+  memset(out, 0, sizeof *out);
+  out->cores = sysconf(_SC_NPROCESSORS_ONLN);
+  file = fopen("/proc/meminfo", "re");
+  if (file != NULL) {
+    char line[256];
+    while (fgets(line, sizeof line, file) != NULL)
+      if (sscanf(line, "MemAvailable: %lu kB", &out->mem_available_bytes) == 1) {
+        out->mem_available_bytes *= 1024;
+        break;
+      }
+    fclose(file);
+  }
+  file = fopen("/proc/loadavg", "re");
+  if (file != NULL) {
+    if (fscanf(file, "%lf", &out->load1) != 1)
+      out->load1 = 0.0;
+    fclose(file);
+  }
+  file = fopen("/proc/cpuinfo", "re");
+  if (file != NULL) {
+    char line[256];
+    while (fgets(line, sizeof line, file) != NULL)
+      if (strncmp(line, "model name", 10) == 0) {
+        const char *colon = strchr(line, ':');
+        if (colon != NULL)
+          snprintf(out->cpu_model, sizeof out->cpu_model, "%s", colon + 2);
+        break;
+      }
+    fclose(file);
+  }
+  {
+    const size_t length = strlen(out->cpu_model);
+    if (length > 0 && out->cpu_model[length - 1] == '\n')
+      out->cpu_model[length - 1] = '\0';
+  }
+  return out->cores > 0;
+}
 
 static uint64_t now_ns(void) {
   struct timespec value;
@@ -269,6 +319,8 @@ int main(int argc, char **argv) {
   const char *dataset_path = NULL;
   const char *receipt_path = NULL;
   uint32_t rounds = 9;
+  int declared_threads = 1;
+  int allow_busy = 0;
   const char *only_spec = NULL;
   double margin_percent = 3.0;
   double max_relative_mad = 0.10;
@@ -276,6 +328,11 @@ int main(int argc, char **argv) {
   Candidate candidates[MAX_CANDIDATES];
   size_t candidate_count = 0;
   int grid_truncated = 0;
+  char host_cpu_model[96] = {0};
+  long host_cores = 0;
+  uint64_t host_mem_available = 0;
+  uint64_t host_need_bytes = 0;
+  double host_load1 = 0.0;
   /* Measured (feedback/0002, 0003): branchless, unroll4 and masked_simd are
    * dominated on every plan. They stay selectable with --only, but the default
    * grid carries the survivors plus the newest candidate. */
@@ -299,6 +356,10 @@ int main(int argc, char **argv) {
       rounds = (uint32_t)atoi(argv[++index]);
     else if (strcmp(argv[index], "--margin") == 0 && index + 1 < (size_t)argc)
       margin_percent = atof(argv[++index]);
+    else if (strcmp(argv[index], "--threads") == 0 && index + 1 < (size_t)argc)
+      declared_threads = atoi(argv[++index]);
+    else if (strcmp(argv[index], "--allow-busy") == 0)
+      allow_busy = 1;
     else if (strcmp(argv[index], "--only") == 0 && index + 1 < (size_t)argc)
       only_spec = argv[++index];
     else if (strcmp(argv[index], "--max-mad") == 0 &&
@@ -326,6 +387,60 @@ int main(int argc, char **argv) {
   if (aigen_dataset_open(dataset_path, &dataset, err, sizeof err) != AIGEN_OK) {
     fprintf(stderr, "dataset: %s\n", err);
     return 1;
+  }
+
+  /* Resource contract. The receipt is only a decision if the machine had what
+   * the run needed and was not already busy: three rounds of join numbers were
+   * wasted learning that a loaded host produces 2x spreads. */
+  {
+    HostFacts host;
+    uint64_t need_bytes = 0;
+    size_t column;
+    if (!read_host_facts(&host)) {
+      fprintf(stderr, "cannot read host facts (nproc/meminfo/loadavg)\n");
+      aigen_dataset_close(&dataset);
+      return 1;
+    }
+    for (column = 0; column < dataset.column_count; ++column)
+      need_bytes += dataset.columns[column].bytes;
+    need_bytes = need_bytes * 3 / 2; /* mapping plus per-candidate tables */
+    fprintf(stderr,
+            "autobench host: %ld cores, %.0f MB available, load1 %.2f, threads "
+            "declared %d, working set ~%.0f MB\n",
+            host.cores, (double)host.mem_available_bytes / (1024.0 * 1024.0),
+            host.load1, declared_threads,
+            (double)need_bytes / (1024.0 * 1024.0));
+    if (host.mem_available_bytes < need_bytes) {
+      fprintf(stderr,
+              "refusing to measure: %.0f MB available < %.0f MB needed; this is "
+              "the condition under which the join bench died in swap\n",
+              (double)host.mem_available_bytes / (1024.0 * 1024.0),
+              (double)need_bytes / (1024.0 * 1024.0));
+      aigen_dataset_close(&dataset);
+      return 2;
+    }
+    if (!allow_busy && host.load1 > 0.5 * (double)host.cores) {
+      fprintf(stderr,
+              "refusing to measure: load1 %.2f above half the %ld cores; pass "
+              "--allow-busy to record an explicitly unstable run\n",
+              host.load1, host.cores);
+      aigen_dataset_close(&dataset);
+      return 2;
+    }
+    if (declared_threads < 1 || declared_threads > host.cores) {
+      fprintf(stderr,
+              "declared threads %d outside 1..%ld; a receipt must state the "
+              "parallelism it used\n",
+              declared_threads, host.cores);
+      aigen_dataset_close(&dataset);
+      return 2;
+    }
+    /* Keep the facts for the receipt. */
+    snprintf(host_cpu_model, sizeof host_cpu_model, "%s", host.cpu_model);
+    host_cores = host.cores;
+    host_mem_available = host.mem_available_bytes;
+    host_load1 = host.load1;
+    host_need_bytes = need_bytes;
   }
 
   /* The candidate set is the full cross product of plan shape, strategy and
@@ -526,6 +641,14 @@ int main(int argc, char **argv) {
     return 1;
   }
   fprintf(receipt, "{\"schema\":1,\"tool\":\"aigen_autobench\",\n");
+  fprintf(receipt,
+          " \"host\":{\"cpu\":\"%s\",\"cores\":%ld,\"mem_available_bytes\":%llu,"
+          "\"load1\":%.2f,\"working_set_bytes\":%llu},\n",
+          host_cpu_model, host_cores, (unsigned long long)host_mem_available,
+          host_load1, (unsigned long long)host_need_bytes);
+  fprintf(receipt, " \"engine_config\":{\"threads\":%d,\"opt_levels\":\"2,3\","
+                   "\"runtime_filter\":false,\"prefetch_distance\":0},\n",
+          declared_threads);
   fprintf(receipt, " \"dataset\":\"%s\",\"rows\":%llu,\n", dataset_path,
           (unsigned long long)dataset.rows);
   fprintf(receipt,

@@ -52,17 +52,18 @@ FLAGS = "ANR"
 STATUSES = "FO"
 
 
-def run_bench(binary, dataset, repeats, opt_level, plan, strategy):
+def bench_once(binary, dataset, opt_level, plan, strategy):
+    """One run, one measured pass: the pairing loop owns the repetitions."""
     output = subprocess.run(
-        [binary, dataset, str(repeats), "--opt", str(opt_level),
-         "--plan", plan, "--strategy", strategy],
+        [binary, dataset, "1", "--opt", str(opt_level), "--plan", plan,
+         "--strategy", strategy],
         capture_output=True, text=True, check=False,
     )
     if output.returncode != 0:
         sys.stderr.write(output.stderr)
         raise SystemExit(f"aigen_bench exited {output.returncode}")
     line = [row for row in output.stdout.splitlines() if row.startswith("{")][0]
-    return json.loads(line), output.stderr
+    return json.loads(line)
 
 
 def run_duckdb(parquet, cutoff_days, repeats, threads=1):
@@ -153,18 +154,45 @@ def main():
     parser.add_argument("--threads", type=int, default=1)
     args = parser.parse_args()
 
-    bench, stderr = run_bench(args.bench, args.aigen, args.repeats, args.opt,
-                              args.plan, args.strategy)
+    # Paired rounds: alternate the two arms inside one loop. A single pair of
+    # medians from separate runs measured the same DuckDB query at 240 and 596 ms
+    # on this host, so unpaired numbers are not evidence.
+    con = duckdb.connect(":memory:")
+    con.execute(f"SET threads={args.threads}")
+    con.execute("SET memory_limit='1GB'")
+    con.execute("SET preserve_insertion_order=false")
+    con.execute(f"CREATE TABLE lineitem AS SELECT * FROM read_parquet('{args.parquet}')")
     if args.query == "q1_date":
-        duck_ns, duck_samples, duck_rows = run_duckdb_date(
-            args.parquet, args.repeats, args.threads
-        )
+        sql, params = Q1_DATE_SQL, [8766, 9131]
+    else:
+        sql, params = Q1_SQL, [args.cutoff_days]
+    con.execute(sql, params).fetchall()
+
+    ours = []
+    theirs = []
+    duck_rows = None
+    bench_last = None
+    for round_index in range(args.repeats):
+        forward = round_index % 2 == 0
+        steps = ["bench", "duckdb"] if forward else ["duckdb", "bench"]
+        for step in steps:
+            if step == "bench":
+                bench_last = bench_once(args.bench, args.aigen, args.opt,
+                                        args.plan, args.strategy)
+                ours.append(bench_last["median_ns"])
+            else:
+                start_ns = time.perf_counter_ns()
+                duck_rows = con.execute(sql, params).fetchall()
+                theirs.append(time.perf_counter_ns() - start_ns)
+    con.close()
+    bench = bench_last
+    duck_ns = statistics.median(theirs)
+    own_ns = statistics.median(ours)
+    if args.query == "q1_date":
         problems = []
     else:
-        duck_ns, duck_samples, duck_rows = run_duckdb(
-            args.parquet, args.cutoff_days, args.repeats, args.threads
-        )
         problems = compare(bench, duckdb_slots(duck_rows))
+
     report = {
         "rows": bench["rows"],
         "cutoff_days": args.cutoff_days,
@@ -172,7 +200,8 @@ def main():
             "plan": bench["plan"],
             "strategy": bench["strategy"],
             "opt_level": bench["opt_level"],
-            "median_ns": bench["median_ns"],
+            "median_ns": own_ns,
+            "samples_ns": ours,
             "ns_per_row": bench["ns_per_row"],
             "rows_per_second": bench["rows_per_second"],
             "input_gb_per_second": bench["input_gb_per_second"],
@@ -183,11 +212,11 @@ def main():
         },
         "duckdb": {
             "median_ns": duck_ns,
-            "samples_ns": duck_samples,
+            "samples_ns": theirs,
             "threads": args.threads,
             "groups": duckdb_slots(duck_rows) if args.query == "q1" else None,
         },
-        "aigen_over_duckdb": bench["median_ns"] / duck_ns if duck_ns else None,
+        "aigen_over_duckdb": own_ns / duck_ns if duck_ns else None,
         "mismatches": problems,
         "boundary": [
             "both sides exclude file parsing from the timed region",
@@ -195,7 +224,6 @@ def main():
             "aigen: generated C-ABI kernel over mmap'd arrays, one call per run",
         ],
     }
-    sys.stderr.write(stderr)
     print(json.dumps(report, indent=2, default=str))
     return 0 if not problems else 1
 

@@ -56,9 +56,8 @@ The kernel's per-row cost is flat (10.3 ns at SF0.1, 10.5 ns at SF1) while DuckD
 falls with scale as its fixed work amortises, and DuckDB scales further by using
 more cores. Read the boundary before quoting a ratio: DuckDB's engine is general
 (hash aggregate over VARCHAR keys) and parallel; the generated kernel knows the
-group domain (3 x 2) and runs on one core. The single-table `threads=1` row is a
-median per arm from separate runs -- the join comparison below is the one with
-paired, alternating rounds.
+group domain (3 x 2) and runs on one core. Both the single-table and join comparisons alternate the arms inside one loop
+(feedback/0019); every receipt carries the host and engine configuration.
 
 ## A second operator stage inside the kernel
 
