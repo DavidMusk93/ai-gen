@@ -322,7 +322,10 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
     LLVMValueRef same = LLVMBuildICmp(
         g->builder, LLVMIntEQ, entry,
         LLVMBuildTrunc(g->builder, key, t_i32(g), ""), "");
-    LLVMBuildCondBr(g->builder, same, occupied, advance);
+    /* Diagnostic: depth one keeps the load and the compare and drops the walk, so
+     * the time difference is what chain traversal costs. */
+    LLVMBuildCondBr(g->builder, same, occupied,
+                    g->plan->probe_depth_one ? empty : advance);
   }
 
   LLVMPositionBuilderAtEnd(g->builder, advance);

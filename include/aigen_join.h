@@ -65,6 +65,10 @@ typedef struct {
    * stride; setting it packs the aggregates the plan actually uses, which is the
    * probe's hot stride (a Q3 group needs 1 sum, not 8). */
   uint32_t compact_sums;
+  /* Diagnostic only: stop after the first slot instead of walking the chain. It
+   * measures how much of the probe is the chain walk (and therefore how much a
+   * wider probe vector could win); results are wrong by construction. */
+  int probe_depth_one;
   /* Probe rows per iteration: 1 is the scalar loop, 8 computes eight slots and
    * issues their prefetches before resolving any chain (S3 in
    * scripts/formal_join.py: every row exactly once, tails included). */
