@@ -98,3 +98,32 @@ The same sweep run with the multiply-shift hash at `--cutoff-days 2000` (every r
 passes, 6,001,215 attempts) gives **221.18 ms** against **89.93 ms** for the
 order-preserving slot on the same work. Independent confirmation that the probe's win in
 `feedback/0045` is the access order, not the reduced work.
+
+## Addendum 3: the mechanism is not identified yet, and S8 was withdrawn
+
+An attempt to write the model entry (S8: "a batched probe must resolve its lanes one
+after another") **failed its own mutation check**: the staged resolver in the model did
+not lose an aggregate, because with an empty table every lane of a duplicate-slot batch
+simply inserts. So the model did not describe the observed defect, and an invariant that
+cannot reproduce its own symptom is worse than no invariant -- it would have been quoted
+as an explanation.
+
+Withdrawn rather than weakened. What is actually known:
+
+| Known                                                                             | Not known                                                                                    |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| the combination returns 50,189 differing groups at SF1 (exactness gate, twice)    | which write is lost, and by what                                                             |
+| the single-partition gate path cannot run the combination (validation refuses it) | whether the defect is in the lane guard, the duplicate case, or the batch/window interaction |
+| the multiply-shift hash never triggered it in months of runs                      | that sequential resolution alone fixes it                                                    |
+
+The next step is a *diagnostic*, not a fix: run the combination on the small gate
+dataset with the validator bypassed **inside the test binary** and print a handful of
+differing groups. Only then is there something to model.
+
+## Decision log (addendum)
+
+| Date       | Decision                                                                                                             |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-17 | Withdraw S8: a model that does not reproduce the symptom explains nothing.                                           |
+| 2026-12-17 | Keep the refusal: an unverified combination must not be reachable just because the work of fixing it is interesting. |
+| 2026-12-17 | Next probe step is the diagnostic above, on the 12k-row gate dataset where a wrong group can be printed and read.    |
