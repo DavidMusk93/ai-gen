@@ -30,6 +30,8 @@ typedef struct {
   int prefetch_distance;
   uint32_t partitions;
   int batch;
+  int split_scan; /* diagnostic: scan a disjoint row range (wrong results) */
+  int private_tables; /* one full table per worker, merged afterwards */
 } GridSpec;
 
 /* One worker per partition: the kernel reads its partition index from the io it
@@ -49,6 +51,8 @@ typedef struct {
   double *sums;
   uint64_t *counts;
   int32_t *carried;
+  size_t tables;
+  uint32_t per_table_capacity;
   uint8_t *bloom;
   uint64_t samples[GRID_ROUNDS];
   uint32_t sample_count;
@@ -155,8 +159,10 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     const uint32_t partitions = candidate->spec.partitions > 0
                                     ? candidate->spec.partitions
                                     : 1;
-    plan.table_capacity = capacity / partitions;
+    plan.table_capacity =
+        candidate->spec.private_tables ? capacity : capacity / partitions;
     plan.partition_count = partitions;
+    plan.no_key_partition = candidate->spec.private_tables;
     if (getenv("JOIN_DEBUG") != NULL)
       fprintf(stderr, "prepare %s: partitions=%u plan.capacity=%u per=%u\n",
               candidate->spec.name, partitions, plan.table_capacity,
@@ -189,12 +195,22 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
   candidate->object_bytes = ledger.generated_bytes;
   candidate->compile_cpu_ns = ledger.compile_cpu_ns;
 
-  candidate->keys = calloc(capacity, sizeof *candidate->keys);
-  candidate->sums =
-      calloc((size_t)capacity * AIGEN_JOIN_MAX_AGGS, sizeof *candidate->sums);
-  candidate->counts = calloc(capacity, sizeof *candidate->counts);
-  candidate->carried =
-      calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *candidate->carried);
+  {
+    /* A private-table candidate holds one full table per worker, so the total is
+     * partitions x capacity; the split-slice candidates share one table. */
+    const uint32_t partitions = candidate->spec.partitions > 0
+                                    ? candidate->spec.partitions
+                                    : 1;
+    const size_t tables = candidate->spec.private_tables ? partitions : 1;
+    candidate->tables = tables;
+    candidate->per_table_capacity = capacity;
+    candidate->keys = calloc((size_t)capacity * tables, sizeof *candidate->keys);
+    candidate->sums = calloc((size_t)capacity * tables * AIGEN_JOIN_MAX_AGGS,
+                             sizeof *candidate->sums);
+    candidate->counts = calloc((size_t)capacity * tables, sizeof *candidate->counts);
+    candidate->carried = calloc((size_t)capacity * tables * AIGEN_JOIN_MAX_CARRIED,
+                                sizeof *candidate->carried);
+  }
   candidate->bloom = calloc((size_t)plan.bloom_bits / 8, 1);
   if (candidate->keys == NULL || candidate->sums == NULL ||
       candidate->counts == NULL || candidate->carried == NULL ||
@@ -219,20 +235,40 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
       io->probe_rows = (int64_t)probe->rows;
       io->build_key = aigen_column_bytes(build, layout->build_key);
       io->probe_key = aigen_column_bytes(probe, layout->probe_key);
-      io->table_capacity = per_capacity;
+      io->table_capacity = candidate->per_table_capacity;
       io->run_build = 1;
       io->run_probe = 1;
       io->runtime_filter = candidate->spec.runtime_filter;
+      if (candidate->spec.private_tables) {
+        /* Every worker owns a full table and scans its row range; keys are not
+         * partitioned, so the merge at the end adds partial aggregates. */
+        const int64_t per_rows = probe->rows / partitions;
+        io->row_begin = (int64_t)partition * per_rows;
+        io->row_end = partition + 1 == partitions ? (int64_t)probe->rows
+                                                  : io->row_begin + per_rows;
+      }
+      if (candidate->spec.split_scan && partitions > 1) {
+        /* Diagnostic only: each worker scans a disjoint row range. The union
+         * covers every row once, so the scan is no longer duplicated, and the
+         * result is wrong by construction -- this measures the duplication. */
+        const int64_t per_rows = probe->rows / partitions;
+        io->row_begin = (int64_t)partition * per_rows;
+        io->row_end = partition + 1 == partitions ? (int64_t)probe->rows
+                                                  : io->row_begin + per_rows;
+      }
       io->bloom = candidate->bloom;
       io->bloom_bits = plan.bloom_bits;
       io->partition_index = partition;
       io->partition_count = partitions;
-      io->keys = candidate->keys + (size_t)partition * per_capacity;
-      io->sums = candidate->sums + (size_t)partition * per_capacity *
-                                     AIGEN_JOIN_MAX_AGGS;
-      io->counts = candidate->counts + (size_t)partition * per_capacity;
-      io->carried = candidate->carried + (size_t)partition * per_capacity *
-                                           AIGEN_JOIN_MAX_CARRIED;
+      {
+        const uint32_t per =
+            candidate->spec.private_tables ? capacity : per_capacity;
+        io->keys = candidate->keys + (size_t)partition * per;
+        io->sums = candidate->sums + (size_t)partition * per * AIGEN_JOIN_MAX_AGGS;
+        io->counts = candidate->counts + (size_t)partition * per;
+        io->carried =
+            candidate->carried + (size_t)partition * per * AIGEN_JOIN_MAX_CARRIED;
+      }
       for (index = 0; index < layout->build_predicate_count; ++index)
         io->build_predicate_columns[index] =
             aigen_column_bytes(build, layout->build_predicates[index]);
@@ -251,24 +287,54 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
   /* Exactness first: run every partition, then merge and compare. */
   run_candidate(candidate);
   {
-    aigen_join_group *mine = malloc((size_t)capacity * sizeof *mine);
+    aigen_join_group *mine = malloc((size_t)capacity * candidate->tables *
+                                     sizeof *mine);
     aigen_join_group *theirs = malloc((size_t)capacity * sizeof *theirs);
     size_t mine_count = 0;
     size_t theirs_count = 0;
     size_t left = 0;
     size_t right = 0;
     int mismatches = 0;
-    for (index = 0; index < capacity; ++index) {
-      if (candidate->keys[index] != 0) {
-        mine[mine_count].key = (int32_t)candidate->keys[index];
-        mine[mine_count].count = candidate->counts[index];
-        memcpy(mine[mine_count].sums,
-               &candidate->sums[index * AIGEN_JOIN_MAX_AGGS],
-               sizeof mine[mine_count].sums);
-        mine_count += 1;
+    {
+      size_t table;
+      for (table = 0; table < candidate->tables; ++table) {
+        const size_t base = table * (size_t)candidate->per_table_capacity;
+        for (index = 0; index < candidate->per_table_capacity; ++index) {
+          if (candidate->keys[base + index] == 0)
+            continue;
+          mine[mine_count].key = (int32_t)candidate->keys[base + index];
+          mine[mine_count].count = candidate->counts[base + index];
+          memcpy(mine[mine_count].sums,
+                 &candidate->sums[(base + index) * AIGEN_JOIN_MAX_AGGS],
+                 sizeof mine[mine_count].sums);
+          memcpy(mine[mine_count].carried,
+                 &candidate->carried[(base + index) * AIGEN_JOIN_MAX_CARRIED],
+                 sizeof mine[mine_count].carried);
+          mine_count += 1;
+        }
       }
-      if (reference[index].key != 0)
-        theirs[theirs_count++] = reference[index];
+      /* Coalesce partial aggregates from private tables: sort by key, then add
+       * equal keys. Counts stay exact; sums are added in table order. */
+      qsort(mine, mine_count, sizeof *mine, compare_groups);
+      if (mine_count > 0) {
+        size_t write = 0;
+        size_t read;
+        for (read = 1; read < mine_count; ++read) {
+          if (mine[read].key == mine[write].key) {
+            size_t aggregate;
+            mine[write].count += mine[read].count;
+            for (aggregate = 0; aggregate < AIGEN_JOIN_MAX_AGGS; ++aggregate)
+              mine[write].sums[aggregate] += mine[read].sums[aggregate];
+          } else {
+            write += 1;
+            mine[write] = mine[read];
+          }
+        }
+        mine_count = write + 1;
+      }
+      for (index = 0; index < capacity; ++index)
+        if (reference[index].key != 0)
+          theirs[theirs_count++] = reference[index];
     }
     qsort(mine, mine_count, sizeof *mine, compare_groups);
     qsort(theirs, theirs_count, sizeof *theirs, compare_groups);
@@ -305,12 +371,10 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1, 1},
-      {"parallel2", 0, 0, 2, 1},
-      {"parallel2+batch8", 0, 0, 2, 8},
-      {"parallel4", 0, 0, 4, 1},
-      {"parallel4+batch8", 0, 0, 4, 8},
-      {"prefetch2", 0, 2, 1, 1},
+      {"baseline", 0, 0, 1, 1, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0},
+      {"parallel4", 0, 0, 4, 1, 0, 0},
+      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;
@@ -382,7 +446,11 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
       GridCandidate *candidate =
           &candidates[forward ? step : GRID_CANDIDATES - 1 - step];
       uint64_t started;
-      if (candidate->kernel == NULL || !candidate->exact)
+      /* A diagnostic is timed even though its answer is wrong by construction;
+       * it is never ranked (eligible is false above). */
+      if (candidate->kernel == NULL)
+        continue;
+      if (!candidate->exact && !candidate->spec.split_scan)
         continue;
       started = now_ns();
       memset(candidate->keys, 0, (size_t)capacity * sizeof *candidate->keys);
@@ -413,7 +481,12 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     candidate->relative_mad =
         median > 0.0 ? median_of(deviations, candidate->sample_count) / median
                      : 1.0;
-    candidate->eligible = candidate->exact && candidate->relative_mad <= 0.10;
+    candidate->eligible = candidate->exact &&
+                          candidate->relative_mad <= 0.10 &&
+                          !candidate->spec.split_scan;
+    if (candidate->spec.split_scan && candidate->rejection[0] == '\0')
+      snprintf(candidate->rejection, sizeof candidate->rejection,
+               "diagnostic: disjoint row range, wrong results by construction");
     if (!candidate->eligible && candidate->rejection[0] == '\0')
       snprintf(candidate->rejection, sizeof candidate->rejection,
                "relMAD %.3f above 0.100", candidate->relative_mad);

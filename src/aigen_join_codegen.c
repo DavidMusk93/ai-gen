@@ -542,7 +542,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, build_key), 0),
                      build_index, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, build_key_value, t_i64(&g), "");
-    if (plan->partition_count > 1) {
+    if (plan->partition_count > 1 && !plan->no_key_partition) {
       /* Partition p owns the keys whose low bits equal p; other rows belong to
        * another instance's table and must not be inserted here. */
       LLVMValueRef mask = c_i64(&g, (int64_t)(plan->partition_count - 1));
@@ -772,10 +772,28 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         g.builder, t_i64(&g),
         typed(&g, field(&g, offsetof(aigen_join_io, run_probe)), t_i64(&g)),
         "run.probe");
+    /* Row-range diagnostic: an explicit [begin, end) narrows the scan without
+     * changing anything else, so the time difference is the duplicated scan. */
+    LLVMValueRef begin = LLVMBuildLoad2(
+        g.builder, t_i64(&g),
+        typed(&g, field(&g, offsetof(aigen_join_io, row_begin)), t_i64(&g)),
+        "row.begin");
+    LLVMValueRef end = LLVMBuildLoad2(
+        g.builder, t_i64(&g),
+        typed(&g, field(&g, offsetof(aigen_join_io, row_end)), t_i64(&g)),
+        "row.end");
+    LLVMValueRef bounded = LLVMBuildICmp(g.builder, LLVMIntNE, end, zero, "");
+    LLVMValueRef low = LLVMBuildSelect(
+        g.builder, bounded, begin, zero, "low");
+    LLVMValueRef high =
+        LLVMBuildSelect(g.builder, bounded, end, probe_rows_value, "high");
     LLVMValueRef more = LLVMBuildAnd(
         g.builder,
         LLVMBuildICmp(g.builder, LLVMIntNE, run_probe, zero, ""),
-        LLVMBuildICmp(g.builder, LLVMIntULT, probe_index, probe_rows_value, ""),
+        LLVMBuildAnd(
+            g.builder,
+            LLVMBuildICmp(g.builder, LLVMIntUGE, probe_index, low, ""),
+            LLVMBuildICmp(g.builder, LLVMIntULT, probe_index, high, ""), ""),
         "probe.more");
     LLVMBuildCondBr(g.builder, more, probe_body, count_loop);
   }
@@ -798,7 +816,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, probe_key), 0),
                      probe_index, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, probe_key_value, t_i64(&g), "");
-    if (plan->partition_count > 1) {
+    if (plan->partition_count > 1 && !plan->no_key_partition) {
       LLVMValueRef mask = c_i64(&g, (int64_t)(plan->partition_count - 1));
       LLVMValueRef index = LLVMBuildLoad2(
           g.builder, t_i64(&g),

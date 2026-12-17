@@ -51,6 +51,9 @@ typedef struct {
   uint32_t partition_count;
   /* Which partition this instance owns. */
   uint32_t partition_index;
+  /* When set, the kernel ignores the key-partition guard: a worker owns a whole
+   * table and a disjoint row range, so it must see every key in its rows. */
+  int no_key_partition;
   /* Probe rows per iteration: 1 is the scalar loop, 8 computes eight slots and
    * issues their prefetches before resolving any chain (S3 in
    * scripts/formal_join.py: every row exactly once, tails included). */
@@ -91,6 +94,12 @@ typedef struct {
    * with no second module and no separate symbol. */
   int64_t run_build;
   int64_t run_probe;
+  /* Diagnostic only: when row_end is non-zero, this instance scans the row range
+   * [row_begin, row_end) instead of all probe rows. It measures how much of the
+   * probe time is the duplicated scan that key partitioning causes; the result is
+   * wrong by construction, so it is never ranked. */
+  int64_t row_begin;
+  int64_t row_end;
   /* Runtime filter: a bloom filter over the build keys, built by the build
    * phase and consulted before the table is touched. A probe row that cannot be
    * in the build side stops after two bit tests instead of walking a chain to
