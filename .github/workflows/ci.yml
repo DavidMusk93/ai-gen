@@ -18,15 +18,14 @@ jobs:
       - name: Public-tree privacy gate
         run: python3 scripts/check-public-tree.py
 
-      - name: Plan and oracle gates
+      - name: Plan and oracle gates (no LLVM needed)
         run: make test
 
       - name: Build the harness against the jitkit lane
         run: |
           git clone --depth 1 https://github.com/DavidMusk93/jitkit.git ../jitkit
           make -C ../jitkit LLVM_ROOT=/usr/lib/llvm-14 build/libjitkit.a
-          make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit build/aigen_bench \
-            build/aigen_autobench build/aigen_join_bench
+          make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit test-lane
 
       - name: A missing lane must fail a clean build, not skip it
         run: |

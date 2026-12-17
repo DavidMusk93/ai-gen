@@ -105,9 +105,15 @@ build/test_join.o: tests/test_join.c include/aigen_join.h include/aigen.h | buil
 build/test_join: build/test_join.o build/aigen_join.o build/aigen_data.o
 	$(CC) $^ -o $@
 
-test: build/test_plan build/test_join build/aigen_join_bench
+# `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
+# Anything that links the lane is built by `make check-env` targets instead.
+test: build/test_plan build/test_join
 	./build/test_plan
 	./build/test_join
+
+test-lane: check-env test build/aigen_bench build/aigen_autobench \
+           build/aigen_join_bench
+	@echo "lane binaries built: aigen_bench aigen_autobench aigen_join_bench"
 
 # Fil-C gates every translation unit that does not link LLVM: the dataset
 # validator, the plan/oracle and their test.
