@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 6
+#define GRID_CANDIDATES 8
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -32,6 +32,8 @@ typedef struct {
   int batch;
   int split_scan; /* diagnostic: scan a disjoint row range (wrong results) */
   int private_tables; /* one full table per worker, merged afterwards */
+  int phases_split;   /* one shared table, build and probe as separate phases */
+  int serial_only;    /* shared-table build races: exact only with one builder */
 } GridSpec;
 
 /* One worker per partition: the kernel reads its partition index from the io it
@@ -115,6 +117,17 @@ static void *worker_main(void *argument) {
 /* Run every partition, in threads when there is more than one. Wall-clock time
  * is what a system-level comparison measures, so threads are joined before the
  * timer stops. */
+/* Thread entry that runs one io and records nothing: the phases share it. */
+static void *worker_main(void *argument);
+
+static void run_phase(GridCandidate *candidate, uint32_t partitions, int phase) {
+  uint32_t partition;
+  for (partition = 0; partition < partitions; ++partition) {
+    candidate->io[partition].run_build = phase == 0;
+    candidate->io[partition].run_probe = phase == 1;
+  }
+}
+
 static void run_candidate(GridCandidate *candidate) {
   const uint32_t partitions = candidate->spec.partitions > 0
                                   ? candidate->spec.partitions
@@ -123,8 +136,40 @@ static void run_candidate(GridCandidate *candidate) {
   if (partitions == 1 || getenv("JOIN_SERIAL") != NULL) {
     /* Serial mode exists to isolate a partitioning bug from a threading bug:
      * the same slices, run one after another. */
+    if (candidate->spec.phases_split) {
+      run_phase(candidate, partitions, 0);
+      for (partition = 0; partition < partitions; ++partition)
+        candidate->kernel(&candidate->io[partition]);
+      run_phase(candidate, partitions, 1);
+      for (partition = 0; partition < partitions; ++partition)
+        candidate->kernel(&candidate->io[partition]);
+      return;
+    }
     for (partition = 0; partition < partitions; ++partition)
       candidate->kernel(&candidate->io[partition]);
+    return;
+  }
+  if (candidate->spec.phases_split) {
+    /* Phase one builds the shared table; the join is the barrier. Phase two is
+     * read-only, so it needs no synchronisation of its own. */
+    run_phase(candidate, partitions, 0);
+    for (partition = 0; partition < partitions; ++partition) {
+      GridWorker *worker = calloc(1, sizeof *worker);
+      worker->kernel = candidate->kernel;
+      worker->io = &candidate->io[partition];
+      pthread_create(&candidate->threads[partition], NULL, worker_main, worker);
+    }
+    for (partition = 0; partition < partitions; ++partition)
+      pthread_join(candidate->threads[partition], NULL);
+    run_phase(candidate, partitions, 1);
+    for (partition = 0; partition < partitions; ++partition) {
+      GridWorker *worker = calloc(1, sizeof *worker);
+      worker->kernel = candidate->kernel;
+      worker->io = &candidate->io[partition];
+      pthread_create(&candidate->threads[partition], NULL, worker_main, worker);
+    }
+    for (partition = 0; partition < partitions; ++partition)
+      pthread_join(candidate->threads[partition], NULL);
     return;
   }
   for (partition = 0; partition < partitions; ++partition) {
@@ -152,6 +197,16 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
   jitkit_ledger ledger;
   size_t index;
 
+  /* The shared table is only race-free while one worker builds it: two builders
+   * insert into the same linear-probing chains, and the grid measured 4 lost
+   * groups with two. Serial builds are exact, so this is a design constraint, not
+   * a flaky test. The candidate stays in the list so the constraint is visible. */
+  if (candidate->spec.serial_only && getenv("JOIN_SERIAL") == NULL) {
+    snprintf(candidate->rejection, sizeof candidate->rejection,
+             "shared-table build races with %u builders (exact with JOIN_SERIAL=1)",
+             candidate->spec.partitions);
+    return 0;
+  }
   plan.runtime_filter = candidate->spec.runtime_filter;
   plan.prefetch_distance = candidate->spec.prefetch_distance;
   plan.batch = candidate->spec.batch;
@@ -162,10 +217,13 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     const uint32_t partitions = candidate->spec.partitions > 0
                                     ? candidate->spec.partitions
                                     : 1;
-    plan.table_capacity =
-        candidate->spec.private_tables ? capacity : capacity / partitions;
+    plan.table_capacity = (candidate->spec.private_tables ||
+                           candidate->spec.phases_split)
+                              ? capacity
+                              : capacity / partitions;
     plan.partition_count = partitions;
     plan.no_key_partition = candidate->spec.private_tables;
+    plan.no_probe_partition = candidate->spec.phases_split;
     if (getenv("JOIN_DEBUG") != NULL)
       fprintf(stderr, "prepare %s: partitions=%u plan.capacity=%u per=%u\n",
               candidate->spec.name, partitions, plan.table_capacity,
@@ -204,7 +262,10 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     const uint32_t partitions = candidate->spec.partitions > 0
                                     ? candidate->spec.partitions
                                     : 1;
-    const size_t tables = candidate->spec.private_tables ? partitions : 1;
+    const size_t tables =
+        candidate->spec.private_tables && !candidate->spec.phases_split
+            ? partitions
+            : 1;
     candidate->tables = tables;
     candidate->per_table_capacity = capacity;
     candidate->keys = calloc((size_t)capacity * tables, sizeof *candidate->keys);
@@ -242,6 +303,16 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
       io->run_build = 1;
       io->run_probe = 1;
       io->runtime_filter = candidate->spec.runtime_filter;
+      if (candidate->spec.phases_split) {
+        /* One shared table: each worker inserts its key subset in phase one, then
+         * probes its row range against the finished table in phase two. */
+        const int64_t per_rows = probe->rows / partitions;
+        io->row_begin = (int64_t)partition * per_rows;
+        io->row_end = partition + 1 == partitions ? (int64_t)probe->rows
+                                                  : io->row_begin + per_rows;
+        io->run_build = 1;
+        io->run_probe = 0; /* the runner enables the phase after the barrier */
+      }
       if (candidate->spec.private_tables) {
         /* Every worker owns a full table and scans its row range; keys are not
          * partitioned, so the merge at the end adds partial aggregates. */
@@ -264,13 +335,17 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
       io->partition_index = partition;
       io->partition_count = partitions;
       {
-        const uint32_t per =
-            candidate->spec.private_tables ? capacity : per_capacity;
-        io->keys = candidate->keys + (size_t)partition * per;
-        io->sums = candidate->sums + (size_t)partition * per * AIGEN_JOIN_MAX_AGGS;
-        io->counts = candidate->counts + (size_t)partition * per;
-        io->carried =
-            candidate->carried + (size_t)partition * per * AIGEN_JOIN_MAX_CARRIED;
+        /* Private tables: one slice per worker. Shared table: every worker uses
+         * the same base, which is what makes the phases_split design shared. */
+        const uint32_t per = candidate->spec.phases_split
+                                 ? capacity
+                                 : per_capacity;
+        const size_t offset =
+            candidate->spec.phases_split ? 0 : (size_t)partition * per;
+        io->keys = candidate->keys + offset;
+        io->sums = candidate->sums + offset * AIGEN_JOIN_MAX_AGGS;
+        io->counts = candidate->counts + offset;
+        io->carried = candidate->carried + offset * AIGEN_JOIN_MAX_CARRIED;
       }
       for (index = 0; index < layout->build_predicate_count; ++index)
         io->build_predicate_columns[index] =
@@ -382,12 +457,14 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1, 1, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0},
-      {"parallel2+private", 0, 0, 2, 1, 0, 1},
-      {"parallel4", 0, 0, 4, 1, 0, 0},
-      {"parallel4+private", 0, 0, 4, 1, 0, 1},
-      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0},
+      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0},
+      {"parallel2+private", 0, 0, 2, 1, 0, 1, 0, 0},
+      {"shared2", 0, 0, 2, 1, 0, 0, 1, 1},
+      {"parallel4", 0, 0, 4, 1, 0, 0, 0, 0},
+      {"parallel4+private", 0, 0, 4, 1, 0, 1, 0, 0},
+      {"shared4", 0, 0, 4, 1, 0, 0, 1, 1},
+      {"parallel2+split_scan", 0, 0, 2, 1, 1, 0, 0, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;

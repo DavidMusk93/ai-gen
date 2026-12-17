@@ -13,6 +13,9 @@ Semantics modelled (the kernel's, not an idealised one):
   * probe(key): hit, miss on an empty slot, or miss on exhausting the bound.
 
 Invariants
+  S5   a shared table is written by one worker per chain: partitioning the build
+  by key does not partition the linear-probing chains it writes, so two builders
+  can insert into the same chain and lose one of the two rows
   S4   a row-window split covers every probe row exactly once: the union of the
   workers' windows is the whole input, with no gap and no overlap
   S3   a batched probe window processes every row exactly once: no row is
@@ -144,6 +147,32 @@ def check_row_windows(rows, workers):
     return len(covered), violations
 
 
+def chain_slots(slot, capacity, steps):
+    """Linear probing: the slots one insertion touches."""
+    return [(slot + step) % capacity for step in range(steps)]
+
+
+def check_shared_build(capacity, writers, groups, probes):
+    """S5: two builders partitioning by key write overlapping chains.
+
+    Each group hashes to an initial slot and probes forward. A chain is the set of
+    slots an insertion may write. Two builders are safe only if the chains they
+    can write are disjoint -- which key partitioning does not give: two keys with
+    different low bits can still hash into the same chain.
+    """
+    violations = []
+    owner = {}
+    for group in groups:
+        slot = probes(group, capacity)
+        chain = chain_slots(slot, capacity, 4)
+        builder = group & (writers - 1)  # key partitioning
+        for cell in chain:
+            if cell in owner and owner[cell] != builder:
+                violations.append(("S5", capacity, writers, cell, owner[cell], builder))
+            owner.setdefault(cell, builder)
+    return violations
+
+
 def check_window(rows, lanes, guard=True):
     """S3: every real row visited exactly once, and no phantom row."""
     visited = batched_rows(rows, lanes, guard)
@@ -255,7 +284,18 @@ def main():
             row_window_violations += sum(
                 1 for v in violations if v[0] == "S4-head-start")
     print(f"batched windows checked: {window_configs}")
+    shared_configs = 0
+    shared_violations = 0
+    for capacity in (16, 32, 64):
+        for writers in (2, 4):
+            groups = range(0, 128)
+            violations = check_shared_build(
+                capacity, writers, groups, lambda g, c: (g * 2654435761) % c)
+            shared_configs += 1
+            shared_violations += len(violations)
     print(f"row-window configurations checked: {row_window_configs}")
+    print(f"shared-build configurations checked: {shared_configs}")
+    print(f"shared-build chain conflicts: {shared_violations}")
     print(f"row-window head-start defects: {row_window_violations}")
     print(f"batched window violations: {window_violations}")
     print(f"partition tables: {states}")
@@ -272,6 +312,9 @@ def main():
     if window_violations != 0:
         print("FAIL: S3 does not hold")
         return 1
+    if shared_violations == 0:
+        print("FAIL: the shared-build chain conflict was not detected")
+        return 1
     if row_window_violations == 0:
         print("FAIL: the head-start row-window defect was not detected")
         return 1
@@ -284,7 +327,7 @@ def main():
     if unbounded == 0 or unguarded == 0:
         print("FAIL: a mutated model was not caught; the checker proves nothing")
         return 1
-    print('{"status":"passed","invariants":["S1","S2","S2b","S3","S4","L1"],'
+    print('{"status":"passed","invariants":["S1","S2","S2b","S3","S4","S5","L1"],'
           '"consequence":"capacity must exceed the key count"}')
     return 0
 

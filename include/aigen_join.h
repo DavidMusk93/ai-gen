@@ -54,6 +54,9 @@ typedef struct {
   /* When set, the kernel ignores the key-partition guard: a worker owns a whole
    * table and a disjoint row range, so it must see every key in its rows. */
   int no_key_partition;
+  /* Probe side only: the probe scans every row of its window and looks keys up in
+   * the one shared table, so it must not drop keys it did not build. */
+  int no_probe_partition;
   /* Probe rows per iteration: 1 is the scalar loop, 8 computes eight slots and
    * issues their prefetches before resolving any chain (S3 in
    * scripts/formal_join.py: every row exactly once, tails included). */

@@ -828,7 +828,8 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         column_value(&g, pointer_slot(&g, offsetof(aigen_join_io, probe_key), 0),
                      probe_index, t_i32(&g), 4);
     LLVMValueRef key = LLVMBuildSExt(g.builder, probe_key_value, t_i64(&g), "");
-    if (plan->partition_count > 1 && !plan->no_key_partition) {
+    if (plan->partition_count > 1 && !plan->no_key_partition &&
+        !plan->no_probe_partition) {
       LLVMValueRef mask = c_i64(&g, (int64_t)(plan->partition_count - 1));
       LLVMValueRef index = LLVMBuildLoad2(
           g.builder, t_i64(&g),
