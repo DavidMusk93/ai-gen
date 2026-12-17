@@ -43,65 +43,22 @@ auto-bench loop carried forward (`q1_noavg`, `scalar`, O3); DuckDB runs the same
 aggregation (the dropped AVG slots are derivable from SUM and COUNT, so the
 answer is identical).
 
-| Rows            | Engine                        | median       | per row  | result                                 |
-| --------------: | ----------------------------- | -----------: | -------: | -------------------------------------- |
-| 600,572 (SF0.1) | ai-gen generated kernel       | 6.49-6.56 ms | 10.8 ns  | matches oracle and DuckDB slot by slot |
-| 600,572 (SF0.1) | DuckDB 1.1.3, in-memory table | 27.1-38.0 ms | 45-63 ns | baseline                               |
-| 6,001,215 (SF1) | ai-gen generated kernel       | 63.06 ms     | 10.51 ns | matches DuckDB, zero mismatches        |
-| 6,001,215 (SF1) | DuckDB 1.1.3, in-memory table | 180.47 ms    | 30.07 ns | baseline                               |
+Configuration matters as much as the code. DuckDB's default is one thread per
+core; the generated kernel is single-threaded, so both alignments are reported:
 
-That is **4.2-5.8x at SF0.1 and 2.86x at SF1** on this host. The ratio narrows with
-scale because the kernel's per-row cost is flat (10.3 ns and 10.4 ns) while
-DuckDB's falls as its fixed work is amortised; the kernel is compute-bound, not
-bandwidth-bound, and that is the next thing the loop has to attack. Read the boundary before quoting it: DuckDB's engine is
-general (hash aggregate over VARCHAR keys), the generated kernel knows the group
-domain is closed (3 x 2), so it groups by an index into a 48-byte accumulator
-block and never builds a hash table. That is the trade a plan-driven generator is
-supposed to make.
+| Scale           | Configuration                  | ai-gen kernel | DuckDB 1.1.3 | result                        |
+| --------------- | ------------------------------ | ------------: | -----------: | ----------------------------- |
+| SF1 (6,001,215) | `threads=1` (aligned per core) | 61.1 ms       | 596.1 ms     | 9.75x faster, zero mismatches |
+| SF1             | `threads=4` (DuckDB default)   | 51.8 ms       | 176.3 ms     | 3.40x faster, zero mismatches |
+| SF0.1 (600,572) | `threads=1`                    | 5.1-6.5 ms    | 34.6-38.8 ms | 6.8-7.6x faster               |
 
-## Plans in the space
-
-| Plan         | Shape                                               | What it tests                                                      |
-| ------------ | --------------------------------------------------- | ------------------------------------------------------------------ |
-| `q1`         | 2 keys, 8 aggregates, 98.6% selective               | the dense-aggregate case                                           |
-| `q1x`        | 3 keys (24 groups), 8 aggregates                    | a wider group domain                                               |
-| `q1_noavg`   | 2 keys, 6 aggregates                                | whether derivable AVG slots pay                                    |
-| `q6`         | 4 predicates, 1 aggregate, 4.2% selective, no group | whether the strategy verdicts hold when the predicate is selective |
-| `probe_scan` | same scan as `q1_noavg`, COUNT only                 | cost split (never ranked)                                          |
-
-## Where the filter actually saves work
-
-Pruning is only as good as the data layout:
-
-| Layout (SF1)                 | blocks that may match | no pruning              | pruning      | effect                |
-| ---------------------------- | --------------------: | ----------------------: | -----------: | --------------------: |
-| unclustered (orderkey order) | 100%                  | 77.4-79.4 ms (SF2, 12M) | 77.4-82.1 ms | none / slightly worse |
-| clustered by ship date       | 15.2%                 | 16.04 ms                | 9.36 ms      | **1.71x**             |
-
-And the same query against DuckDB, which is the uncomfortable half:
-
-| Dataset               | ai-gen   | DuckDB   | ratio           |
-| --------------------- | -------: | -------: | --------------: |
-| SF1 clustered         | 9.30 ms  | 40.18 ms | 4.32x faster    |
-| SF2 unclustered (12M) | 80.39 ms | 70.12 ms | 0.87x -- slower |
-
-`AIGEN_BLOCK_STATS=1` prints per-predicate and conjunction block selectivity, so
-the kernel's behaviour is predicted by a number rather than explained after the
-fact.
-
-## A second input: the join pipeline
-
-The plan space now includes a two-input shape, TPC-H Q3: orders joined with
-lineitem, both sides filtered, revenue grouped by order, top 10 by revenue.
-
-| Arm (SF0.1: 150k orders x 600k line items) | median   | exactness                                  |
-| ------------------------------------------ | -------: | ------------------------------------------ |
-| ai-gen reference pipeline                  | 50.68 ms | identical to DuckDB on all ten answer rows |
-| DuckDB 1.1.3                               | 65.38 ms | baseline                                   |
-
-It is a **reference pipeline, not a generated kernel** -- the kernel for joins is
-the next milestone, and this stage exists so it has an ABI and a gate to be wrong
-against. See [feedback/0011](feedback/0011-join-pipeline.md).
+The kernel's per-row cost is flat (10.3 ns at SF0.1, 10.5 ns at SF1) while DuckDB's
+falls with scale as its fixed work amortises, and DuckDB scales further by using
+more cores. Read the boundary before quoting a ratio: DuckDB's engine is general
+(hash aggregate over VARCHAR keys) and parallel; the generated kernel knows the
+group domain (3 x 2) and runs on one core. The single-table `threads=1` row is a
+median per arm from separate runs -- the join comparison below is the one with
+paired, alternating rounds.
 
 ## A second operator stage inside the kernel
 

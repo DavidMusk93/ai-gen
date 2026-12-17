@@ -65,8 +65,11 @@ def run_bench(binary, dataset, repeats, opt_level, plan, strategy):
     return json.loads(line), output.stderr
 
 
-def run_duckdb(parquet, cutoff_days, repeats):
+def run_duckdb(parquet, cutoff_days, repeats, threads=1):
     con = duckdb.connect(":memory:")
+    # Match the arm's parallelism before comparing; the setting is reported.
+    con.execute(f"SET threads={threads}")
+    con.execute("SET memory_limit='1GB'")
     con.execute(f"CREATE TABLE lineitem AS SELECT * FROM read_parquet('{parquet}')")
     con.execute(Q1_SQL, [cutoff_days]).fetchall()  # warm
     samples = []
@@ -79,9 +82,11 @@ def run_duckdb(parquet, cutoff_days, repeats):
     return statistics.median(samples), samples, rows
 
 
-def run_duckdb_date(parquet, repeats):
+def run_duckdb_date(parquet, repeats, threads=1):
     """The q1_date pivot: a one-year ship-date window, six aggregates."""
     con = duckdb.connect(":memory:")
+    con.execute(f"SET threads={threads}")
+    con.execute("SET memory_limit='1GB'")
     con.execute(f"CREATE TABLE lineitem AS SELECT * FROM read_parquet('{parquet}')")
     con.execute(Q1_DATE_SQL, [8766, 9131]).fetchall()
     samples = []
@@ -145,18 +150,19 @@ def main():
     parser.add_argument("--plan", default="q1_noavg")
     parser.add_argument("--strategy", default="scalar")
     parser.add_argument("--cutoff-days", type=int, default=10471)
+    parser.add_argument("--threads", type=int, default=1)
     args = parser.parse_args()
 
     bench, stderr = run_bench(args.bench, args.aigen, args.repeats, args.opt,
                               args.plan, args.strategy)
     if args.query == "q1_date":
         duck_ns, duck_samples, duck_rows = run_duckdb_date(
-            args.parquet, args.repeats
+            args.parquet, args.repeats, args.threads
         )
         problems = []
     else:
         duck_ns, duck_samples, duck_rows = run_duckdb(
-            args.parquet, args.cutoff_days, args.repeats
+            args.parquet, args.cutoff_days, args.repeats, args.threads
         )
         problems = compare(bench, duckdb_slots(duck_rows))
     report = {
@@ -178,6 +184,7 @@ def main():
         "duckdb": {
             "median_ns": duck_ns,
             "samples_ns": duck_samples,
+            "threads": args.threads,
             "groups": duckdb_slots(duck_rows) if args.query == "q1" else None,
         },
         "aigen_over_duckdb": bench["median_ns"] / duck_ns if duck_ns else None,
