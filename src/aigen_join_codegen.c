@@ -205,7 +205,9 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
                             LLVMBasicBlockRef *out_empty,
                             LLVMBasicBlockRef *out_occupied,
                             LLVMValueRef *out_slot) {
-  const uint64_t mask = (uint64_t)g->plan->table_capacity - 1;
+  const uint64_t capacity = (uint64_t)g->plan->table_capacity;
+  const uint64_t mask = capacity - 1;
+  uint64_t log2_capacity = 0;
   LLVMBasicBlockRef probe =
       LLVMAppendBasicBlockInContext(g->context, g->function, "probe");
   LLVMBasicBlockRef check =
@@ -223,7 +225,23 @@ static int emit_probe_chain(JoinGen *g, LLVMValueRef key,
   LLVMValueRef entry;
   LLVMValueRef is_empty;
 
-  first_slot = LLVMBuildAnd(g->builder, key, c_i64(g, (int64_t)mask), "slot0");
+  {
+    /* Multiply-shift, identical to the reference: mix first, then take the top
+     * log2(capacity) bits. Dense keys through `key & mask` leave long chains. */
+    while ((1ull << log2_capacity) < capacity)
+      log2_capacity += 1;
+    if (log2_capacity >= 32) {
+      first_slot = LLVMBuildAnd(g->builder, key, c_i64(g, (int64_t)mask), "slot0");
+    } else {
+      LLVMValueRef mixed = LLVMBuildMul(g->builder, key, c_i64(g, 2654435761ll), "");
+      mixed = LLVMBuildAnd(g->builder, mixed, c_i64(g, 0xFFFFFFFFll), "");
+      first_slot = LLVMBuildAnd(
+          g->builder,
+          LLVMBuildLShr(g->builder, mixed,
+                        c_i64(g, (int64_t)(32 - log2_capacity)), ""),
+          c_i64(g, (int64_t)mask), "slot0");
+    }
+  }
   LLVMBuildBr(g->builder, probe);
 
   LLVMPositionBuilderAtEnd(g->builder, probe);
@@ -286,6 +304,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   LLVMBasicBlockRef build_empty;
   LLVMBasicBlockRef build_occupied;
   LLVMBasicBlockRef build_next;
+  LLVMBasicBlockRef latch;
   LLVMBasicBlockRef probe_rows;
   LLVMBasicBlockRef probe_body;
   LLVMBasicBlockRef probe_key;
@@ -336,13 +355,13 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     capacity_value = LLVMBuildZExt(g.builder, value, t_i64(&g), "");
   }
 
-  /* Every block is created before any terminator needs it as a successor: a
-   * branch to a block that does not exist yet is a null pointer inside LLVM,
-   * not a compile error. */
+  /* Every block is created and terminated; which phases run is decided at
+   * runtime by the io flags, so one module serves both arms of a phase split. */
   build_rows = LLVMAppendBasicBlockInContext(context, g.function, "build.rows");
   build_body = LLVMAppendBasicBlockInContext(context, g.function, "build.row");
   build_key = LLVMAppendBasicBlockInContext(context, g.function, "build.key");
   build_next = LLVMAppendBasicBlockInContext(context, g.function, "build.next");
+  latch = LLVMAppendBasicBlockInContext(context, g.function, "latch");
   probe_rows = LLVMAppendBasicBlockInContext(context, g.function, "probe.rows");
   probe_body = LLVMAppendBasicBlockInContext(context, g.function, "probe.row");
   probe_key = LLVMAppendBasicBlockInContext(context, g.function, "probe.key");
@@ -352,14 +371,24 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   finish = LLVMAppendBasicBlockInContext(context, g.function, "finish");
 
   /* ---- build side ------------------------------------------------------- */
-  LLVMBuildBr(g.builder, build_rows);
+  {
+    LLVMValueRef run_build = LLVMBuildLoad2(
+        g.builder, t_i64(&g),
+        typed(&g, field(&g, offsetof(aigen_join_io, run_build)), t_i64(&g)),
+        "run.build");
+    LLVMSetAlignment(run_build, 8);
+    LLVMBuildCondBr(
+        g.builder,
+        LLVMBuildICmp(g.builder, LLVMIntNE, run_build, zero, ""), build_rows,
+        latch);
+  }
 
   LLVMPositionBuilderAtEnd(g.builder, build_rows);
   build_index = LLVMBuildPhi(g.builder, t_i64(&g), "bi");
   {
     LLVMValueRef more = LLVMBuildICmp(g.builder, LLVMIntULT, build_index,
                                      build_rows_value, "");
-    LLVMBuildCondBr(g.builder, more, build_body, probe_rows);
+    LLVMBuildCondBr(g.builder, more, build_body, latch);
   }
 
   LLVMPositionBuilderAtEnd(g.builder, build_body);
@@ -421,11 +450,21 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   }
 
   /* ---- probe side ------------------------------------------------------- */
+  LLVMPositionBuilderAtEnd(g.builder, latch);
+  LLVMBuildBr(g.builder, probe_rows);
+
   LLVMPositionBuilderAtEnd(g.builder, probe_rows);
   probe_index = LLVMBuildPhi(g.builder, t_i64(&g), "pi");
   {
-    LLVMValueRef more = LLVMBuildICmp(g.builder, LLVMIntULT, probe_index,
-                                     probe_rows_value, "");
+    LLVMValueRef run_probe = LLVMBuildLoad2(
+        g.builder, t_i64(&g),
+        typed(&g, field(&g, offsetof(aigen_join_io, run_probe)), t_i64(&g)),
+        "run.probe");
+    LLVMValueRef more = LLVMBuildAnd(
+        g.builder,
+        LLVMBuildICmp(g.builder, LLVMIntNE, run_probe, zero, ""),
+        LLVMBuildICmp(g.builder, LLVMIntULT, probe_index, probe_rows_value, ""),
+        "probe.more");
     LLVMBuildCondBr(g.builder, more, probe_body, count_loop);
   }
 
@@ -507,7 +546,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     LLVMValueRef following =
         LLVMBuildAdd(g.builder, probe_index, one, "pi.next");
     LLVMBuildBr(g.builder, probe_rows);
-    LLVMAddIncoming(probe_index, &zero, &build_rows, 1);
+    LLVMAddIncoming(probe_index, &zero, &latch, 1);
     LLVMAddIncoming(probe_index, &following, &probe_next, 1);
   }
 
@@ -519,8 +558,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     LLVMValueRef more =
         LLVMBuildICmp(g.builder, LLVMIntULT, index, capacity_value, "");
     LLVMValueRef keys;
-    LLVMBasicBlockRef count_entry = LLVMGetInsertBlock(g.builder);
-    (void)count_entry;
+    /* The only edge into count.rows is the probe header's exit. */
     LLVMBuildCondBr(g.builder, more, count_body, finish);
 
     LLVMPositionBuilderAtEnd(g.builder, count_body);

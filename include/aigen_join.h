@@ -41,7 +41,16 @@ typedef struct {
   size_t carried_count;
   /* Power-of-two table size, allocated by the caller. */
   uint32_t table_capacity;
+  /* Which phases the kernel and the reference run. Splitting them is how the
+   * cost of a two-input pipeline is attributed: build, probe, or both. */
+  int phases; /* AIGEN_JOIN_PHASE_* */
 } aigen_join_plan;
+
+enum {
+  AIGEN_JOIN_PHASE_BOTH = 0,
+  AIGEN_JOIN_PHASE_BUILD = 1,
+  AIGEN_JOIN_PHASE_PROBE = 2
+};
 
 /* What the generated kernel reads and writes. Arrays are `table_capacity` long;
  * `keys[i] == 0` means empty, and a real key is remapped so it is never 0. */
@@ -55,6 +64,11 @@ typedef struct {
   const void *carried_columns[AIGEN_JOIN_MAX_CARRIED];
   const void *probe_columns[AIGEN_MAX_COLUMNS];
 
+  /* Phase flags: the generated module always contains both phases, and these
+   * decide which ones run. Timing a phase is then a matter of setting one flag,
+   * with no second module and no separate symbol. */
+  int64_t run_build;
+  int64_t run_probe;
   uint32_t table_capacity;
   uint32_t *keys;
   double *sums;     /* capacity * AIGEN_JOIN_MAX_AGGS */
@@ -93,6 +107,13 @@ typedef struct {
 typedef struct {
   uint64_t groups;
   uint64_t joined_rows;
+  /* Probe-chain instrumentation from the reference: attempts and total steps.
+   * avg chain = probe_steps / probe_attempts, which is what a hash change has
+   * to move. */
+  uint64_t probe_attempts;
+  uint64_t probe_steps;
+  uint64_t build_attempts;
+  uint64_t build_steps;
 } aigen_join_stats;
 
 /* Plain C reference: the same build/probe hash join. */

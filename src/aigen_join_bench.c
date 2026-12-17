@@ -95,6 +95,7 @@ static aigen_join_plan q3_plan(uint32_t capacity) {
   plan.carried_columns[1] = "o_shippriority";
   plan.carried_count = 2;
   plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
   return plan;
 }
 
@@ -115,6 +116,8 @@ int main(int argc, char **argv) {
   uint64_t digest = 0;
   uint64_t *samples;
   uint64_t *kernel_samples;
+  uint64_t phase_build_ns = 0;
+  uint64_t phase_probe_ns = 0;
   int run;
   /* Kernel arm: caller-owned table and the io view of it. */
   uint32_t *keys;
@@ -216,6 +219,8 @@ int main(int argc, char **argv) {
     io.build_key = aigen_column_bytes(&build, layout.build_key);
     io.probe_key = aigen_column_bytes(&probe, layout.probe_key);
     io.table_capacity = capacity;
+    io.run_build = 1;
+    io.run_probe = 1;
     io.keys = keys;
     io.sums = sums;
     io.counts = counts;
@@ -379,13 +384,40 @@ int main(int argc, char **argv) {
     }
     qsort(kernel_samples, (size_t)repeats, sizeof *kernel_samples, cmp_u64);
 
+    /* Phase split with the same kernel: one flag per phase decides which loop
+     * runs, so build-only and probe-only are the same generated code. */
+    {
+      memset(keys, 0, capacity * sizeof *keys);
+      memset(counts, 0, capacity * sizeof *counts);
+      memset(sums, 0, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
+      io.run_build = 1;
+      io.run_probe = 0;
+      {
+        const uint64_t start = now_ns();
+        kernel(&io);
+        phase_build_ns = now_ns() - start;
+      }
+      io.run_build = 0;
+      io.run_probe = 1;
+      {
+        const uint64_t start = now_ns();
+        kernel(&io);
+        phase_probe_ns = now_ns() - start;
+      }
+      io.run_build = 1;
+      io.run_probe = 1;
+    }
+
     printf("{\"schema\":1,\"query\":\"q3\",\"build_rows\":%llu,"
            "\"probe_rows\":%llu,\"capacity\":%u,\"groups\":%llu,"
            "\"joined_rows\":%llu,\"reference_median_ns\":%llu,"
            "\"kernel_median_ns\":%llu,\"kernel_best_ns\":%llu,"
            "\"kernel_digest\":\"%016llx\",\"kernel_answer\":\"%s\","
            "\"mismatched_groups\":%d,\"object_bytes\":%llu,"
-           "\"compile_cpu_ns\":%llu,\"arm\":\"kernel\"}\n",
+           "\"compile_cpu_ns\":%llu,\"phase_build_ns\":%llu,"
+           "\"phase_probe_ns\":%llu,\"probe_attempts\":%llu,"
+           "\"probe_steps\":%llu,\"build_attempts\":%llu,"
+           "\"build_steps\":%llu,\"arm\":\"kernel\"}\n",
            (unsigned long long)build.rows, (unsigned long long)probe.rows,
            capacity, (unsigned long long)stats.groups,
            (unsigned long long)stats.joined_rows,
@@ -394,7 +426,13 @@ int main(int argc, char **argv) {
            (unsigned long long)kernel_samples[0],
            (unsigned long long)kernel_digest, kernel_answer, mismatched_groups,
            (unsigned long long)ledger.generated_bytes,
-           (unsigned long long)ledger.compile_cpu_ns);
+           (unsigned long long)ledger.compile_cpu_ns,
+           (unsigned long long)phase_build_ns,
+           (unsigned long long)phase_probe_ns,
+           (unsigned long long)stats.probe_attempts,
+           (unsigned long long)stats.probe_steps,
+           (unsigned long long)stats.build_attempts,
+           (unsigned long long)stats.build_steps);
     fprintf(stderr,
             "join kernel: median=%.2f ms object=%llu B compile=%.1f ms "
             "mismatched_groups=%d\n",

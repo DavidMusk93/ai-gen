@@ -217,6 +217,11 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
   aigen_join_layout layout;
   const uint32_t capacity = plan != NULL ? plan->table_capacity : 0;
   const uint32_t mask = capacity - 1;
+  /* Multiply-shift: dense order keys map badly through `key & mask`, so the
+   * reference and the kernel both mix the key first. */
+  uint32_t log2_capacity = 0;
+  while ((1u << log2_capacity) < capacity)
+    log2_capacity += 1;
   const int32_t *build_keys;
   const int32_t *probe_keys;
   size_t slot;
@@ -235,7 +240,8 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
   probe_keys = aigen_column_bytes(probe, layout.probe_key);
 
   /* Build. */
-  for (row = 0; row < build->rows; ++row) {
+  for (row = 0; plan->phases != AIGEN_JOIN_PHASE_PROBE && row < build->rows;
+       ++row) {
     size_t predicate_index;
     uint32_t key;
     int keep = 1;
@@ -249,9 +255,15 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
     if (!keep)
       continue;
     key = (uint32_t)build_keys[row];
-    slot = key & mask;
-    while (groups[slot].key != 0 && (uint32_t)groups[slot].key != key)
+    {
+      const uint32_t mixed = key * 2654435761u;
+      slot = (mixed >> (32 - log2_capacity)) & mask;
+    }
+    stats->build_attempts += 1;
+    while (groups[slot].key != 0 && (uint32_t)groups[slot].key != key) {
       slot = (slot + 1) & mask;
+      stats->build_steps += 1;
+    }
     if (groups[slot].key == 0) {
       size_t carried_index;
       groups[slot].key = (int32_t)key;
@@ -268,7 +280,8 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
   }
 
   /* Probe. */
-  for (row = 0; row < probe->rows; ++row) {
+  for (row = 0; plan->phases != AIGEN_JOIN_PHASE_BUILD && row < probe->rows;
+       ++row) {
     size_t predicate_index;
     size_t aggregate_index;
     uint32_t key;
@@ -283,9 +296,15 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
     if (!keep)
       continue;
     key = (uint32_t)probe_keys[row];
-    slot = key & mask;
-    while (groups[slot].key != 0 && (uint32_t)groups[slot].key != key)
+    {
+      const uint32_t mixed = key * 2654435761u;
+      slot = (mixed >> (32 - log2_capacity)) & mask;
+    }
+    stats->probe_attempts += 1;
+    while (groups[slot].key != 0 && (uint32_t)groups[slot].key != key) {
       slot = (slot + 1) & mask;
+      stats->probe_steps += 1;
+    }
     if (groups[slot].key == 0)
       continue; /* inner join: no build row, no output row */
     groups[slot].count += 1;

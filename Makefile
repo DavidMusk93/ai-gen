@@ -209,6 +209,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0010-local-partial-stage.md \
        feedback/0011-join-pipeline.md \
        feedback/0012-join-kernel.md \
+       feedback/0013-join-cost-split.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:
