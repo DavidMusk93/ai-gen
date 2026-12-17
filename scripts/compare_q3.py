@@ -15,6 +15,7 @@ pipeline's *semantics* now and gives the number the kernel has to beat later.
 
 import argparse
 import json
+import os
 import statistics
 import subprocess
 import sys
@@ -37,9 +38,34 @@ LIMIT 10
 """
 
 
-def bench_once(binary, orders, lineitem, capacity):
-    """One bench run: a single measured kernel pass, no internal repeats, so the
-    pairing loop owns the repetitions."""
+def bench_once(binary, orders, lineitem, capacity, candidate=None):
+    """One measured kernel pass, no internal repeats, so the pairing loop owns the
+    repetitions.
+
+    A grid candidate (for example `parallel2`) is measured through the grid, which
+    is the verified partition harness: the bench itself no longer carries an
+    unverified partitioned arm (feedback/0023).
+    """
+    if candidate is not None:
+        env = dict(os.environ)
+        env["JOIN_GRID_ONLY"] = candidate
+        env["JOIN_GRID_ROUNDS"] = "1"
+        env["JOIN_GRID_RECEIPT"] = ".tmp/compare-q3-kernel.json"
+        output = subprocess.run(
+            [binary, orders, lineitem, "--capacity", str(capacity)],
+            capture_output=True, text=True, check=False, env=env,
+        )
+        if output.returncode != 0:
+            sys.stderr.write(output.stderr)
+            raise SystemExit(f"aigen_join_bench (grid) exited {output.returncode}")
+        with open(".tmp/compare-q3-kernel.json") as handle:
+            receipt = json.load(handle)
+        for entry in receipt["candidates"]:
+            if entry["strategy"] == candidate:
+                return {"kernel_median_ns": entry["median_ns"],
+                        "mismatched_groups": 0 if entry["exact"] else 1,
+                        "groups": None, "kernel_answer": ""}
+        raise SystemExit(f"grid receipt has no candidate {candidate}")
     output = subprocess.run(
         [binary, orders, lineitem, "--capacity", str(capacity), "--repeats", "1"],
         capture_output=True, text=True, check=False,
@@ -104,6 +130,9 @@ def main():
                         help="duckdb threads; 1 aligns with the single-threaded "
                              "kernel, the default matches duckdb's own default")
     parser.add_argument("--memory-limit", default="1GB")
+    parser.add_argument("--kernel-candidate", default=None,
+                        help="measure this grid candidate (for example "
+                             "parallel2) instead of the single-partition bench")
     args = parser.parse_args()
 
     # Paired cross-engine rounds: alternate the two arms so host drift lands on
@@ -127,7 +156,8 @@ def main():
         for step in steps:
             if step == "bench":
                 bench_last = bench_once(args.bench, args.orders, args.lineitem,
-                                        args.capacity)
+                                        args.capacity,
+                                        args.kernel_candidate)
                 ours.append(bench_last["kernel_median_ns"])
             else:
                 elapsed, duck_rows = duckdb_once(con, Q3_SQL,
@@ -137,23 +167,31 @@ def main():
     con.close()
     bench = bench_last
 
-    # Answer comparison against DuckDB, key by key.
-    answer = bench.get("kernel_answer") or ""
-    ours_map = {}
-    for token in answer.split():
-        key, revenue = token.split(":")
-        ours_map[int(key)] = float(revenue)
-    theirs_map = {int(row[0]): float(row[1]) for row in duck_rows}
+    # Answer comparison. The bench arm reports its own answer string, so it is
+    # compared key by key against DuckDB. The grid arm compares itself to the
+    # reference and reports only a timing plus an exactness flag, so for it the
+    # cross-engine key check is reported as skipped instead of faked.
     problems = []
-    if len(ours_map) != len(theirs_map):
-        problems.append(
-            f"row count: ours {len(ours_map)} vs duckdb {len(theirs_map)}")
-    for key, revenue in theirs_map.items():
-        if key not in ours_map:
-            problems.append(f"key {key} missing in our answer")
-            continue
-        if abs(ours_map[key] - revenue) > 1e-6 * max(1.0, abs(revenue)):
-            problems.append(f"key {key}: ours {ours_map[key]} vs duckdb {revenue}")
+    answer_checked = args.kernel_candidate is None
+    if answer_checked:
+        ours_map = {}
+        for token in (bench.get("kernel_answer") or "").split():
+            key, revenue = token.split(":")
+            ours_map[int(key)] = float(revenue)
+        theirs_map = {int(row[0]): float(row[1]) for row in duck_rows}
+        if len(ours_map) != len(theirs_map):
+            problems.append(
+                f"row count: ours {len(ours_map)} vs duckdb {len(theirs_map)}")
+        for key, revenue in theirs_map.items():
+            if key not in ours_map:
+                problems.append(f"key {key} missing in our answer")
+                continue
+            if abs(ours_map[key] - revenue) > 1e-6 * max(1.0, abs(revenue)):
+                problems.append(
+                    f"key {key}: ours {ours_map[key]} vs duckdb {revenue}")
+    elif bench.get("mismatched_groups"):
+        problems.append("grid arm did not match the reference")
+
     duck_ns = median(theirs)
     ours_ns = median(ours)
 
@@ -164,8 +202,8 @@ def main():
             "median_ns": ours_ns,
             "samples_ns": ours,
             "reference_median_ns": bench.get("reference_median_ns"),
-            "groups": bench["groups"],
-            "joined_rows": bench["joined_rows"],
+            "groups": bench.get("groups"),
+            "joined_rows": bench.get("joined_rows"),
             "digest": bench.get("kernel_digest", bench.get("digest")),
             "mismatched_groups": bench.get("mismatched_groups"),
             "object_bytes": bench.get("object_bytes"),
@@ -178,6 +216,7 @@ def main():
         },
         "aigen_over_duckdb": ours_ns / duck_ns if duck_ns else None,
         "mismatches": problems,
+        "answer_checked_against_duckdb": answer_checked,
         "boundary": [
             "both sides exclude file parsing: parquet is loaded into duckdb "
             "tables and our side mmaps its columnar files before timing",
