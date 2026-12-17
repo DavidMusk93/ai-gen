@@ -134,6 +134,11 @@ workspace prefixes while retaining those identities.
    Python3.10, whereas the published DuckDB2.0.1 metadata requires Python3.11
    or newer. CI now selects Python3.11 explicitly, matching the physical-host
    environment and preserving the measured engine version.
+8. The second GitHub run reached the tooling gate but stopped before the
+   exporter test: the explicit `import numpy` in `scripts/export_flow.py` was
+   not covered by installing only DuckDB and pyarrow. CI now installs numpy as
+   well. The same flow tooling tests pass with numpy2.4.6, pyarrow26.0.1 and
+   DuckDB2.0.1 in the physical-host Python3.11 environment.
 
 Authoritative raw files are under `docs/receipts/flow-q1-2026-12-17/`: final
 `flow-grid-sf1-r2.json`/`flow-grid-sf2-r2.json`, their `flow-plan-*-r2.json`,

@@ -30,7 +30,7 @@ jobs:
 
       - name: Exact flow export and decision tooling
         run: |
-          python3 -m pip install duckdb==2.0.1 pyarrow
+          python3 -m pip install duckdb==2.0.1 numpy pyarrow
           make test-flow-tools
 
       - name: Build the harness against the jitkit lane
