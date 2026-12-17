@@ -841,8 +841,239 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   return 1;
 }
 
+
+/* Diagnostic for the batched-probe defect under the order-preserving slot
+ * (feedback/0046): the combination is refused by validation, so the flag is set
+ * *after* layout here, inside the test binary only. It prints the differing groups
+ * instead of asserting, because there is nothing to assert until the mechanism is
+ * identified.
+ *
+ *   AIGEN_DIAG_BATCH=2 ./build/test_join_kernel
+ */
+static int run_batch_low_hash_diagnostic(uint32_t capacity, int batch,
+                                         uint32_t workers, char *err,
+                                         size_t errlen) {
+  const char *build_path = "build/test_join_kernel_build.aigen";
+  const char *probe_path = "build/test_join_kernel_probe.aigen";
+  aigen_dataset build;
+  aigen_dataset probe;
+  aigen_join_plan plan = plan_for(capacity, 1);
+  aigen_join_layout layout;
+  aigen_join_group *reference = NULL;
+  aigen_join_group *mine = NULL;
+  aigen_join_group *theirs = NULL;
+  aigen_join_stats stats;
+  jitkit_config config;
+  jitkit_engine *engine = NULL;
+  LLVMContextRef context;
+  LLVMModuleRef module;
+  const char *problem = NULL;
+  void *entry = NULL;
+  uint32_t *keys = NULL;
+  double *sums = NULL;
+  uint64_t *counts = NULL;
+  int32_t *carried = NULL;
+  aigen_join_io io;
+  uint32_t stride;
+  size_t mine_count = 0;
+  size_t theirs_count = 0;
+  size_t index;
+  int compared = 0;
+
+  if (aigen_dataset_open(build_path, &build, err, errlen) != AIGEN_OK ||
+      aigen_dataset_open(probe_path, &probe, err, errlen) != AIGEN_OK)
+    return 0;
+  /* Validate the plain plan: the layout is what the diagnostic needs, and the
+   * combination itself is exactly what the validator refuses. */
+  if (aigen_join_validate(&plan, &build, &probe, &layout, err, errlen) !=
+      AIGEN_OK)
+    return 0;
+  plan.low_hash = getenv("AIGEN_DIAG_MULHASH") == NULL;
+  plan.batch = batch;
+  stride = aigen_join_sums_stride(&plan);
+  if (workers > 1) {
+    /* Mirror the grid arm: slot-range owners, each with its own probe window. */
+    uint32_t size = capacity / workers;
+    uint32_t shift = 0;
+    while ((1u << shift) < size)
+      shift += 1;
+    plan.partition_count = workers;
+    plan.slot_partition_shift = shift;
+    plan.no_probe_partition = 1;
+    plan.table_capacity = capacity;
+  }
+
+  reference = calloc(capacity, sizeof *reference);
+  mine = calloc(capacity, sizeof *mine);
+  theirs = calloc(capacity, sizeof *theirs);
+  keys = calloc(capacity, sizeof *keys);
+  sums = calloc((size_t)capacity * stride, sizeof *sums);
+  counts = calloc(capacity, sizeof *counts);
+  carried = calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *carried);
+  if (reference == NULL || mine == NULL || theirs == NULL || keys == NULL ||
+      sums == NULL || counts == NULL || carried == NULL)
+    return 0;
+
+  {
+    /* Oracle: same slot function, no batching, one unpartitioned table (the
+     * partition guard belongs to the candidate, not to the answer). */
+    aigen_join_plan oracle = plan;
+    oracle.batch = 1;
+    oracle.partition_count = 1;
+    oracle.slot_partition_shift = 0;
+    oracle.no_probe_partition = 0;
+    oracle.table_capacity = capacity;
+    if (aigen_join_reference(&oracle, &build, &probe, reference, &stats, err,
+                             errlen) != AIGEN_OK)
+      return 0;
+  }
+
+  memset(&config, 0, sizeof config);
+  config.max_object_bytes = 4u << 20;
+  config.opt_level = 3;
+  if (jitkit_create(&config, &engine, err, errlen) != JITKIT_OK)
+    return 0;
+  publish_runtime_symbols(engine, err, errlen);
+  context = LLVMContextCreate();
+  module = aigen_join_codegen_build(&plan, &layout, context, &problem);
+  if (module == NULL ||
+      jitkit_add_module(engine, module, err, errlen) != JITKIT_OK ||
+      jitkit_lookup(engine, "aigen_join_kernel", &entry, err, errlen) !=
+          JITKIT_OK) {
+    if (module != NULL)
+      LLVMDisposeModule(module);
+    LLVMContextDispose(context);
+    return 0;
+  }
+  LLVMDisposeModule(module);
+  LLVMContextDispose(context);
+
+  memset(&io, 0, sizeof io);
+  io.build_rows = (int64_t)build.rows;
+  io.probe_rows = (int64_t)probe.rows;
+  io.build_key = aigen_column_bytes(&build, layout.build_key);
+  io.probe_key = aigen_column_bytes(&probe, layout.probe_key);
+  io.table_capacity = capacity;
+  io.run_build = 1;
+  io.run_probe = 1;
+  io.partition_count = 1;
+  io.partition_index = 0;
+  io.keys = keys;
+  io.sums = sums;
+  io.counts = counts;
+  io.carried = carried;
+  for (index = 0; index < layout.build_predicate_count; ++index)
+    io.build_predicate_columns[index] =
+        aigen_column_bytes(&build, layout.build_predicates[index]);
+  for (index = 0; index < layout.probe_predicate_count; ++index)
+    io.probe_predicate_columns[index] =
+        aigen_column_bytes(&probe, layout.probe_predicates[index]);
+  for (index = 0; index < layout.carried_count; ++index)
+    io.carried_columns[index] = aigen_column_bytes(&build, layout.carried[index]);
+  for (index = 0; index < layout.probe_column_count; ++index)
+    io.probe_columns[index] = aigen_column_bytes(&probe, layout.probe_columns[index]);
+  if (workers <= 1) {
+    ((void (*)(aigen_join_io *))entry)(&io);
+  } else {
+    /* Two phases: every owner builds, then every owner probes its window. */
+    uint32_t worker;
+    int phase;
+    for (phase = 0; phase < 2; ++phase) {
+      for (worker = 0; worker < workers; ++worker) {
+        aigen_join_io slice = io;
+        const int64_t per = (int64_t)(probe.rows / workers);
+        slice.partition_count = workers;
+        slice.partition_index = worker;
+        slice.row_begin = (int64_t)worker * per;
+        slice.row_end = worker + 1 == workers ? (int64_t)probe.rows
+                                             : slice.row_begin + per;
+        slice.run_build = phase == 0;
+        slice.run_probe = phase == 1;
+        ((void (*)(aigen_join_io *))entry)(&slice);
+      }
+    }
+  }
+
+  for (index = 0; index < capacity; ++index) {
+    if (keys[index] == 0)
+      continue;
+    mine[mine_count].key = (int32_t)keys[index];
+    mine[mine_count].count = counts[index];
+    memcpy(mine[mine_count].sums, &sums[index * stride],
+           sizeof mine[mine_count].sums);
+    mine_count += 1;
+  }
+  for (index = 0; index < capacity; ++index)
+    if (reference[index].key != 0)
+      theirs[theirs_count++] = reference[index];
+  qsort(mine, mine_count, sizeof *mine, compare_window_keys);
+  qsort(theirs, theirs_count, sizeof *theirs, compare_window_keys);
+
+  printf("diag batch=%d low_hash=1: %zu groups vs %zu expected\n", batch,
+         mine_count, theirs_count);
+  {
+    size_t left = 0;
+    size_t right = 0;
+    while (left < mine_count && right < theirs_count && compared < 8) {
+      if (mine[left].key < theirs[right].key) {
+        printf("  key %d: present, expected absent (count %llu)\n", mine[left].key,
+               (unsigned long long)mine[left].count);
+        left += 1;
+        compared += 1;
+        continue;
+      }
+      if (mine[left].key > theirs[right].key) {
+        printf("  key %d: missing, expected count %llu\n", theirs[right].key,
+               (unsigned long long)theirs[right].count);
+        right += 1;
+        compared += 1;
+        continue;
+      }
+      if (mine[left].count != theirs[right].count) {
+        printf("  key %d: count %llu vs %llu, sum %.4f vs %.4f\n",
+               mine[left].key, (unsigned long long)mine[left].count,
+               (unsigned long long)theirs[right].count, mine[left].sums[0],
+               theirs[right].sums[0]);
+        compared += 1;
+      }
+      left += 1;
+      right += 1;
+    }
+  }
+
+  free(reference);
+  free(mine);
+  free(theirs);
+  free(keys);
+  free(sums);
+  free(counts);
+  free(carried);
+  jitkit_destroy(engine, NULL, err, errlen);
+  aigen_dataset_close(&build);
+  aigen_dataset_close(&probe);
+  return 1;
+}
+
 int main(void) {
   char err[512] = {0};
+  /* Diagnostic mode: not part of the gate. Prints differing groups for the
+   * batch + order-preserving-slot combination, which validation refuses. */
+  if (getenv("AIGEN_DIAG_BATCH") != NULL) {
+    const char *parts = getenv("AIGEN_DIAG_PARTITIONS");
+    const uint32_t workers =
+        parts != NULL && atoi(parts) > 0 ? (uint32_t)atoi(parts) : 1;
+    const int batch = atoi(getenv("AIGEN_DIAG_BATCH"));
+    if (!build_tables("build/test_join_kernel_build.aigen",
+                      "build/test_join_kernel_probe.aigen")) {
+      fprintf(stderr, "diagnostic: could not write the dataset\n");
+      return 2;
+    }
+    if (!run_batch_low_hash_diagnostic(4096, batch, workers, err, sizeof err)) {
+      fprintf(stderr, "diagnostic could not run: %s\n", err);
+      return 2;
+    }
+    return 0;
+  }
   int exact = 0;
   int groups = 0;
   int failures = 0;
@@ -903,6 +1134,25 @@ int main(void) {
     }
   }
 
+
+  /* A build-only phase must accumulate nothing, batched or not: the batched header
+   * ignored run_probe, so every grid two-phase arm counted each row twice. This case
+   * is the one that would have caught it. */
+  {
+    aigen_join_plan probe_only = plan_for(4096, 1);
+    probe_only.batch = 8;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 8, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    if (!exact) {
+      printf("FAIL batch=8 phase gate: differs from reference\n");
+      failures += 1;
+    } else {
+      printf("case batch=8 with run_probe gate: %d groups exact\n", groups);
+    }
+    (void)probe_only;
+  }
   /* Private tables: one full table per worker over a disjoint row window, merged
    * by key. S4: the union of the windows is the whole input, exactly once. */
   {

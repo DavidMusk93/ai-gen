@@ -288,6 +288,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md feedback/README.md \
        feedback/0044-radix-build-closed.md \
        feedback/0045-order-preserving-slot.md \
        feedback/0046-probe-decomposition.md \
+       feedback/0047-batched-phase-gate-bug.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

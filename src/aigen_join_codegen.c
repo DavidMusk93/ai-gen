@@ -820,8 +820,20 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     LLVMPositionBuilderAtEnd(g.builder, probe_rows);
     probe_index = LLVMBuildPhi(g.builder, t_i64(&g), "pi");
     {
-      LLVMValueRef more = LLVMBuildICmp(g.builder, LLVMIntULT, probe_index,
-                                        window_high, "");
+      /* run_probe gates the batched loop exactly like the scalar one. Without it a
+       * caller that runs the build phase alone (the grid's two-phase arms, the
+       * bench's phase split) probes anyway, so every row is counted twice. */
+      LLVMValueRef more = LLVMBuildAnd(
+          g.builder,
+          LLVMBuildICmp(g.builder, LLVMIntNE,
+                        LLVMBuildLoad2(g.builder, t_i64(&g),
+                                       typed(&g, field(&g, offsetof(aigen_join_io,
+                                                                   run_probe)),
+                                             t_i64(&g)),
+                                       "run.probe.batch"),
+                        zero, ""),
+          LLVMBuildICmp(g.builder, LLVMIntULT, probe_index, window_high, ""),
+          "probe.more.batch");
       LLVMBuildCondBr(g.builder, more, probe_body, count_loop);
     }
 

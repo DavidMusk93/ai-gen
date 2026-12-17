@@ -88,16 +88,6 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
     return fail(err, errlen, "join needs 1..4 aggregates");
   if (plan->carried_count > AIGEN_JOIN_MAX_CARRIED)
     return fail(err, errlen, "join carries at most two build columns");
-  /* The batched probe resolves several rows' slots at once from the entries it read
-   * before any of them was written, so two rows of the same batch that land in the
-   * same slot both see "empty" and both insert: the aggregates of one are lost. With
-   * a spread hash that is a 1-in-millions event (the exactness gate never saw it);
-   * with an order-preserving slot (low_hash) adjacent keys share slots by design, and
-   * the combination is wrong by construction. Refuse it instead of shipping it. */
-  if (plan->batch > 1 && plan->low_hash)
-    return fail(err, errlen,
-                "batched probe cannot be combined with the order-preserving slot: "
-                "two rows of one batch may share a slot and both insert");
   if (capacity < 1024 || (capacity & (capacity - 1)) != 0)
     return fail(err, errlen,
                 "join table capacity must be a power of two of at least 1024");

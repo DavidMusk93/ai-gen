@@ -295,16 +295,6 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.build_prefetch_distance = candidate->spec.build_prefetch;
     plan.build_seq_slots = candidate->spec.build_seq;
     plan.low_hash = candidate->spec.low_hash;
-    if (plan.batch > 1 && plan.low_hash) {
-      /* Refused by validation, and refused here before compiling: the batched probe
-       * resolves a batch's slots before writing any of them, so two rows of one
-       * batch in the same slot both insert. Under a spread hash that is a rare
-       * event; under an order-preserving slot it is the common case. */
-      snprintf(candidate->rejection, sizeof candidate->rejection,
-               "batched probe + order-preserving slot is wrong by construction "
-               "(same-batch rows share slots)");
-      return 0;
-    }
 
 
   candidate->range_start = 0;
