@@ -140,7 +140,8 @@ int main(int argc, char **argv) {
   /* Kernel arm: caller-owned table and the io view of it. */
   uint32_t *keys;
   double *sums;
-  uint64_t *counts;
+  uint64_t *counts = NULL;
+  uint32_t *counts32 = NULL;
   int32_t *carried;
   uint8_t *bloom;
   uint64_t filter_off_ns = 0;
@@ -190,6 +191,15 @@ int main(int argc, char **argv) {
   plan.runtime_filter = runtime_filter;
   plan.prefetch_distance = prefetch_distance;
   plan.partition_count = 1;
+  /* Resource-friendly default layout: pack only the plan's aggregates into
+   * the probe stride, and use 32-bit counts when the whole probe fits. The
+   * legacy layout remains selectable for ablation. */
+  plan.compact_sums = (uint32_t)plan.aggregate_count;
+  plan.compact_counts = probe.rows <= UINT32_MAX;
+  if (getenv("AIGEN_JOIN_LEGACY_LAYOUT") != NULL) {
+    plan.compact_sums = 0;
+    plan.compact_counts = 0;
+  }
   if (cutoff_days >= 0)
     plan.probe.predicates[0].value_int = cutoff_days;
   /* Diagnostic hook: measure the build phase with sequential slots to see the
@@ -229,12 +239,16 @@ int main(int argc, char **argv) {
   kernel_samples = calloc((size_t)repeats, sizeof *kernel_samples);
   keys = calloc(capacity, sizeof *keys);
   sums = calloc((size_t)capacity * aigen_join_sums_stride(&plan), sizeof *sums);
-  counts = calloc(capacity, sizeof *counts);
+  if (plan.compact_counts)
+    counts32 = calloc(capacity, sizeof *counts32);
+  else
+    counts = calloc(capacity, sizeof *counts);
   carried = calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *carried);
   bloom = calloc((size_t)plan.bloom_bits / 8, 1);
   if (groups == NULL || copy == NULL || samples == NULL ||
       kernel_samples == NULL || keys == NULL ||
-      sums == NULL || counts == NULL || carried == NULL || bloom == NULL) {
+      sums == NULL || (plan.compact_counts ? counts32 == NULL : counts == NULL) ||
+      carried == NULL || bloom == NULL) {
     fprintf(stderr, "out of memory (capacity %u needs %zu bytes)\n", capacity,
             (size_t)capacity * (sizeof *groups + sizeof *copy));
     return 1;
@@ -459,7 +473,8 @@ int main(int argc, char **argv) {
     io.runtime_filter = plan.runtime_filter;
     io.keys = keys;
     io.sums = sums;
-    io.counts = counts;
+    io.counts = plan.compact_counts ? NULL : counts;
+    io.counts32 = plan.compact_counts ? counts32 : NULL;
     io.carried = carried;
     if (part_keys != NULL)
       io.build_key = part_keys;
@@ -516,7 +531,10 @@ int main(int argc, char **argv) {
     jitkit_ledger_read(engine, &ledger);
 
     memset(keys, 0, capacity * sizeof *keys);
-    memset(counts, 0, capacity * sizeof *counts);
+    if (plan.compact_counts)
+      memset(counts32, 0, capacity * sizeof *counts32);
+    else
+      memset(counts, 0, capacity * sizeof *counts);
     memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
     kernel(&io);
 
@@ -543,9 +561,13 @@ int main(int argc, char **argv) {
         if (keys[index] == 0)
           continue;
         kernel_dense[kernel_count].key = (int32_t)keys[index];
-        kernel_dense[kernel_count].count = counts[index];
-        memcpy(kernel_dense[kernel_count].sums, &sums[(size_t)index * aigen_join_sums_stride(&plan)],
+        kernel_dense[kernel_count].count =
+            plan.compact_counts ? counts32[index] : counts[index];
+        memset(kernel_dense[kernel_count].sums, 0,
                sizeof kernel_dense[kernel_count].sums);
+        memcpy(kernel_dense[kernel_count].sums,
+               &sums[(size_t)index * aigen_join_sums_stride(&plan)],
+               (size_t)plan.aggregate_count * sizeof(double));
         memcpy(kernel_dense[kernel_count].carried,
                &carried[index * AIGEN_JOIN_MAX_CARRIED],
                sizeof kernel_dense[kernel_count].carried);
@@ -605,9 +627,11 @@ int main(int argc, char **argv) {
           if (keys[index] == 0)
             continue;
           copy_kernel[index].key = (int32_t)keys[index];
-          copy_kernel[index].count = counts[index];
-          memcpy(copy_kernel[index].sums, &sums[(size_t)index * aigen_join_sums_stride(&plan)],
-                 sizeof copy_kernel[index].sums);
+          copy_kernel[index].count =
+              plan.compact_counts ? counts32[index] : counts[index];
+          memcpy(copy_kernel[index].sums,
+                 &sums[(size_t)index * aigen_join_sums_stride(&plan)],
+                 (size_t)plan.aggregate_count * sizeof(double));
         }
         kernel_digest = aigen_join_top_digest(copy_kernel, capacity, 10,
                                               kernel_answer,
@@ -619,7 +643,10 @@ int main(int argc, char **argv) {
     for (run = 0; run < repeats; ++run) {
       const uint64_t start = now_ns();
       memset(keys, 0, capacity * sizeof *keys);
-      memset(counts, 0, capacity * sizeof *counts);
+      if (plan.compact_counts)
+        memset(counts32, 0, capacity * sizeof *counts32);
+      else
+        memset(counts, 0, capacity * sizeof *counts);
       memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
       memset(bloom, 0, plan.bloom_bits / 8);
       kernel(&io);
@@ -631,7 +658,10 @@ int main(int argc, char **argv) {
      * runs, so build-only and probe-only are the same generated code. */
     {
       memset(keys, 0, capacity * sizeof *keys);
-      memset(counts, 0, capacity * sizeof *counts);
+      if (plan.compact_counts)
+        memset(counts32, 0, capacity * sizeof *counts32);
+      else
+        memset(counts, 0, capacity * sizeof *counts);
       memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
       io.run_build = 1;
       io.run_probe = 0;
@@ -660,7 +690,10 @@ int main(int argc, char **argv) {
         for (run = 0; run < repeats; ++run) {
           const uint64_t start = now_ns();
           memset(keys, 0, capacity * sizeof *keys);
-          memset(counts, 0, capacity * sizeof *counts);
+          if (plan.compact_counts)
+            memset(counts32, 0, capacity * sizeof *counts32);
+          else
+            memset(counts, 0, capacity * sizeof *counts);
           memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
           kernel(&io);
           without[run] = now_ns() - start;
@@ -685,6 +718,7 @@ int main(int argc, char **argv) {
            "\"build_steps\":%llu,\"runtime_filtered\":%llu,"
            "\"kernel_filter_off_ns\":%llu,\"bloom_bits\":%u,"
            "\"radix_order_ns\":%llu,\"partition_ns\":%llu,"
+           "\"compact_sums\":%d,\"compact_counts\":%d,"
            "\"arm\":\"kernel\"}\n",
            (unsigned long long)build.rows, (unsigned long long)probe.rows,
            capacity, (unsigned long long)stats.groups,
@@ -703,7 +737,8 @@ int main(int argc, char **argv) {
            (unsigned long long)stats.build_steps,
            (unsigned long long)runtime_filtered,
            (unsigned long long)filter_off_ns, plan.bloom_bits,
-           (unsigned long long)order_ns, (unsigned long long)partition_ns);
+           (unsigned long long)order_ns, (unsigned long long)partition_ns,
+           plan.compact_sums ? 1 : 0, plan.compact_counts ? 1 : 0);
     fprintf(stderr,
             "join kernel: median=%.2f ms object=%llu B compile=%.1f ms "
             "mismatched_groups=%d\n",
@@ -727,6 +762,7 @@ int main(int argc, char **argv) {
   free(keys);
   free(sums);
   free(counts);
+  free(counts32);
   free(carried);
   free(bloom);
   aigen_dataset_close(&build);
