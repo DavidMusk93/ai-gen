@@ -24,6 +24,12 @@ class ComparisonGuards(unittest.TestCase):
             compare.check_parallelism("shared4_slots_lowhash", 2)
         compare.check_parallelism("shared4_slots_lowhash", 4)
 
+    def test_core_ranges_match_thread_count(self):
+        self.assertEqual(compare.cores_for(16, 1), [16])
+        self.assertEqual(compare.cores_for(16, 4), [16, 17, 18, 19])
+        with self.assertRaises(ValueError):
+            compare.cores_for(compare.os.cpu_count(), 2)
+
     def test_paired_stats_keep_round_order(self):
         stats = compare.paired_stats([4, 12, 6], [8, 6, 12])
         self.assertEqual(stats["ratios"], [0.5, 2.0, 0.5])

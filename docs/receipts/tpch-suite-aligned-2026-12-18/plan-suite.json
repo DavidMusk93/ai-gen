@@ -1,0 +1,311 @@
+{
+  "schema": 1,
+  "tool": "auto_plan_suite",
+  "manifest": "manifest.json",
+  "name": "tpch-complex-subset-aligned-2026-12-18",
+  "requirements": {
+    "min_distinct_queries": 3,
+    "min_scenarios": 8,
+    "min_scales": 2
+  },
+  "source": {
+    "expected_repo_digest": "7c3276848d7ce7c9b2e735e7902b8d75740171a963127f77039919ead8dc8ad3",
+    "receipt_repo_digests": [
+      "7c3276848d7ce7c9b2e735e7902b8d75740171a963127f77039919ead8dc8ad3"
+    ],
+    "matches_tree": true
+  },
+  "host_consistent": true,
+  "scenarios": [
+    {
+      "id": "q1-sf1",
+      "query": "q1",
+      "scale": "sf1",
+      "complexity": "multi-aggregate group-by",
+      "tpch_complete": true,
+      "receipt": "compare-q1-sf1.json",
+      "tool": "compare_flow_q1",
+      "receipt_status": "receipt",
+      "repo_digest": "7c3276848d7ce7c9b2e735e7902b8d75740171a963127f77039919ead8dc8ad3",
+      "ratio": 0.023489191464795934,
+      "aigen_ns": 5835846,
+      "duckdb_ns": 248448143,
+      "threads": 1,
+      "affinity": [
+        16
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q1-sf2",
+      "query": "q1",
+      "scale": "sf2",
+      "complexity": "multi-aggregate group-by",
+      "tpch_complete": true,
+      "receipt": "compare-q1-sf2.json",
+      "tool": "compare_flow_q1",
+      "receipt_status": "receipt",
+      "repo_digest": "7c3276848d7ce7c9b2e735e7902b8d75740171a963127f77039919ead8dc8ad3",
+      "ratio": 0.023609384422482383,
+      "aigen_ns": 11591069,
+      "duckdb_ns": 490951767,
+      "threads": 1,
+      "affinity": [
+        16
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q3-sf1",
+      "query": "q3",
+      "scale": "sf1",
+      "complexity": "two-table join + aggregation + top-10",
+      "tpch_complete": false,
+      "receipt": "compare-q3-sf1.json",
+      "tool": "compare_q3",
+      "receipt_status": "qualified",
+      "repo_digest": "7c3276848d7ce7c9b2e735e7902b8d75740171a963127f77039919ead8dc8ad3",
+      "ratio": 0.772218410823877,
+      "aigen_ns": 55193697,
+      "duckdb_ns": 71474205,
+      "threads": 1,
+      "affinity": [
+        16
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q3-sf2",
+      "query": "q3",
+      "scale": "sf2",
+      "complexity": "two-table join + aggregation + top-10",
+      "tpch_complete": false,
+      "receipt": "compare-q3-sf2.json",
+      "tool": "compare_q3",
+      "receipt_status": "qualified",
+      "repo_digest": "7c3276848d7ce7c9b2e735e7902b8d75740171a963127f77039919ead8dc8ad3",
+      "ratio": 0.6487174664560176,
+      "aigen_ns": 102028348,
+      "duckdb_ns": 157277017,
+      "threads": 1,
+      "affinity": [
+        16
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q3-sf1-t4",
+      "query": "q3",
+      "scale": "sf1",
+      "complexity": "parallel two-table join + aggregation + top-10",
+      "tpch_complete": false,
+      "receipt": "compare-q3-sf1-t4.json",
+      "tool": "compare_q3",
+      "receipt_status": "qualified",
+      "repo_digest": "7c3276848d7ce7c9b2e735e7902b8d75740171a963127f77039919ead8dc8ad3",
+      "ratio": 0.8025065071165233,
+      "aigen_ns": 25694671,
+      "duckdb_ns": 32018022,
+      "threads": 4,
+      "affinity": [
+        16,
+        17,
+        18,
+        19
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q3-sf2-t4",
+      "query": "q3",
+      "scale": "sf2",
+      "complexity": "parallel two-table join + aggregation + top-10",
+      "tpch_complete": false,
+      "receipt": "compare-q3-sf2-t4.json",
+      "tool": "compare_q3",
+      "receipt_status": "qualified",
+      "repo_digest": "7c3276848d7ce7c9b2e735e7902b8d75740171a963127f77039919ead8dc8ad3",
+      "ratio": 0.911380960756211,
+      "aigen_ns": 53580032,
+      "duckdb_ns": 58789940,
+      "threads": 4,
+      "affinity": [
+        16,
+        17,
+        18,
+        19
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q6-sf1",
+      "query": "q6",
+      "scale": "sf1",
+      "complexity": "selective filter + exact sum/count",
+      "tpch_complete": true,
+      "receipt": "compare-q6-sf1.json",
+      "tool": "compare_flow_q6",
+      "receipt_status": "receipt",
+      "repo_digest": "7c3276848d7ce7c9b2e735e7902b8d75740171a963127f77039919ead8dc8ad3",
+      "ratio": 0.1160881478042135,
+      "aigen_ns": 2775744,
+      "duckdb_ns": 23910658,
+      "threads": 1,
+      "affinity": [
+        16
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q6-sf2",
+      "query": "q6",
+      "scale": "sf2",
+      "complexity": "selective filter + exact sum/count",
+      "tpch_complete": true,
+      "receipt": "compare-q6-sf2.json",
+      "tool": "compare_flow_q6",
+      "receipt_status": "receipt",
+      "repo_digest": "7c3276848d7ce7c9b2e735e7902b8d75740171a963127f77039919ead8dc8ad3",
+      "ratio": 0.12144189560238448,
+      "aigen_ns": 5681854,
+      "duckdb_ns": 46786605,
+      "threads": 1,
+      "affinity": [
+        16
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    }
+  ],
+  "summary": {
+    "scenario_count": 8,
+    "distinct_queries": [
+      "q1",
+      "q3",
+      "q6"
+    ],
+    "distinct_scales": [
+      "sf1",
+      "sf2"
+    ],
+    "distinct_threads": [
+      1,
+      4
+    ],
+    "complete_tpch_queries": [
+      "q1",
+      "q6"
+    ],
+    "geometric_mean_ratio": 0.20282975966224157,
+    "geometric_mean_speedup": 4.930242986360735,
+    "best_ratio": 0.023489191464795934,
+    "worst_ratio": 0.911380960756211,
+    "aigen_wins": 8
+  },
+  "unresolved": [],
+  "sota": {
+    "within_declared_suite": true,
+    "general_sota": false,
+    "claim": "bounded-specialized-suite",
+    "reasons": [
+      "complete TPC-H query coverage is 2 of 22",
+      "scenarios with declared TPC-H boundary gaps: q3",
+      "Only 3 of 22 TPC-H queries are represented: Q1 and Q6 are complete single-table queries; Q3 is a two-table join/aggregation/top-10 shape without the customer mktsegment predicate, so general_sota stays false.",
+      "Q3 top-10 answers are checked against DuckDB for both single-thread and parallel grid-selected arms, while only the join/aggregate kernel is timed for ai-gen and DuckDB timing includes SQL grouping/order/limit.",
+      "Both arms exclude parsing, loading, compilation, oracle and warmup; ai-gen consumes fixed-schema encoded SoA while DuckDB scans exact in-memory DECIMAL tables.",
+      "Results are one host, LLVM 14.0.6 and DuckDB 2.0.1; Q3 arms pin one core per thread and align ai-gen workers with DuckDB threads, but they are not a portable or all-resource Pareto claim.",
+      "Q3 runtime filter is adaptive from build cardinality and load; parallel Q3 uses the grid-selected shared4 slot-partition layout while low_hash was rejected as slower at both scales."
+    ],
+    "coverage": {
+      "complete_tpch_queries": [
+        "q1",
+        "q6"
+      ],
+      "tpch_query_count": 22
+    }
+  },
+  "decision_trail": [
+    "8 scenarios, 3 distinct queries, 2 scales",
+    "0 unresolved suite items",
+    "within declared suite: True; general SOTA: False"
+  ]
+}

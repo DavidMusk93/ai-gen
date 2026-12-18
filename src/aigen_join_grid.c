@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 23
+#define GRID_CANDIDATES 25
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -96,6 +96,7 @@ typedef struct {
   int audit_before_clear;
   int protocol_failed;
   char rejection[128];
+  char answer[512];
 } GridCandidate;
 
 static uint64_t now_ns(void) {
@@ -704,6 +705,8 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
       {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
       {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
       {"baseline_compact_sums", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_filter", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0},
+      {"shared4_slots_c32_defer_entry", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2},
       {"baseline_compact_c32", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0},
       {"baseline_compact_c32_fused", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0},
       {"parallel2+split_scan", 0, 0, 4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -716,6 +719,13 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   size_t index;
   FILE *receipt;
   double margin = 3.0;
+  char reference_answer[512] = {0};
+  const long long build_cutoff_days = base_plan->build.predicate_count > 0
+                                          ? base_plan->build.predicates[0].value_int
+                                          : -1;
+  const long long probe_cutoff_days = base_plan->probe.predicate_count > 0
+                                          ? base_plan->probe.predicates[0].value_int
+                                          : -1;
   const char *margin_text = getenv("JOIN_GRID_MARGIN");
 
   if (margin_text != NULL) {
@@ -752,6 +762,8 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
       return 1;
     }
   }
+  (void)aigen_join_top_digest(reference, capacity, 10, reference_answer,
+                              sizeof reference_answer);
 
   for (index = 0; index < GRID_CANDIDATES; ++index) {
     /* JOIN_GRID_ONLY=baseline,parallel4 narrows the set: on a memory-tight host,
@@ -780,6 +792,9 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
         snprintf(candidates[index].rejection,
                  sizeof candidates[index].rejection, "%s", err);
     }
+    if (candidates[index].exact)
+      snprintf(candidates[index].answer, sizeof candidates[index].answer, "%s",
+               reference_answer);
   }
 
   /* Paired rounds: forward on even rounds, reversed on odd. */
@@ -883,8 +898,11 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
           "\"max_relative_mad\":0.100,"
           "\"samples_order\":\"chronological\","
           "\"pairing\":\"one visit per candidate per round, forward on even "
-          "rounds and reversed on odd rounds\"},\n",
-          rounds, margin);
+          "rounds and reversed on odd rounds\","
+          "\"build_cutoff_days\":%lld,\"probe_cutoff_days\":%lld,"
+          "\"bloom_bits\":%u},\n",
+          rounds, margin, build_cutoff_days, probe_cutoff_days,
+          base_plan->bloom_bits);
   fprintf(receipt, " \"candidates\":[\n");
   {
     int first = 1;
@@ -900,19 +918,27 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
             "  {\"plan\":\"q3\",\"strategy\":\"%s\",\"opt_level\":3,"
             "\"prepared\":%s,\"exact\":%s,\"eligible\":%s,"
             "\"timed_protocol_verified\":%s,"
+            "\"runtime_filter\":%s,\"partitions\":%u,\"groups\":%llu,"
+            "\"compact_sums\":%d,\"compact_counts\":%d,"
             "\"median_ns\":%llu,\"best_ns\":%llu,\"relative_mad\":%.4f,"
             "\"digest\":\"%016llx\",\"object_bytes\":%llu,"
-            "\"compile_cpu_ns\":%llu,\"rejection\":\"%s\",\"samples_ns\":[",
+            "\"compile_cpu_ns\":%llu,\"rejection\":\"%s\","
+            "\"answer\":\"%s\",\"samples_ns\":[",
             candidate->spec.name, candidate->kernel != NULL ? "true" : "false",
             candidate->exact ? "true" : "false",
             candidate->eligible ? "true" : "false",
             candidate->exact && !candidate->protocol_failed ? "true" : "false",
+            candidate->spec.runtime_filter ? "true" : "false",
+            candidate->spec.partitions > 0 ? candidate->spec.partitions : 1u,
+            (unsigned long long)candidate->expected_groups,
+            candidate->spec.compact_sums ? 1 : 0,
+            candidate->spec.compact_counts ? 1 : 0,
             (unsigned long long)candidate->median_ns,
             (unsigned long long)candidate->best_ns, candidate->relative_mad,
             (unsigned long long)candidate->digest,
             (unsigned long long)candidate->object_bytes,
             (unsigned long long)candidate->compile_cpu_ns,
-            candidate->rejection);
+            candidate->rejection, candidate->answer);
     for (sample = 0; sample < candidate->sample_count; ++sample)
       fprintf(receipt, "%s%llu", sample == 0 ? "" : ",",
               (unsigned long long)candidate->samples[sample]);

@@ -33,39 +33,47 @@ graph: flat
 
 ## Current multi-scenario TPC-H suite
 
-Physical host: Xeon Platinum 8336C, one pinned core (core 16, SMT sibling 80),
-LLVM 14.0.6, threads=1, DuckDB 2.0.1, native target specialization. The suite
-focuses comparison on three distinct TPC-H query shapes at SF1 and SF2: Q1
-(multi-aggregate group-by), Q3 (two-table join, per-order aggregation and
-top-10 answer check) and Q6 (selective filter with exact sum/count). Data are
-AIGFLOW1 compact SoA files exported from TPC-H SF1 (6,001,215 lineitem rows)
-and SF2 (11,997,996 rows); Q3 also uses the encoded orders side. Both engines
-exclude loading, parsing, compilation, oracle and warmup from query timing;
-DuckDB SQL dispatch/fetch and ai-gen batch orchestration are included.
+Physical host: Xeon Platinum 8336C, one pinned core per active thread (core 16
+for single-thread; cores 16-19 for four-thread Q3), LLVM 14.0.6, DuckDB 2.0.1,
+native target specialization. Q3 aligns ai-gen workers with DuckDB threads
+(1 or 4). The suite compares three distinct TPC-H query shapes at SF1 and SF2:
+Q1 (multi-aggregate group-by), Q3 (two-table join, per-order aggregation and
+top-10 answer check, single-thread and four-thread) and Q6 (selective filter
+with exact sum/count). Data are AIGFLOW1 compact SoA files exported from TPC-H
+SF1 (6,001,215 lineitem rows) and SF2 (11,997,996 rows); Q3 also uses the
+encoded orders side. Both engines exclude loading, parsing, compilation, oracle
+and warmup from query timing; DuckDB SQL dispatch/fetch and ai-gen batch
+orchestration are included.
 
-| Query | Scale | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                          |
-| ----- | ----- | ------------: | -----------: | --------------: | ------: | ----------------------------------------------------------------- |
-| Q1    | SF1   | 5.833 ms      | 247.418 ms   | 0.023574        | 42.4x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q1-sf1.json` |
-| Q1    | SF2   | 11.595 ms     | 492.620 ms   | 0.023537        | 42.5x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q1-sf2.json` |
-| Q3    | SF1   | 72.840 ms     | 71.064 ms    | 1.024987        | 0.98x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q3-sf1.json` |
-| Q3    | SF2   | 102.504 ms    | 156.150 ms   | 0.656444        | 1.52x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q3-sf2.json` |
-| Q6    | SF1   | 2.683 ms      | 23.631 ms    | 0.113529        | 8.81x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q6-sf1.json` |
-| Q6    | SF2   | 5.644 ms      | 46.362 ms    | 0.121748        | 8.21x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q6-sf2.json` |
+| Query | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                             |
+| ----- | ----- | ------: | ------------: | -----------: | --------------: | ------: | -------------------------------------------------------------------- |
+| Q1    | SF1   | 1       | 5.836 ms      | 248.448 ms   | 0.023489        | 42.6x   | `docs/receipts/tpch-suite-aligned-2026-12-18/compare-q1-sf1.json`    |
+| Q1    | SF2   | 1       | 11.591 ms     | 490.952 ms   | 0.023609        | 42.4x   | `docs/receipts/tpch-suite-aligned-2026-12-18/compare-q1-sf2.json`    |
+| Q3    | SF1   | 1       | 55.194 ms     | 71.474 ms    | 0.772218        | 1.29x   | `docs/receipts/tpch-suite-aligned-2026-12-18/compare-q3-sf1.json`    |
+| Q3    | SF2   | 1       | 102.028 ms    | 157.277 ms   | 0.648717        | 1.54x   | `docs/receipts/tpch-suite-aligned-2026-12-18/compare-q3-sf2.json`    |
+| Q3    | SF1   | 4       | 25.695 ms     | 32.018 ms    | 0.802507        | 1.25x   | `docs/receipts/tpch-suite-aligned-2026-12-18/compare-q3-sf1-t4.json` |
+| Q3    | SF2   | 4       | 53.580 ms     | 58.790 ms    | 0.911381        | 1.10x   | `docs/receipts/tpch-suite-aligned-2026-12-18/compare-q3-sf2-t4.json` |
+| Q6    | SF1   | 1       | 2.776 ms      | 23.911 ms    | 0.116088        | 8.61x   | `docs/receipts/tpch-suite-aligned-2026-12-18/compare-q6-sf1.json`    |
+| Q6    | SF2   | 1       | 5.682 ms      | 46.787 ms    | 0.121442        | 8.23x   | `docs/receipts/tpch-suite-aligned-2026-12-18/compare-q6-sf2.json`    |
 
-`scripts/auto_plan.py --suite docs/receipts/tpch-suite-compact-2026-12-18/manifest.json`
-validates all six receipts, finds zero unresolved items, and computes a
-geometric-mean ratio of 0.131455 (7.61x) while keeping the worst case at
-1.024987. The verdict is **bounded-specialized-suite**, not general SOTA:
-only 3 of 22 TPC-H queries are represented, Q3 omits the customer mktsegment
-predicate and only its single-partition arm checks the top-10 answer (DuckDB
-timing includes SQL grouping/order/limit), both arms exclude parsing/loading,
-and the result is one host, one core, threads=1. Q3 uses bounds-derived compact
-sums and 32-bit counts (feedback 0064), improving absolute time from 74.952 to
-72.840 ms at SF1 and 108.825 to 102.504 ms at SF2; SF1 remains slightly slower
-than DuckDB while SF2 is faster, so there is no uniform winner across complex
-scenarios. The full limitations and gate reasons live in
-`docs/receipts/tpch-suite-compact-2026-12-18/plan-suite.json`, feedback 0063
-and feedback 0064.
+`scripts/auto_plan.py --suite docs/receipts/tpch-suite-aligned-2026-12-18/manifest.json`
+validates all eight receipts, finds zero unresolved items and a matching source
+digest, and computes a geometric-mean ratio of 0.202830 (4.93x) with eight wins
+and worst case 0.911381 (Q3 SF2 four-thread). The verdict is
+**bounded-specialized-suite**, not general SOTA: only 3 of 22 TPC-H queries are
+represented, Q3 omits the customer mktsegment predicate, ai-gen times the
+join/aggregate kernel while DuckDB timing includes SQL grouping/order/limit,
+both arms exclude parsing/loading/compilation/oracle/warmup, and the result is
+one host with fixed-schema encoded SoA versus exact in-memory DECIMAL tables.
+Q3 single-thread uses compact sums/counts (feedback 0064) plus an adaptive
+runtime filter from admitted cardinality/load: score 0.3573 enables it at SF1
+(cutoff 9203) while score 0.1787 keeps it off at SF2. Four-thread Q3 uses the
+grid-selected `shared4_slots_c32_defer_entry` layout with four pinned cores and
+aligned ai-gen workers/DuckDB threads; the `low_hash` build-order candidate was
+slower at both scales and remains a rejected control (feedback 0065). The full
+limitations and gate reasons live in
+`docs/receipts/tpch-suite-aligned-2026-12-18/plan-suite.json`, feedback 0063,
+0064 and 0065.
 
 The official 21-round flow grids (`direct,masked,packed,vector`) select
 `vector` at all four flow query/scale combinations. The Q1 ratio improved from
@@ -81,14 +89,15 @@ schema and group domain.
 There is no universal winner. The generator specializes on admitted plan and
 data properties, and the harness measures candidates before selecting them:
 
-| Component            | What is specialized                                                                                                                                                        | Evidence         |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| accumulator strategy | direct, masked, packed and vector are measured per query and scale                                                                                                         | 0055, 0057, 0061 |
-| present groups       | prepare scans raw group columns; absent groups get no accumulators                                                                                                         | 0059             |
-| vector widths        | every pair of sums whose per-lane batch bound fits 32-bit shares a 64-bit lane; product nodes whose admitted bound fits 32-bit use narrow multiply; otherwise exact 64-bit | 0061, 0062       |
-| CPU flow             | freeze passthru keeps one merge-masked `vpaddq {%k}`; split low/high halves before horizontal reduction; explicit mask8 and unroll ablations were rejected/unresolved      | 0061, 0062       |
-| join layout          | compact sums use the plan aggregate count as stride; 32-bit counts are selected when probe rows fit UINT32_MAX; fused clear rejected on single-thread Q3                   | 0064             |
-| input allocator      | default `fread_huge`; `mmap_ro` wins load/startup/e2e but loses Q6 query; jparser-style buddy loses on single large input                                                  | 0060             |
+| Component            | What is specialized                                                                                                                                                            | Evidence         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| accumulator strategy | direct, masked, packed and vector are measured per query and scale                                                                                                             | 0055, 0057, 0061 |
+| present groups       | prepare scans raw group columns; absent groups get no accumulators                                                                                                             | 0059             |
+| vector widths        | every pair of sums whose per-lane batch bound fits 32-bit shares a 64-bit lane; product nodes whose admitted bound fits 32-bit use narrow multiply; otherwise exact 64-bit     | 0061, 0062       |
+| CPU flow             | freeze passthru keeps one merge-masked `vpaddq {%k}`; split low/high halves before horizontal reduction; explicit mask8 and unroll ablations were rejected/unresolved          | 0061, 0062       |
+| join layout          | compact sums use the plan aggregate count as stride; 32-bit counts are selected when probe rows fit UINT32_MAX; fused clear rejected on single-thread Q3                       | 0064             |
+| join filter/threads  | runtime filter is selected from score = load * reject with threshold 0.23; parallel Q3 carries the grid slot-partition layout and requires workers = DuckDB threads = affinity | 0065             |
+| input allocator      | default `fread_huge`; `mmap_ro` wins load/startup/e2e but loses Q6 query; jparser-style buddy loses on single large input                                                      | 0060             |
 
 The first CPU pipeline round moved Q1 `vector` from 6.705 ms to 6.292 ms at SF1
 (-6.16%) and 13.447 ms to 12.586 ms at SF2 (-6.40%) against `vector_base`
@@ -121,11 +130,12 @@ query now live in `jitkit` (jitkit feedback 0006).
   separately from query execution.
 - `scripts/source_identity.py` gives flow, Q6 and Q3 comparisons one shared
   repository digest; a suite refuses stale source, host/lane mismatch, unquiet
-  or ineligible receipts and unbound Q3 answers.
+  or ineligible receipts, unbound Q3 answers and thread mismatches.
 - `scripts/auto_plan.py` owns the predeclared margin and relMAD decisions, and
-  its additive `--suite` mode computes multi-scenario coverage and an explicit
-  bounded-versus-general SOTA verdict. Unresolved or unquiet candidates are
-  retained, never promoted by hand.
+  its additive `--suite` mode checks Q3 worker/DuckDB thread/affinity alignment,
+  computes multi-scenario coverage and emits an explicit bounded-versus-general
+  SOTA verdict. Unresolved or unquiet candidates are retained, never promoted
+  by hand.
 - `feedback/` keeps the durable why and rejected candidates with their numbers;
   `docs/receipts/` keeps raw receipts and formal/model evidence.
 
@@ -161,8 +171,8 @@ python3 scripts/compare_flow.py --input .tmp/li_sf1.flow \
   --parquet .tmp/li_sf1.parquet --plan .tmp/flow/plan.json \
   --rounds 11 --core 16 --binary build/release/aigen_flow_bench \
   --out .tmp/flow/compare.json
-python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-compact-2026-12-18/manifest.json \
-  --out docs/receipts/tpch-suite-compact-2026-12-18/plan-suite.json
+python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-aligned-2026-12-18/manifest.json \
+  --out docs/receipts/tpch-suite-aligned-2026-12-18/plan-suite.json
 ```
 
 Dataset format is documented in [docs/flow-pipeline.md](docs/flow-pipeline.md);
@@ -184,4 +194,4 @@ the older join dataset format remains in [docs/dataset-format.md](docs/dataset-f
 | Formal models      | `docs/models/`                 | bounded TLA+/TLC group pipeline and buddy allocator invariants with mutations         |
 
 Historical details of the earlier single-table, join and Q6-encoded milestones
-are preserved in `feedback/0001`-`0064` and `docs/receipts/`.
+are preserved in `feedback/0001`-`0065` and `docs/receipts/`.

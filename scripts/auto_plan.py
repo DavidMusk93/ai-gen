@@ -73,14 +73,21 @@ def _receipt_checks(receipt):
     if receipt.get("mismatches"):
         reasons.append("receipt reports result mismatches")
     protocol = receipt.get("protocol") or {}
-    if protocol.get("order") != "alternating paired" or protocol.get("threads") != 1:
-        reasons.append("comparison protocol is not alternating-paired single-thread")
+    threads = protocol.get("threads")
+    if protocol.get("order") != "alternating paired" or \
+            not isinstance(threads, int) or isinstance(threads, bool) or threads < 1:
+        reasons.append("comparison protocol is not alternating-paired with a valid thread count")
     if tool == "compare_q3":
+        engine = receipt.get("engine_config") or {}
+        if engine.get("duckdb_threads") != threads or engine.get("aigen_workers") != threads:
+            reasons.append("Q3 ai-gen workers and DuckDB threads are not aligned")
         if receipt.get("answer_checked_against_duckdb") is not True:
             reasons.append("Q3 top-10 answer was not checked against DuckDB")
         if receipt.get("measurement_status") != "qualified":
             reasons.append("Q3 measurement_status is not qualified")
     elif tool.startswith("compare_flow_") or tool == "compare_q6":
+        if threads != 1:
+            reasons.append("flow/Q6 comparison is not single-thread")
         if protocol.get("live_lanes") != 1:
             reasons.append("comparison live_lanes is not one")
     exact = (receipt.get("answer_checked_against_duckdb") is True
@@ -151,9 +158,15 @@ def run_suite(args):
         if lane_hash:
             lane_hashes.add(lane_hash)
         host = receipt.get("host") or {}
-        host_key = (host.get("model"), host.get("logical_cpus"), host.get("kernel"),
-                    tuple(host.get("affinity") or []))
+        host_key = (host.get("model"), host.get("logical_cpus"), host.get("kernel"))
         host_keys.add(host_key)
+        receipt_threads = (receipt.get("protocol") or {}).get("threads")
+        if "threads" in entry and receipt_threads != entry["threads"]:
+            reasons.append(f"declared threads {entry['threads']} does not match receipt {receipt_threads}")
+        affinity = host.get("affinity") or []
+        if isinstance(receipt_threads, int) and not isinstance(receipt_threads, bool) \
+                and receipt_threads >= 1 and len(affinity) != receipt_threads:
+            reasons.append("host affinity size does not match protocol threads")
         ratio = receipt.get("aigen_over_duckdb")
         medians = receipt.get("median_ns") or {}
         row.update({
@@ -163,6 +176,8 @@ def run_suite(args):
             "ratio": ratio,
             "aigen_ns": medians.get("aigen"),
             "duckdb_ns": medians.get("duckdb"),
+            "threads": receipt_threads,
+            "affinity": affinity,
             "eligible": receipt.get("eligible") is True,
             "quiet": (receipt.get("host_quiet") or {}).get("verified") is True,
             "exact": (receipt.get("answer_checked_against_duckdb") is True
@@ -172,8 +187,8 @@ def run_suite(args):
                       receipt.get("exact_integer_sum_count") is True),
             "source_matches_tree": digest == expected_digest,
             "host": {"model": host.get("model"), "logical_cpus": host.get("logical_cpus"),
-                     "kernel": host.get("kernel"), "affinity": host.get("affinity")},
-            "ok": ok and digest == expected_digest,
+                     "kernel": host.get("kernel")},
+            "ok": ok and digest == expected_digest and not reasons,
             "reasons": reasons,
         })
         scenarios.append(row)
@@ -189,6 +204,9 @@ def run_suite(args):
     geom = math.exp(sum(math.log(value) for value in ratios) / len(ratios)) if ratios else None
     distinct_queries = sorted({row["query"] for row in scenarios})
     distinct_scales = sorted({row["scale"] for row in scenarios})
+    distinct_threads = sorted({row["threads"] for row in scenarios
+                               if isinstance(row.get("threads"), int) and
+                               not isinstance(row["threads"], bool)})
     complete_queries = sorted({row["query"] for row in scenarios
                                if row["tpch_complete"] and all(
                                    other["tpch_complete"] for other in scenarios
@@ -214,6 +232,7 @@ def run_suite(args):
         "scenario_count": len(scenarios),
         "distinct_queries": distinct_queries,
         "distinct_scales": distinct_scales,
+        "distinct_threads": distinct_threads,
         "complete_tpch_queries": complete_queries,
         "geometric_mean_ratio": geom,
         "geometric_mean_speedup": (1.0 / geom) if geom else None,

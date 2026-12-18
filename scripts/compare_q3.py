@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Compare ai-gen's join pipeline with DuckDB on TPC-H Q3.
+"""Compare ai-gen's generated join kernel with DuckDB on TPC-H Q3.
 
 Both sides compute the same query over the same rows: orders joined with
 lineitem on orderkey, orders filtered by order date, lineitem by ship date,
-revenue grouped by order, top 10 by revenue. Our arm is the reference pipeline
-(the generated kernel for joins is the next milestone), so this script gates the
-pipeline's *semantics* now and gives the number the kernel has to beat later.
+revenue grouped by order, top 10 by revenue. Both arms run with the same
+thread count, core count and affinity; the generated kernel or exact grid
+candidate is paired against DuckDB and the top-10 answer is checked key by key.
 
     python3 scripts/compare_q3.py --orders-parquet .tmp/ord.parquet \
         --lineitem-parquet .tmp/li.parquet \
@@ -76,17 +76,31 @@ def paired_stats(ours, theirs):
     }
 
 
-def host_info(core):
+def host_info(cores):
     cpu_model = platform.machine()
     with open("/proc/cpuinfo") as handle:
         for line in handle:
             if line.startswith("model name"):
                 cpu_model = line.split(":", 1)[1].strip()
                 break
+    siblings = sorted({cpu for core in cores for cpu in cpus_for(core)})
     return {"hostname": "benchmark-host", "model": cpu_model,
             "cpu_model": cpu_model, "logical_cpus": os.cpu_count(),
-            "affinity": [core], "smt_siblings": cpus_for(core),
+            "affinity": list(cores), "smt_siblings": siblings,
             "kernel": platform.release()}
+
+
+def cores_for(core, threads):
+    cores = list(range(core, core + threads))
+    if any(cpu >= os.cpu_count() for cpu in cores):
+        raise ValueError(f"core range {cores} exceeds logical CPUs")
+    return cores
+
+
+def quiet_for(cores):
+    per_core = {str(core): core_quiet(core) for core in cores}
+    return {"quiet": all(value["quiet"] for value in per_core.values()),
+            "cores": per_core}
 
 
 def verify_grid_entry(entry):
@@ -124,7 +138,12 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9
                 verify_grid_entry(entry)
                 return {"kernel_median_ns": entry["median_ns"],
                         "mismatched_groups": 0 if entry["exact"] else 1,
-                        "groups": None, "kernel_answer": ""}
+                        "groups": None,
+                        "runtime_filter": entry.get("runtime_filter", False),
+                        "runtime_filter_policy": "grid-candidate",
+                        "compact_sums": entry.get("compact_sums", 0),
+                        "compact_counts": entry.get("compact_counts", 0),
+                        "kernel_answer": entry.get("answer", "")}
         raise SystemExit(f"grid receipt has no candidate {candidate}")
     output = subprocess.run(
         [binary, orders, lineitem, "--capacity", str(capacity), "--repeats", "1",
@@ -207,15 +226,19 @@ def main():
         parser.error(str(problem))
     if args.repeats < 3:
         parser.error("at least three paired rounds are required")
-    os.sched_setaffinity(0, {args.core})
-    host = host_info(args.core)
+    try:
+        cores = cores_for(args.core, args.threads)
+    except ValueError as problem:
+        parser.error(str(problem))
+    os.sched_setaffinity(0, set(cores))
+    host = host_info(cores)
     load_samples = [os.getloadavg()[0]]
-    before_quiet = core_quiet(args.core)
+    before_quiet = quiet_for(cores)
     for _ in range(25):
         if before_quiet["quiet"]:
             break
         time.sleep(0.2)
-        before_quiet = core_quiet(args.core)
+        before_quiet = quiet_for(cores)
 
     # Paired cross-engine rounds: alternate the two arms so host drift lands on
     # both, and report medians with each arm's own MAD. Single pairs measured
@@ -247,17 +270,16 @@ def main():
                                                   args.cutoff_days])
                 theirs.append(elapsed)
         load_samples.append(os.getloadavg()[0])
-    after_quiet = core_quiet(args.core)
+    after_quiet = quiet_for(cores)
     con.close()
     bench = bench_last
 
-    # Answer comparison. The bench arm reports its own answer string, so it is
-    # compared key by key against DuckDB. The grid arm compares itself to the
-    # reference and reports only a timing plus an exactness flag, so for it the
-    # cross-engine key check is reported as skipped instead of faked.
+    # Answer comparison. Both the single-partition arm and an exact grid
+    # candidate carry the reference top-10 answer string, so both are compared
+    # key by key against DuckDB rather than skipping the cross-engine check.
     problems = []
     workers = candidate_workers(args.kernel_candidate)
-    answer_checked = args.kernel_candidate is None
+    answer_checked = bool((bench.get("kernel_answer") or "").strip())
     if answer_checked:
         ours_map = {}
         for token in (bench.get("kernel_answer") or "").split():
@@ -282,6 +304,8 @@ def main():
     stats = paired_stats(ours, theirs)
     host_quiet = {"before": before_quiet, "after": after_quiet,
                   "verified": before_quiet["quiet"] and after_quiet["quiet"]}
+    if not answer_checked:
+        problems.append("grid arm did not provide a verifiable top-10 answer")
     stable = max(stats["aigen_relative_mad"], stats["duckdb_relative_mad"]) <= 0.10
     eligible = host_quiet["verified"] and stable and not problems and answer_checked
     binary_sha256 = sha_file(Path(args.bench))
@@ -304,6 +328,7 @@ def main():
             "aigen_workers": workers,
             "duckdb_threads": args.threads,
             "core": args.core,
+            "cores": cores,
             "capacity": args.capacity,
             "cutoff_days": args.cutoff_days,
             "memory_limit": args.memory_limit,
@@ -313,14 +338,20 @@ def main():
             "compact_sums": bench.get("compact_sums") == 1,
             "compact_counts": bench.get("compact_counts") == 1,
             "layout_policy": "dynamic-compact",
+            "runtime_filter": bool(bench.get("runtime_filter")),
+            "runtime_filter_policy": bench.get("runtime_filter_policy"),
+            "runtime_filter_load": bench.get("runtime_filter_load"),
+            "runtime_filter_reject": bench.get("runtime_filter_reject"),
+            "runtime_filter_score": bench.get("runtime_filter_score"),
         },
         "protocol": {"paired_rounds": args.repeats,
-                     "grid_visits_per_arm": 3 if args.kernel_candidate else 1,
+                     "grid_visits_per_arm": 1 if args.kernel_candidate else 1,
                      "max_relative_mad": 0.10, "margin_percent": args.margin,
                      "timed_protocol_verified": bool(args.kernel_candidate),
                      "order": "alternating paired",
                      "pairing": "forward on even rounds, reversed on odd",
-                     "threads": args.threads, "live_lanes": 1,
+                     "threads": args.threads, "live_lanes": args.threads,
+                     "cores": cores,
                      "load_compile_oracle_warmup_timed": False,
                      "quiet_minimum_idle": 0.95},
         "paired": stats,
@@ -360,11 +391,11 @@ def main():
              f"{args.kernel_candidate} with {workers} slot-range owners; duckdb is "
              f"run with threads={args.threads}, so both arms execute with the same "
              "parallelism") if args.kernel_candidate else
-            "our arm is the generated kernel, single-threaded; duckdb is run "
-            "with --threads so both arms execute with the same parallelism",
-            "the kernel arm's exactness is checked against the plan oracle, not "
-            "against duckdb: the grid compares every group and the top-10 answer "
-            "is compared here only for the single-partition bench",
+            "our arm is the generated kernel, single-threaded; duckdb is also "
+            "run with threads=1 so both arms execute with the same resources",
+            "the kernel arm's exactness is checked against the plan oracle and "
+            "the top-10 answer is compared against DuckDB for both the "
+            "single-partition arm and exact grid candidate arms",
         ],
     }
 
