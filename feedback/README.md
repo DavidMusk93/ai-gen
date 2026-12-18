@@ -32,7 +32,20 @@ from admitted cardinality/load with threshold 0.23, and aligns four-thread Q3
 workers, pinned cores and DuckDB threads with DuckDB top-10 verification. 0066
 uses kernel perf attribution to add an aligned blocked-bloom word and hoisted io
 pointers, promotes both through adaptive candidates, and rejects the scalar
-branchless predicate block with paired grid numbers.
+branchless predicate block with paired grid numbers. 0067 records the join
+optimization methodology and ordered research directions: industry architecture,
+theory-first cost bounds, sorted merge join, ClickHouse-style concurrent build,
+theory-driven filters, granule pruning and multi-table TPC-H cost-based order.
+0068 implements admitted sorted merge join for ordered keys, promotes it when
+validation proves ordering/capacity, and reports 43.8%/38.2% single-thread wins.
+0069 implements ClickHouse-style 256-bucket two-level hash, rejects it at t1
+(+3.3%) and carries it at t4 (-6.7% SF1, -6.2% SF2). 0070 adds a dense-domain
+bitmap runtime filter from the fidx cost model, winning -12% vs blocked bloom
+when the key range fits bloom bits and rejecting SF2 by range. 0071 implements
+256-row granule pruning, rejecting broad-key Q3 (+10.2%) and winning -71.3% for
+clustered build keys. 0072 delivers the first multi-table lever: a DPsub-style
+cost-based join order/physical algorithm planner with tests and a Q3/Q5/Q10
+model receipt, while keeping multi-table execution and SOTA coverage bounded.
 
 ```text
 ---
@@ -88,3 +101,9 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0064](0064-join-resource-layout.md)              | Q3 join resource layout: compact sums and 32-bit counts               | done   |
 | [0065](0065-join-cardinality-adaptive.md)         | Join build order, adaptive runtime filter and aligned threads         | done   |
 | [0066](0066-join-perf-paths.md)                   | Perf-guided join: blocked bloom, hoisted pointers, rejected mask      | done   |
+| [0067](0067-join-methodology-research.md)         | Join methodology and ordered research roadmap                         | done   |
+| [0068](0068-sorted-merge-join.md)                 | Sorted merge join admission and single-thread promotion               | done   |
+| [0069](0069-two-level-bucket-build.md)            | 256-bucket two-level hash: t4 win, t1 rejection                       | done   |
+| [0070](0070-theory-bitmap-filter.md)              | Dense-domain bitmap runtime filter: theory and SF1 win                | done   |
+| [0071](0071-granule-runtime-filter.md)            | Granule-level runtime filter: narrow-key win, broad-key rejection     | done   |
+| [0072](0072-multi-table-join-order.md)            | DPsub-style cost-based join order planner and multi-table boundary    | done   |

@@ -65,7 +65,9 @@ typedef struct {
   int no_probe_partition;
   /* S6: split the table into `partition_count` contiguous slot ranges, each owned
    * by one worker, and confine probing to the key's own range. Non-zero is
-   * log2(partition size). Builders then never write another worker's chain. */
+   * log2(bucket size). A smaller shift than log2(capacity/partition_count) makes
+   * 256 two-level buckets; builders own buckets where
+   * `(bucket & (partition_count-1)) == partition_index`. */
   uint32_t slot_partition_shift;
   /* Layout: the aggregate slots per group. 0 keeps the fixed AIGEN_JOIN_MAX_AGGS
    * stride; setting it packs the aggregates the plan actually uses, which is the
@@ -121,6 +123,14 @@ typedef struct {
   /* Blocked runtime filter: one aligned 64-bit word holds both bloom bits for a
    * key, so the probe pays one word load instead of two random byte loads. */
   int blocked_bloom;
+  /* Dense-domain static bitmap filter: one bit per key in [min,max], exact
+   * membership with no false positives when the key range fits bloom_bits.
+   * Requires runtime_filter and bloom_bits, and rejects blocked_bloom. */
+  int bitmap_filter;
+  /* Granule pruning: skip probe row blocks whose ordered key range lies
+   * outside the passing build key min/max. Requires non-decreasing probe key,
+   * scalar probe and no block predicate/sorted merge; 256 rows per granule. */
+  int granule_filter;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;
@@ -131,6 +141,11 @@ typedef struct {
    * the cost split says probe latency dominates, and the next slot is known one
    * iteration early. */
   int prefetch;
+  /* Sorted merge join: admitted only when the build key is strictly increasing,
+   * the probe key is non-decreasing, and the passing build row count fits the
+   * table capacity. Writes dense groups 0..out-1 in key order; validation
+   * rejects the combination with partitioning, bloom, batching and prefetch. */
+  int sorted_merge;
   /* Which phases the kernel and the reference run. Splitting them is how the
    * cost of a two-input pipeline is attributed: build, probe, or both. */
   int phases; /* AIGEN_JOIN_PHASE_* */
@@ -213,6 +228,12 @@ typedef struct {
   size_t carried_count;
   const aigen_column *probe_columns[AIGEN_MAX_COLUMNS];
   size_t probe_column_count;
+  int64_t build_key_min;
+  int64_t build_key_max;
+  int bitmap_filter_admissible;
+  int64_t granule_key_min;
+  int64_t granule_key_max;
+  int granule_has_keys;
 } aigen_join_layout;
 
 /* The aggregate slots per group the generated kernel writes: the plan's compact
