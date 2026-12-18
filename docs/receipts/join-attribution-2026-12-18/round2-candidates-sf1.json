@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "tool": "join_attribution_round2",
+  "date": "2026-12-18",
+  "base_commit": "c7d137a",
+  "decision": "Only build_mask_vec clears the 1% margin in paired grids; all other local candidates rejected or sub-margin.",
+  "candidates": [
+    {
+      "name": "fused_simple_cond",
+      "change": "advance <= 8 && low8 != 0xFF shortcut; fallback grows from 6.4% to 12.8%",
+      "exact": true,
+      "result": "instructions 58.75M -> 52.23M (-6.5M) but cycles 41.76M -> 42.36M (+1.45%) and branch misses +58k; rejected"
+    },
+    {
+      "name": "fused_mask_opt",
+      "change": "known_mask via 0xFF >> max(advance-8, 0)",
+      "exact": true,
+      "result": "instructions 58.75M -> 57.28M (-1.47M) but cycles +0.56%; rejected"
+    },
+    {
+      "name": "next_probe_prefetch",
+      "change": "prefetch next 16-row key/predicate windows at match_done",
+      "exact": true,
+      "result": "alternating A/B median 14.9584 -> 14.9510 ms (-0.05%); rejected"
+    },
+    {
+      "name": "fused_pred_skip",
+      "change": "compute 16-lane predicate mask in skip block and shift for fast path",
+      "exact": true,
+      "result": "alternating A/B median 14.8225 -> 15.0996 ms (+1.87%); rejected"
+    },
+    {
+      "name": "register_accum",
+      "change": "accumulate fused pass rows in registers and store sums/count once",
+      "exact": true,
+      "result": "alternating A/B 14.9705 -> 14.8884 ms (-0.55%); -0.91% incremental on top of build_mask_vec; sub-1% incremental and not promoted in this one-variable round"
+    },
+    {
+      "name": "fused_vec_pass",
+      "change": "8-lane vector product plus branchless masked sequential adds with popcount count",
+      "exact": true,
+      "result": "single diagnostic loop 15.0966 ms vs 14.68 ms build_mask_vec; fixed 8 serial FP adds and extraction cost; rejected"
+    },
+    {
+      "name": "build_mask_vec",
+      "change": "two 16-lane i32 compares build the 32-row mask instead of scalar auto-vectorized reduction",
+      "exact": true,
+      "alternating_ab_ms": {
+        "old": 14.9486,
+        "new": 14.6776,
+        "delta_percent": -1.81
+      },
+      "object_bytes": {
+        "old": 4800,
+        "new": 4040
+      },
+      "compile_cpu_ns": {
+        "old": 52185629,
+        "new": 39180307
+      },
+      "result": "promoted by 21-round paired grids in all four scenarios"
+    }
+  ]
+}

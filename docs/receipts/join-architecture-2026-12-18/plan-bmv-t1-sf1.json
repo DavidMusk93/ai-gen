@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "grid-bmv-t1-sf1.json",
+  "rows": 1500000,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 1,
+    "clear_protocol": "one count-only clear after build and probe barriers",
+    "max_relative_mad": 0.1,
+    "samples_order": "chronological",
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds",
+    "build_cutoff_days": 9203,
+    "probe_cutoff_days": 9203,
+    "bloom_bits": 8388608
+  },
+  "carried_forward": [
+    "q3/sorted_merge_buildmaskfast_matchmask_skipmask_native_wideskip_fused_vec_c32_hoist/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q3",
+      "carried_forward": "q3/sorted_merge_buildmaskfast_matchmask_skipmask_native_wideskip_fused_vec_c32_hoist/O3",
+      "median_ns": 16304442,
+      "relative_mad": 0.011,
+      "lead_over_next_strategy_percent": 2.04,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q3/sorted_merge_buildmaskfast_matchmask_skipmask_native_wideskip_fused_vec_c32_hoist/O3",
+          "median_ns": 16304442
+        },
+        {
+          "candidate": "q3/sorted_merge_buildmaskfast_matchmask_skipmask_native_wideskip_fused_c32_hoist/O3",
+          "median_ns": 16637097
+        },
+        {
+          "candidate": "q3/sorted_merge_buildmaskfast_matchmask_skipmask_native_wideskip_c32_hoist/O3",
+          "median_ns": 17562443
+        }
+      ],
+      "dropped": []
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "domain_split": [],
+  "gaps": [
+    {
+      "strategy": "local_partial_vec4",
+      "note": "the block-local stage accumulates scalar; combining it with the vector accumulator is the only candidate that attacks both measured terms at once"
+    },
+    {
+      "strategy": "prefilter_vec4",
+      "note": "the compaction strategy still accumulates scalar in its second pass; q6's winner is prefilter, so giving it vec4 is the same lever applied once more"
+    },
+    {
+      "strategy": "parallel_join",
+      "note": "partitioned per-thread tables: the codegen supports key partitioning, the thread harness and the merge are the missing pieces -- the structural lever a parallel engine uses"
+    },
+    {
+      "strategy": "vector_probe",
+      "note": "8-16 probe rows per iteration with their slots resolved together, which is the memory-level parallelism a single lookahead cannot produce"
+    }
+  ],
+  "next": {
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt.json> --rounds 15 --only q3:sorted_merge_buildmaskfast_matchmask_skipmask_native_wideskip_fused_vec_c32_hoist:3,q3:sorted_merge_buildmaskfast_matchmask_skipmask_native_wideskip_fused_c32_hoist:3",
+    "reason": "confirm each plan's carried-forward strategy"
+  },
+  "decision_trail": [
+    "3 candidates measured, 3 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+    "1 of 1 plans resolved",
+    "kept 3 candidates within 10% of their plan's winner",
+    "dropped 0 as dominated",
+    "retry 0, unresolved 0"
+  ]
+}

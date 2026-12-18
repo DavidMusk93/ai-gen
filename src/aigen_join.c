@@ -343,6 +343,10 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
        !plan->match_mask))
     return fail(err, errlen,
                 "fused skip match requires sorted merge, wide skip and match mask");
+  if (plan->build_mask_vec &&
+      (!plan->sorted_merge || !plan->build_mask || !plan->build_mask_fast))
+    return fail(err, errlen,
+                "vector build mask requires sorted merge and build mask fast");
   if (plan->sorted_merge)
     return validate_sorted_merge(plan, build, probe, layout, err, errlen);
   return AIGEN_OK;
