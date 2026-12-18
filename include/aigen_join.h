@@ -131,6 +131,10 @@ typedef struct {
    * outside the passing build key min/max. Requires non-decreasing probe key,
    * scalar probe and no block predicate/sorted merge; 256 rows per granule. */
   int granule_filter;
+  /* Redundant-work cleanup for sorted merge: omit the build-key zero sentinel
+   * branch (validation guarantees nonzero keys) and skip zeroing carried slots
+   * that the carried copy overwrites. */
+  int merge_clean;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;

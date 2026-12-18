@@ -46,21 +46,21 @@ encoded orders side. Both engines exclude loading, parsing, compilation, oracle
 and warmup from query timing; DuckDB SQL dispatch/fetch and ai-gen batch
 orchestration are included.
 
-| Query | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                                    |
-| ----- | ----- | ------: | ------------: | -----------: | --------------: | ------: | --------------------------------------------------------------------------- |
-| Q1    | SF1   | 1       | 5.820 ms      | 248.049 ms   | 0.023463        | 42.6x   | `docs/receipts/tpch-suite-parallel-merge-2026-12-18/compare-q1-sf1.json`    |
-| Q1    | SF2   | 1       | 11.610 ms     | 495.891 ms   | 0.023413        | 42.7x   | `docs/receipts/tpch-suite-parallel-merge-2026-12-18/compare-q1-sf2.json`    |
-| Q3    | SF1   | 1       | 27.782 ms     | 73.249 ms    | 0.379281        | 2.64x   | `docs/receipts/tpch-suite-parallel-merge-2026-12-18/compare-q3-sf1.json`    |
-| Q3    | SF2   | 1       | 59.104 ms     | 158.637 ms   | 0.372577        | 2.68x   | `docs/receipts/tpch-suite-parallel-merge-2026-12-18/compare-q3-sf2.json`    |
-| Q3    | SF1   | 4       | 9.808 ms      | 32.725 ms    | 0.299697        | 3.34x   | `docs/receipts/tpch-suite-parallel-merge-2026-12-18/compare-q3-sf1-t4.json` |
-| Q3    | SF2   | 4       | 20.167 ms     | 58.078 ms    | 0.347230        | 2.88x   | `docs/receipts/tpch-suite-parallel-merge-2026-12-18/compare-q3-sf2-t4.json` |
-| Q6    | SF1   | 1       | 2.895 ms      | 24.011 ms    | 0.120581        | 8.29x   | `docs/receipts/tpch-suite-parallel-merge-2026-12-18/compare-q6-sf1.json`    |
-| Q6    | SF2   | 1       | 5.904 ms      | 47.109 ms    | 0.125333        | 7.98x   | `docs/receipts/tpch-suite-parallel-merge-2026-12-18/compare-q6-sf2.json`    |
+| Query | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                                 |
+| ----- | ----- | ------: | ------------: | -----------: | --------------: | ------: | ------------------------------------------------------------------------ |
+| Q1    | SF1   | 1       | 5.838 ms      | 247.858 ms   | 0.023554        | 42.5x   | `docs/receipts/tpch-suite-merge-clean-2026-12-18/compare-q1-sf1.json`    |
+| Q1    | SF2   | 1       | 11.601 ms     | 491.810 ms   | 0.023589        | 42.4x   | `docs/receipts/tpch-suite-merge-clean-2026-12-18/compare-q1-sf2.json`    |
+| Q3    | SF1   | 1       | 27.146 ms     | 72.827 ms    | 0.372739        | 2.68x   | `docs/receipts/tpch-suite-merge-clean-2026-12-18/compare-q3-sf1.json`    |
+| Q3    | SF2   | 1       | 57.888 ms     | 156.155 ms   | 0.370710        | 2.70x   | `docs/receipts/tpch-suite-merge-clean-2026-12-18/compare-q3-sf2.json`    |
+| Q3    | SF1   | 4       | 9.716 ms      | 32.334 ms    | 0.300496        | 3.33x   | `docs/receipts/tpch-suite-merge-clean-2026-12-18/compare-q3-sf1-t4.json` |
+| Q3    | SF2   | 4       | 20.325 ms     | 58.922 ms    | 0.344953        | 2.90x   | `docs/receipts/tpch-suite-merge-clean-2026-12-18/compare-q3-sf2-t4.json` |
+| Q6    | SF1   | 1       | 2.633 ms      | 23.601 ms    | 0.111583        | 8.96x   | `docs/receipts/tpch-suite-merge-clean-2026-12-18/compare-q6-sf1.json`    |
+| Q6    | SF2   | 1       | 5.655 ms      | 46.250 ms    | 0.122272        | 8.18x   | `docs/receipts/tpch-suite-merge-clean-2026-12-18/compare-q6-sf2.json`    |
 
-`scripts/auto_plan.py --suite docs/receipts/tpch-suite-parallel-merge-2026-12-18/manifest.json`
+`scripts/auto_plan.py --suite docs/receipts/tpch-suite-merge-clean-2026-12-18/manifest.json`
 validates all eight receipts, finds zero unresolved items and a matching source
-digest, and computes a geometric-mean ratio of 0.136721 (7.31x) with eight wins
-and worst case 0.347230 (Q3 SF2 four-thread). The verdict is
+digest, and computes a geometric-mean ratio of 0.134731 (7.42x) with eight wins
+and worst case 0.372739 (Q3 SF1 single-thread). The verdict is
 **bounded-specialized-suite**, not general SOTA: only 3 of 22 TPC-H queries are
 represented, Q3 omits the customer mktsegment predicate, ai-gen times the
 join/aggregate kernel while DuckDB timing includes SQL grouping/order/limit,
@@ -68,8 +68,11 @@ both arms exclude parsing/loading/compilation/oracle/warmup, and the result is
 one host with fixed-schema encoded SoA versus exact in-memory DECIMAL tables.
 Q3 single-thread admits sorted merge when validation proves the build key is
 strictly increasing, the probe key is non-decreasing and passing build rows fit
-capacity (feedback 0068); the hash fallback remains selectable with
-`AIGEN_JOIN_HASH=1`. Four-thread Q3 uses key-range parallel sorted merge: each
+capacity (feedback 0068), and the bench tries `merge_clean` admission first
+(nonzero build keys, no key-zero branch, no dead carried zero stores; paired
+-2.28%/-1.93%; feedback 0074) with plain sorted-merge fallback; the hash
+fallback remains selectable with `AIGEN_JOIN_HASH=1`. Four-thread Q3 uses
+key-range parallel sorted merge: each
 worker owns a contiguous raw build-row window, binary-searches its probe key
 range on the sorted probe column, and writes its dense groups into a disjoint
 table slice (`sorted_merge_parallel4_c32_hoist`, feedback 0073). Paired t4 grids
@@ -83,8 +86,8 @@ blocked bloom when the key range fits the filter bits (feedback 0070) and a
 (feedback 0072) is a cost-model development tool with Q3/Q5/Q10 model estimates
 and no multi-table execution receipts yet. The full limitations and gate
 reasons live in
-`docs/receipts/tpch-suite-parallel-merge-2026-12-18/plan-suite.json`, feedback
-0063-0073.
+`docs/receipts/tpch-suite-merge-clean-2026-12-18/plan-suite.json`, feedback
+0063-0074.
 
 The official 21-round flow grids (`direct,masked,packed,vector`) select
 `vector` at all four flow query/scale combinations. The Q1 ratio improved from
@@ -113,6 +116,7 @@ data properties, and the harness measures candidates before selecting them:
 | join parallel build  | four-thread Q3 carries 256-bucket two-level hash build with bucket-local chains; single-thread two-level rejected (+3.3%)                                                      | 0069             |
 | join runtime filter  | dense-domain bitmap admitted when range fits bloom_bits (-12% SF1); granule pruning admitted for narrow build key ranges (-71%), rejected for broad Q3 (+10%)                  | 0070, 0071       |
 | join parallel merge  | four-thread Q3 splits sorted merge by build-row key windows with binary-searched probe ranges and disjoint dense table slices; t4 improves -54%/-56%                           | 0073             |
+| join merge cleanup   | single-thread clean admission drops key-zero branch and dead carried zero stores (-2.28%/-1.93%); parallel clean rejected at t4 (+1.3-1.5%)                                    | 0074             |
 | multi-table planning | DPsub-style cost-based join order tool with Q3/Q5/Q10 models; planner estimates only, no multi-table execution receipts yet                                                    | 0072             |
 | input allocator      | default `fread_huge`; `mmap_ro` wins load/startup/e2e but loses Q6 query; jparser-style buddy loses on single large input                                                      | 0060             |
 

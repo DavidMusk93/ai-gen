@@ -100,6 +100,11 @@ static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
     if (build_keys[row] <= build_keys[row - 1])
       return fail(err, errlen,
                   "sorted merge requires strictly increasing build key");
+  if (plan->merge_clean)
+    for (row = 0; row < build->rows; ++row)
+      if (build_keys[row] == 0)
+        return fail(err, errlen,
+                    "clean sorted merge requires nonzero build keys");
   for (row = 1; row < probe->rows; ++row)
     if (probe_keys[row] < probe_keys[row - 1])
       return fail(err, errlen,
