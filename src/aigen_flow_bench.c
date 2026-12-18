@@ -26,13 +26,38 @@ static void print_result(const aigen_flow_result *r, const aigen_flow_plan *p) {
   }
   putchar(']');
 }
+static int parse_strategy(const char *name, aigen_flow_strategy *out) {
+  if (!strcmp(name, "direct"))
+    *out = FLOW_DIRECT;
+  else if (!strcmp(name, "masked"))
+    *out = FLOW_MASKED;
+  else if (!strcmp(name, "packed"))
+    *out = FLOW_PACKED;
+  else if (!strcmp(name, "vector"))
+    *out = FLOW_VECTOR;
+  else if (!strcmp(name, "vector_base"))
+    *out = FLOW_VECTOR_BASE;
+  else if (!strcmp(name, "vector_pack"))
+    *out = FLOW_VECTOR_PACK;
+  else if (!strcmp(name, "vector_mask8"))
+    *out = FLOW_VECTOR_MASK8;
+  else if (!strcmp(name, "vector_unroll"))
+    *out = FLOW_VECTOR_UNROLL;
+  else if (!strcmp(name, "vector_mul32"))
+    *out = FLOW_VECTOR_MUL32;
+  else
+    return 0;
+  return 1;
+}
 int main(int argc, char **argv) {
+  aigen_flow_strategy strategy = FLOW_VECTOR;
   if (argc < 4 || argc > 6 ||
       (strcmp(argv[2], "q1") && strcmp(argv[2], "q6")) ||
-      (strcmp(argv[3], "direct") && strcmp(argv[3], "masked") &&
-       strcmp(argv[3], "packed") && strcmp(argv[3], "vector"))) {
-    fprintf(stderr, "usage: aigen_flow_bench input q1|q6 "
-                    "direct|masked|packed|vector [allocator] [serve]\n");
+      !parse_strategy(argv[3], &strategy)) {
+    fprintf(stderr,
+            "usage: aigen_flow_bench input q1|q6 "
+            "direct|masked|packed|vector|vector_base|vector_pack|"
+            "vector_mask8|vector_unroll|vector_mul32 [allocator] [serve]\n");
     return 2;
   }
   int serve = 0;
@@ -72,12 +97,6 @@ int main(int argc, char **argv) {
   uint64_t oracle_ns = now() - start;
   start = now();
   aigen_flow_lane lane;
-  aigen_flow_strategy strategy =
-      !strcmp(argv[3], "direct")
-          ? FLOW_DIRECT
-          : (!strcmp(argv[3], "masked")
-                 ? FLOW_MASKED
-                 : (!strcmp(argv[3], "packed") ? FLOW_PACKED : FLOW_VECTOR));
   if (!aigen_flow_prepare(&lane, &p, &d, strategy, 1, error, sizeof error)) {
     fprintf(stderr, "%s\n", error);
     aigen_flow_close(&d);
@@ -97,16 +116,16 @@ int main(int argc, char **argv) {
     goto finish;
   }
   printf("{\"ready\":true,\"exact\":true,\"rows\":%" PRIu64
-         ",\"allocator\":\"%s\",\"input_load_ns\":%" PRIu64
+         ",\"strategy\":\"%s\",\"allocator\":\"%s\",\"input_load_ns\":%" PRIu64
          ",\"oracle_ns\":%" PRIu64 ",\"prepare_wall_ns\":%" PRIu64
          ",\"startup_wall_ns\":%" PRIu64 ",\"compile_cpu_ns\":%" PRIu64
          ",\"object_bytes\":%" PRIu64 ",\"object_hash\":\"%016" PRIx64
          "\",\"cpu\":\"%s\",\"triple\":\"%s\",\"features\":\"%s\",",
-         d.rows, aigen_flow_allocator_name((aigen_flow_allocator)d.allocator),
-         load_ns, oracle_ns, prepare_ns, now() - startup,
-         lane.ledger.compile_cpu_ns, lane.ledger.generated_bytes,
-         lane.ledger.generated_hash, lane.target.cpu, lane.target.triple,
-         lane.target.features);
+         d.rows, argv[3],
+         aigen_flow_allocator_name((aigen_flow_allocator)d.allocator), load_ns,
+         oracle_ns, prepare_ns, now() - startup, lane.ledger.compile_cpu_ns,
+         lane.ledger.generated_bytes, lane.ledger.generated_hash,
+         lane.target.cpu, lane.target.triple, lane.target.features);
   print_result(&oracle, &p);
   puts("}");
   fflush(stdout);

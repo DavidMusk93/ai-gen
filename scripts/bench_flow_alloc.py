@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from flow_protocol import FlowSession, identity, quiet, statistics
+from flow_protocol import FlowSession, STRATEGIES, identity, quiet, statistics
 
 ALLOCATORS = ("fread64", "mmap_ro", "staging64", "fread_huge", "staging_huge", "buddy")
 METRICS = ("load", "startup", "query", "e2e")
@@ -15,8 +15,7 @@ def main():
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--binary", type=Path, default=Path("build/release/aigen_flow_bench"))
     parser.add_argument("--query", choices=("q1", "q6"), default="q1")
-    parser.add_argument("--strategy", choices=("direct", "masked", "packed", "vector"),
-                        default="vector")
+    parser.add_argument("--strategy", choices=STRATEGIES, default="vector")
     parser.add_argument("--rounds", type=int, default=21)
     parser.add_argument("--core", type=int, default=16)
     parser.add_argument("--allocators", default=",".join(ALLOCATORS))

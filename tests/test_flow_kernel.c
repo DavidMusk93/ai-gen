@@ -219,7 +219,7 @@ static void randomized_plans(void) {
     }
     aigen_flow_result oracle = aigen_flow_reference(&d, &p);
     for (int native = 0; native < 2; ++native)
-      for (unsigned s = 0; s < 4; ++s) {
+      for (unsigned s = 0; s <= FLOW_VECTOR_MUL32; ++s) {
         aigen_flow_lane lane;
         if (!aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, native,
                                 error, sizeof error)) {
@@ -228,13 +228,18 @@ static void randomized_plans(void) {
         }
         aigen_flow_result actual =
             aigen_flow_run(&d, lane.aggregate, lane.finalize);
-        CHECK(!memcmp(&actual, &oracle, sizeof actual));
+        if (memcmp(&actual, &oracle, sizeof actual)) {
+          fprintf(stderr,
+                  "random mismatch plan %u rows %u native %d strategy %u\n", k,
+                  rows_list[k], native, s);
+          exit(1);
+        }
         CHECK(aigen_flow_release(&lane, error, sizeof error));
         ++lanes_run;
       }
     fixture_close(&d);
   }
-  CHECK(lanes_run == 120);
+  CHECK(lanes_run == 270);
 }
 int main(void) {
   char error[512];
@@ -255,7 +260,7 @@ int main(void) {
       CHECK(aigen_flow_admit(&p, &d, error, sizeof error));
       aigen_flow_result oracle = aigen_flow_reference(&d, &p);
       for (int native = 0; native < 2; ++native)
-        for (unsigned s = 0; s < 4; ++s) {
+        for (unsigned s = 0; s <= FLOW_VECTOR_MUL32; ++s) {
           aigen_flow_lane lane;
           if (!aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, native,
                                   error, sizeof error)) {
@@ -316,7 +321,7 @@ int main(void) {
   p.node[5] = (aigen_flow_node){FLOW_CONST, 0, 0, 1};
   p.sum[0] = 4;
   p.sum[1] = 5;
-  for (unsigned s = 0; s < 4; ++s) {
+  for (unsigned s = 0; s <= FLOW_VECTOR_MUL32; ++s) {
     aigen_flow_lane lane;
     CHECK(aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, 0, error,
                              sizeof error));
@@ -327,9 +332,8 @@ int main(void) {
   }
   fixture_close(&d);
   randomized_plans();
-  puts("flow JIT: Q1/Q6 and custom DAG exact; generic/native "
-       "direct/masked/packed/vector; 2049/4097 tail and LLVM "
-       "group-stride/packed-lane/vector-mask mutation replay; randomized plans "
-       "exact; zero mappings");
+  puts("flow JIT: Q1/Q6 and custom DAG exact; generic/native all accumulator "
+       "implementations; 2049/4097 tail and LLVM group-stride/packed-lane/"
+       "vector-mask mutation replay; randomized plans exact; zero mappings");
   return 0;
 }

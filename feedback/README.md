@@ -17,7 +17,9 @@ plans, with per-plan strategy decisions. 0058 adds cache-tiled vector row lanes
 and freeze-preserved merge-masked accumulation for Q1/Q6. 0059 adds admitted
 present-group specialization to the vector code generator. 0060 measures six
 input allocator candidates per query and scale and keeps the measured best
-practice instead of assuming one universal allocator.
+practice instead of assuming one universal allocator. 0061 attacks the Q1
+vector port bottleneck with admitted sum-width packing and narrow multiply
+dynamic implementation, while moving the freeze-passthru pattern into jitkit.
 
 ```text
 ---
@@ -67,3 +69,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0058](0058-vector-tile-q1-q6.md)                 | Cache-tiled vector row lanes: Q1 and Q6 physical gains                | done   |
 | [0059](0059-present-group-vector.md)              | Present-group specialization for vector accumulation                  | done   |
 | [0060](0060-flow-allocator.md)                    | Measured flow input allocators: hugepage default, mmap startup trade  | done   |
+| [0061](0061-cpu-pipeline-vector.md)               | CPU pipeline: dynamic sum-width packing and narrow multiply           | done   |

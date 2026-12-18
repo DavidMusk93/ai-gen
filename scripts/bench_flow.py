@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from flow_protocol import FlowSession, identity, quiet, statistics
+from flow_protocol import FlowSession, STRATEGIES, identity, quiet, statistics
 
 
 def main():
@@ -22,8 +22,8 @@ def main():
         raise SystemExit("flow grid needs 3..101 odd rounds")
     strategies = args.strategies.split(",")
     if (len(strategies) < 2 or len(set(strategies)) != len(strategies) or
-            any(s not in {"direct", "masked", "packed", "vector"} for s in strategies)):
-        raise SystemExit("flow grid needs two or more distinct direct/masked/packed/vector strategies")
+            any(s not in STRATEGIES for s in strategies)):
+        raise SystemExit("flow grid needs two or more distinct known accumulator strategies")
     binary = args.binary.resolve()
     metadata = identity(binary, args.input, args.core)
     before = quiet(args.core)

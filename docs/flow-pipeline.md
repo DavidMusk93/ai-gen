@@ -79,9 +79,26 @@ accumulators in zmm registers across the batch (split into sum chunks sized to
 stay within32 zmm), and reduces each accumulator's eight row lanes into the
 exact scalar sum once per batch. Loads are `vpmovzx*` memory-to-vector
 extensions; full vectors use8-row strides and a scalar remainder loop handles
-partial batches. The accumulator select uses a frozen passthru so jitkit's O3
-InstCombine cannot rewrite `select(mask, acc+atom, acc)` into
-`acc + select(mask, atom, 0)`; backend then emits a single merge-masked
+partial batches.
+
+The default `vector` implementation is dynamic with respect to admitted plan
+and data bounds. If two sums in a chunk have `max_per_row * rows <= UINT32_MAX`,
+it packs them into one 64-bit lane accumulator (preferring a constant high half
+so the packed atom is one OR); if a multiply node's admitted range fits
+`UINT32_MAX`, it multiplies in 32-bit lanes and widens the exact result. Q1
+packs `count` with `quantity` and narrows `price * (100 - discount)`, cutting
+24 masked adds per 8 rows to 20 and reducing Q1 paired medians by about 6.4%
+against `vector_base`; Q6 is memory-bound and unchanged within noise. Explicit
+ablation strategies `vector_base`, `vector_pack`, `vector_mask8`,
+`vector_unroll` and `vector_mul32` remain selectable and measured; byte-lane
+masks were slower, manual four-vector unrolling was unresolved/slower on Q6,
+and narrow multiply alone was a smaller gain than the combined dynamic
+implementation. None of these rules depend on the query name; they are derived
+from the admitted DAG, ranges and present groups.
+
+The accumulator select uses jitkit's `jitkit_ir_masked_add` freeze passthru so
+O3 InstCombine cannot rewrite `select(mask, acc+atom, acc)` into
+`acc + select(mask, atom, 0)`; the backend emits a single merge-masked
 `vpaddq {%k}` instead of a masked zeroing move plus scalar add. The grid records
 21 alternating pairs with one live lane per visit. It records compile, complete
 C startup, preparation, oracle and input load wall times separately from
@@ -143,7 +160,11 @@ Kernel tests replay selected tails at2049/4097 (and a length5 input with an
 absolutely absent group) and mutate the named actual LLVM group-stride,
 packed-lane and vector-mask operands before compilation. A deterministic
 property gate generates15 valid random plans over batch-boundary row counts
-(0 through4097) and checks all120 native/generic direct/masked/packed/vector
-lanes against the C oracle. Model/source alignment is a separate acceptance
-gate, not an unbounded proof of generated code. Pure C, Fil-C, Zig, ASAN/UBSAN,
-lane, existing join/policy and external tooling gates cover the implementation.
+(0 through4097) and checks all270 native/generic lanes across all nine
+implementations (direct, masked, packed, vector, vector_base, vector_pack,
+vector_mask8, vector_unroll, vector_mul32) against the C oracle. Model/source
+alignment is a separate acceptance gate, not an unbounded proof of generated
+code. Pure C, Fil-C, Zig, ASAN/UBSAN, lane, existing join/policy and external
+tooling gates cover the implementation. The found reusable IR pattern
+(`freeze` passthru masked add), bounded pass-pipeline override and target
+feature query are shipped in jitkit rather than private to this generator.
