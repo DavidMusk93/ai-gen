@@ -252,17 +252,22 @@ int main(int argc, char **argv) {
     ordered.merge_clean = 1;
     ordered.build_mask = plan.build.predicate_count > 0 ? 1 : 0;
     ordered.build_mask_fast = ordered.build_mask;
+    ordered.match_mask = 1;
     if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
-                            sizeof err) == AIGEN_OK) {
-      plan = ordered;
-    } else {
-      ordered.merge_clean = 0;
-      ordered.build_mask = 0;
-      ordered.build_mask_fast = 0;
+                            sizeof err) != AIGEN_OK) {
+      ordered.match_mask = 0;
       if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
-                              sizeof err) == AIGEN_OK)
-        plan = ordered;
+                              sizeof err) != AIGEN_OK) {
+        ordered.merge_clean = 0;
+        ordered.build_mask = 0;
+        ordered.build_mask_fast = 0;
+        if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
+                                sizeof err) != AIGEN_OK)
+          ordered.sorted_merge = 0;
+      }
     }
+    if (ordered.sorted_merge)
+      plan = ordered;
   }
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
       AIGEN_OK) {

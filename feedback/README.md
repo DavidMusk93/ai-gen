@@ -59,7 +59,12 @@ are far sparser than the global predicate pass rate. 0077 lowers the build mask
 as a bounds-free full-block vector compare with a scalar tail, winning -6.19%/
 -5.68% at t1 and -1.07%/-2.07% at t4; the final suite geometric mean is
 0.130930 (7.64x), eight wins, zero unresolved, worst 0.346742, still bounded-
-specialized-suite with general_sota=false.
+specialized-suite with general_sota=false. 0078 replaces the sorted-merge match
+loop with explicit 8-lane vector key-equality and i32 predicate masks, set-bit
+pass accumulation and branchless run-length advance, winning -11.20%/-10.33% at
+t1 and -4.67%/-5.14% at t4; it also fixes the sorted gate flag reset and covers a
+12-row match run. The refreshed suite reaches 0.124441 (8.04x), eight wins, zero
+unresolved, worst 0.315811, still bounded-specialized-suite with general_sota=false.
 
 ```text
 ---
