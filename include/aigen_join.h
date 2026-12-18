@@ -25,6 +25,7 @@ extern "C" {
  * pre-orders the build side by slot must use the same multiplier, or the order it
  * produces has nothing to do with the order the kernel inserts in. */
 #define AIGEN_JOIN_HASH_MULT 2654435761u
+#define AIGEN_RUNTIME_FILTER_MIN_SCORE 0.23
 
 /* One side of the join: its join-key column, its own predicate list, and (build
  * side only) the columns carried into the result. */
@@ -117,6 +118,15 @@ typedef struct {
    * walk the table in order instead of jumping. The cost is the probe's
    * distribution, so both phases have to be measured. */
   int low_hash;
+  /* Blocked runtime filter: one aligned 64-bit word holds both bloom bits for a
+   * key, so the probe pays one word load instead of two random byte loads. */
+  int blocked_bloom;
+  /* Hoist immutable io pointer fields once at kernel entry instead of reloading
+   * them from the io struct in every row or chain iteration. */
+  int hoist_pointers;
+  /* Branchless probe predicate: build a 64-bit passing mask for a fixed row
+   * block, then walk set bits in ascending row order. */
+  int block_predicate;
   /* Emit a prefetch of the next probe row's slot before the current row's chain:
    * the cost split says probe latency dominates, and the next slot is known one
    * iteration early. */

@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "tool": "perf-analysis",
+  "host": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz, kernel 5.15.152.bsk.15-amd64",
+  "date": "2026-12-18",
+  "method": "Kernel-only diagnostic loop via a temporary copy of aigen_join_bench on physical host v41; perf stat -e cycles:u,instructions:u,branches:u,branch-misses:u,cache-references:u,cache-misses:u at loop counts 40 and 80, per-kernel slopes from the difference. This is diagnostic attribution, not a paired receipt; paired grid receipts decide candidates.",
+  "cases": [
+    {
+      "name": "sf1_t1_cap1m_cut9203_filter_on",
+      "loop_counts": [40, 80],
+      "cycles_per_kernel": 155006181,
+      "instructions_per_kernel": 171119409,
+      "branches_per_kernel": 27904977,
+      "branch_misses_per_kernel": 2341939,
+      "branch_miss_rate": 0.0839,
+      "cache_references_per_kernel": 6064209,
+      "cache_misses_per_kernel": 1226473
+    },
+    {
+      "name": "sf1_t1_cap1m_cut9203_filter_off",
+      "loop_counts": [40, 80],
+      "cycles_per_kernel": 209650553,
+      "instructions_per_kernel": 256468312,
+      "branches_per_kernel": 64085411,
+      "branch_misses_per_kernel": 2970167,
+      "branch_miss_rate": 0.0463,
+      "cache_references_per_kernel": 6020152,
+      "cache_misses_per_kernel": 1098753
+    }
+  ],
+  "perf_report_hotspots": {
+    "filter_on": [
+      {"offset": "0x1dc", "share_of_process_samples": 0.0988, "meaning": "probe bloom byte/bit dependency"},
+      {"offset": "0x10b", "share_of_process_samples": 0.0974, "meaning": "build chain first-slot test"},
+      {"offset": "0x278", "share_of_process_samples": 0.0279, "meaning": "match-path price load multiply"},
+      {"offset": "0x1ab", "share_of_process_samples": 0.0215, "meaning": "probe predicate branch"},
+      {"offset": "0x20f", "share_of_process_samples": 0.0177, "meaning": "second bloom bit test"},
+      {"offset": "0x23b", "share_of_process_samples": 0.0166, "meaning": "probe chain first-slot test"},
+      {"offset": "0x1b5", "share_of_process_samples": 0.0160, "meaning": "probe bloom base pointer reload"},
+      {"offset": "0x1b1", "share_of_process_samples": 0.0128, "meaning": "probe key base pointer reload"}
+    ],
+    "filter_off": [
+      {"offset": "0x17b", "share_of_process_samples": 0.1156, "meaning": "probe chain first-slot test"},
+      {"offset": "0xab", "share_of_process_samples": 0.0768, "meaning": "build chain first-slot test"},
+      {"offset": "0x1b8", "share_of_process_samples": 0.0417, "meaning": "match-path price load multiply"},
+      {"offset": "0x1f0", "share_of_process_samples": 0.0383, "meaning": "probe row increment"},
+      {"offset": "0x13c", "share_of_process_samples": 0.0360, "meaning": "probe predicate branch"},
+      {"offset": "0x142", "share_of_process_samples": 0.0179, "meaning": "probe key base pointer reload"},
+      {"offset": "0x146", "share_of_process_samples": 0.0152, "meaning": "probe keys base pointer reload"}
+    ]
+  }
+}
