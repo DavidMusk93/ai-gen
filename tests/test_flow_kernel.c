@@ -238,7 +238,7 @@ static void randomized_plans(void) {
 }
 int main(void) {
   char error[512];
-  const unsigned lengths[] = {0, 1, 7, 2047, 2048, 2049, 4096, 4097};
+  const unsigned lengths[] = {0, 1, 5, 7, 2047, 2048, 2049, 4096, 4097};
   for (unsigned q = 0; q < 2; ++q)
     for (unsigned k = 0; k < sizeof lengths / sizeof *lengths; ++k) {
       aigen_flow_data d = fixture(lengths[k]);

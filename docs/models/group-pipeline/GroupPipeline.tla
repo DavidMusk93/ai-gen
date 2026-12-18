@@ -1,7 +1,8 @@
 --------------------------- MODULE GroupPipeline ---------------------------
 EXTENDS Naturals, Sequences
 CONSTANTS DropTail, AliasStride, DropMask, MisplaceLane,
-          DropVectorTail, DropVectorMask, MisplaceVectorLane
+          DropVectorTail, DropVectorMask, MisplaceVectorLane,
+          SkipPresentGroup
 VARIABLES directPos, maskedPos, packedPos, vectorPos, direct, masked, packed, vs
 vars == <<directPos, maskedPos, packedPos, vectorPos, direct, masked, packed, vs>>
 N == 7
@@ -58,11 +59,13 @@ VecStep(st, r, pos, hi) ==
       full == ((hi - pos) \div VWidth) * VWidth
       lane == LaneIdx(r, pos)
   IN IF r - pos <= full THEN
-       IF Eligible(r) \/ DropVectorMask THEN
+       IF (Eligible(r) \/ DropVectorMask) /\
+          (SkipPresentGroup = FALSE \/ g # 0) THEN
          [st EXCEPT !.lanes = [st.lanes EXCEPT ![g][lane] =
             AddPair(st.lanes[g][lane], r)]]
        ELSE st
-     ELSE IF Eligible(r) /\ (DropVectorTail = FALSE) THEN
+     ELSE IF Eligible(r) /\ (DropVectorTail = FALSE) /\
+             (SkipPresentGroup = FALSE \/ g # 0) THEN
        [st EXCEPT !.tail = [st.tail EXCEPT ![g] = AddPair(st.tail[g], r)]]
      ELSE st
 VecStepGood(st, r, pos, hi) ==

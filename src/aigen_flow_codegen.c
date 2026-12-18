@@ -126,7 +126,7 @@ static LLVMValueRef function(FlowGenerator *g, const char *name) {
 }
 
 static void aggregate(FlowGenerator *g, const aigen_flow_plan *p,
-                      aigen_flow_strategy strategy);
+                      const aigen_flow_data *d, aigen_flow_strategy strategy);
 
 static LLVMTypeRef vector64(FlowGenerator *g) {
   return LLVMVectorType(it(g, 64), AIGEN_FLOW_VECTOR_LANES);
@@ -235,7 +235,36 @@ static LLVMValueRef vector_reduce(FlowGenerator *g, LLVMValueRef vec) {
   return sum;
 }
 
-static void aggregate_vector(FlowGenerator *g, const aigen_flow_plan *p) {
+static unsigned collect_groups(const aigen_flow_plan *p,
+                               const aigen_flow_data *d, unsigned *groups) {
+  unsigned mask = 0;
+  if (p->group_columns == 2 && aigen_flow_width[p->group_column[0]] == 1 &&
+      aigen_flow_width[p->group_column[1]] == 1) {
+    const uint8_t *a = d->column[p->group_column[0]];
+    const uint8_t *b = d->column[p->group_column[1]];
+    unsigned dom = p->group_domain[1];
+    for (uint64_t r = 0; r < d->rows; ++r)
+      mask |= 1u << (a[r] * dom + b[r]);
+  } else {
+    for (uint64_t r = 0; r < d->rows; ++r) {
+      unsigned group = 0;
+      for (unsigned i = 0; i < p->group_columns; ++i)
+        group = group * p->group_domain[i] +
+                (unsigned)aigen_flow_value(d, p->group_column[i], r);
+      mask |= 1u << group;
+    }
+  }
+  if (p->group_columns == 0 && d->rows)
+    mask = 1;
+  unsigned count = 0;
+  for (unsigned group = 0; group < p->groups; ++group)
+    if (mask & (1u << group))
+      groups[count++] = group;
+  return count;
+}
+
+static void aggregate_vector(FlowGenerator *g, const aigen_flow_plan *p,
+                             const aigen_flow_data *d) {
   LLVMValueRef f = function(g, "flow_aggregate"), zero = ci(g, 0);
   LLVMTypeRef ptr = LLVMPointerType(it(g, 8), 0);
   LLVMPositionBuilderAtEnd(g->b,
@@ -247,81 +276,86 @@ static void aggregate_vector(FlowGenerator *g, const aigen_flow_plan *p) {
   LLVMValueRef full = LLVMBuildAnd(
       g->b, n, ci(g, ~(uint64_t)(AIGEN_FLOW_VECTOR_LANES - 1)), "vector.count");
   LLVMValueRef zero_vec = LLVMConstNull(vector64(g));
-  unsigned chunk = 20 / p->groups;
-  if (chunk < 1)
-    chunk = 1;
-  if (chunk > p->sums)
-    chunk = p->sums;
-  for (unsigned base = 0; base < p->sums; base += chunk) {
-    unsigned width = p->sums - base < chunk ? p->sums - base : chunk;
-    unsigned need[AIGEN_FLOW_NODES] = {0};
-    for (unsigned s = 0; s < width; ++s)
-      mark_node(p, p->sum[base + s], need);
-    for (unsigned i = 0; i < p->predicates; ++i)
-      mark_node(p, p->predicate[i].node, need);
-    LLVMBasicBlockRef pre = LLVMGetInsertBlock(g->b);
-    LLVMBasicBlockRef vloop =
-        LLVMAppendBasicBlockInContext(g->c, f, "vector.loop");
-    LLVMBasicBlockRef vdone =
-        LLVMAppendBasicBlockInContext(g->c, f, "vector.done");
-    LLVMBuildCondBr(g->b,
-                    LLVMBuildICmp(g->b, LLVMIntNE, full, zero, "vector.any"),
-                    vloop, vdone);
-    LLVMPositionBuilderAtEnd(g->b, vloop);
-    LLVMValueRef row = LLVMBuildPhi(g->b, it(g, 64), "row.index");
-    LLVMAddIncoming(row, &zero, &pre, 1);
-    LLVMValueRef accum[8][8] = {{0}}, next_accum[8][8] = {{0}};
-    for (unsigned group = 0; group < p->groups; ++group)
-      for (unsigned s = 0; s < width; ++s) {
-        accum[group][s] = LLVMBuildPhi(g->b, vector64(g), "vector.sum");
-        LLVMAddIncoming(accum[group][s], &zero_vec, &pre, 1);
+  unsigned groups[8] = {0};
+  unsigned ngroups = collect_groups(p, d, groups);
+  if (ngroups) {
+    unsigned chunk = 24 / ngroups;
+    if (chunk < 1)
+      chunk = 1;
+    if (chunk > p->sums)
+      chunk = p->sums;
+    for (unsigned base = 0; base < p->sums; base += chunk) {
+      unsigned width = p->sums - base < chunk ? p->sums - base : chunk;
+      unsigned need[AIGEN_FLOW_NODES] = {0};
+      for (unsigned s = 0; s < width; ++s)
+        mark_node(p, p->sum[base + s], need);
+      for (unsigned i = 0; i < p->predicates; ++i)
+        mark_node(p, p->predicate[i].node, need);
+      LLVMBasicBlockRef pre = LLVMGetInsertBlock(g->b);
+      LLVMBasicBlockRef vloop =
+          LLVMAppendBasicBlockInContext(g->c, f, "vector.loop");
+      LLVMBasicBlockRef vdone =
+          LLVMAppendBasicBlockInContext(g->c, f, "vector.done");
+      LLVMBuildCondBr(g->b,
+                      LLVMBuildICmp(g->b, LLVMIntNE, full, zero, "vector.any"),
+                      vloop, vdone);
+      LLVMPositionBuilderAtEnd(g->b, vloop);
+      LLVMValueRef row = LLVMBuildPhi(g->b, it(g, 64), "row.index");
+      LLVMAddIncoming(row, &zero, &pre, 1);
+      LLVMValueRef accum[8][8] = {{0}}, next_accum[8][8] = {{0}};
+      for (unsigned gi = 0; gi < ngroups; ++gi)
+        for (unsigned s = 0; s < width; ++s) {
+          accum[gi][s] = LLVMBuildPhi(g->b, vector64(g), "vector.sum");
+          LLVMAddIncoming(accum[gi][s], &zero_vec, &pre, 1);
+        }
+      LLVMValueRef v[AIGEN_FLOW_NODES] = {0}, cols[AIGEN_FLOW_COLUMNS] = {0};
+      vector_expressions(g, p, row, v, cols, need);
+      LLVMValueRef ok = vector_predicate(g, p, v);
+      LLVMValueRef index = vector_group_index(g, p, row, cols);
+      for (unsigned gi = 0; gi < ngroups; ++gi) {
+        unsigned group = groups[gi];
+        LLVMValueRef active;
+        if (ngroups == 1) {
+          active = ok;
+        } else {
+          LLVMValueRef same = LLVMBuildICmp(g->b, LLVMIntEQ, index,
+                                            splat64(g, group), "vector.group");
+          active =
+              LLVMBuildAnd(g->b, ok, same,
+                           gi == 0 ? "vector.active" : "vector.group.active");
+        }
+        for (unsigned s = 0; s < width; ++s) {
+          LLVMValueRef added = LLVMBuildAdd(g->b, accum[gi][s],
+                                            v[p->sum[base + s]], "vector.next");
+          LLVMValueRef passthru =
+              LLVMBuildFreeze(g->b, accum[gi][s], "vector.passthru");
+          next_accum[gi][s] =
+              LLVMBuildSelect(g->b, active, added, passthru, "vector.masked");
+          LLVMAddIncoming(accum[gi][s], &next_accum[gi][s], &vloop, 1);
+        }
       }
-    LLVMValueRef v[AIGEN_FLOW_NODES] = {0}, cols[AIGEN_FLOW_COLUMNS] = {0};
-    vector_expressions(g, p, row, v, cols, need);
-    LLVMValueRef ok = vector_predicate(g, p, v);
-    LLVMValueRef index = vector_group_index(g, p, row, cols);
-    for (unsigned group = 0; group < p->groups; ++group) {
-      LLVMValueRef active;
-      if (p->groups == 1) {
-        active = ok;
-      } else {
-        LLVMValueRef same = LLVMBuildICmp(g->b, LLVMIntEQ, index,
-                                          splat64(g, group), "vector.group");
-        active =
-            LLVMBuildAnd(g->b, ok, same,
-                         group == 0 ? "vector.active" : "vector.group.active");
-      }
-      for (unsigned s = 0; s < width; ++s) {
-        LLVMValueRef added = LLVMBuildAdd(g->b, accum[group][s],
-                                          v[p->sum[base + s]], "vector.next");
-        LLVMValueRef passthru =
-            LLVMBuildFreeze(g->b, accum[group][s], "vector.passthru");
-        next_accum[group][s] =
-            LLVMBuildSelect(g->b, active, added, passthru, "vector.masked");
-        LLVMAddIncoming(accum[group][s], &next_accum[group][s], &vloop, 1);
-      }
+      LLVMValueRef next =
+          LLVMBuildAdd(g->b, row, ci(g, AIGEN_FLOW_VECTOR_LANES), "row.step");
+      LLVMAddIncoming(row, &next, &vloop, 1);
+      LLVMBuildCondBr(g->b, LLVMBuildICmp(g->b, LLVMIntULT, next, full, ""),
+                      vloop, vdone);
+      LLVMPositionBuilderAtEnd(g->b, vdone);
+      LLVMValueRef final[8][8] = {{0}};
+      for (unsigned gi = 0; gi < ngroups; ++gi)
+        for (unsigned s = 0; s < width; ++s) {
+          final[gi][s] = LLVMBuildPhi(g->b, vector64(g), "vector.final");
+          LLVMAddIncoming(final[gi][s], &zero_vec, &pre, 1);
+          LLVMAddIncoming(final[gi][s], &next_accum[gi][s], &vloop, 1);
+        }
+      for (unsigned gi = 0; gi < ngroups; ++gi)
+        for (unsigned s = 0; s < width; ++s) {
+          LLVMValueRef reduced = vector_reduce(g, final[gi][s]);
+          LLVMValueRef dest = sum_pointer(g, ci(g, groups[gi]), base + s);
+          LLVMValueRef old = LLVMBuildLoad2(g->b, it(g, 64), dest, "");
+          LLVMBuildStore(
+              g->b, LLVMBuildAdd(g->b, old, reduced, "vector.result"), dest);
+        }
     }
-    LLVMValueRef next =
-        LLVMBuildAdd(g->b, row, ci(g, AIGEN_FLOW_VECTOR_LANES), "row.step");
-    LLVMAddIncoming(row, &next, &vloop, 1);
-    LLVMBuildCondBr(g->b, LLVMBuildICmp(g->b, LLVMIntULT, next, full, ""),
-                    vloop, vdone);
-    LLVMPositionBuilderAtEnd(g->b, vdone);
-    LLVMValueRef final[8][8] = {{0}};
-    for (unsigned group = 0; group < p->groups; ++group)
-      for (unsigned s = 0; s < width; ++s) {
-        final[group][s] = LLVMBuildPhi(g->b, vector64(g), "vector.final");
-        LLVMAddIncoming(final[group][s], &zero_vec, &pre, 1);
-        LLVMAddIncoming(final[group][s], &next_accum[group][s], &vloop, 1);
-      }
-    for (unsigned group = 0; group < p->groups; ++group)
-      for (unsigned s = 0; s < width; ++s) {
-        LLVMValueRef reduced = vector_reduce(g, final[group][s]);
-        LLVMValueRef dest = sum_pointer(g, ci(g, group), base + s);
-        LLVMValueRef old = LLVMBuildLoad2(g->b, it(g, 64), dest, "");
-        LLVMBuildStore(g->b, LLVMBuildAdd(g->b, old, reduced, "vector.result"),
-                       dest);
-      }
   }
   /* Scalar remainder rows for partial vectors are handled after the
    * vectorized sum chunks. */
@@ -353,9 +387,9 @@ static void aggregate_vector(FlowGenerator *g, const aigen_flow_plan *p) {
 }
 
 static void aggregate(FlowGenerator *g, const aigen_flow_plan *p,
-                      aigen_flow_strategy strategy) {
+                      const aigen_flow_data *d, aigen_flow_strategy strategy) {
   if (strategy == FLOW_VECTOR) {
-    aggregate_vector(g, p);
+    aggregate_vector(g, p, d);
     return;
   }
   LLVMValueRef f = function(g, "flow_aggregate"), zero = ci(g, 0);
@@ -508,7 +542,7 @@ LLVMModuleRef aigen_flow_codegen(const aigen_flow_plan *p,
   g.c = c;
   g.m = LLVMModuleCreateWithNameInContext("flow_pipeline", c);
   g.b = LLVMCreateBuilderInContext(c);
-  aggregate(&g, p, strategy);
+  aggregate(&g, p, d, strategy);
   finalize(&g, p);
   LLVMDisposeBuilder(g.b);
   return g.m;

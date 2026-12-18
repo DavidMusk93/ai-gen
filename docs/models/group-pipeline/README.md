@@ -12,7 +12,8 @@ must violate PackedPrefix. `GroupPipeline-vectortail.cfg` drops scalar remainder
 rows and must violate VectorPrefix; `GroupPipeline-vectormask.cfg` accumulates
 an ineligible row in vector lanes and must violate VectorPrefix;
 `GroupPipeline-vectorlane.cfg` swaps vector row lanes and must violate
-VectorPrefix. The correct model is rerun afterward.
+VectorPrefix; `GroupPipeline-skippresent.cfg` omits a group whose raw rows
+exist and must also violate VectorPrefix. The correct model is rerun afterward.
 
 ```text
 [immutable rows] -> [cache-tiled batch with complete tail] -> [group expression]

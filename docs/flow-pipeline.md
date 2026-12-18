@@ -68,22 +68,25 @@ packed variant, so the explicit packed candidate instead uses a branchless
 vector mask to reduce instructions per row.
 
 The vector strategy treats each 2048-row scheduler batch as a cache tile and
-processes eight rows per AVX512 vector. It computes predicates, group indices
-and DAG atoms as `<8 x i64>` vectors, keeps group×sum accumulators in zmm
-registers across the batch (split into sum chunks sized to stay within32 zmm),
-and reduces each accumulator's eight row lanes into the exact scalar sum once
-per batch. Loads are `vpmovzx*` memory-to-vector extensions; full vectors use
-8-row strides and a scalar remainder loop handles partial batches. The
-accumulator select uses a frozen passthru so jitkit's O3 InstCombine cannot
-rewrite `select(mask, acc+atom, acc)` into `acc + select(mask, atom, 0)`;
-backend then emits a single merge-masked `vpaddq {%k}` instead of a masked
-zeroing move plus scalar add. The grid records21 alternating pairs with one
-live lane per visit. It records compile, complete C startup, preparation,
-oracle and input load wall times separately from execution. User-region perf
-uses enabled/running deltas and rejects multiplexed counters. Grid candidates
-never choose themselves; `auto_plan.py` owns the1% margin and relMAD≤10%
-decision. An unquiet host yields an unresolved plan. Rejected candidates retain
-their samples and object identity.
+processes eight rows per AVX512 vector. During prepare, it scans the immutable
+admitted raw group columns to find groups that actually occur; absent groups
+receive no accumulators (the one-pass scan cost is part of startup wall and
+compile preparation, not query execution). It computes predicates, group
+indices and DAG atoms as `<8 x i64>` vectors, keeps present-group×sum
+accumulators in zmm registers across the batch (split into sum chunks sized to
+stay within32 zmm), and reduces each accumulator's eight row lanes into the
+exact scalar sum once per batch. Loads are `vpmovzx*` memory-to-vector
+extensions; full vectors use8-row strides and a scalar remainder loop handles
+partial batches. The accumulator select uses a frozen passthru so jitkit's O3
+InstCombine cannot rewrite `select(mask, acc+atom, acc)` into
+`acc + select(mask, atom, 0)`; backend then emits a single merge-masked
+`vpaddq {%k}` instead of a masked zeroing move plus scalar add. The grid records
+21 alternating pairs with one live lane per visit. It records compile, complete
+C startup, preparation, oracle and input load wall times separately from
+execution. User-region perf uses enabled/running deltas and rejects multiplexed
+counters. Grid candidates never choose themselves; `auto_plan.py` owns the1%
+margin and relMAD≤10% decision. An unquiet host yields an unresolved plan.
+Rejected candidates retain their samples and object identity.
 
 ```sh
 make LLVM_ROOT=/usr/lib/llvm-14 test-lane
@@ -111,9 +114,10 @@ independently to energy. Q1 and Q6 grids are decided per plan: packed wins Q1,
 while direct wins Q6, so neither strategy is selected globally.
 
 The finite [group model](models/group-pipeline/README.md) precedes implementation.
-DropTail, AliasStride, DropMask, MisplaceLane, DropVectorTail, DropVectorMask
-and MisplaceVectorLane mutants fail the intended invariants. Kernel tests replay
-selected tails at2049/4097 and mutate the named actual LLVM group-stride,
+DropTail, AliasStride, DropMask, MisplaceLane, DropVectorTail, DropVectorMask,
+MisplaceVectorLane and SkipPresentGroup mutants fail the intended invariants.
+Kernel tests replay selected tails at2049/4097 (and a length5 input with an
+absolutely absent group) and mutate the named actual LLVM group-stride,
 packed-lane and vector-mask operands before compilation. A deterministic
 property gate generates15 valid random plans over batch-boundary row counts
 (0 through4097) and checks all120 native/generic direct/masked/packed/vector
