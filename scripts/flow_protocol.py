@@ -5,6 +5,7 @@ import subprocess
 
 from export_q6 import sha
 from q6_protocol import ROOT, PackageEnergy, identity as q6_identity, quiet
+from source_identity import repository_identity
 
 STRATEGIES = ("direct", "masked", "packed", "vector", "vector_base",
               "vector_pack", "vector_mask8", "vector_unroll", "vector_mul32",
@@ -19,6 +20,7 @@ def identity(binary, data, core):
                      {ROOT / "include/aigen_region_perf.h", ROOT / "scripts/q6_protocol.py",
                       ROOT / "scripts/export_q6.py", ROOT / "scripts/auto_plan.py", ROOT / "Makefile"})
     value["source_identity"]["files_sha256"] = {str(p.relative_to(ROOT)): sha(p) for p in sources}
+    value["source_identity"]["repo_digest"] = repository_identity(ROOT)["repo_digest"]
     value["engine_config"].update({"input_schema": "AIGFLOW1", "target": "native",
                                     "strict_f64_means": True, "max_groups": 8, "max_sums": 8})
     value["schema_sha256"] = sha(ROOT / "include/aigen_flow.h")

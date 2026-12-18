@@ -24,7 +24,7 @@ INC    := -Iinclude -I$(JITKIT_DIR)/include -isystem $(LLVM_ROOT)/include
 LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
           $(JITKIT_DIR)/build/libjitkit.a
 
-.PHONY: all check-env test verify test-filc test-asan release-q6 release-flow test-q6-tools test-flow-tools corpus generate compare \
+.PHONY: all check-env test verify test-filc test-asan release-q6 release-flow test-q6-tools test-flow-tools test-suite-tools corpus generate compare \
         autobench autoplan lint-public lint-docs hooks clean
 
 all: build/aigen_bench build/aigen_join_bench build/aigen_q6_bench build/aigen_flow_bench
@@ -207,6 +207,10 @@ test-flow-tools:
 	$(PYTHON) tests/test_flow_tools.py
 	$(PYTHON) tests/test_auto_plan.py
 
+test-suite-tools:
+	$(PYTHON) tests/test_compare_q3.py
+	$(PYTHON) tests/test_auto_plan.py
+
 test-lane: check-env test build/aigen_bench build/aigen_autobench \
            build/aigen_join_bench build/test_join_kernel build/test_join_policy \
            build/aigen_q6_bench build/test_q6_kernel build/aigen_flow_bench build/test_flow_kernel
@@ -356,6 +360,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0057-expanded-validation-q1-q6.md feedback/0058-vector-tile-q1-q6.md \
        feedback/0059-present-group-vector.md feedback/0060-flow-allocator.md \
        feedback/0061-cpu-pipeline-vector.md feedback/0062-multipack-pipeline.md \
+       feedback/0063-tpch-suite-and-sota.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

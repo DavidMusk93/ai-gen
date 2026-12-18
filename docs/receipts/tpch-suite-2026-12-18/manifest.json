@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "name": "tpch-complex-subset-2026-12-18",
+  "requirements": {
+    "min_distinct_queries": 3,
+    "min_scenarios": 6,
+    "min_scales": 2
+  },
+  "limitations": [
+    "Only 3 of 22 TPC-H queries are represented: Q1 and Q6 are complete single-table queries; Q3 is a two-table join/aggregation/top-10 shape without the customer mktsegment predicate.",
+    "Q3 top-10 ordering is verified for the single-partition arm but only the join/aggregate kernel is timed for ai-gen, while DuckDB timing includes SQL grouping/order/limit.",
+    "Both arms exclude parsing, loading, compilation, oracle and warmup; ai-gen consumes fixed-schema encoded SoA while DuckDB scans exact in-memory DECIMAL tables.",
+    "Results are one host, one pinned core, threads=1, LLVM 14.0.6 and DuckDB 2.0.1; they are not a portable or multi-thread claim.",
+    "Q3 SF1 is slightly slower than DuckDB (ratio above 1) while Q3 SF2 is faster; the suite has no uniform winner across all complex scenarios."
+  ],
+  "scenarios": [
+    {
+      "id": "q1-sf1",
+      "query": "q1",
+      "scale": "sf1",
+      "complexity": "multi-aggregate group-by",
+      "tpch_complete": true,
+      "compare": "compare-q1-sf1.json"
+    },
+    {
+      "id": "q1-sf2",
+      "query": "q1",
+      "scale": "sf2",
+      "complexity": "multi-aggregate group-by",
+      "tpch_complete": true,
+      "compare": "compare-q1-sf2.json"
+    },
+    {
+      "id": "q3-sf1",
+      "query": "q3",
+      "scale": "sf1",
+      "complexity": "two-table join + aggregation + top-10",
+      "tpch_complete": false,
+      "compare": "compare-q3-sf1.json"
+    },
+    {
+      "id": "q3-sf2",
+      "query": "q3",
+      "scale": "sf2",
+      "complexity": "two-table join + aggregation + top-10",
+      "tpch_complete": false,
+      "compare": "compare-q3-sf2.json"
+    },
+    {
+      "id": "q6-sf1",
+      "query": "q6",
+      "scale": "sf1",
+      "complexity": "selective filter + exact sum/count",
+      "tpch_complete": true,
+      "compare": "compare-q6-sf1.json"
+    },
+    {
+      "id": "q6-sf2",
+      "query": "q6",
+      "scale": "sf2",
+      "complexity": "selective filter + exact sum/count",
+      "tpch_complete": true,
+      "compare": "compare-q6-sf2.json"
+    }
+  ]
+}

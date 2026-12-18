@@ -21,7 +21,11 @@ practice instead of assuming one universal allocator. 0061 attacks the Q1
 vector port bottleneck with admitted sum-width packing and narrow multiply
 dynamic implementation, while moving the freeze-passthru pattern into jitkit.
 0062 generalizes the dynamic packing to all pairs allowed by the per-lane
-batch bound and splits low/high halves before horizontal reduction.
+batch bound and splits low/high halves before horizontal reduction. 0063 moves
+comparison evidence to a multi-scenario TPC-H suite (Q1/Q3/Q6 at SF1/SF2),
+adds shared source identity and suite-level `auto_plan` gates, and keeps the
+SOTA claim explicitly bounded because only 3 of 22 queries and one partial
+join shape are measured.
 
 ```text
 ---
@@ -73,3 +77,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0060](0060-flow-allocator.md)                    | Measured flow input allocators: hugepage default, mmap startup trade  | done   |
 | [0061](0061-cpu-pipeline-vector.md)               | CPU pipeline: dynamic sum-width packing and narrow multiply           | done   |
 | [0062](0062-multipack-pipeline.md)                | CPU pipeline: batch-lane multi-pair packing and split-half reduction  | done   |
+| [0063](0063-tpch-suite-and-sota.md)               | Multi-scenario TPC-H suite, source identity and SOTA boundary         | done   |
