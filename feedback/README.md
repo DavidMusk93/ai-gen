@@ -20,6 +20,8 @@ input allocator candidates per query and scale and keeps the measured best
 practice instead of assuming one universal allocator. 0061 attacks the Q1
 vector port bottleneck with admitted sum-width packing and narrow multiply
 dynamic implementation, while moving the freeze-passthru pattern into jitkit.
+0062 generalizes the dynamic packing to all pairs allowed by the per-lane
+batch bound and splits low/high halves before horizontal reduction.
 
 ```text
 ---
@@ -70,3 +72,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0059](0059-present-group-vector.md)              | Present-group specialization for vector accumulation                  | done   |
 | [0060](0060-flow-allocator.md)                    | Measured flow input allocators: hugepage default, mmap startup trade  | done   |
 | [0061](0061-cpu-pipeline-vector.md)               | CPU pipeline: dynamic sum-width packing and narrow multiply           | done   |
+| [0062](0062-multipack-pipeline.md)                | CPU pipeline: batch-lane multi-pair packing and split-half reduction  | done   |

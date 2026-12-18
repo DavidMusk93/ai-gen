@@ -82,19 +82,24 @@ extensions; full vectors use8-row strides and a scalar remainder loop handles
 partial batches.
 
 The default `vector` implementation is dynamic with respect to admitted plan
-and data bounds. If two sums in a chunk have `max_per_row * rows <= UINT32_MAX`,
-it packs them into one 64-bit lane accumulator (preferring a constant high half
-so the packed atom is one OR); if a multiply node's admitted range fits
-`UINT32_MAX`, it multiplies in 32-bit lanes and widens the exact result. Q1
-packs `count` with `quantity` and narrows `price * (100 - discount)`, cutting
-24 masked adds per 8 rows to 20 and reducing Q1 paired medians by about 6.4%
-against `vector_base`; Q6 is memory-bound and unchanged within noise. Explicit
-ablation strategies `vector_base`, `vector_pack`, `vector_mask8`,
+and data bounds. For a 2048-row batch each of the eight row lanes accumulates
+at most 256 rows, so a sum with `max_per_row * 256 <= UINT32_MAX` is safe in a
+32-bit half. The generator greedily packs every fitting sum pair into one
+64-bit lane accumulator (preferring a constant high half), and if a multiply
+node's admitted range fits `UINT32_MAX`, it multiplies in 32-bit lanes and
+widens the exact result. Because the low halves can exceed `UINT32_MAX` across
+the eight lanes, packed accumulators are split into low and high `<8 x i64>`
+vectors before horizontal reduction. Q1 packs `count` with `quantity` and
+`base price` with `discount`, cutting 20 masked adds per 8 rows to 16, and
+narrows `price * (100 - discount)`; paired medians fall another 8.27% at SF1
+and 8.29% at SF2 against `vector_singlepack`. Q6 emits the same object hash as
+`vector_singlepack` and stays in its memory-bound noise band. Explicit ablation
+strategies `vector_base`, `vector_pack`, `vector_singlepack`, `vector_mask8`,
 `vector_unroll` and `vector_mul32` remain selectable and measured; byte-lane
 masks were slower, manual four-vector unrolling was unresolved/slower on Q6,
 and narrow multiply alone was a smaller gain than the combined dynamic
 implementation. None of these rules depend on the query name; they are derived
-from the admitted DAG, ranges and present groups.
+from the admitted DAG, ranges, present groups and batch contract.
 
 The accumulator select uses jitkit's `jitkit_ir_masked_add` freeze passthru so
 O3 InstCombine cannot rewrite `select(mask, acc+atom, acc)` into
@@ -160,9 +165,10 @@ Kernel tests replay selected tails at2049/4097 (and a length5 input with an
 absolutely absent group) and mutate the named actual LLVM group-stride,
 packed-lane and vector-mask operands before compilation. A deterministic
 property gate generates15 valid random plans over batch-boundary row counts
-(0 through4097) and checks all270 native/generic lanes across all nine
+(0 through4097) and checks all300 native/generic lanes across all ten
 implementations (direct, masked, packed, vector, vector_base, vector_pack,
-vector_mask8, vector_unroll, vector_mul32) against the C oracle. Model/source
+vector_mask8, vector_unroll, vector_mul32, vector_singlepack) against the C
+oracle. Model/source
 alignment is a separate acceptance gate, not an unbounded proof of generated
 code. Pure C, Fil-C, Zig, ASAN/UBSAN, lane, existing join/policy and external
 tooling gates cover the implementation. The found reusable IR pattern

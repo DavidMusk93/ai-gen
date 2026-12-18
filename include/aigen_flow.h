@@ -32,7 +32,8 @@ typedef enum {
   FLOW_VECTOR_PACK,
   FLOW_VECTOR_MASK8,
   FLOW_VECTOR_UNROLL,
-  FLOW_VECTOR_MUL32
+  FLOW_VECTOR_MUL32,
+  FLOW_VECTOR_SINGLEPACK
 } aigen_flow_strategy;
 typedef enum {
   FLOW_ALLOC_AUTO,
