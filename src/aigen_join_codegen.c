@@ -973,6 +973,17 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
       g->context, g->function, "merge.build.nonzero");
   LLVMBasicBlockRef build_next = LLVMAppendBasicBlockInContext(
       g->context, g->function, "merge.build.next");
+  LLVMBasicBlockRef mask_loop = NULL;
+  LLVMBasicBlockRef mask_body = NULL;
+  LLVMBasicBlockRef mask_advance = NULL;
+  if (g->plan->build_mask) {
+    mask_loop = LLVMAppendBasicBlockInContext(g->context, g->function,
+                                              "merge.mask.loop");
+    mask_body = LLVMAppendBasicBlockInContext(g->context, g->function,
+                                              "merge.mask.body");
+    mask_advance = LLVMAppendBasicBlockInContext(g->context, g->function,
+                                                 "merge.mask.advance");
+  }
   LLVMBasicBlockRef probe_skip = LLVMAppendBasicBlockInContext(
       g->context, g->function, "merge.skip");
   LLVMBasicBlockRef probe_skip_check = LLVMAppendBasicBlockInContext(
@@ -1026,6 +1037,9 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
   LLVMValueRef key = NULL;
   LLVMValueRef p = NULL;
   LLVMValueRef m = NULL;
+  LLVMValueRef current_row = NULL;
+  LLVMValueRef current_mask = NULL;
+  LLVMValueRef cleared_mask = NULL;
 
   LLVMBuildCondBr(b, active, start, skipped);
 
@@ -1100,11 +1114,66 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
     LLVMBuildCondBr(b, more, build_body, done);
 
     LLVMPositionBuilderAtEnd(b, build_body);
-    {
+    if (g->plan->build_mask) {
+      LLVMValueRef mask = c_i64(g, 0);
+      int lane;
+      for (lane = 0; lane < 32; ++lane) {
+        LLVMValueRef raw =
+            LLVMBuildAdd(b, bi, c_i64(g, lane), "merge.mask.lane");
+        LLVMValueRef in_range =
+            LLVMBuildICmp(b, LLVMIntULT, raw, b_end, "");
+        LLVMValueRef safe = LLVMBuildSelect(b, in_range, raw, zero, "");
+        LLVMValueRef keep = NULL;
+        LLVMValueRef bit;
+        if (g->layout->build_predicate_count > 0)
+          keep = emit_predicates(
+              g, safe, g->plan->build.predicates,
+              g->layout->build_predicates,
+              g->layout->build_predicate_count,
+              offsetof(aigen_join_io, build_predicate_columns));
+        bit = keep == NULL ? in_range
+                           : LLVMBuildAnd(b, in_range, keep, "");
+        mask = LLVMBuildOr(
+            b, mask,
+            LLVMBuildShl(b, LLVMBuildZExt(b, bit, t_i64(g), ""),
+                         c_i64(g, lane), ""),
+            "");
+      }
+      LLVMBuildBr(b, mask_loop);
+
+      LLVMPositionBuilderAtEnd(b, mask_loop);
+      current_mask = LLVMBuildPhi(b, t_i64(g), "merge.mask");
+      {
+        LLVMValueRef any =
+            LLVMBuildICmp(b, LLVMIntNE, current_mask, zero, "");
+        LLVMBuildCondBr(b, any, mask_body, mask_advance);
+        LLVMAddIncoming(current_mask, &mask, &build_body, 1);
+      }
+
+      LLVMPositionBuilderAtEnd(b, mask_body);
+      {
+        LLVMValueRef bit = emit_cttz_i64(g, current_mask);
+        cleared_mask = LLVMBuildAnd(
+            b, current_mask,
+            LLVMBuildSub(b, current_mask, one, ""), "merge.mask.cleared");
+        current_row = LLVMBuildAdd(b, bi, bit, "merge.mask.row");
+        LLVMBuildBr(b, build_key);
+      }
+
+      LLVMPositionBuilderAtEnd(b, mask_advance);
+      {
+        LLVMValueRef bi_next =
+            LLVMBuildAdd(b, bi, c_i64(g, 32), "merge.bi.block.next");
+        LLVMBuildBr(b, build_loop);
+        LLVMAddIncoming(bi, &b_begin, &bounds_end, 1);
+        LLVMAddIncoming(bi, &bi_next, &mask_advance, 1);
+      }
+    } else {
       LLVMValueRef keep = emit_predicates(
           g, bi, g->plan->build.predicates, g->layout->build_predicates,
           g->layout->build_predicate_count,
           offsetof(aigen_join_io, build_predicate_columns));
+      current_row = bi;
       if (keep == NULL)
         LLVMBuildBr(b, build_key);
       else
@@ -1114,8 +1183,8 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
     LLVMPositionBuilderAtEnd(b, build_key);
     {
       key = LLVMBuildSExt(
-          b, column_value(g, build_key_base, bi, t_i32(g), 4), t_i64(g),
-          "merge.key");
+          b, column_value(g, build_key_base, current_row, t_i32(g), 4),
+          t_i64(g), "merge.key");
       if (g->plan->merge_clean) {
         LLVMBuildBr(b, build_nonzero);
       } else {
@@ -1183,7 +1252,7 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
                 g,
                 pointer_slot(g, offsetof(aigen_join_io, carried_columns),
                              carried_index),
-                bi, t_i32(g), 4);
+                current_row, t_i32(g), 4);
             LLVMValueRef linear = LLVMBuildAdd(
                 b, LLVMBuildMul(b, out, c_i64(g, AIGEN_JOIN_MAX_CARRIED), ""),
                 c_i64(g, (int64_t)carried_index), "");
@@ -1307,10 +1376,15 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
 
     LLVMPositionBuilderAtEnd(b, build_next);
     {
-      LLVMValueRef bi_next = LLVMBuildAdd(b, bi, one, "merge.bi.next");
-      LLVMBuildBr(b, build_loop);
-      LLVMAddIncoming(bi, &b_begin, &bounds_end, 1);
-      LLVMAddIncoming(bi, &bi_next, &build_next, 1);
+      if (g->plan->build_mask) {
+        LLVMBuildBr(b, mask_loop);
+        LLVMAddIncoming(current_mask, &cleared_mask, &build_next, 1);
+      } else {
+        LLVMValueRef bi_next = LLVMBuildAdd(b, bi, one, "merge.bi.next");
+        LLVMBuildBr(b, build_loop);
+        LLVMAddIncoming(bi, &b_begin, &bounds_end, 1);
+        LLVMAddIncoming(bi, &bi_next, &build_next, 1);
+      }
     }
 
     LLVMPositionBuilderAtEnd(b, done);

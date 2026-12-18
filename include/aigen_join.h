@@ -135,6 +135,10 @@ typedef struct {
    * branch (validation guarantees nonzero keys) and skip zeroing carried slots
    * that the carried copy overwrites. */
   int merge_clean;
+  /* Build-side predicate compaction: build a 32-row passing mask per block and
+   * iterate set bits, avoiding a hard-to-predict branch per build row. Requires
+   * sorted_merge and merge_clean. */
+  int build_mask;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;

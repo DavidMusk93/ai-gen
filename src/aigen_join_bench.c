@@ -250,11 +250,13 @@ int main(int argc, char **argv) {
     aigen_join_plan ordered = plan;
     ordered.sorted_merge = 1;
     ordered.merge_clean = 1;
+    ordered.build_mask = plan.build.predicate_count > 0 ? 1 : 0;
     if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
                             sizeof err) == AIGEN_OK) {
       plan = ordered;
     } else {
       ordered.merge_clean = 0;
+      ordered.build_mask = 0;
       if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
                               sizeof err) == AIGEN_OK)
         plan = ordered;
