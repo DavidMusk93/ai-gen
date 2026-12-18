@@ -29,6 +29,15 @@ typedef enum {
   FLOW_PACKED,
   FLOW_VECTOR
 } aigen_flow_strategy;
+typedef enum {
+  FLOW_ALLOC_AUTO,
+  FLOW_ALLOC_FREAD_ALIGN64,
+  FLOW_ALLOC_MMAP_READONLY,
+  FLOW_ALLOC_MMAP_STAGING_ALIGN64,
+  FLOW_ALLOC_FREAD_HUGEPAGE,
+  FLOW_ALLOC_MMAP_STAGING_HUGEPAGE,
+  FLOW_ALLOC_BUDDY
+} aigen_flow_allocator;
 typedef struct {
   aigen_flow_op op;
   unsigned a, b;
@@ -58,6 +67,9 @@ typedef struct {
   const void *column[AIGEN_FLOW_COLUMNS];
   aigen_flow_range range[AIGEN_FLOW_COLUMNS];
   void *allocation;
+  void *allocation_owner;
+  size_t allocation_bytes;
+  unsigned allocator;
 } aigen_flow_data;
 typedef struct {
   uint64_t sum[AIGEN_FLOW_GROUPS][AIGEN_FLOW_SUMS];
@@ -76,6 +88,10 @@ extern const uint64_t aigen_flow_domain_max[AIGEN_FLOW_COLUMNS];
 uint64_t aigen_flow_value(const aigen_flow_data *, unsigned column,
                           uint64_t row);
 int aigen_flow_measure(aigen_flow_data *, char *, size_t);
+const char *aigen_flow_allocator_name(aigen_flow_allocator);
+int aigen_flow_allocator_parse(const char *, aigen_flow_allocator *);
+int aigen_flow_load_mode(const char *, aigen_flow_data *, aigen_flow_allocator,
+                         char *, size_t);
 int aigen_flow_load(const char *, aigen_flow_data *, char *, size_t);
 void aigen_flow_close(aigen_flow_data *);
 int aigen_flow_admit(const aigen_flow_plan *, const aigen_flow_data *, char *,

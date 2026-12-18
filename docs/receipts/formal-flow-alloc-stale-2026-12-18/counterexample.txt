@@ -1,0 +1,70 @@
+TLC safety counterexample (BFS, one worker):
+
+[1] Initial predicate
+/\ live = {}
+/\ generation = 0
+/\ alive = TRUE
+/\ used = 0
+/\ last = "init"
+/\ peak = 0
+/\ staleReleased = FALSE
+/\ free = {[order |-> 2, offset |-> 0]}
+/\ issued = {}
+
+    |
+    | Acquire line 48, col 5 to line 62, col 53 of module Buddy
+    v
+[2] Acquire line 48, col 5 to line 62, col 53 of module Buddy
+/\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}
+/\ generation = 1
+/\ alive = TRUE
+/\ used = 1
+/\ last = "acquire"
+/\ peak = 1
+/\ staleReleased = FALSE
+/\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}
+/\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}
+
+    |
+    | Release line 65, col 5 to line 76, col 64 of module Buddy
+    v
+[3] Release line 65, col 5 to line 76, col 64 of module Buddy
+/\ live = {}
+/\ generation = 1
+/\ alive = TRUE
+/\ used = 0
+/\ last = "release"
+/\ peak = 1
+/\ staleReleased = FALSE
+/\ free = {[order |-> 2, offset |-> 0]}
+/\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}
+
+    |
+    | Acquire line 48, col 5 to line 62, col 53 of module Buddy
+    v
+[4] Acquire line 48, col 5 to line 62, col 53 of module Buddy
+/\ live = {[order |-> 0, offset |-> 0, generation |-> 2]}
+/\ generation = 2
+/\ alive = TRUE
+/\ used = 1
+/\ last = "acquire"
+/\ peak = 1
+/\ staleReleased = FALSE
+/\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}
+/\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+  [order |-> 0, offset |-> 0, generation |-> 2] }
+
+    |
+    | Release line 65, col 5 to line 76, col 64 of module Buddy
+    v
+[5] Release line 65, col 5 to line 76, col 64 of module Buddy
+/\ live = {}
+/\ generation = 2
+/\ alive = TRUE
+/\ used = 0
+/\ last = "release"
+/\ peak = 1
+/\ staleReleased = TRUE
+/\ free = {[order |-> 2, offset |-> 0]}
+/\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+  [order |-> 0, offset |-> 0, generation |-> 2] }

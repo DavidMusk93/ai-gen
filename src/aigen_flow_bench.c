@@ -27,19 +27,35 @@ static void print_result(const aigen_flow_result *r, const aigen_flow_plan *p) {
   putchar(']');
 }
 int main(int argc, char **argv) {
-  if (argc < 4 || argc > 5 ||
+  if (argc < 4 || argc > 6 ||
       (strcmp(argv[2], "q1") && strcmp(argv[2], "q6")) ||
       (strcmp(argv[3], "direct") && strcmp(argv[3], "masked") &&
-       strcmp(argv[3], "packed") && strcmp(argv[3], "vector")) ||
-      (argc == 5 && strcmp(argv[4], "serve"))) {
+       strcmp(argv[3], "packed") && strcmp(argv[3], "vector"))) {
     fprintf(stderr, "usage: aigen_flow_bench input q1|q6 "
-                    "direct|masked|packed|vector [serve]\n");
+                    "direct|masked|packed|vector [allocator] [serve]\n");
     return 2;
+  }
+  int serve = 0;
+  aigen_flow_allocator allocator = FLOW_ALLOC_AUTO;
+  if (argc == 5) {
+    if (!strcmp(argv[4], "serve"))
+      serve = 1;
+    else if (!aigen_flow_allocator_parse(argv[4], &allocator)) {
+      fprintf(stderr, "aigen_flow_bench: unknown allocator\n");
+      return 2;
+    }
+  } else if (argc == 6) {
+    if (!aigen_flow_allocator_parse(argv[4], &allocator) ||
+        strcmp(argv[5], "serve")) {
+      fprintf(stderr, "aigen_flow_bench: invalid allocator/serve arguments\n");
+      return 2;
+    }
+    serve = 1;
   }
   uint64_t startup = now(), start = startup;
   char error[512];
   aigen_flow_data d;
-  if (!aigen_flow_load(argv[1], &d, error, sizeof error)) {
+  if (!aigen_flow_load_mode(argv[1], &d, allocator, error, sizeof error)) {
     fprintf(stderr, "%s\n", error);
     return 1;
   }
@@ -81,12 +97,13 @@ int main(int argc, char **argv) {
     goto finish;
   }
   printf("{\"ready\":true,\"exact\":true,\"rows\":%" PRIu64
-         ",\"input_load_ns\":%" PRIu64 ",\"oracle_ns\":%" PRIu64
-         ",\"prepare_wall_ns\":%" PRIu64 ",\"startup_wall_ns\":%" PRIu64
-         ",\"compile_cpu_ns\":%" PRIu64 ",\"object_bytes\":%" PRIu64
-         ",\"object_hash\":\"%016" PRIx64
+         ",\"allocator\":\"%s\",\"input_load_ns\":%" PRIu64
+         ",\"oracle_ns\":%" PRIu64 ",\"prepare_wall_ns\":%" PRIu64
+         ",\"startup_wall_ns\":%" PRIu64 ",\"compile_cpu_ns\":%" PRIu64
+         ",\"object_bytes\":%" PRIu64 ",\"object_hash\":\"%016" PRIx64
          "\",\"cpu\":\"%s\",\"triple\":\"%s\",\"features\":\"%s\",",
-         d.rows, load_ns, oracle_ns, prepare_ns, now() - startup,
+         d.rows, aigen_flow_allocator_name((aigen_flow_allocator)d.allocator),
+         load_ns, oracle_ns, prepare_ns, now() - startup,
          lane.ledger.compile_cpu_ns, lane.ledger.generated_bytes,
          lane.ledger.generated_hash, lane.target.cpu, lane.target.triple,
          lane.target.features);
@@ -97,7 +114,7 @@ int main(int argc, char **argv) {
   aigen_region_perf_open(&perf);
   char command[32];
   do {
-    if (argc == 5) {
+    if (serve) {
       if (!fgets(command, sizeof command, stdin))
         break;
       if (strcmp(command, "run\n")) {
@@ -121,7 +138,7 @@ int main(int argc, char **argv) {
     aigen_region_perf_print(&perf);
     puts("}");
     fflush(stdout);
-  } while (argc == 5);
+  } while (serve);
   aigen_region_perf_close(&perf);
 finish:
   if (!aigen_flow_release(&lane, error, sizeof error)) {

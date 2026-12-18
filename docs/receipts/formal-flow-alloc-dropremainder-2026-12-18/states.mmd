@@ -1,0 +1,5 @@
+%% partial TLC state dump
+flowchart TD
+  S0["S0#58; #47;#92; live #61; #123;#125;<br/>#47;#92; generation #61; 0<br/>#47;#92; alive #61; TRUE<br/>#47;#92; used #61; 0<br/>#47;#92; last #61; #34;init#34;<br/>#47;#92; peak #61; 0<br/>#47;#92; staleReleased #61; FALSE<br/>#47;#92; free #61; #123;#91;order #124;#45;#62; 2#44; offset #124;#45;#62; 0#93;#125;<br/>#47;#92; issued #61; #123;#125;"]
+  S1["S1#58; #47;#92; live #61; #123;#91;order #124;#45;#62; 0#44; offset #124;#45;#62; 0#44; generation #124;#45;#62; 1#93;#125;<br/>#47;#92; generation #61; 1<br/>#47;#92; alive #61; TRUE<br/>#47;#92; used #61; 1<br/>#47;#92; last #61; #34;acquire#34;<br/>#47;#92; peak #61; 1<br/>#47;#92; staleReleased #61; FALSE<br/>#47;#92; free #61; #123;#125;<br/>#47;#92; issued #61; #123;#91;order #124;#45;#62; 0#44; offset #124;#45;#62; 0#44; generation #124;#45;#62; 1#93;#125;"]
+  S0 -->|"Acquire"| S1

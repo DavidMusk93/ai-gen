@@ -15,7 +15,9 @@ the independent complete Q6 encoded pipeline, native target and package energy.
 0057 expands validation to complete Q1 and Q6 at both scales plus randomized
 plans, with per-plan strategy decisions. 0058 adds cache-tiled vector row lanes
 and freeze-preserved merge-masked accumulation for Q1/Q6. 0059 adds admitted
-present-group specialization to the vector code generator.
+present-group specialization to the vector code generator. 0060 measures six
+input allocator candidates per query and scale and keeps the measured best
+practice instead of assuming one universal allocator.
 
 ```text
 ---
@@ -64,3 +66,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0057](0057-expanded-validation-q1-q6.md)         | Expanded validation: complete Q1/Q6, per-plan decisions, random plans | done   |
 | [0058](0058-vector-tile-q1-q6.md)                 | Cache-tiled vector row lanes: Q1 and Q6 physical gains                | done   |
 | [0059](0059-present-group-vector.md)              | Present-group specialization for vector accumulation                  | done   |
+| [0060](0060-flow-allocator.md)                    | Measured flow input allocators: hugepage default, mmap startup trade  | done   |

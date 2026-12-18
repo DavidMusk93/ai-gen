@@ -1,0 +1,902 @@
+{
+  "complete": false,
+  "nodes": [
+    {
+      "id": "S0",
+      "fingerprint": "5902250217832635790",
+      "initial": true,
+      "state": "/\\ live = {}\n/\\ generation = 0\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"init\"\n/\\ peak = 0\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = {}"
+    },
+    {
+      "id": "S1",
+      "fingerprint": "-6417887160364268031",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"acquire\"\n/\\ peak = 1\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}\n/\\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}"
+    },
+    {
+      "id": "S2",
+      "fingerprint": "-2081768129753094187",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 1, offset |-> 0, generation |-> 1]}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = {[order |-> 1, offset |-> 0, generation |-> 1]}"
+    },
+    {
+      "id": "S3",
+      "fingerprint": "7937677350872926131",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 2, offset |-> 0, generation |-> 1]}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 4\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = {[order |-> 2, offset |-> 0, generation |-> 1]}"
+    },
+    {
+      "id": "S4",
+      "fingerprint": "-2117551788095702183",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 0\n/\\ alive = FALSE\n/\\ used = 0\n/\\ last = \"destroy\"\n/\\ peak = 0\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = {}"
+    },
+    {
+      "id": "S5",
+      "fingerprint": "7989501065766912412",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2] }\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2] }"
+    },
+    {
+      "id": "S6",
+      "fingerprint": "-2501172829150095198",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2] }\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S7",
+      "fingerprint": "5692225223716579531",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2] }\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S8",
+      "fingerprint": "-6209540241897884750",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"release\"\n/\\ peak = 1\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}"
+    },
+    {
+      "id": "S9",
+      "fingerprint": "8977020319533525938",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 1, offset |-> 0, generation |-> 1] }\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 1, offset |-> 0, generation |-> 1] }"
+    },
+    {
+      "id": "S10",
+      "fingerprint": "-5705844938116101824",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 1, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2] }\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 4\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = { [order |-> 1, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S11",
+      "fingerprint": "-1377366159970362460",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"release\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = {[order |-> 1, offset |-> 0, generation |-> 1]}"
+    },
+    {
+      "id": "S12",
+      "fingerprint": "275919416383222871",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"release\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = {[order |-> 2, offset |-> 0, generation |-> 1]}"
+    },
+    {
+      "id": "S13",
+      "fingerprint": "4163715636372930596",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S14",
+      "fingerprint": "6867904012362885507",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 4\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S15",
+      "fingerprint": "-1452715704263552293",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 1, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"release\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 0], [order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2] }"
+    },
+    {
+      "id": "S16",
+      "fingerprint": "900180397392179763",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"release\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2] }"
+    },
+    {
+      "id": "S17",
+      "fingerprint": "-4835845418749603927",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 0, offset |-> 2, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 0, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S18",
+      "fingerprint": "2771482324230913783",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 3, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 3, generation |-> 3] }"
+    },
+    {
+      "id": "S19",
+      "fingerprint": "7614298308652490128",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 2, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"release\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 3], [order |-> 1, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S20",
+      "fingerprint": "7208932317965619614",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"release\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S21",
+      "fingerprint": "7095583366003239232",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 4\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S22",
+      "fingerprint": "7097980555044242385",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 1, offset |-> 2, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S23",
+      "fingerprint": "-3629792965286437898",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S24",
+      "fingerprint": "-6546475735866507192",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"acquire\"\n/\\ peak = 1\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 0, generation |-> 2] }"
+    },
+    {
+      "id": "S25",
+      "fingerprint": "-9016197475260727078",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 1, offset |-> 0, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 0, generation |-> 2] }"
+    },
+    {
+      "id": "S26",
+      "fingerprint": "-6210037741045180980",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 2, offset |-> 0, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 4\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 2, offset |-> 0, generation |-> 2] }"
+    },
+    {
+      "id": "S27",
+      "fingerprint": "-3716087943199989367",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 1\n/\\ alive = FALSE\n/\\ used = 0\n/\\ last = \"destroy\"\n/\\ peak = 1\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}"
+    },
+    {
+      "id": "S28",
+      "fingerprint": "-7820544751150310858",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 3, generation |-> 3],\n  [order |-> 1, offset |-> 0, generation |-> 1] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 4\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = { [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 3, generation |-> 3],\n  [order |-> 1, offset |-> 0, generation |-> 1] }"
+    },
+    {
+      "id": "S29",
+      "fingerprint": "-4498637258406529952",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 1, offset |-> 0, generation |-> 1]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 1, offset |-> 0, generation |-> 1] }"
+    },
+    {
+      "id": "S30",
+      "fingerprint": "4436649213727521696",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 2, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 3], [order |-> 1, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 1, offset |-> 0, generation |-> 1] }"
+    },
+    {
+      "id": "S31",
+      "fingerprint": "-741174094911188380",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 1, offset |-> 2, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 0]}\n/\\ issued = { [order |-> 1, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S32",
+      "fingerprint": "-6110244875643238003",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 1, offset |-> 0, generation |-> 1]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 1, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S33",
+      "fingerprint": "1414378118688954389",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 2],\n  [order |-> 1, offset |-> 0, generation |-> 1] }"
+    },
+    {
+      "id": "S34",
+      "fingerprint": "-1286489456831347489",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 1, offset |-> 0, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 1, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 0, generation |-> 2] }"
+    },
+    {
+      "id": "S35",
+      "fingerprint": "-4245501236058762807",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 2, offset |-> 0, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 4\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = { [order |-> 1, offset |-> 0, generation |-> 1],\n  [order |-> 2, offset |-> 0, generation |-> 2] }"
+    },
+    {
+      "id": "S36",
+      "fingerprint": "1075151531768834513",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 1\n/\\ alive = FALSE\n/\\ used = 0\n/\\ last = \"destroy\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = {[order |-> 1, offset |-> 0, generation |-> 1]}"
+    },
+    {
+      "id": "S37",
+      "fingerprint": "5911254410386280092",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 2],\n  [order |-> 2, offset |-> 0, generation |-> 1] }"
+    },
+    {
+      "id": "S38",
+      "fingerprint": "4320643040132366760",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 1, offset |-> 0, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 1, offset |-> 0, generation |-> 2],\n  [order |-> 2, offset |-> 0, generation |-> 1] }"
+    },
+    {
+      "id": "S39",
+      "fingerprint": "8096173098953612742",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 2, offset |-> 0, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 4\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = { [order |-> 2, offset |-> 0, generation |-> 1],\n  [order |-> 2, offset |-> 0, generation |-> 2] }"
+    },
+    {
+      "id": "S40",
+      "fingerprint": "-3703364098466778349",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 1\n/\\ alive = FALSE\n/\\ used = 0\n/\\ last = \"destroy\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = {[order |-> 2, offset |-> 0, generation |-> 1]}"
+    },
+    {
+      "id": "S41",
+      "fingerprint": "-8031146224092312287",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 0], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S42",
+      "fingerprint": "-1627715943306851021",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S43",
+      "fingerprint": "1665217422106523170",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S44",
+      "fingerprint": "9123569149414751809",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"release\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S45",
+      "fingerprint": "-5438867641320355448",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"release\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S46",
+      "fingerprint": "-1639259326781119573",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S47",
+      "fingerprint": "-3706655198127766927",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 3],\n  [order |-> 0, offset |-> 1, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 0, generation |-> 3],\n  [order |-> 0, offset |-> 1, generation |-> 2] }"
+    },
+    {
+      "id": "S48",
+      "fingerprint": "-2168812299816826353",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 0], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S49",
+      "fingerprint": "-5328021667589285007",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S50",
+      "fingerprint": "835904836285511634",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"release\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2] }"
+    },
+    {
+      "id": "S51",
+      "fingerprint": "7329608369354145620",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 0, offset |-> 1, generation |-> 3] }"
+    },
+    {
+      "id": "S52",
+      "fingerprint": "-7492785530659337699",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S53",
+      "fingerprint": "8941685930623659192",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S54",
+      "fingerprint": "200869471501591266",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 0, offset |-> 2, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 0], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 0, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S55",
+      "fingerprint": "-2756869110740729250",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 0, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S56",
+      "fingerprint": "-8134884068485442957",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 0, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S57",
+      "fingerprint": "6271596760932059270",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 3, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 3, generation |-> 3] }"
+    },
+    {
+      "id": "S58",
+      "fingerprint": "-6794755485516496426",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 3, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 3, generation |-> 3] }"
+    },
+    {
+      "id": "S59",
+      "fingerprint": "7028984295375120216",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 3, generation |-> 3] }"
+    },
+    {
+      "id": "S60",
+      "fingerprint": "6313975937912843973",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 3, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 3, generation |-> 3] }"
+    },
+    {
+      "id": "S61",
+      "fingerprint": "-4273083649557184691",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 3],\n  [order |-> 0, offset |-> 2, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 0, generation |-> 3],\n  [order |-> 0, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S62",
+      "fingerprint": "5638365624168332585",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 1, offset |-> 0, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 1, offset |-> 0, generation |-> 3] }"
+    },
+    {
+      "id": "S63",
+      "fingerprint": "7200389354150958207",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"release\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S64",
+      "fingerprint": "-8102651218498620368",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 0, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S65",
+      "fingerprint": "-8814085011227027127",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S66",
+      "fingerprint": "7042905072287924204",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S67",
+      "fingerprint": "-308865235483004468",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"release\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S68",
+      "fingerprint": "3207230150009187801",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"release\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S69",
+      "fingerprint": "8162548055715121146",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"release\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S70",
+      "fingerprint": "-3085088079790845539",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 0, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S71",
+      "fingerprint": "9102292097097406449",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 1, offset |-> 0, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 4\n/\\ last = \"acquire\"\n/\\ peak = 4\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 0, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S72",
+      "fingerprint": "2566948405025404912",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"release\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S73",
+      "fingerprint": "-5056047606558285110",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 1, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S74",
+      "fingerprint": "-4118346472251754740",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 2, generation |-> 3],\n  [order |-> 1, offset |-> 2, generation |-> 2] }"
+    },
+    {
+      "id": "S75",
+      "fingerprint": "970556867279551465",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 1, offset |-> 2, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S76",
+      "fingerprint": "5306522140273020412",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 2],\n  [order |-> 0, offset |-> 1, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 0, generation |-> 2],\n  [order |-> 0, offset |-> 1, generation |-> 3] }"
+    },
+    {
+      "id": "S77",
+      "fingerprint": "6264779453303197838",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 2\n/\\ last = \"acquire\"\n/\\ peak = 2\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 0, generation |-> 2],\n  [order |-> 0, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S78",
+      "fingerprint": "5765818934502825488",
+      "initial": false,
+      "state": "/\\ live = { [order |-> 0, offset |-> 0, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }\n/\\ generation = 3\n/\\ alive = TRUE\n/\\ used = 3\n/\\ last = \"acquire\"\n/\\ peak = 3\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 0, generation |-> 2],\n  [order |-> 1, offset |-> 2, generation |-> 3] }"
+    },
+    {
+      "id": "S79",
+      "fingerprint": "-1914215966730547482",
+      "initial": false,
+      "state": "/\\ live = {}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"release\"\n/\\ peak = 1\n/\\ staleReleased = TRUE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 0, generation |-> 2] }"
+    }
+  ],
+  "edges": [
+    {
+      "from": "S0",
+      "to": "S1",
+      "action": "Acquire"
+    },
+    {
+      "from": "S0",
+      "to": "S2",
+      "action": "Acquire"
+    },
+    {
+      "from": "S0",
+      "to": "S3",
+      "action": "Acquire"
+    },
+    {
+      "from": "S0",
+      "to": "S4",
+      "action": "Destroy"
+    },
+    {
+      "from": "S1",
+      "to": "S5",
+      "action": "Acquire"
+    },
+    {
+      "from": "S1",
+      "to": "S6",
+      "action": "Acquire"
+    },
+    {
+      "from": "S1",
+      "to": "S7",
+      "action": "Acquire"
+    },
+    {
+      "from": "S1",
+      "to": "S8",
+      "action": "Release"
+    },
+    {
+      "from": "S2",
+      "to": "S9",
+      "action": "Acquire"
+    },
+    {
+      "from": "S2",
+      "to": "S10",
+      "action": "Acquire"
+    },
+    {
+      "from": "S2",
+      "to": "S11",
+      "action": "Release"
+    },
+    {
+      "from": "S3",
+      "to": "S12",
+      "action": "Release"
+    },
+    {
+      "from": "S4",
+      "to": "S4",
+      "action": "Done"
+    },
+    {
+      "from": "S5",
+      "to": "S13",
+      "action": "Acquire"
+    },
+    {
+      "from": "S5",
+      "to": "S14",
+      "action": "Acquire"
+    },
+    {
+      "from": "S5",
+      "to": "S15",
+      "action": "Release"
+    },
+    {
+      "from": "S5",
+      "to": "S16",
+      "action": "Release"
+    },
+    {
+      "from": "S6",
+      "to": "S17",
+      "action": "Acquire"
+    },
+    {
+      "from": "S6",
+      "to": "S18",
+      "action": "Acquire"
+    },
+    {
+      "from": "S6",
+      "to": "S19",
+      "action": "Release"
+    },
+    {
+      "from": "S6",
+      "to": "S20",
+      "action": "Release"
+    },
+    {
+      "from": "S7",
+      "to": "S21",
+      "action": "Acquire"
+    },
+    {
+      "from": "S7",
+      "to": "S22",
+      "action": "Release"
+    },
+    {
+      "from": "S7",
+      "to": "S23",
+      "action": "Release"
+    },
+    {
+      "from": "S8",
+      "to": "S24",
+      "action": "Acquire"
+    },
+    {
+      "from": "S8",
+      "to": "S25",
+      "action": "Acquire"
+    },
+    {
+      "from": "S8",
+      "to": "S26",
+      "action": "Acquire"
+    },
+    {
+      "from": "S8",
+      "to": "S27",
+      "action": "Destroy"
+    },
+    {
+      "from": "S9",
+      "to": "S28",
+      "action": "Acquire"
+    },
+    {
+      "from": "S9",
+      "to": "S29",
+      "action": "Release"
+    },
+    {
+      "from": "S9",
+      "to": "S30",
+      "action": "Release"
+    },
+    {
+      "from": "S10",
+      "to": "S31",
+      "action": "Release"
+    },
+    {
+      "from": "S10",
+      "to": "S32",
+      "action": "Release"
+    },
+    {
+      "from": "S11",
+      "to": "S33",
+      "action": "Acquire"
+    },
+    {
+      "from": "S11",
+      "to": "S34",
+      "action": "Acquire"
+    },
+    {
+      "from": "S11",
+      "to": "S35",
+      "action": "Acquire"
+    },
+    {
+      "from": "S11",
+      "to": "S36",
+      "action": "Destroy"
+    },
+    {
+      "from": "S12",
+      "to": "S37",
+      "action": "Acquire"
+    },
+    {
+      "from": "S12",
+      "to": "S38",
+      "action": "Acquire"
+    },
+    {
+      "from": "S12",
+      "to": "S39",
+      "action": "Acquire"
+    },
+    {
+      "from": "S12",
+      "to": "S40",
+      "action": "Destroy"
+    },
+    {
+      "from": "S13",
+      "to": "S41",
+      "action": "Release"
+    },
+    {
+      "from": "S13",
+      "to": "S42",
+      "action": "Release"
+    },
+    {
+      "from": "S13",
+      "to": "S43",
+      "action": "Release"
+    },
+    {
+      "from": "S14",
+      "to": "S44",
+      "action": "Release"
+    },
+    {
+      "from": "S14",
+      "to": "S45",
+      "action": "Release"
+    },
+    {
+      "from": "S14",
+      "to": "S46",
+      "action": "Release"
+    },
+    {
+      "from": "S15",
+      "to": "S47",
+      "action": "Acquire"
+    },
+    {
+      "from": "S15",
+      "to": "S48",
+      "action": "Acquire"
+    },
+    {
+      "from": "S15",
+      "to": "S49",
+      "action": "Acquire"
+    },
+    {
+      "from": "S15",
+      "to": "S50",
+      "action": "Release"
+    },
+    {
+      "from": "S16",
+      "to": "S50",
+      "action": "Release"
+    },
+    {
+      "from": "S16",
+      "to": "S51",
+      "action": "Acquire"
+    },
+    {
+      "from": "S16",
+      "to": "S52",
+      "action": "Acquire"
+    },
+    {
+      "from": "S16",
+      "to": "S53",
+      "action": "Acquire"
+    },
+    {
+      "from": "S17",
+      "to": "S54",
+      "action": "Release"
+    },
+    {
+      "from": "S17",
+      "to": "S55",
+      "action": "Release"
+    },
+    {
+      "from": "S17",
+      "to": "S56",
+      "action": "Release"
+    },
+    {
+      "from": "S18",
+      "to": "S57",
+      "action": "Release"
+    },
+    {
+      "from": "S18",
+      "to": "S58",
+      "action": "Release"
+    },
+    {
+      "from": "S18",
+      "to": "S59",
+      "action": "Release"
+    },
+    {
+      "from": "S19",
+      "to": "S60",
+      "action": "Acquire"
+    },
+    {
+      "from": "S19",
+      "to": "S61",
+      "action": "Acquire"
+    },
+    {
+      "from": "S19",
+      "to": "S62",
+      "action": "Acquire"
+    },
+    {
+      "from": "S19",
+      "to": "S63",
+      "action": "Release"
+    },
+    {
+      "from": "S20",
+      "to": "S63",
+      "action": "Release"
+    },
+    {
+      "from": "S20",
+      "to": "S64",
+      "action": "Acquire"
+    },
+    {
+      "from": "S20",
+      "to": "S65",
+      "action": "Acquire"
+    },
+    {
+      "from": "S20",
+      "to": "S66",
+      "action": "Acquire"
+    },
+    {
+      "from": "S21",
+      "to": "S67",
+      "action": "Release"
+    },
+    {
+      "from": "S21",
+      "to": "S68",
+      "action": "Release"
+    },
+    {
+      "from": "S21",
+      "to": "S69",
+      "action": "Release"
+    },
+    {
+      "from": "S22",
+      "to": "S70",
+      "action": "Acquire"
+    },
+    {
+      "from": "S22",
+      "to": "S71",
+      "action": "Acquire"
+    },
+    {
+      "from": "S22",
+      "to": "S72",
+      "action": "Release"
+    },
+    {
+      "from": "S23",
+      "to": "S72",
+      "action": "Release"
+    },
+    {
+      "from": "S23",
+      "to": "S73",
+      "action": "Acquire"
+    },
+    {
+      "from": "S23",
+      "to": "S74",
+      "action": "Acquire"
+    },
+    {
+      "from": "S23",
+      "to": "S75",
+      "action": "Acquire"
+    },
+    {
+      "from": "S24",
+      "to": "S76",
+      "action": "Acquire"
+    },
+    {
+      "from": "S24",
+      "to": "S77",
+      "action": "Acquire"
+    },
+    {
+      "from": "S24",
+      "to": "S78",
+      "action": "Acquire"
+    },
+    {
+      "from": "S24",
+      "to": "S79",
+      "action": "Release"
+    }
+  ]
+}

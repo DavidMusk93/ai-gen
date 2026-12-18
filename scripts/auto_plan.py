@@ -72,7 +72,8 @@ def main():
         raise SystemExit("auto-plan: margin must be a finite percentage in (0,100]")
     protocol = dict(receipt.get("protocol") or {}, margin_percent=args.margin)
     candidates = receipt["candidates"]
-    if receipt.get("tool") in {"aigen_join_grid", "aigen_q6_grid", "aigen_flow_grid"} and any(
+    if receipt.get("tool") in {"aigen_join_grid", "aigen_q6_grid", "aigen_flow_grid",
+                               "aigen_flow_alloc_grid"} and any(
             c.get("eligible") and (c.get("exact") is not True or
                                    c.get("timed_protocol_verified") is not True)
             for c in candidates):
@@ -81,6 +82,26 @@ def main():
             (receipt.get("host_quiet") or {}).get("verified") is not True or
             any(c.get("destroy_mapping_growth") != 0 for c in candidates)):
         raise SystemExit("auto-plan: Q6 timings require a quiet host and zero mapping growth")
+    if receipt.get("tool") == "aigen_flow_alloc_grid":
+        if any(c.get("exact") is not True or c.get("timed_protocol_verified") is not True or
+               c.get("destroy_mapping_growth") != 0 for c in candidates):
+            raise SystemExit("auto-plan: flow allocator requires exact protocol and zero mappings"
+                             " for every candidate")
+        if protocol.get("order") != "alternating paired" or protocol.get("live_lanes") != 1:
+            raise SystemExit("auto-plan: flow allocator requires alternating pairs and one live lane")
+        if protocol.get("variable") != "input allocator" or not protocol.get("allocators"):
+            raise SystemExit("auto-plan: flow allocator requires an allocator protocol")
+        if (receipt.get("host_quiet") or {}).get("verified") is not True:
+            plan = {"schema": 1, "tool": "auto_plan", "receipt": os.path.basename(args.receipt),
+                    "rows": receipt.get("rows"), "protocol": protocol, "carried_forward": [],
+                    "per_plan": [], "unresolved": [{"reason": "host was not quiet"}], "retry": [],
+                    "decision_trail": ["unresolved: host was not quiet; no candidate ranked"]}
+            os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+            with open(args.out, "w") as handle:
+                json.dump(plan, handle, indent=2)
+                handle.write("\n")
+            print("auto-plan: unresolved: host was not quiet")
+            return 0
     if receipt.get("tool") == "aigen_flow_grid":
         if any(c.get("exact") is not True or c.get("timed_protocol_verified") is not True or
                c.get("destroy_mapping_growth") != 0 for c in candidates):
@@ -218,7 +239,7 @@ def main():
     implemented = {c["strategy"] for c in eligible}
     gaps = [{"strategy": name, "note": note}
             for name, note in UNIMPLEMENTED.items() if name not in implemented]
-    if receipt.get("tool") in {"aigen_q6_grid", "aigen_flow_grid"}:
+    if receipt.get("tool") in {"aigen_q6_grid", "aigen_flow_grid", "aigen_flow_alloc_grid"}:
         gaps = []
 
     # The next round must contain a comparison, not a lone candidate: for each
@@ -255,6 +276,14 @@ def main():
         next_command = (f"python3 scripts/bench_flow.py --input <dataset> --query {query} "
                         f"--rounds {next_rounds}{strategy_arg} --binary build/release/aigen_flow_bench "
                         "--core 16 --out <receipt.json>")
+    if receipt.get("tool") == "aigen_flow_alloc_grid":
+        query = candidates[0]["plan"].split("_flow", 1)[0]
+        allocators = protocol.get("allocators")
+        strategy = protocol.get("strategy", "vector")
+        next_command = (f"python3 scripts/bench_flow_alloc.py --input <dataset> --query {query} "
+                        f"--strategy {strategy} --rounds {next_rounds} "
+                        f"--allocators {','.join(allocators)} "
+                        "--binary build/release/aigen_flow_bench --core 16 --out <receipt.json>")
 
     plan = {
         "schema": 1,

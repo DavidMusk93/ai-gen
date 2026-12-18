@@ -1,0 +1,10 @@
+strict digraph DiskGraph {
+nodesep=0.35;
+subgraph cluster_graph {
+color="white";
+5902250217832635790 [label="/\\ live = {}\n/\\ generation = 0\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"init\"\n/\\ peak = 0\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = {}",style = filled]
+5902250217832635790 -> -6619818810077065133 [label="Acquire",color="black",fontcolor="black"];
+-6619818810077065133 [label="/\\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"acquire\"\n/\\ peak = 1\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}"];
+{rank = same; 5902250217832635790;}
+}
+}

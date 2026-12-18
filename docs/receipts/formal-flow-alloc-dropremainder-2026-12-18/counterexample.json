@@ -1,0 +1,12 @@
+[
+  {
+    "index": 1,
+    "action": "Initial predicate",
+    "state": "/\\ live = {}\n/\\ generation = 0\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"init\"\n/\\ peak = 0\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = {}"
+  },
+  {
+    "index": 2,
+    "action": "Acquire line 48, col 5 to line 62, col 53 of module Buddy",
+    "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"acquire\"\n/\\ peak = 1\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}"
+  }
+]

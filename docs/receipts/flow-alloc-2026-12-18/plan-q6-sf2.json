@@ -1,0 +1,213 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "grid-q6-sf2.json",
+  "rows": 11997996,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 1,
+    "relmad_limit": 0.1,
+    "order": "alternating paired",
+    "allocators": [
+      "fread64",
+      "mmap_ro",
+      "staging64",
+      "fread_huge",
+      "staging_huge",
+      "buddy"
+    ],
+    "query": "q6",
+    "strategy": "vector",
+    "live_lanes": 1,
+    "batch_rows": 2048,
+    "variable": "input allocator",
+    "native": true,
+    "compile_oracle_warmup_timed": false,
+    "perf_scope": "load, startup and query recorded separately; one timed query per live lane after warmup"
+  },
+  "carried_forward": [
+    "q6_flow_e2e/mmap_ro/O3",
+    "q6_flow_load/mmap_ro/O3",
+    "q6_flow_query/fread_huge/O3",
+    "q6_flow_startup/mmap_ro/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q6_flow_e2e",
+      "carried_forward": "q6_flow_e2e/mmap_ro/O3",
+      "median_ns": 114428227,
+      "relative_mad": 0.002,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q6_flow_e2e/mmap_ro/O3",
+          "median_ns": 114428227
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q6_flow_e2e/fread_huge/O3",
+          "slower_percent": 24.63,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_flow_e2e/staging_huge/O3",
+          "slower_percent": 27.95,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_flow_e2e/fread64/O3",
+          "slower_percent": 49.11,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_flow_e2e/buddy/O3",
+          "slower_percent": 56.56,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_flow_e2e/staging64/O3",
+          "slower_percent": 56.9,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    },
+    {
+      "plan": "q6_flow_load",
+      "carried_forward": "q6_flow_load/mmap_ro/O3",
+      "median_ns": 106866227,
+      "relative_mad": 0.002,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q6_flow_load/mmap_ro/O3",
+          "median_ns": 106866227
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q6_flow_load/fread_huge/O3",
+          "slower_percent": 28.3,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_flow_load/staging_huge/O3",
+          "slower_percent": 31.72,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_flow_load/fread64/O3",
+          "slower_percent": 54.31,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_flow_load/buddy/O3",
+          "slower_percent": 62.23,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_flow_load/staging64/O3",
+          "slower_percent": 62.59,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    },
+    {
+      "plan": "q6_flow_query",
+      "carried_forward": "q6_flow_query/fread_huge/O3",
+      "median_ns": 5474890,
+      "relative_mad": 0.008,
+      "lead_over_next_strategy_percent": 1.22,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q6_flow_query/fread_huge/O3",
+          "median_ns": 5474890
+        },
+        {
+          "candidate": "q6_flow_query/staging_huge/O3",
+          "median_ns": 5541892
+        },
+        {
+          "candidate": "q6_flow_query/fread64/O3",
+          "median_ns": 5749831
+        },
+        {
+          "candidate": "q6_flow_query/buddy/O3",
+          "median_ns": 5779830
+        },
+        {
+          "candidate": "q6_flow_query/staging64/O3",
+          "median_ns": 5788895
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q6_flow_query/mmap_ro/O3",
+          "slower_percent": 37.82,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    },
+    {
+      "plan": "q6_flow_startup",
+      "carried_forward": "q6_flow_startup/mmap_ro/O3",
+      "median_ns": 404854134,
+      "relative_mad": 0.001,
+      "lead_over_next_strategy_percent": 6.48,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q6_flow_startup/mmap_ro/O3",
+          "median_ns": 404854134
+        },
+        {
+          "candidate": "q6_flow_startup/fread_huge/O3",
+          "median_ns": 431089563
+        },
+        {
+          "candidate": "q6_flow_startup/staging_huge/O3",
+          "median_ns": 434712728
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q6_flow_startup/fread64/O3",
+          "slower_percent": 13.5,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_flow_startup/buddy/O3",
+          "slower_percent": 15.52,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_flow_startup/staging64/O3",
+          "slower_percent": 15.64,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "domain_split": [],
+  "gaps": [],
+  "next": {
+    "rounds": 15,
+    "command": "python3 scripts/bench_flow_alloc.py --input <dataset> --query q6 --strategy vector --rounds 15 --allocators fread64,mmap_ro,staging64,fread_huge,staging_huge,buddy --binary build/release/aigen_flow_bench --core 16 --out <receipt.json>",
+    "reason": "confirm each plan's carried-forward strategy"
+  },
+  "decision_trail": [
+    "24 candidates measured, 24 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+    "4 of 4 plans resolved",
+    "kept 10 candidates within 10% of their plan's winner",
+    "dropped 14 as dominated",
+    "retry 0, unresolved 0"
+  ]
+}

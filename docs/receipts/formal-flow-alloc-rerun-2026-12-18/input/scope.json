@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "subject": "Single-arena power-of-two buddy ownership, split/coalesce, generation rejection and exact partition",
+  "claim": "implementation-model",
+  "bounds": {
+    "capacity_units": 4,
+    "orders": [0, 1, 2],
+    "max_generation": 3,
+    "concurrent_live_max": 4
+  },
+  "properties": [
+    "TypeOK",
+    "NoStaleRelease",
+    "NoOverlap",
+    "ExactPartition",
+    "AlignedBlocks",
+    "LiveAccounting",
+    "PeakCoversLive",
+    "UniqueTokens",
+    "NoAdjacentBuddies"
+  ],
+  "assumptions": [
+    "One serialized owner performs acquire, release and destroy; no concurrent callers",
+    "A block is returned to the free set only through a lease matching the live generation and order",
+    "Acquire splits one larger free block into the requested left block and right buddy remainders",
+    "Release coalesces free buddies only at equal order and returns the merged block to the free set",
+    "Destroy is allowed only when no live lease remains",
+    "Generations never wrap; the implementation refuses acquire at UINT64_MAX"
+  ],
+  "excluded": [
+    "Unbounded proof, automatic C refinement, raw pointer misuse, writes after release and concurrent callers",
+    "Intrusive free-list byte representation, metadata alignment, allocator backing calls, integer overflow in metadata sizing",
+    "Out-of-memory failures, mmap behavior and OS page-fault or TLB performance",
+    "Allocator throughput, cache optimality, liveness and fairness"
+  ],
+  "source_files": [
+    "include/aigen_flow_alloc.h",
+    "src/aigen_flow_alloc.c",
+    "tests/test_flow_alloc.c",
+    "tests/test_flow.c"
+  ],
+  "action_mapping": [
+    {
+      "action": "Init",
+      "source": "src/aigen_flow_alloc.c:aigen_flow_buddy_create",
+      "alignment": "round_capacity allocates one power-of-two arena and initialize pushes one root free block"
+    },
+    {
+      "action": "Acquire",
+      "source": "src/aigen_flow_alloc.c:aigen_flow_buddy_acquire",
+      "alignment": "selects the lowest available order, splits larger blocks into free remainders, records generation and returns a checked lease"
+    },
+    {
+      "action": "Release",
+      "source": "src/aigen_flow_alloc.c:aigen_flow_buddy_release",
+      "alignment": "lookup validates owner, leaf tag, capacity and generation before clearing the lease and coalescing equal-order free buddies"
+    },
+    {
+      "action": "Destroy",
+      "source": "src/aigen_flow_alloc.c:aigen_flow_buddy_destroy",
+      "alignment": "refuses while live_blocks is nonzero and releases backing storage only after the final lease"
+    },
+    {
+      "action": "StaleReleaseMutation",
+      "source": "docs/models/flow-alloc/Buddy-stale-mutation.cfg + src/aigen_flow_alloc.c:lookup",
+      "alignment": "disabling CheckGeneration allows an old copy of a lease to free a newer generation at the same leaf and violates NoStaleRelease"
+    },
+    {
+      "action": "DropRemainderMutation",
+      "source": "docs/models/flow-alloc/Buddy-drop-remainder-mutation.cfg + src/aigen_flow_alloc.c:aigen_flow_buddy_acquire",
+      "alignment": "dropping split remainder blocks leaves reserved leaves neither free nor live and violates ExactPartition"
+    }
+  ],
+  "implementation_replay": {
+    "split_merge": "tests/test_flow_alloc.c:split_merge_and_reuse",
+    "fragmentation": "tests/test_flow_alloc.c:fragmentation_and_live_data",
+    "stale_and_destroy": "tests/test_flow_alloc.c:stale_lease_and_destroy_guard",
+    "mixed_lifetimes": "tests/test_flow_alloc.c:randomized_lifetimes",
+    "bounds": "tests/test_flow_alloc.c:bounds"
+  },
+  "mutation": "CheckGeneration false violates NoStaleRelease; DropRemainder true violates ExactPartition. The unmutated Good config must complete with zero pending states and is rerun after both mutations."
+}

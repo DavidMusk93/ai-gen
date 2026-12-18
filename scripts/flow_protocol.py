@@ -23,9 +23,13 @@ def identity(binary, data, core):
 
 
 class FlowSession:
-    def __init__(self, binary, data, query, strategy, core):
-        self.process = subprocess.Popen([str(binary), str(data), query, strategy, "serve"],
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    def __init__(self, binary, data, query, strategy, core, allocator=None):
+        args = [str(binary), str(data), query, strategy]
+        if allocator is not None:
+            args.append(allocator)
+        args.append("serve")
+        self.process = subprocess.Popen(args, stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE,
                                         stderr=subprocess.PIPE, text=True,
                                         preexec_fn=lambda: os.sched_setaffinity(0, {core}))
         try:
@@ -35,6 +39,23 @@ class FlowSession:
         except BaseException:
             self.abort()
             raise
+
+    def memory(self):
+        result = {}
+        try:
+            with open(f"/proc/{self.process.pid}/status") as handle:
+                for line in handle:
+                    key = line.split(":", 1)[0]
+                    if key in {"VmRSS", "VmHWM", "RssAnon", "RssFile", "RssShmem"}:
+                        result[key.lower() + "_bytes"] = int(line.split()[1]) * 1024
+            with open(f"/proc/{self.process.pid}/smaps_rollup") as handle:
+                for line in handle:
+                    key = line.split(":", 1)[0]
+                    if key in {"Rss", "Pss", "AnonHugePages"}:
+                        result[key.lower() + "_bytes"] = int(line.split()[1]) * 1024
+        except OSError as exc:
+            raise RuntimeError(f"flow lane memory read failed: {exc}") from exc
+        return result
 
     def read(self):
         line = self.process.stdout.readline()
