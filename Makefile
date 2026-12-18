@@ -81,12 +81,15 @@ build/test_q6_kernel: build/test_q6_kernel.o build/aigen_q6_lane.o build/aigen_q
 build/aigen_q6_bench: build/aigen_q6_bench.o build/aigen_q6_lane.o build/aigen_q6_codegen.o build/aigen_q6.o
 	$(CC) $^ $(LD) -o $@
 
-FLOW_CORE = src/aigen_flow_plan.c src/aigen_flow_data.c
+FLOW_CORE = src/aigen_flow_plan.c src/aigen_flow_data.c src/aigen_flow_alloc.c
 FLOW_LANE = src/aigen_flow_lane.c src/aigen_flow_codegen.c
 FLOW_HEADERS = $(wildcard include/aigen_flow*.h)
 
 build/test_flow: tests/test_flow.c tests/flow_fixture.h $(FLOW_CORE) $(FLOW_HEADERS) | build
 	$(CC) $(CFLAGS) -Iinclude tests/test_flow.c $(FLOW_CORE) -o $@
+
+build/test_flow_alloc: tests/test_flow_alloc.c src/aigen_flow_alloc.c include/aigen_flow_alloc.h | build
+	$(CC) $(CFLAGS) -Iinclude tests/test_flow_alloc.c src/aigen_flow_alloc.c -o $@
 
 build/test_flow_kernel: tests/test_flow_kernel.c tests/flow_fixture.h $(FLOW_CORE) $(FLOW_LANE) $(FLOW_HEADERS) | build
 	$(CC) $(CFLAGS) $(INC) tests/test_flow_kernel.c $(FLOW_CORE) $(FLOW_LANE) $(LD) -o $@
@@ -183,11 +186,12 @@ verify:
 
 # `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
 # Anything that links the lane is built by `make check-env` targets instead.
-test: verify build/test_plan build/test_join build/test_q6 build/test_flow
+test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc
 	./build/test_plan
 	./build/test_join
 	./build/test_q6
 	./build/test_flow
+	./build/test_flow_alloc
 
 # Optional comparison tooling requires the operator's DuckDB Python environment.
 .PHONY: test-compare-q3
@@ -242,6 +246,9 @@ test-filc:
 	  tests/test_flow.c $(FLOW_CORE) -o build/filc/test_flow
 	./build/filc/test_flow
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  tests/test_flow_alloc.c src/aigen_flow_alloc.c -o build/filc/test_flow_alloc
+	./build/filc/test_flow_alloc
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
 	  tests/test_q6.c src/aigen_q6.c -o build/filc/test_q6
 	./build/filc/test_q6
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
@@ -266,6 +273,12 @@ test-asan: check-env
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_flow_kernel.c $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/asan/test_flow_kernel
 	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_flow_kernel
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L -Iinclude tests/test_flow_alloc.c src/aigen_flow_alloc.c -o build/asan/test_flow_alloc
+	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_flow_alloc
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L -Iinclude tests/test_flow.c $(FLOW_CORE) -o build/asan/test_flow
+	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_flow
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_q6_kernel.c src/aigen_q6.c \
 	  src/aigen_q6_codegen.c src/aigen_q6_lane.c $(LD) -o build/asan/test_q6_kernel
@@ -338,9 +351,10 @@ lint-public:
 MD_LINT ?= md-lint
 DOCS = README.md AGENTS.md docs/dataset-format.md \
        docs/flow-pipeline.md docs/models/group-pipeline/README.md \
+       docs/models/flow-alloc/README.md \
        feedback/0055-composable-flow-q1.md feedback/0056-packed-vector-accumulator.md \
        feedback/0057-expanded-validation-q1-q6.md feedback/0058-vector-tile-q1-q6.md \
-       feedback/0059-present-group-vector.md \
+       feedback/0059-present-group-vector.md feedback/0060-flow-allocator.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

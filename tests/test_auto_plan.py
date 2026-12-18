@@ -106,6 +106,57 @@ class MarginContract(unittest.TestCase):
             self.assertEqual(plan["carried_forward"], ["q1_flow/packed/O3"])
             self.assertIn("--strategies direct,packed", plan["next"]["command"])
 
+    def test_flow_alloc_grid_decides_each_metric_and_preserves_allocators(self):
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = pathlib.Path(directory) / "receipt.json"
+            output = pathlib.Path(directory) / "plan.json"
+            candidates = []
+            for metric, winner in (("load", "buddy"), ("query", "staging_huge")):
+                for allocator, time_ns in (("fread64", 1200), ("buddy", 1100),
+                                           ("staging_huge", 1050)):
+                    candidates.append({
+                        "plan": f"q1_flow_{metric}", "strategy": allocator,
+                        "allocator": allocator, "opt_level": 3,
+                        "prepared": True, "eligible": True, "exact": True,
+                        "timed_protocol_verified": True, "destroy_mapping_growth": 0,
+                        "median_ns": time_ns if allocator == winner else 1300,
+                        "relative_mad": 0.001, "compile_cpu_ns": 10,
+                        "object_bytes": 100})
+            receipt.write_text(json.dumps({
+                "tool": "aigen_flow_alloc_grid", "rows": 100,
+                "host_quiet": {"verified": True},
+                "protocol": {"margin_percent": 1, "order": "alternating paired",
+                             "live_lanes": 1, "variable": "input allocator",
+                             "query": "q1", "strategy": "vector",
+                             "allocators": ["fread64", "buddy", "staging_huge"]},
+                "candidates": candidates}))
+            result = subprocess.run([sys.executable, str(SCRIPT), "--receipt", str(receipt),
+                                     "--out", str(output)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(output.read_text())
+            self.assertEqual(plan["carried_forward"],
+                             ["q1_flow_load/buddy/O3", "q1_flow_query/staging_huge/O3"])
+            self.assertIn("bench_flow_alloc.py", plan["next"]["command"])
+            self.assertIn("--allocators fread64,buddy,staging_huge",
+                          plan["next"]["command"])
+
+    def test_flow_alloc_grid_unquiet_stays_unresolved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = pathlib.Path(directory) / "receipt.json"
+            output = pathlib.Path(directory) / "plan.json"
+            receipt.write_text(json.dumps({
+                "tool": "aigen_flow_alloc_grid", "host_quiet": {"verified": False},
+                "protocol": {"margin_percent": 1, "order": "alternating paired",
+                             "live_lanes": 1, "variable": "input allocator",
+                             "allocators": ["fread64", "buddy"]},
+                "candidates": [{"exact": True, "timed_protocol_verified": True,
+                                "destroy_mapping_growth": 0}]}))
+            subprocess.run([sys.executable, str(SCRIPT), "--receipt", str(receipt),
+                            "--out", str(output)], check=True, capture_output=True)
+            plan = json.loads(output.read_text())
+            self.assertEqual(plan["carried_forward"], [])
+            self.assertEqual(plan["unresolved"][0]["reason"], "host was not quiet")
+
 
 if __name__ == "__main__":
     unittest.main()

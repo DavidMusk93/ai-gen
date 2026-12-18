@@ -1,0 +1,1129 @@
+partial TLC state dump
+Edges follow TLC's DOT dump; duplicate endpoints may coalesce.
+
+[S0] (initial)
+  /\ live = {}
+  /\ generation = 0
+  /\ alive = TRUE
+  /\ used = 0
+  /\ last = "init"
+  /\ peak = 0
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 2, offset |-> 0]}
+  /\ issued = {}
+
+[S1]
+  /\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}
+  /\ generation = 1
+  /\ alive = TRUE
+  /\ used = 1
+  /\ last = "acquire"
+  /\ peak = 1
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}
+  /\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}
+
+[S2]
+  /\ live = {[order |-> 1, offset |-> 0, generation |-> 1]}
+  /\ generation = 1
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = {[order |-> 1, offset |-> 0, generation |-> 1]}
+
+[S3]
+  /\ live = {[order |-> 2, offset |-> 0, generation |-> 1]}
+  /\ generation = 1
+  /\ alive = TRUE
+  /\ used = 4
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = {[order |-> 2, offset |-> 0, generation |-> 1]}
+
+[S4]
+  /\ live = {}
+  /\ generation = 0
+  /\ alive = FALSE
+  /\ used = 0
+  /\ last = "destroy"
+  /\ peak = 0
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = {}
+
+[S5]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2] }
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2] }
+
+[S6]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+
+[S7]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S8]
+  /\ live = {}
+  /\ generation = 1
+  /\ alive = TRUE
+  /\ used = 0
+  /\ last = "release"
+  /\ peak = 1
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 2, offset |-> 0]}
+  /\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}
+
+[S9]
+  /\ live = { [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 1, offset |-> 0, generation |-> 1] }
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 1, offset |-> 0, generation |-> 1] }
+
+[S10]
+  /\ live = { [order |-> 1, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 4
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = { [order |-> 1, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S11]
+  /\ live = {}
+  /\ generation = 1
+  /\ alive = TRUE
+  /\ used = 0
+  /\ last = "release"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 2, offset |-> 0]}
+  /\ issued = {[order |-> 1, offset |-> 0, generation |-> 1]}
+
+[S12]
+  /\ live = {}
+  /\ generation = 1
+  /\ alive = TRUE
+  /\ used = 0
+  /\ last = "release"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 2, offset |-> 0]}
+  /\ issued = {[order |-> 2, offset |-> 0, generation |-> 1]}
+
+[S13]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+
+[S14]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 4
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+
+[S15]
+  /\ live = {[order |-> 0, offset |-> 1, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 1
+  /\ last = "release"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 0], [order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2] }
+
+[S16]
+  /\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 1
+  /\ last = "release"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2] }
+
+[S17]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+
+[S18]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 3, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 3, generation |-> 3] }
+
+[S19]
+  /\ live = {[order |-> 0, offset |-> 2, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 1
+  /\ last = "release"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 3], [order |-> 1, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+
+[S20]
+  /\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 1
+  /\ last = "release"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+
+[S21]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 4
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S22]
+  /\ live = {[order |-> 1, offset |-> 2, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S23]
+  /\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 1
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S24]
+  /\ live = {[order |-> 0, offset |-> 0, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 1
+  /\ last = "acquire"
+  /\ peak = 1
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 0, generation |-> 2] }
+
+[S25]
+  /\ live = {[order |-> 1, offset |-> 0, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 0, generation |-> 2] }
+
+[S26]
+  /\ live = {[order |-> 2, offset |-> 0, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 4
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 2, offset |-> 0, generation |-> 2] }
+
+[S27]
+  /\ live = {}
+  /\ generation = 1
+  /\ alive = FALSE
+  /\ used = 0
+  /\ last = "destroy"
+  /\ peak = 1
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}
+
+[S28]
+  /\ live = { [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 3, generation |-> 3],
+    [order |-> 1, offset |-> 0, generation |-> 1] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 4
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = { [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 3, generation |-> 3],
+    [order |-> 1, offset |-> 0, generation |-> 1] }
+
+[S29]
+  /\ live = {[order |-> 1, offset |-> 0, generation |-> 1]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 1, offset |-> 0, generation |-> 1] }
+
+[S30]
+  /\ live = {[order |-> 0, offset |-> 2, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 1
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 3], [order |-> 1, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 1, offset |-> 0, generation |-> 1] }
+
+[S31]
+  /\ live = {[order |-> 1, offset |-> 2, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 0]}
+  /\ issued = { [order |-> 1, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S32]
+  /\ live = {[order |-> 1, offset |-> 0, generation |-> 1]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 1, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S33]
+  /\ live = {[order |-> 0, offset |-> 0, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 1
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 2],
+    [order |-> 1, offset |-> 0, generation |-> 1] }
+
+[S34]
+  /\ live = {[order |-> 1, offset |-> 0, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 1, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 0, generation |-> 2] }
+
+[S35]
+  /\ live = {[order |-> 2, offset |-> 0, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 4
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = { [order |-> 1, offset |-> 0, generation |-> 1],
+    [order |-> 2, offset |-> 0, generation |-> 2] }
+
+[S36]
+  /\ live = {}
+  /\ generation = 1
+  /\ alive = FALSE
+  /\ used = 0
+  /\ last = "destroy"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = {[order |-> 1, offset |-> 0, generation |-> 1]}
+
+[S37]
+  /\ live = {[order |-> 0, offset |-> 0, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 1
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 2],
+    [order |-> 2, offset |-> 0, generation |-> 1] }
+
+[S38]
+  /\ live = {[order |-> 1, offset |-> 0, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 1, offset |-> 0, generation |-> 2],
+    [order |-> 2, offset |-> 0, generation |-> 1] }
+
+[S39]
+  /\ live = {[order |-> 2, offset |-> 0, generation |-> 2]}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 4
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = { [order |-> 2, offset |-> 0, generation |-> 1],
+    [order |-> 2, offset |-> 0, generation |-> 2] }
+
+[S40]
+  /\ live = {}
+  /\ generation = 1
+  /\ alive = FALSE
+  /\ used = 0
+  /\ last = "destroy"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = {[order |-> 2, offset |-> 0, generation |-> 1]}
+
+[S41]
+  /\ live = { [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 0], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+
+[S42]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+
+[S43]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+
+[S44]
+  /\ live = { [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "release"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+
+[S45]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "release"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+
+[S46]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+
+[S47]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 3],
+    [order |-> 0, offset |-> 1, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 0, generation |-> 3],
+    [order |-> 0, offset |-> 1, generation |-> 2] }
+
+[S48]
+  /\ live = { [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 0], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+
+[S49]
+  /\ live = { [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+
+[S50]
+  /\ live = {}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 0
+  /\ last = "release"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 2, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2] }
+
+[S51]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 0, offset |-> 1, generation |-> 3] }
+
+[S52]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+
+[S53]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+
+[S54]
+  /\ live = { [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 0], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+
+[S55]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+
+[S56]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+
+[S57]
+  /\ live = { [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 3, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 3, generation |-> 3] }
+
+[S58]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 3, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 3, generation |-> 3] }
+
+[S59]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 3, generation |-> 3] }
+
+[S60]
+  /\ live = { [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 3, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 3, generation |-> 3] }
+
+[S61]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 3],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 0, generation |-> 3],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+
+[S62]
+  /\ live = { [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 1, offset |-> 0, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 1, offset |-> 0, generation |-> 3] }
+
+[S63]
+  /\ live = {}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 0
+  /\ last = "release"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 2, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+
+[S64]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 0, offset |-> 2, generation |-> 2] }
+
+[S65]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+
+[S66]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+
+[S67]
+  /\ live = { [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "release"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S68]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "release"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S69]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "release"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S70]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 0, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S71]
+  /\ live = { [order |-> 1, offset |-> 0, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 4
+  /\ last = "acquire"
+  /\ peak = 4
+  /\ staleReleased = FALSE
+  /\ free = {}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 0, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S72]
+  /\ live = {}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 0
+  /\ last = "release"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 2, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S73]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 1, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S74]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 2, generation |-> 3],
+    [order |-> 1, offset |-> 2, generation |-> 2] }
+
+[S75]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 1, offset |-> 2, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+
+[S76]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 2],
+    [order |-> 0, offset |-> 1, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 1, offset |-> 2]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 0, generation |-> 2],
+    [order |-> 0, offset |-> 1, generation |-> 3] }
+
+[S77]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 2
+  /\ last = "acquire"
+  /\ peak = 2
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1], [order |-> 0, offset |-> 3]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 0, generation |-> 2],
+    [order |-> 0, offset |-> 2, generation |-> 3] }
+
+[S78]
+  /\ live = { [order |-> 0, offset |-> 0, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+  /\ generation = 3
+  /\ alive = TRUE
+  /\ used = 3
+  /\ last = "acquire"
+  /\ peak = 3
+  /\ staleReleased = FALSE
+  /\ free = {[order |-> 0, offset |-> 1]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 0, generation |-> 2],
+    [order |-> 1, offset |-> 2, generation |-> 3] }
+
+[S79]
+  /\ live = {}
+  /\ generation = 2
+  /\ alive = TRUE
+  /\ used = 0
+  /\ last = "release"
+  /\ peak = 1
+  /\ staleReleased = TRUE
+  /\ free = {[order |-> 2, offset |-> 0]}
+  /\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],
+    [order |-> 0, offset |-> 0, generation |-> 2] }
+
+Transitions:
+[S0] -- Acquire --> [S1]
+[S0] -- Acquire --> [S2]
+[S0] -- Acquire --> [S3]
+[S0] -- Destroy --> [S4]
+[S1] -- Acquire --> [S5]
+[S1] -- Acquire --> [S6]
+[S1] -- Acquire --> [S7]
+[S1] -- Release --> [S8]
+[S2] -- Acquire --> [S9]
+[S2] -- Acquire --> [S10]
+[S2] -- Release --> [S11]
+[S3] -- Release --> [S12]
+[S4] -- Done --> [S4]
+[S5] -- Acquire --> [S13]
+[S5] -- Acquire --> [S14]
+[S5] -- Release --> [S15]
+[S5] -- Release --> [S16]
+[S6] -- Acquire --> [S17]
+[S6] -- Acquire --> [S18]
+[S6] -- Release --> [S19]
+[S6] -- Release --> [S20]
+[S7] -- Acquire --> [S21]
+[S7] -- Release --> [S22]
+[S7] -- Release --> [S23]
+[S8] -- Acquire --> [S24]
+[S8] -- Acquire --> [S25]
+[S8] -- Acquire --> [S26]
+[S8] -- Destroy --> [S27]
+[S9] -- Acquire --> [S28]
+[S9] -- Release --> [S29]
+[S9] -- Release --> [S30]
+[S10] -- Release --> [S31]
+[S10] -- Release --> [S32]
+[S11] -- Acquire --> [S33]
+[S11] -- Acquire --> [S34]
+[S11] -- Acquire --> [S35]
+[S11] -- Destroy --> [S36]
+[S12] -- Acquire --> [S37]
+[S12] -- Acquire --> [S38]
+[S12] -- Acquire --> [S39]
+[S12] -- Destroy --> [S40]
+[S13] -- Release --> [S41]
+[S13] -- Release --> [S42]
+[S13] -- Release --> [S43]
+[S14] -- Release --> [S44]
+[S14] -- Release --> [S45]
+[S14] -- Release --> [S46]
+[S15] -- Acquire --> [S47]
+[S15] -- Acquire --> [S48]
+[S15] -- Acquire --> [S49]
+[S15] -- Release --> [S50]
+[S16] -- Release --> [S50]
+[S16] -- Acquire --> [S51]
+[S16] -- Acquire --> [S52]
+[S16] -- Acquire --> [S53]
+[S17] -- Release --> [S54]
+[S17] -- Release --> [S55]
+[S17] -- Release --> [S56]
+[S18] -- Release --> [S57]
+[S18] -- Release --> [S58]
+[S18] -- Release --> [S59]
+[S19] -- Acquire --> [S60]
+[S19] -- Acquire --> [S61]
+[S19] -- Acquire --> [S62]
+[S19] -- Release --> [S63]
+[S20] -- Release --> [S63]
+[S20] -- Acquire --> [S64]
+[S20] -- Acquire --> [S65]
+[S20] -- Acquire --> [S66]
+[S21] -- Release --> [S67]
+[S21] -- Release --> [S68]
+[S21] -- Release --> [S69]
+[S22] -- Acquire --> [S70]
+[S22] -- Acquire --> [S71]
+[S22] -- Release --> [S72]
+[S23] -- Release --> [S72]
+[S23] -- Acquire --> [S73]
+[S23] -- Acquire --> [S74]
+[S23] -- Acquire --> [S75]
+[S24] -- Acquire --> [S76]
+[S24] -- Acquire --> [S77]
+[S24] -- Acquire --> [S78]
+[S24] -- Release --> [S79]

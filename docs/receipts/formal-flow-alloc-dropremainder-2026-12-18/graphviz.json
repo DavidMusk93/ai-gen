@@ -1,0 +1,28 @@
+{
+  "name": "DiskGraph",
+  "directed": true,
+  "strict": true,
+  "objects": [
+    {
+      "label": "/\\\\ live = {}\\n/\\\\ generation = 0\\n/\\\\ alive = TRUE\\n/\\\\ used = 0\\n/\\\\ last = \"init\"\\n/\\\\ peak = 0\\n/\\\\ staleReleased = FALSE\\n/\\\\ free = {[order |-> 2, offset |-> 0]}\\n/\\\\ issued = {}",
+      "style": "filled",
+      "_gvid": 0,
+      "name": "5902250217832635790"
+    },
+    {
+      "label": "/\\\\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}\\n/\\\\ generation = 1\\n/\\\\ alive = TRUE\\n/\\\\ used = 1\\n/\\\\ last = \"acquire\"\\n/\\\\ peak = 1\\n/\\\\ staleReleased = FALSE\\n/\\\\ free = {}\\n/\\\\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}",
+      "style": "",
+      "_gvid": 1,
+      "name": "-6619818810077065133"
+    }
+  ],
+  "edges": [
+    {
+      "color": "black",
+      "fontcolor": "black",
+      "label": "Acquire",
+      "tail": 0,
+      "head": 1
+    }
+  ]
+}

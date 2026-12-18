@@ -32,8 +32,10 @@ The AIGFLOW1 little-endian header is128 bytes, encoded by `<8sIIQ8Q40x>`:
 magic, version1, seven columns, row count, eight offsets (the last zero), and
 40 reserved zero bytes. Each column starts at a canonical64-byte offset;
 the loader requires exact file size, domains, zero reserved bytes and a
-little-endian host, and owns a64-byte-aligned allocation. The exporter rejects
-NULL, unknown flags and lossy decimal reconstruction and preserves source order.
+little-endian host, and owns a selectable input allocation (`fread64`,
+`mmap_ro`, `staging64`, `fread_huge`, `staging_huge` or `buddy`; default
+`fread_huge`). The exporter rejects NULL, unknown flags and lossy decimal
+reconstruction and preserves source order.
 
 | Column        | Encoding       | Domain       |
 | ------------- | -------------- | ------------ |
@@ -101,19 +103,40 @@ python3 scripts/auto_plan.py --receipt .tmp/flow/grid-sf1.json \
 python3 scripts/compare_flow.py --input .tmp/li_sf1.flow \
   --parquet .tmp/li_sf1.parquet --plan .tmp/flow/plan-sf1.json \
   --rounds 11 --core 16 --out .tmp/flow/compare-sf1.json
+python3 scripts/bench_flow_alloc.py --input .tmp/li_sf1.flow --query q6 \
+  --strategy vector --rounds 21 --core 16 --out .tmp/flow/alloc-sf1.json
+python3 scripts/auto_plan.py --receipt .tmp/flow/alloc-sf1.json \
+  --out .tmp/flow/plan-alloc-sf1.json
 ```
 
 The comparison runs complete in-memory DuckDB Q1 or Q6 with exact DECIMAL
 price, discount and tax, threads1 on the same core; the plan's `q1_flow` or
 `q6_flow` prefix selects the SQL and exactness comparator. Parsing, loading,
 compilation, oracle and warmup are excluded from both execution timings. DuckDB
-SQL dispatch and fetch remain included. RAPL package/DRAM domains are separate
-observations including background, idle and ai-gen IPC; they are neither
-task-only energy nor additive totals. Quiet and stability gates apply
-independently to energy. Q1 and Q6 grids are decided per plan: packed wins Q1,
-while direct wins Q6, so neither strategy is selected globally.
+SQL dispatch and fetch remain included. The flow loader validates a regular
+AIGFLOW1 file through a regular file size/header check and exposes six
+ownership modes. The default `fread_huge` reads the validated file directly
+into a 2MiB-aligned arena with `MADV_HUGEPAGE`; `mmap_ro` keeps one read-only
+mapping with a documented immutable-file contract; `staging64` and
+`staging_huge` validate a read-only mapping and copy into the destination;
+`buddy` uses a single-arena power-of-two allocator with 64-byte leaves,
+free-list splitting/coalescing and generation-checked leases; `fread64` is the
+original aligned baseline. Every mode checks canonical offsets, zero reserved
+bytes, exact file size, domains and ranges before use. The paired allocator
+grid measures load, startup, query and load-plus-query end-to-end separately;
+`auto_plan.py` decides each metric. On this host `mmap_ro` wins load/startup/
+end-to-end by 24-26%, while default `fread_huge` wins Q6 query over non-hugepage
+allocations and keeps lower peak RSS than staging; Q1 hugepage query differences
+remain below the 1% margin. RAPL package/DRAM domains are separate observations
+including background, idle and ai-gen IPC; they are neither task-only energy
+nor additive totals. Quiet and stability gates apply independently to energy.
+Q1 and Q6 grids are decided per plan: vector wins both plans at both scales
+after present-group specialization, and direct/packed/masked remain
+independently measured candidates.
 
-The finite [group model](models/group-pipeline/README.md) precedes implementation.
+The finite [group model](models/group-pipeline/README.md) and
+[buddy allocator model](models/flow-alloc/README.md) precede their
+implementation claims.
 DropTail, AliasStride, DropMask, MisplaceLane, DropVectorTail, DropVectorMask,
 MisplaceVectorLane and SkipPresentGroup mutants fail the intended invariants.
 Kernel tests replay selected tails at2049/4097 (and a length5 input with an

@@ -1,0 +1,27 @@
+[
+  {
+    "index": 1,
+    "action": "Initial predicate",
+    "state": "/\\ live = {}\n/\\ generation = 0\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"init\"\n/\\ peak = 0\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = {}"
+  },
+  {
+    "index": 2,
+    "action": "Acquire line 48, col 5 to line 62, col 53 of module Buddy",
+    "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"acquire\"\n/\\ peak = 1\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}\n/\\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}"
+  },
+  {
+    "index": 3,
+    "action": "Release line 65, col 5 to line 76, col 64 of module Buddy",
+    "state": "/\\ live = {}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"release\"\n/\\ peak = 1\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}"
+  },
+  {
+    "index": 4,
+    "action": "Acquire line 48, col 5 to line 62, col 53 of module Buddy",
+    "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 2]}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"acquire\"\n/\\ peak = 1\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 0, offset |-> 1], [order |-> 1, offset |-> 2]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 0, generation |-> 2] }"
+  },
+  {
+    "index": 5,
+    "action": "Release line 65, col 5 to line 76, col 64 of module Buddy",
+    "state": "/\\ live = {}\n/\\ generation = 2\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"release\"\n/\\ peak = 1\n/\\ staleReleased = TRUE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = { [order |-> 0, offset |-> 0, generation |-> 1],\n  [order |-> 0, offset |-> 0, generation |-> 2] }"
+  }
+]

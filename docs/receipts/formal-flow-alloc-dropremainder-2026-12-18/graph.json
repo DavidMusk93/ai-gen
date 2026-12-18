@@ -1,0 +1,24 @@
+{
+  "complete": false,
+  "nodes": [
+    {
+      "id": "S0",
+      "fingerprint": "5902250217832635790",
+      "initial": true,
+      "state": "/\\ live = {}\n/\\ generation = 0\n/\\ alive = TRUE\n/\\ used = 0\n/\\ last = \"init\"\n/\\ peak = 0\n/\\ staleReleased = FALSE\n/\\ free = {[order |-> 2, offset |-> 0]}\n/\\ issued = {}"
+    },
+    {
+      "id": "S1",
+      "fingerprint": "-6619818810077065133",
+      "initial": false,
+      "state": "/\\ live = {[order |-> 0, offset |-> 0, generation |-> 1]}\n/\\ generation = 1\n/\\ alive = TRUE\n/\\ used = 1\n/\\ last = \"acquire\"\n/\\ peak = 1\n/\\ staleReleased = FALSE\n/\\ free = {}\n/\\ issued = {[order |-> 0, offset |-> 0, generation |-> 1]}"
+    }
+  ],
+  "edges": [
+    {
+      "from": "S0",
+      "to": "S1",
+      "action": "Acquire"
+    }
+  ]
+}

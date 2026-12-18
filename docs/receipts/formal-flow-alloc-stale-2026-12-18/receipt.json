@@ -1,0 +1,167 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-18T05:29:53.387857+00:00",
+  "claim_boundary": "Finite model/config only. Scope properties are author-declared; the archived config selects TLC checks. Source alignment and replay are separate gates.",
+  "scope": {
+    "schema_version": 1,
+    "subject": "Single-arena power-of-two buddy ownership, split/coalesce, generation rejection and exact partition",
+    "claim": "implementation-model",
+    "bounds": {
+      "capacity_units": 4,
+      "orders": [
+        0,
+        1,
+        2
+      ],
+      "max_generation": 3,
+      "concurrent_live_max": 4
+    },
+    "properties": [
+      "TypeOK",
+      "NoStaleRelease",
+      "NoOverlap",
+      "ExactPartition",
+      "AlignedBlocks",
+      "LiveAccounting",
+      "PeakCoversLive",
+      "UniqueTokens",
+      "NoAdjacentBuddies"
+    ],
+    "assumptions": [
+      "One serialized owner performs acquire, release and destroy; no concurrent callers",
+      "A block is returned to the free set only through a lease matching the live generation and order",
+      "Acquire splits one larger free block into the requested left block and right buddy remainders",
+      "Release coalesces free buddies only at equal order and returns the merged block to the free set",
+      "Destroy is allowed only when no live lease remains",
+      "Generations never wrap; the implementation refuses acquire at UINT64_MAX"
+    ],
+    "excluded": [
+      "Unbounded proof, automatic C refinement, raw pointer misuse, writes after release and concurrent callers",
+      "Intrusive free-list byte representation, metadata alignment, allocator backing calls, integer overflow in metadata sizing",
+      "Out-of-memory failures, mmap behavior and OS page-fault or TLB performance",
+      "Allocator throughput, cache optimality, liveness and fairness"
+    ],
+    "source_files": [
+      "include/aigen_flow_alloc.h",
+      "src/aigen_flow_alloc.c",
+      "tests/test_flow_alloc.c",
+      "tests/test_flow.c"
+    ],
+    "action_mapping": [
+      {
+        "action": "Init",
+        "source": "src/aigen_flow_alloc.c:aigen_flow_buddy_create",
+        "alignment": "round_capacity allocates one power-of-two arena and initialize pushes one root free block"
+      },
+      {
+        "action": "Acquire",
+        "source": "src/aigen_flow_alloc.c:aigen_flow_buddy_acquire",
+        "alignment": "selects the lowest available order, splits larger blocks into free remainders, records generation and returns a checked lease"
+      },
+      {
+        "action": "Release",
+        "source": "src/aigen_flow_alloc.c:aigen_flow_buddy_release",
+        "alignment": "lookup validates owner, leaf tag, capacity and generation before clearing the lease and coalescing equal-order free buddies"
+      },
+      {
+        "action": "Destroy",
+        "source": "src/aigen_flow_alloc.c:aigen_flow_buddy_destroy",
+        "alignment": "refuses while live_blocks is nonzero and releases backing storage only after the final lease"
+      },
+      {
+        "action": "StaleReleaseMutation",
+        "source": "docs/models/flow-alloc/Buddy-stale-mutation.cfg + src/aigen_flow_alloc.c:lookup",
+        "alignment": "disabling CheckGeneration allows an old copy of a lease to free a newer generation at the same leaf and violates NoStaleRelease"
+      },
+      {
+        "action": "DropRemainderMutation",
+        "source": "docs/models/flow-alloc/Buddy-drop-remainder-mutation.cfg + src/aigen_flow_alloc.c:aigen_flow_buddy_acquire",
+        "alignment": "dropping split remainder blocks leaves reserved leaves neither free nor live and violates ExactPartition"
+      }
+    ],
+    "implementation_replay": {
+      "split_merge": "tests/test_flow_alloc.c:split_merge_and_reuse",
+      "fragmentation": "tests/test_flow_alloc.c:fragmentation_and_live_data",
+      "stale_and_destroy": "tests/test_flow_alloc.c:stale_lease_and_destroy_guard",
+      "mixed_lifetimes": "tests/test_flow_alloc.c:randomized_lifetimes",
+      "bounds": "tests/test_flow_alloc.c:bounds"
+    },
+    "mutation": "CheckGeneration false violates NoStaleRelease; DropRemainder true violates ExactPartition. The unmutated Good config must complete with zero pending states and is rerun after both mutations."
+  },
+  "repo": "<repository>",
+  "git": {
+    "head": "08ee6650cdb9ad00395998c60ff0b0e714ce7733",
+    "dirty_status": "M Makefile\n M docs/flow-pipeline.md\n M feedback/README.md\n M include/aigen_flow.h\n M scripts/auto_plan.py\n M scripts/flow_protocol.py\n M src/aigen_flow_bench.c\n M src/aigen_flow_data.c\n M tests/test_auto_plan.py\n M tests/test_flow.c\n?? docs/models/flow-alloc/\n?? include/aigen_flow_alloc.h\n?? scripts/bench_flow_alloc.py\n?? src/aigen_flow_alloc.c\n?? tests/test_flow_alloc.c"
+  },
+  "source_sha256": {
+    "include/aigen_flow_alloc.h": "807762f1b671a818a99f91284c21c51cf56f1ea5aedfce87217c3e15222862c2",
+    "src/aigen_flow_alloc.c": "6584c7adab8acc68472837f870d19065f5e0adaf1b51f4a7c8d12a61100a5d22",
+    "tests/test_flow_alloc.c": "6a8efa3d73156c02ac1b2ba8ceaeeea0932d54d3703c4485793b0d352a619221",
+    "tests/test_flow.c": "f1a03ebd591f3d429a372c62cb791bd02b1e4cd3dec6c293eb67c9afe5548c4a"
+  },
+  "inputs_sha256": {
+    "Buddy.tla": "71e6f9102a6d4cc7e08bb79c2f7042d1ac6b1240c7f1f8b1a5befec36f8e9ad7",
+    "Buddy-stale-mutation.cfg": "c19373f369458788d0bdf6c4f77721c114540b9b33674fa3b59a3cc74e994e7b",
+    "scope.json": "824c44d9cbc22481b3ff5503e0a893945ff6b6f0e17b5af356df9747fb1e676d"
+  },
+  "tools": {
+    "tlc_release": "1.7.4",
+    "tlc_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "python": "3.14.3 (main, Mar 24 2026, 22:50:36) [Clang 22.1.1 ]",
+    "python_runtime": "<python-install>/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14",
+    "java": "openjdk version \"17.0.6\" 2023-01-17\nOpenJDK Runtime Environment (ByteOpenJDK) (build 17.0.6+10)\nOpenJDK 64-Bit Server VM (ByteOpenJDK) (build 17.0.6+10, mixed mode, sharing)",
+    "graphviz": "dot - graphviz version 2.40.1 (20161225.0304)",
+    "runner_sha256": "caef8da475a02b1f964765fa510a678157410a30f039b84a9c099bb77d104e29",
+    "graph_converter_sha256": "31cb5b65bc4ed525218252cb2618f478cc45d17240fef51d9b7446441895ca03",
+    "graph_parser_sha256": "fb28f7df3f31f71bbb29467fbd195e25c68f2b15c88f7efa2ca6c61c5e88de59",
+    "pygraphviz": "2.0.4",
+    "graphviz_binding_sha256": "6e2960a04a405ee1d70982f82019d0e466eb5d093f21cdba72e703740fc1a346"
+  },
+  "command": [
+    "java",
+    "-Xmx1g",
+    "-XX:+UseParallelGC",
+    "-Djava.io.tmpdir=<formal-evidence>/stale",
+    "-cp",
+    "<tool-cache>/tlc/1.7.4/tla2tools.jar",
+    "tlc2.TLC",
+    "-tool",
+    "-workers",
+    "1",
+    "-seed",
+    "1",
+    "-fp",
+    "0",
+    "-metadir",
+    "<formal-evidence>/stale/states",
+    "-dump",
+    "dot,actionlabels",
+    "<formal-evidence>/stale/states.dot",
+    "-config",
+    "<formal-evidence>/stale/input/Buddy-stale-mutation.cfg",
+    "<formal-evidence>/stale/input/Buddy.tla"
+  ],
+  "result": {
+    "status": "counterexample",
+    "returncode": 12,
+    "timed_out": false,
+    "message_frames_complete": true,
+    "errors": [
+      "Invariant NoStaleRelease is violated.",
+      "The behavior up to this point is:"
+    ],
+    "violated_invariant": "Invariant NoStaleRelease is violated.",
+    "states_generated": 118,
+    "distinct_states": 80,
+    "states_left": 54,
+    "trace_states": 5
+  },
+  "graph": {
+    "nodes": 80,
+    "edges": 83,
+    "complete": false,
+    "text_and_mermaid": true,
+    "note": "Above 500 states only the full DOT and JSON are emitted. No projection."
+  },
+  "finished_at": "2026-12-18T05:29:54.441166+00:00"
+}
