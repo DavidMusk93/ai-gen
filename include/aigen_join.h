@@ -143,6 +143,11 @@ typedef struct {
    * in-range checks and only the final partial block uses a bounded tail loop.
    * Requires build_mask. */
   int build_mask_fast;
+  /* Match-run mask compaction for sorted merge: evaluate 8 probe rows at a
+   * time branchlessly for key equality and probe predicates, iterate only
+   * passing bits, and advance by the trailing equal-key count. Requires
+   * sorted_merge. */
+  int match_mask;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;

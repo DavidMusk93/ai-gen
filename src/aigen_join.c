@@ -102,6 +102,14 @@ static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
   if (plan->build_mask_fast && !plan->build_mask)
     return fail(err, errlen,
                 "fast build mask lowering requires build_mask");
+  if (plan->match_mask) {
+    size_t predicate_index;
+    for (predicate_index = 0;
+         predicate_index < layout->probe_predicate_count; ++predicate_index)
+      if (layout->probe_predicates[predicate_index]->type != AIGEN_TYPE_I32)
+        return fail(err, errlen,
+                    "match mask supports i32 probe predicates only");
+  }
   for (row = 1; row < build->rows; ++row)
     if (build_keys[row] <= build_keys[row - 1])
       return fail(err, errlen,
@@ -322,6 +330,8 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
     if (walk_expr(aggregate->value, probe, layout, 0, err, errlen) != AIGEN_OK)
       return AIGEN_INVALID;
   }
+  if (plan->match_mask && !plan->sorted_merge)
+    return fail(err, errlen, "match mask requires sorted merge");
   if (plan->sorted_merge)
     return validate_sorted_merge(plan, build, probe, layout, err, errlen);
   return AIGEN_OK;
