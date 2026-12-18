@@ -152,6 +152,9 @@ typedef struct {
    * against the build key and advance by the trailing less-than count, avoiding
    * the per-group scalar skip loop exit. Requires sorted_merge. */
   int skip_mask;
+  /* Native target codegen: compile the generated join kernel for the host CPU
+   * and feature set instead of the generic target. Requires sorted_merge. */
+  int native_target;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;
