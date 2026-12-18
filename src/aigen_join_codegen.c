@@ -899,6 +899,59 @@ static int emit_buffered_build(JoinGen *g, LLVMValueRef rows,
   return 1;
 }
 
+/* Binary search over a sorted probe key column: lower_bound when upper=0
+ * (first key >= target), upper_bound when upper=1 (first key > target). */
+static LLVMValueRef emit_probe_bound(JoinGen *g, LLVMValueRef keys_base,
+                                     LLVMValueRef rows, LLVMValueRef target,
+                                     int upper, const char *name) {
+  LLVMBuilderRef b = g->builder;
+  LLVMValueRef lo_slot = LLVMBuildAlloca(b, t_i64(g), "bound.lo");
+  LLVMValueRef hi_slot = LLVMBuildAlloca(b, t_i64(g), "bound.hi");
+  LLVMBasicBlockRef loop = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "bound.loop");
+  LLVMBasicBlockRef body = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "bound.body");
+  LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "bound.done");
+  LLVMSetAlignment(LLVMBuildStore(b, c_i64(g, 0), lo_slot), 8);
+  LLVMSetAlignment(LLVMBuildStore(b, rows, hi_slot), 8);
+  LLVMBuildBr(b, loop);
+  LLVMPositionBuilderAtEnd(b, loop);
+  {
+    LLVMValueRef lo = LLVMBuildLoad2(b, t_i64(g), lo_slot, "");
+    LLVMValueRef hi = LLVMBuildLoad2(b, t_i64(g), hi_slot, "");
+    LLVMSetAlignment(lo, 8);
+    LLVMSetAlignment(hi, 8);
+    LLVMValueRef more =
+        LLVMBuildICmp(b, LLVMIntULT, lo, hi, "bound.more");
+    LLVMBuildCondBr(b, more, body, done);
+    LLVMPositionBuilderAtEnd(b, body);
+    {
+      LLVMValueRef middle =
+          LLVMBuildLShr(b, LLVMBuildAdd(b, lo, hi, ""), c_i64(g, 1), "");
+      LLVMValueRef middle_key = LLVMBuildSExt(
+          b, column_value(g, keys_base, middle, t_i32(g), 4), t_i64(g), "");
+      LLVMValueRef take_left =
+          upper ? LLVMBuildICmp(b, LLVMIntSLE, middle_key, target, "")
+                : LLVMBuildICmp(b, LLVMIntSLT, middle_key, target, "");
+      LLVMValueRef next_lo =
+          LLVMBuildSelect(b, take_left,
+                          LLVMBuildAdd(b, middle, c_i64(g, 1), ""), lo, "");
+      LLVMValueRef next_hi = LLVMBuildSelect(b, take_left, hi, middle, "");
+      LLVMSetAlignment(LLVMBuildStore(b, next_lo, lo_slot), 8);
+      LLVMSetAlignment(LLVMBuildStore(b, next_hi, hi_slot), 8);
+      LLVMBuildBr(b, loop);
+    }
+  }
+  LLVMPositionBuilderAtEnd(b, done);
+  (void)name;
+  {
+    LLVMValueRef result = LLVMBuildLoad2(b, t_i64(g), lo_slot, "");
+    LLVMSetAlignment(result, 8);
+    return result;
+  }
+}
+
 /* Sorted merge join: both inputs are ordered on the join key, so one pass over
  * build and probe emits dense groups in ascending key order with no hash table.
  * The reference emits a group for every passing build row even when no probe row
@@ -942,8 +995,16 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
       g->context, g->function, "merge.match.done");
   LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(
       g->context, g->function, "merge.done");
+  LLVMBasicBlockRef bounds = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.bounds");
+  LLVMBasicBlockRef bounds_keys = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.bounds.keys");
   LLVMValueRef pi_slot = LLVMBuildAlloca(b, t_i64(g), "merge.pi.slot");
   LLVMValueRef out_slot = LLVMBuildAlloca(b, t_i64(g), "merge.out.slot");
+  LLVMValueRef b_begin = NULL;
+  LLVMValueRef b_end = NULL;
+  LLVMValueRef probe_high = NULL;
+  LLVMBasicBlockRef bounds_end = NULL;
   LLVMValueRef run_build =
       load_i64_field(g, offsetof(aigen_join_io, run_build));
   LLVMValueRef run_probe =
@@ -969,23 +1030,73 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
   LLVMBuildCondBr(b, active, start, skipped);
 
   LLVMPositionBuilderAtEnd(b, skipped);
-  LLVMSetAlignment(
-      LLVMBuildStore(b, zero,
-                     typed(g, field(g, offsetof(aigen_join_io, groups_seen)),
-                           t_i64(g))),
-      8);
+  if (g->plan->partition_count <= 1)
+    LLVMSetAlignment(
+        LLVMBuildStore(b, zero,
+                       typed(g, field(g, offsetof(aigen_join_io, groups_seen)),
+                             t_i64(g))),
+        8);
   LLVMBuildRetVoid(b);
 
   LLVMPositionBuilderAtEnd(b, start);
   LLVMSetAlignment(LLVMBuildStore(b, zero, pi_slot), 8);
   LLVMSetAlignment(LLVMBuildStore(b, zero, out_slot), 8);
-  LLVMBuildBr(b, build_loop);
+  if (g->plan->partition_count > 1) {
+    const int64_t partitions = (int64_t)g->plan->partition_count;
+    LLVMValueRef index = LLVMBuildLoad2(
+        b, t_i64(g),
+        typed(g, field(g, offsetof(aigen_join_io, partition_index)), t_i64(g)),
+        "merge.partition");
+    LLVMSetAlignment(index, 8);
+    b_begin = LLVMBuildUDiv(
+        b, LLVMBuildMul(b, build_rows, index, ""), c_i64(g, partitions),
+        "merge.begin");
+    b_end = LLVMBuildUDiv(
+        b, LLVMBuildMul(b, build_rows,
+                        LLVMBuildAdd(b, index, one, ""), ""),
+        c_i64(g, partitions), "merge.end");
+  } else {
+    b_begin = zero;
+    b_end = build_rows;
+  }
+  LLVMBuildBr(b, bounds);
+
+  LLVMPositionBuilderAtEnd(b, bounds);
+  {
+    LLVMValueRef has_rows =
+        LLVMBuildICmp(b, LLVMIntULT, b_begin, b_end, "merge.has.rows");
+    LLVMBuildCondBr(b, has_rows, bounds_keys, done);
+  }
+
+  LLVMPositionBuilderAtEnd(b, bounds_keys);
+  {
+    LLVMValueRef pi_start = zero;
+    if (g->plan->partition_count > 1) {
+      LLVMValueRef raw_first = LLVMBuildSExt(
+          b, column_value(g, build_key_base, b_begin, t_i32(g), 4),
+          t_i64(g), "merge.raw.first");
+      LLVMValueRef last_row =
+          LLVMBuildSub(b, b_end, one, "merge.raw.last.row");
+      LLVMValueRef raw_last = LLVMBuildSExt(
+          b, column_value(g, build_key_base, last_row, t_i32(g), 4),
+          t_i64(g), "merge.raw.last");
+      pi_start = emit_probe_bound(g, probe_key_base, probe_rows, raw_first,
+                                  0, "merge.probe.lo");
+      probe_high = emit_probe_bound(g, probe_key_base, probe_rows, raw_last,
+                                    1, "merge.probe.hi");
+    } else {
+      probe_high = probe_rows;
+    }
+    LLVMSetAlignment(LLVMBuildStore(b, pi_start, pi_slot), 8);
+    bounds_end = LLVMGetInsertBlock(b);
+    LLVMBuildBr(b, build_loop);
+  }
 
   LLVMPositionBuilderAtEnd(b, build_loop);
   {
     bi = LLVMBuildPhi(b, t_i64(g), "merge.bi");
     LLVMValueRef more =
-        LLVMBuildICmp(b, LLVMIntULT, bi, build_rows, "merge.build.more");
+        LLVMBuildICmp(b, LLVMIntULT, bi, b_end, "merge.build.more");
     LLVMBuildCondBr(b, more, build_body, done);
 
     LLVMPositionBuilderAtEnd(b, build_body);
@@ -1017,7 +1128,7 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
       {
         p = LLVMBuildPhi(b, t_i64(g), "merge.p");
         LLVMValueRef in_probe =
-            LLVMBuildICmp(b, LLVMIntULT, p, probe_rows, "");
+            LLVMBuildICmp(b, LLVMIntULT, p, probe_high, "");
         LLVMBuildCondBr(b, in_probe, probe_skip_check, init);
 
         LLVMPositionBuilderAtEnd(b, probe_skip_check);
@@ -1109,7 +1220,7 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
       {
         m = LLVMBuildPhi(b, t_i64(g), "merge.m");
         LLVMValueRef more_probe =
-            LLVMBuildICmp(b, LLVMIntULT, m, probe_rows, "");
+            LLVMBuildICmp(b, LLVMIntULT, m, probe_high, "");
         LLVMBuildCondBr(b, more_probe, match_check, match_done);
 
         LLVMPositionBuilderAtEnd(b, match_check);
@@ -1192,20 +1303,22 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
     {
       LLVMValueRef bi_next = LLVMBuildAdd(b, bi, one, "merge.bi.next");
       LLVMBuildBr(b, build_loop);
-      LLVMAddIncoming(bi, &zero, &start, 1);
+      LLVMAddIncoming(bi, &b_begin, &bounds_end, 1);
       LLVMAddIncoming(bi, &bi_next, &build_next, 1);
     }
 
     LLVMPositionBuilderAtEnd(b, done);
     {
-      LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
-      LLVMSetAlignment(out, 8);
-      LLVMSetAlignment(
-          LLVMBuildStore(b, out,
-                         typed(g,
-                               field(g, offsetof(aigen_join_io, groups_seen)),
-                               t_i64(g))),
-          8);
+      if (g->plan->partition_count <= 1) {
+        LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
+        LLVMSetAlignment(out, 8);
+        LLVMSetAlignment(
+            LLVMBuildStore(b, out,
+                           typed(g,
+                                 field(g, offsetof(aigen_join_io, groups_seen)),
+                                 t_i64(g))),
+            8);
+      }
       LLVMBuildRetVoid(b);
     }
   }

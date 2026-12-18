@@ -85,7 +85,7 @@ static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
   uint64_t row;
   size_t predicate_index;
 
-  if (plan->partition_count > 1 || plan->slot_partition_shift != 0 ||
+  if (plan->slot_partition_shift != 0 ||
       plan->no_key_partition || plan->no_probe_partition ||
       plan->runtime_filter || plan->epoch_slots || plan->buffered_build ||
       plan->radix_build || plan->build_seq_slots || plan->probe_depth_one ||
@@ -94,6 +94,8 @@ static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
       plan->prefetch || plan->phases != AIGEN_JOIN_PHASE_BOTH)
     return fail(err, errlen,
                 "sorted merge requires a plain full-pipeline plan");
+  if (plan->partition_count == 0)
+    return fail(err, errlen, "sorted merge needs at least one partition");
   for (row = 1; row < build->rows; ++row)
     if (build_keys[row] <= build_keys[row - 1])
       return fail(err, errlen,
@@ -102,23 +104,35 @@ static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
     if (probe_keys[row] < probe_keys[row - 1])
       return fail(err, errlen,
                   "sorted merge requires non-decreasing probe key");
-  for (row = 0; row < build->rows; ++row) {
-    int keep = 1;
-    if (build_keys[row] == 0)
-      continue;
-    for (predicate_index = 0; predicate_index < layout->build_predicate_count;
-         ++predicate_index)
-      if (!predicate_holds(build, layout->build_predicates[predicate_index],
-                           &plan->build.predicates[predicate_index], row)) {
-        keep = 0;
-        break;
+  /* Key-range ownage splits build rows into contiguous windows; each worker's
+   * dense output slice must hold every passing build row in its window. */
+  {
+    uint32_t partition;
+    for (partition = 0; partition < plan->partition_count; ++partition) {
+      const uint64_t begin = (build->rows * partition) / plan->partition_count;
+      const uint64_t end = (build->rows * (partition + 1)) /
+                           plan->partition_count;
+      passing = 0;
+      for (row = begin; row < end; ++row) {
+        int keep = 1;
+        if (build_keys[row] == 0)
+          continue;
+        for (predicate_index = 0;
+             predicate_index < layout->build_predicate_count;
+             ++predicate_index)
+          if (!predicate_holds(build, layout->build_predicates[predicate_index],
+                               &plan->build.predicates[predicate_index], row)) {
+            keep = 0;
+            break;
+          }
+        if (keep)
+          passing += 1;
       }
-    if (keep)
-      passing += 1;
+      if (passing > plan->table_capacity)
+        return fail(err, errlen,
+                    "sorted merge window build rows exceed the table slice");
+    }
   }
-  if (passing > plan->table_capacity)
-    return fail(err, errlen,
-                "sorted merge build rows exceed the table capacity");
   return AIGEN_OK;
 }
 

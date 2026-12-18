@@ -49,6 +49,9 @@ def candidate_workers(candidate):
     """Slot-range owners for a grid candidate name (the number in the name)."""
     if candidate is None or candidate == "baseline":
         return 1
+    sorted_parallel = re.match(r"sorted_merge_parallel([24])(?:_|$)", candidate)
+    if sorted_parallel:
+        return int(sorted_parallel.group(1))
     if candidate.startswith("sorted_merge"):
         return 1
     match = re.match(r"(?:shared|parallel)([24])(?:_|\+|$)", candidate)

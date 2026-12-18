@@ -1234,16 +1234,18 @@ int main(void) {
         "synthetic tables written");
 
   /* Sorted merge admission: the synthetic tables are ordered on the join key, so
-   * a dense merge must agree with the hash reference. Partitions are refused by
-   * validation, which the gate asserts separately. */
+   * a dense merge must agree with the hash reference. Partitioned plans are
+   * admitted as key-range workers; incompatible flags are refused separately. */
   if (getenv("AIGEN_GATE_SORTED_MERGE") != NULL) {
     aigen_join_plan bad = plan_for(4096, 1);
     aigen_dataset build_ds;
     aigen_dataset probe_ds;
     aigen_join_layout layout;
-    aigen_join_plan bad_partitioned = plan_for(4096, 2);
+    aigen_join_plan bad_filtered = plan_for(4096, 2);
     bad.sorted_merge = 1;
-    bad_partitioned.sorted_merge = 1;
+    bad_filtered.sorted_merge = 1;
+    bad_filtered.runtime_filter = 1;
+    bad_filtered.bloom_bits = 1u << 15;
     CHECK(aigen_dataset_open("build/test_join_kernel_build.aigen", &build_ds,
                              err, sizeof err) == AIGEN_OK,
           "sorted merge build dataset opens");
@@ -1253,9 +1255,9 @@ int main(void) {
     CHECK(aigen_join_validate(&bad, &build_ds, &probe_ds, &layout, err,
                               sizeof err) == AIGEN_OK,
           "sorted merge plan admits ordered inputs");
-    CHECK(aigen_join_validate(&bad_partitioned, &build_ds, &probe_ds, &layout,
+    CHECK(aigen_join_validate(&bad_filtered, &build_ds, &probe_ds, &layout,
                               err, sizeof err) != AIGEN_OK,
-          "sorted merge rejects partitioned plans");
+          "sorted merge rejects incompatible runtime filter");
     aigen_dataset_close(&build_ds);
     aigen_dataset_close(&probe_ds);
     g_sorted_merge_gate = 1;
@@ -1263,16 +1265,26 @@ int main(void) {
     CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
           err);
     alarm(0);
-    g_sorted_merge_gate = 0;
-    remove("build/test_join_kernel_build.aigen");
-    remove("build/test_join_kernel_probe.aigen");
     if (!exact) {
       printf("FAIL sorted_merge: %d groups, kernel differs from reference\n",
              groups);
       return 1;
     }
     printf("case sorted_merge: %d groups exact\n", groups);
-    printf("{\"status\":\"passed\",\"cases\":1}\n");
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_sorted_merge_gate = 0;
+    remove("build/test_join_kernel_build.aigen");
+    remove("build/test_join_kernel_probe.aigen");
+    if (!exact) {
+      printf("FAIL sorted_merge_parallel4: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_parallel4: %d groups exact\n", groups);
+    printf("{\"status\":\"passed\",\"cases\":2}\n");
     return 0;
   }
   if (getenv("AIGEN_GATE_GRANULE") != NULL) {
