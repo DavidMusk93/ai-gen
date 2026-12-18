@@ -46,21 +46,21 @@ encoded orders side. Both engines exclude loading, parsing, compilation, oracle
 and warmup from query timing; DuckDB SQL dispatch/fetch and ai-gen batch
 orchestration are included.
 
-| Query | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                            |
-| ----- | ----- | ------: | ------------: | -----------: | --------------: | ------: | ------------------------------------------------------------------- |
-| Q1    | SF1   | 1       | 5.874 ms      | 252.092 ms   | 0.023302        | 42.9x   | `docs/receipts/tpch-suite-native-2026-12-18/compare-q1-sf1.json`    |
-| Q1    | SF2   | 1       | 11.785 ms     | 514.238 ms   | 0.022918        | 43.6x   | `docs/receipts/tpch-suite-native-2026-12-18/compare-q1-sf2.json`    |
-| Q3    | SF1   | 1       | 19.421 ms     | 76.911 ms    | 0.252509        | 3.96x   | `docs/receipts/tpch-suite-native-2026-12-18/compare-q3-sf1.json`    |
-| Q3    | SF2   | 1       | 42.277 ms     | 161.572 ms   | 0.261661        | 3.82x   | `docs/receipts/tpch-suite-native-2026-12-18/compare-q3-sf2.json`    |
-| Q3    | SF1   | 4       | 7.586 ms      | 32.421 ms    | 0.233992        | 4.27x   | `docs/receipts/tpch-suite-native-2026-12-18/compare-q3-sf1-t4.json` |
-| Q3    | SF2   | 4       | 16.088 ms     | 57.100 ms    | 0.281743        | 3.55x   | `docs/receipts/tpch-suite-native-2026-12-18/compare-q3-sf2-t4.json` |
-| Q6    | SF1   | 1       | 2.907 ms      | 24.762 ms    | 0.117392        | 8.52x   | `docs/receipts/tpch-suite-native-2026-12-18/compare-q6-sf1.json`    |
-| Q6    | SF2   | 1       | 5.741 ms      | 46.518 ms    | 0.123424        | 8.10x   | `docs/receipts/tpch-suite-native-2026-12-18/compare-q6-sf2.json`    |
+| Query | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                          |
+| ----- | ----- | ------: | ------------: | -----------: | --------------: | ------: | ----------------------------------------------------------------- |
+| Q1    | SF1   | 1       | 5.846 ms      | 247.459 ms   | 0.023622        | 42.3x   | `docs/receipts/tpch-suite-wide-2026-12-18/compare-q1-sf1.json`    |
+| Q1    | SF2   | 1       | 11.591 ms     | 491.483 ms   | 0.023584        | 42.4x   | `docs/receipts/tpch-suite-wide-2026-12-18/compare-q1-sf2.json`    |
+| Q3    | SF1   | 1       | 18.226 ms     | 72.918 ms    | 0.249950        | 4.00x   | `docs/receipts/tpch-suite-wide-2026-12-18/compare-q3-sf1.json`    |
+| Q3    | SF2   | 1       | 39.972 ms     | 156.918 ms   | 0.254731        | 3.93x   | `docs/receipts/tpch-suite-wide-2026-12-18/compare-q3-sf2.json`    |
+| Q3    | SF1   | 4       | 7.966 ms      | 32.568 ms    | 0.244578        | 4.09x   | `docs/receipts/tpch-suite-wide-2026-12-18/compare-q3-sf1-t4.json` |
+| Q3    | SF2   | 4       | 15.927 ms     | 58.105 ms    | 0.274104        | 3.65x   | `docs/receipts/tpch-suite-wide-2026-12-18/compare-q3-sf2-t4.json` |
+| Q6    | SF1   | 1       | 2.790 ms      | 23.855 ms    | 0.116960        | 8.55x   | `docs/receipts/tpch-suite-wide-2026-12-18/compare-q6-sf1.json`    |
+| Q6    | SF2   | 1       | 5.668 ms      | 46.324 ms    | 0.122350        | 8.17x   | `docs/receipts/tpch-suite-wide-2026-12-18/compare-q6-sf2.json`    |
 
-`scripts/auto_plan.py --suite docs/receipts/tpch-suite-native-2026-12-18/manifest.json`
+`scripts/auto_plan.py --suite docs/receipts/tpch-suite-wide-2026-12-18/manifest.json`
 validates all eight receipts, finds zero unresolved items and a matching source
-digest, and computes a geometric-mean ratio of 0.116402 (8.59x) with eight wins
-and worst case 0.281743 (Q3 SF1 single-thread). The verdict is
+digest, and computes a geometric-mean ratio of 0.116541 (8.58x) with eight wins
+and worst case 0.274104 (Q3 SF2 four-thread). The verdict is
 **bounded-specialized-suite**, not general SOTA: only 3 of 22 TPC-H queries are
 represented, Q3 omits the customer mktsegment predicate, ai-gen times the
 join/aggregate kernel while DuckDB timing includes SQL grouping/order/limit,
@@ -69,11 +69,11 @@ one host with fixed-schema encoded SoA versus exact in-memory DECIMAL tables.
 Q3 single-thread admits sorted merge when validation proves the build key is
 strictly increasing, the probe key is non-decreasing and passing build rows fit
 capacity (feedback 0068); the bench tries `merge_clean` with `build_mask`,
-bounds-free `build_mask_fast`, 8-lane `match_mask`, 8-lane `skip_mask` and host
+bounds-free `build_mask_fast`, 8-lane `match_mask`, 8-lane or 16-lane `skip_mask` and host
 `native_target` admission first (nonzero build keys, no key-zero branch, no dead
 carried zero stores, branchless 32-row build mask lowered as a full-block
 vector compare plus scalar tail, explicit `<8 x i32>` equality/predicate masks
-with set-bit accumulation and branchless run-length advance, explicit `<8 x i32>`
+with set-bit accumulation and branchless run-length advance, explicit `<8 x i32>` or 16-lane
 skip-run less-than masks with ctz advance, and host CPU/features from
 `jitkit_target_host` for the join kernel; paired feedback 0074-0075,
 0077-0080) with plain sorted-merge fallback; non-i32 probe predicates fall back
@@ -82,22 +82,24 @@ without `match_mask`, and the hash fallback remains selectable with
 smoke regression because sorted merge already evaluates the probe predicate
 only on matching keys and conditional joined rows are far sparser than the
 global predicate pass rate (feedback 0076). The sorted gate reset bug was fixed
-so all clean, build-mask, match-mask, skip-mask and native cases execute sorted
+so all clean, build-mask, match-mask, skip-mask, native and wide-skip cases execute sorted
 merge, and long match and skip runs exercise the `0xFF` continuation paths
 (feedback 0078-0080). Four-thread Q3 uses key-range parallel sorted merge: each
 worker owns a contiguous raw build-row window, binary-searches its probe key
 range on the sorted probe column, and writes its dense groups into a disjoint
-table slice with fast build-mask, match-run and skip-run compaction compiled for
+table slice with fast build-mask, match-run and 16-lane skip-run compaction compiled for
 the host target
-(`sorted_merge_parallel4_buildmaskfast_matchmask_skipmask_native_c32_hoist`,
-feedback 0073/0075/0077-0080). Paired t4 grids moved the sorted-merge arm from
+(`sorted_merge_parallel4_buildmaskfast_matchmask_skipmask_native_wideskip_c32_hoist`,
+feedback 0073/0075/0077-0081). Paired t4 grids moved the sorted-merge arm from
 22.190 to 10.185 ms at SF1 and 46.173 to 20.377 ms at SF2 (feedback 0073), then
 to 9.736 and 19.537 ms after the first build-mask compaction (-4.61%/-3.51% vs
 the previous parallel champion; feedback 0075), then to 9.587 and 19.164 ms with
 bounds-free lowering (-1.07%/-2.07%; feedback 0077), then to 8.987 and 18.275
 ms with match-run masks (-4.67%/-5.14%; feedback 0078), then to 8.842 and
 17.754 ms with skip-run masks (-1.01%/-1.47%; feedback 0079), then to 8.150 and
-16.209 ms with host-native target codegen (-8.26%/-8.76%; feedback 0080),
+16.209 ms with host-native target codegen (-8.26%/-8.76%; feedback 0080), then
+to 7.912 and 15.803 ms with 16-lane skip-run masks (-1.60%/-2.23%; feedback
+0081),
 superseding the 256-bucket two-level hash t4 arm (feedback 0069), which remains
 as a measured fallback/candidate for unordered inputs. Runtime
 filter experiments add a dense-domain bitmap candidate that wins -12% vs
@@ -107,8 +109,8 @@ blocked bloom when the key range fits the filter bits (feedback 0070) and a
 (feedback 0072) is a cost-model development tool with Q3/Q5/Q10 model estimates
 and no multi-table execution receipts yet. The full limitations and gate
 reasons live in
-`docs/receipts/tpch-suite-native-2026-12-18/plan-suite.json`, feedback
-0063-0080.
+`docs/receipts/tpch-suite-wide-2026-12-18/plan-suite.json`, feedback
+0063-0081.
 
 The official 21-round flow grids (`direct,masked,packed,vector`) select
 `vector` at all four flow query/scale combinations. The Q1 ratio improved from
@@ -124,23 +126,23 @@ schema and group domain.
 There is no universal winner. The generator specializes on admitted plan and
 data properties, and the harness measures candidates before selecting them:
 
-| Component            | What is specialized                                                                                                                                                                                                                                                                                                                                | Evidence                           |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| accumulator strategy | direct, masked, packed and vector are measured per query and scale                                                                                                                                                                                                                                                                                 | 0055, 0057, 0061                   |
-| present groups       | prepare scans raw group columns; absent groups get no accumulators                                                                                                                                                                                                                                                                                 | 0059                               |
-| vector widths        | every pair of sums whose per-lane batch bound fits 32-bit shares a 64-bit lane; product nodes whose admitted bound fits 32-bit use narrow multiply; otherwise exact 64-bit                                                                                                                                                                         | 0061, 0062                         |
-| CPU flow             | freeze passthru keeps one merge-masked `vpaddq {%k}`; split low/high halves before horizontal reduction; explicit mask8 and unroll ablations were rejected/unresolved                                                                                                                                                                              | 0061, 0062                         |
-| join layout          | compact sums use the plan aggregate count as stride; 32-bit counts are selected when probe rows fit UINT32_MAX; fused clear rejected on single-thread Q3                                                                                                                                                                                           | 0064                               |
-| join filter/threads  | runtime filter is selected from score = load * reject with threshold 0.23; parallel Q3 carries the grid slot-partition layout and requires workers = DuckDB threads = affinity                                                                                                                                                                     | 0065                               |
-| join perf path       | enabled filter uses one aligned blocked-bloom word; immutable io pointers are hoisted at entry; scalar branchless predicate rejected (vectorized mask next)                                                                                                                                                                                        | 0066                               |
-| join algorithm       | sorted merge admitted when build key strictly increases, probe key is non-decreasing and passing build rows fit capacity; hash fallback remains                                                                                                                                                                                                    | 0068                               |
-| join parallel build  | four-thread Q3 carries 256-bucket two-level hash build with bucket-local chains; single-thread two-level rejected (+3.3%)                                                                                                                                                                                                                          | 0069                               |
-| join runtime filter  | dense-domain bitmap admitted when range fits bloom_bits (-12% SF1); granule pruning admitted for narrow build key ranges (-71%), rejected for broad Q3 (+10%)                                                                                                                                                                                      | 0070, 0071                         |
-| join parallel merge  | four-thread Q3 splits sorted merge by build-row key windows with binary-searched probe ranges and disjoint dense table slices; t4 improves -54%/-56%                                                                                                                                                                                               | 0073                               |
-| join merge cleanup   | single-thread clean admission drops key-zero branch and dead carried zero stores (-2.28%/-1.93%); parallel clean rejected at t4 (+1.3-1.5%)                                                                                                                                                                                                        | 0074                               |
-| join merge mask      | build predicates compact to a branchless 32-row mask; bounds-free lowering wins t1 -6.19%/-5.68%, t4 -1.07%/-2.07%; 8-lane match-run masks win t1 -11.20%/-10.33%, t4 -4.67%/-5.14%; 8-lane skip-run masks win t1 -3.50%/-3.66%, t4 -1.01%/-1.47%; host-native target wins t1 -11.24%/-10.14%, t4 -8.26%/-8.76%; probe prefilter rejected (+13.8%) | 0075, 0076, 0077, 0078, 0079, 0080 |
-| multi-table planning | DPsub-style cost-based join order tool with Q3/Q5/Q10 models; planner estimates only, no multi-table execution receipts yet                                                                                                                                                                                                                        | 0072                               |
-| input allocator      | default `fread_huge`; `mmap_ro` wins load/startup/e2e but loses Q6 query; jparser-style buddy loses on single large input                                                                                                                                                                                                                          | 0060                               |
+| Component            | What is specialized                                                                                                                                                                                                                                                                                                                                                                                           | Evidence                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| accumulator strategy | direct, masked, packed and vector are measured per query and scale                                                                                                                                                                                                                                                                                                                                            | 0055, 0057, 0061                         |
+| present groups       | prepare scans raw group columns; absent groups get no accumulators                                                                                                                                                                                                                                                                                                                                            | 0059                                     |
+| vector widths        | every pair of sums whose per-lane batch bound fits 32-bit shares a 64-bit lane; product nodes whose admitted bound fits 32-bit use narrow multiply; otherwise exact 64-bit                                                                                                                                                                                                                                    | 0061, 0062                               |
+| CPU flow             | freeze passthru keeps one merge-masked `vpaddq {%k}`; split low/high halves before horizontal reduction; explicit mask8 and unroll ablations were rejected/unresolved                                                                                                                                                                                                                                         | 0061, 0062                               |
+| join layout          | compact sums use the plan aggregate count as stride; 32-bit counts are selected when probe rows fit UINT32_MAX; fused clear rejected on single-thread Q3                                                                                                                                                                                                                                                      | 0064                                     |
+| join filter/threads  | runtime filter is selected from score = load * reject with threshold 0.23; parallel Q3 carries the grid slot-partition layout and requires workers = DuckDB threads = affinity                                                                                                                                                                                                                                | 0065                                     |
+| join perf path       | enabled filter uses one aligned blocked-bloom word; immutable io pointers are hoisted at entry; scalar branchless predicate rejected (vectorized mask next)                                                                                                                                                                                                                                                   | 0066                                     |
+| join algorithm       | sorted merge admitted when build key strictly increases, probe key is non-decreasing and passing build rows fit capacity; hash fallback remains                                                                                                                                                                                                                                                               | 0068                                     |
+| join parallel build  | four-thread Q3 carries 256-bucket two-level hash build with bucket-local chains; single-thread two-level rejected (+3.3%)                                                                                                                                                                                                                                                                                     | 0069                                     |
+| join runtime filter  | dense-domain bitmap admitted when range fits bloom_bits (-12% SF1); granule pruning admitted for narrow build key ranges (-71%), rejected for broad Q3 (+10%)                                                                                                                                                                                                                                                 | 0070, 0071                               |
+| join parallel merge  | four-thread Q3 splits sorted merge by build-row key windows with binary-searched probe ranges and disjoint dense table slices; t4 improves -54%/-56%                                                                                                                                                                                                                                                          | 0073                                     |
+| join merge cleanup   | single-thread clean admission drops key-zero branch and dead carried zero stores (-2.28%/-1.93%); parallel clean rejected at t4 (+1.3-1.5%)                                                                                                                                                                                                                                                                   | 0074                                     |
+| join merge mask      | build predicates compact to a branchless 32-row mask; bounds-free lowering wins t1 -6.19%/-5.68%, t4 -1.07%/-2.07%; 8-lane match-run masks win t1 -11.20%/-10.33%, t4 -4.67%/-5.14%; 8-lane skip-run masks win t1 -3.50%/-3.66%, t4 -1.01%/-1.47%; host-native target wins t1 -11.24%/-10.14%, t4 -8.26%/-8.76%; 16-lane skip masks win t1 -5.18%/-4.30%, t4 -1.60%/-2.23%; probe prefilter rejected (+13.8%) | 0075, 0076, 0077, 0078, 0079, 0080, 0081 |
+| multi-table planning | DPsub-style cost-based join order tool with Q3/Q5/Q10 models; planner estimates only, no multi-table execution receipts yet                                                                                                                                                                                                                                                                                   | 0072                                     |
+| input allocator      | default `fread_huge`; `mmap_ro` wins load/startup/e2e but loses Q6 query; jparser-style buddy loses on single large input                                                                                                                                                                                                                                                                                     | 0060                                     |
 
 The first CPU pipeline round moved Q1 `vector` from 6.705 ms to 6.292 ms at SF1
 (-6.16%) and 13.447 ms to 12.586 ms at SF2 (-6.40%) against `vector_base`

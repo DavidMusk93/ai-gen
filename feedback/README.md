@@ -75,6 +75,11 @@ AVX-512 mask-register compares and winning -11.24%/-10.14% at t1 and
 was rejected; AVX2-only `x86-64-v3` measured 16.84 ms versus 16.62 ms for host
 native. The suite reaches 0.116402 (8.59x), eight wins, zero unresolved, worst
 0.281743, still bounded-specialized-suite with general_sota=false.
+0081 widens skip-run masks to 16 lanes on the native target, winning
+-5.18%/-4.30% at t1 and -1.60%/-2.23% at t4; compact combined match-mask
+lowering regressed ~4% on native and was reverted. Suite geomean 0.116541
+(8.58x), eight wins, zero unresolved, worst 0.274104, still
+bounded-specialized-suite with general_sota=false.
 
 ```text
 ---

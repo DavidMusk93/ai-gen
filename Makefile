@@ -384,6 +384,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0078-match-run-mask.md \
        feedback/0079-skip-run-mask.md \
        feedback/0080-native-target.md \
+       feedback/0081-wide-skip.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

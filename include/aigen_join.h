@@ -155,6 +155,9 @@ typedef struct {
   /* Native target codegen: compile the generated join kernel for the host CPU
    * and feature set instead of the generic target. Requires sorted_merge. */
   int native_target;
+  /* Wide skip-run mask: compare 16 probe keys per full skip block instead of
+   * 8. Requires skip_mask. */
+  int wide_skip;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;
