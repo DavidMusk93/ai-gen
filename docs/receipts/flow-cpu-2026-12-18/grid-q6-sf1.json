@@ -1,0 +1,4748 @@
+{
+  "host": {
+    "hostname": "benchmark-host",
+    "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16
+    ],
+    "smt_siblings": [
+      16,
+      80
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "engine_config": {
+    "threads": 1,
+    "affinity": [
+      16
+    ],
+    "batch_rows": 2048,
+    "llvm": "14",
+    "opt_level": 3,
+    "exact_integer_atoms": true,
+    "input_schema": "AIGFLOW1",
+    "target": "native",
+    "strict_f64_means": true,
+    "max_groups": 8,
+    "max_sums": 8
+  },
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "files_sha256": {
+      "Makefile": "a917c2980d86f689728633827ffd5373e43bfa9fc582b8148bf3052ed284b805",
+      "include/aigen_flow.h": "3dda4a432f27791620e7e943ac5ee0eb1d54f528c0501398d9638472655952d5",
+      "include/aigen_flow_alloc.h": "807762f1b671a818a99f91284c21c51cf56f1ea5aedfce87217c3e15222862c2",
+      "include/aigen_flow_codegen.h": "4917896878e4f4028c060928991c6af3ed8f2559cb653fdc73b8ce60feabecdc",
+      "include/aigen_flow_lane.h": "19b3835e5d6c5acb4c7fd5f4e13e8cda981e8dc66ee5c8c4257b6ce56cf123cb",
+      "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
+      "scripts/auto_plan.py": "dac5be0f02cc3fd518bfcd77fa2f2567824cbb46310e9cfa70e5838cf363a43b",
+      "scripts/bench_flow.py": "2c2b3283a4d49bd7e58fcdcde55289a098c35672a11306d66b98469e83418366",
+      "scripts/bench_flow_alloc.py": "af463b89469d8437dad918671d6daeb0fceeee6074466db2f2d6810c0306eecb",
+      "scripts/compare_flow.py": "445cef735e7d46a763b78816281e262c7b051bc5288a19c4e409612026bd0457",
+      "scripts/export_flow.py": "66c2f872cd07d80091c32572141e019e0aa7cbbae32df9b8831b2b1e83291bdd",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/flow_protocol.py": "2f0781a76a9130bf86fe0b8e547c129088adaffd998596d0a1b7c0dfeb076e9f",
+      "scripts/q6_protocol.py": "1f1dc26155cc2c8d4ea289986ee0fed0ca81c78e58bf214011bbdbadae05a286",
+      "src/aigen_flow_alloc.c": "6584c7adab8acc68472837f870d19065f5e0adaf1b51f4a7c8d12a61100a5d22",
+      "src/aigen_flow_bench.c": "aa237168d89f147c9c8435fe9c82b89ec3a16dc706bd70d123bc59ed82ab40c5",
+      "src/aigen_flow_codegen.c": "1f95cf13ca5ab90dc2e54ca2da080814428377d59d3642faff6663ca050ce6f0",
+      "src/aigen_flow_data.c": "7469ee752f34e6b6b0aff125519c051c05afe167bc3390ad480b66389aa33f4e",
+      "src/aigen_flow_lane.c": "c3fa780412619921dd5f073c4f5ce1722535c8a181cd4755bf88b71752a0e6ab",
+      "src/aigen_flow_plan.c": "f81cfd6d82ddef43ca7d6959652a2c42f48b9860279c14e5eff1ee6fc514f0cb"
+    }
+  },
+  "binary_sha256": "361a2d660b58c2b57fae125e9972de0046e82d6910233252c0577c0444e3c2e6",
+  "lane_sha256": "1f44553d35d71fbc08f46eef943d64c41ff3579540df8814ff43dec8ec33cd06",
+  "data_sha256": "8b12c1d75578488776e52fe751623d45d24e40cae8bd02f8daeffda5760412c6",
+  "schema_sha256": "3dda4a432f27791620e7e943ac5ee0eb1d54f528c0501398d9638472655952d5",
+  "plans_sha256": "f81cfd6d82ddef43ca7d6959652a2c42f48b9860279c14e5eff1ee6fc514f0cb",
+  "tool": "aigen_flow_grid",
+  "rows": 6001215,
+  "host_quiet": {
+    "before": {
+      "idle_fraction": {
+        "cpu": 0.9710598357450136,
+        "cpu16": 1.0,
+        "cpu80": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "6.39 5.33 4.24 5/7731 3540028"
+    },
+    "after": {
+      "idle_fraction": {
+        "cpu": 0.959718420023465,
+        "cpu16": 1.0,
+        "cpu80": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "6.75 5.47 4.31 6/7658 3540752"
+    },
+    "verified": true
+  },
+  "result": {
+    "sums": [
+      [
+        1231410782283,
+        114160
+      ]
+    ],
+    "means": [
+      []
+    ]
+  },
+  "candidates": [
+    {
+      "plan": "q6_flow",
+      "strategy": "direct",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 11095737,
+      "relative_mad": 0.003309919836780558,
+      "samples_ns": [
+        11192841,
+        11026660,
+        11126170,
+        11059011,
+        11104091,
+        11109906,
+        11102701,
+        11157783,
+        11093534,
+        11064039,
+        11095737,
+        11097618,
+        11093513,
+        11017159,
+        10996835,
+        11004517,
+        11054637,
+        11054761,
+        11206216,
+        11110562,
+        11132689
+      ],
+      "compile_cpu_ns": 10470107,
+      "object_bytes": 960,
+      "object_hash": "c69c555e37126b81",
+      "target": {
+        "cpu": "icelake-server",
+        "triple": "x86_64-pc-linux-gnu",
+        "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+      },
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 69258201,
+            "oracle_ns": 120282519,
+            "prepare_wall_ns": 12115243,
+            "startup_wall_ns": 224000810,
+            "compile_cpu_ns": 10592280,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11192841,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33427085,
+              "instructions": 141219488,
+              "time_enabled": 11197756,
+              "time_running": 11197756
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 67918866,
+            "oracle_ns": 119164459,
+            "prepare_wall_ns": 11974007,
+            "startup_wall_ns": 221252998,
+            "compile_cpu_ns": 10457199,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11026660,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 32969990,
+              "instructions": 141219488,
+              "time_enabled": 11031137,
+              "time_running": 11031137
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 69083931,
+            "oracle_ns": 118690568,
+            "prepare_wall_ns": 11924678,
+            "startup_wall_ns": 222063450,
+            "compile_cpu_ns": 10455834,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11126170,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33201464,
+              "instructions": 141219488,
+              "time_enabled": 11131994,
+              "time_running": 11131994
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68981663,
+            "oracle_ns": 119291225,
+            "prepare_wall_ns": 12031180,
+            "startup_wall_ns": 222458845,
+            "compile_cpu_ns": 10545070,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11059011,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33037146,
+              "instructions": 141219488,
+              "time_enabled": 11065107,
+              "time_running": 11065107
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68845605,
+            "oracle_ns": 120155439,
+            "prepare_wall_ns": 12021375,
+            "startup_wall_ns": 223340160,
+            "compile_cpu_ns": 10537733,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11104091,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33176935,
+              "instructions": 141219489,
+              "time_enabled": 11109602,
+              "time_running": 11109602
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68598584,
+            "oracle_ns": 119638666,
+            "prepare_wall_ns": 12041854,
+            "startup_wall_ns": 222554597,
+            "compile_cpu_ns": 10534490,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11109906,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33198407,
+              "instructions": 141219489,
+              "time_enabled": 11114867,
+              "time_running": 11114867
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 69173163,
+            "oracle_ns": 119329002,
+            "prepare_wall_ns": 11981103,
+            "startup_wall_ns": 222702411,
+            "compile_cpu_ns": 10454417,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11102701,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33178862,
+              "instructions": 141219488,
+              "time_enabled": 11107185,
+              "time_running": 11107185
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 69222260,
+            "oracle_ns": 119671886,
+            "prepare_wall_ns": 12038862,
+            "startup_wall_ns": 223351395,
+            "compile_cpu_ns": 10544148,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11157783,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33349324,
+              "instructions": 141219488,
+              "time_enabled": 11162704,
+              "time_running": 11162704
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68350807,
+            "oracle_ns": 119928492,
+            "prepare_wall_ns": 12043432,
+            "startup_wall_ns": 222632028,
+            "compile_cpu_ns": 10537976,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11093534,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33173509,
+              "instructions": 141219488,
+              "time_enabled": 11099036,
+              "time_running": 11099036
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68380955,
+            "oracle_ns": 120074597,
+            "prepare_wall_ns": 11817995,
+            "startup_wall_ns": 222332553,
+            "compile_cpu_ns": 10341585,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11064039,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33094672,
+              "instructions": 141219488,
+              "time_enabled": 11069122,
+              "time_running": 11069122
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68666320,
+            "oracle_ns": 118460037,
+            "prepare_wall_ns": 11825702,
+            "startup_wall_ns": 221133415,
+            "compile_cpu_ns": 10344782,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11095737,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33119340,
+              "instructions": 141219488,
+              "time_enabled": 11092284,
+              "time_running": 11092284
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68521009,
+            "oracle_ns": 119237635,
+            "prepare_wall_ns": 11993096,
+            "startup_wall_ns": 222099623,
+            "compile_cpu_ns": 10519426,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11097618,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33146431,
+              "instructions": 141219488,
+              "time_enabled": 11103037,
+              "time_running": 11103037
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68219826,
+            "oracle_ns": 119895879,
+            "prepare_wall_ns": 12045334,
+            "startup_wall_ns": 222412207,
+            "compile_cpu_ns": 10561985,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11093513,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33142777,
+              "instructions": 141219488,
+              "time_enabled": 11099119,
+              "time_running": 11099119
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 67880016,
+            "oracle_ns": 118622059,
+            "prepare_wall_ns": 11813559,
+            "startup_wall_ns": 220444388,
+            "compile_cpu_ns": 10318614,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11017159,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 32908138,
+              "instructions": 141219488,
+              "time_enabled": 11021852,
+              "time_running": 11021852
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68354548,
+            "oracle_ns": 118925513,
+            "prepare_wall_ns": 11824750,
+            "startup_wall_ns": 221192837,
+            "compile_cpu_ns": 10372394,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 10996835,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 32884928,
+              "instructions": 141219488,
+              "time_enabled": 11001143,
+              "time_running": 11001143
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68802748,
+            "oracle_ns": 119932954,
+            "prepare_wall_ns": 11821836,
+            "startup_wall_ns": 222649689,
+            "compile_cpu_ns": 10357239,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11004517,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 32917966,
+              "instructions": 141219488,
+              "time_enabled": 11009335,
+              "time_running": 11009335
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68231567,
+            "oracle_ns": 118857939,
+            "prepare_wall_ns": 11912136,
+            "startup_wall_ns": 221138261,
+            "compile_cpu_ns": 10426452,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11054637,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33060260,
+              "instructions": 141219488,
+              "time_enabled": 11059952,
+              "time_running": 11059952
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 68877704,
+            "oracle_ns": 119309830,
+            "prepare_wall_ns": 11809088,
+            "startup_wall_ns": 222114141,
+            "compile_cpu_ns": 10337870,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11054761,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 32972094,
+              "instructions": 141219489,
+              "time_enabled": 11036674,
+              "time_running": 11036674
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 69093155,
+            "oracle_ns": 119205358,
+            "prepare_wall_ns": 11972614,
+            "startup_wall_ns": 222619142,
+            "compile_cpu_ns": 10470107,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11206216,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33374280,
+              "instructions": 141219488,
+              "time_enabled": 11180683,
+              "time_running": 11180683
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 69466444,
+            "oracle_ns": 119425030,
+            "prepare_wall_ns": 11987428,
+            "startup_wall_ns": 223194362,
+            "compile_cpu_ns": 10486559,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11110562,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33213013,
+              "instructions": 141219488,
+              "time_enabled": 11116139,
+              "time_running": 11116139
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "direct",
+            "allocator": "fread_huge",
+            "input_load_ns": 69610119,
+            "oracle_ns": 119529732,
+            "prepare_wall_ns": 12025468,
+            "startup_wall_ns": 223479203,
+            "compile_cpu_ns": 10540040,
+            "object_bytes": 960,
+            "object_hash": "c69c555e37126b81",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11132689,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 33282098,
+              "instructions": 141219488,
+              "time_enabled": 11138388,
+              "time_running": 11138388
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_flow",
+      "strategy": "masked",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 3053611,
+      "relative_mad": 0.037323025100446654,
+      "samples_ns": [
+        2901966,
+        2933138,
+        3073461,
+        3057612,
+        2910403,
+        3265462,
+        2982751,
+        3130009,
+        2926353,
+        2939077,
+        2942694,
+        3212830,
+        3188350,
+        3100765,
+        2939641,
+        2938844,
+        3053611,
+        2992987,
+        3187065,
+        3106935,
+        3088005
+      ],
+      "compile_cpu_ns": 14330816,
+      "object_bytes": 1720,
+      "object_hash": "274007c30956e4da",
+      "target": {
+        "cpu": "icelake-server",
+        "triple": "x86_64-pc-linux-gnu",
+        "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+      },
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68340242,
+            "oracle_ns": 119308466,
+            "prepare_wall_ns": 15919564,
+            "startup_wall_ns": 209881045,
+            "compile_cpu_ns": 14384163,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2901966,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 8667541,
+              "instructions": 25441456,
+              "time_enabled": 2906392,
+              "time_running": 2906392
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68400801,
+            "oracle_ns": 118888712,
+            "prepare_wall_ns": 15701693,
+            "startup_wall_ns": 209105231,
+            "compile_cpu_ns": 14181750,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2933138,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 8767012,
+              "instructions": 25441456,
+              "time_enabled": 2937523,
+              "time_running": 2937523
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68799256,
+            "oracle_ns": 119474874,
+            "prepare_wall_ns": 15870590,
+            "startup_wall_ns": 210551660,
+            "compile_cpu_ns": 14314935,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3073461,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9181673,
+              "instructions": 25441456,
+              "time_enabled": 3078596,
+              "time_running": 3078596
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68668936,
+            "oracle_ns": 118671791,
+            "prepare_wall_ns": 15824859,
+            "startup_wall_ns": 209505163,
+            "compile_cpu_ns": 14313426,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3057612,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9125864,
+              "instructions": 25441456,
+              "time_enabled": 3062452,
+              "time_running": 3062452
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68287351,
+            "oracle_ns": 119767019,
+            "prepare_wall_ns": 15894600,
+            "startup_wall_ns": 210054684,
+            "compile_cpu_ns": 14369288,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2910403,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 8691746,
+              "instructions": 25441456,
+              "time_enabled": 2914796,
+              "time_running": 2914796
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 69618032,
+            "oracle_ns": 119552058,
+            "prepare_wall_ns": 16048251,
+            "startup_wall_ns": 211734064,
+            "compile_cpu_ns": 14475608,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3265462,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9705717,
+              "instructions": 25441457,
+              "time_enabled": 3265492,
+              "time_running": 3265492
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68029084,
+            "oracle_ns": 119886641,
+            "prepare_wall_ns": 15806000,
+            "startup_wall_ns": 209975192,
+            "compile_cpu_ns": 14280126,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2982751,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 8916701,
+              "instructions": 25441456,
+              "time_enabled": 2987871,
+              "time_running": 2987871
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68235604,
+            "oracle_ns": 118820746,
+            "prepare_wall_ns": 15866595,
+            "startup_wall_ns": 209448230,
+            "compile_cpu_ns": 14342172,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3130009,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9362873,
+              "instructions": 25441456,
+              "time_enabled": 3136467,
+              "time_running": 3136467
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68510935,
+            "oracle_ns": 119380347,
+            "prepare_wall_ns": 15869874,
+            "startup_wall_ns": 209922214,
+            "compile_cpu_ns": 14332903,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2926353,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 8733074,
+              "instructions": 25441456,
+              "time_enabled": 2931492,
+              "time_running": 2931492
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68290581,
+            "oracle_ns": 119741453,
+            "prepare_wall_ns": 15870009,
+            "startup_wall_ns": 210033190,
+            "compile_cpu_ns": 14343279,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2939077,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 8779380,
+              "instructions": 25441456,
+              "time_enabled": 2943885,
+              "time_running": 2943885
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 69359271,
+            "oracle_ns": 119606100,
+            "prepare_wall_ns": 15961269,
+            "startup_wall_ns": 211147623,
+            "compile_cpu_ns": 14413643,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2942694,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 8793873,
+              "instructions": 25441456,
+              "time_enabled": 2948215,
+              "time_running": 2948215
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68242981,
+            "oracle_ns": 119381615,
+            "prepare_wall_ns": 15855047,
+            "startup_wall_ns": 210143406,
+            "compile_cpu_ns": 14330816,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3212830,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9585872,
+              "instructions": 25441457,
+              "time_enabled": 3218336,
+              "time_running": 3218336
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68439052,
+            "oracle_ns": 119159280,
+            "prepare_wall_ns": 15861289,
+            "startup_wall_ns": 209841648,
+            "compile_cpu_ns": 14326469,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3188350,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9531249,
+              "instructions": 25441456,
+              "time_enabled": 3193647,
+              "time_running": 3193647
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68059667,
+            "oracle_ns": 119025317,
+            "prepare_wall_ns": 15734292,
+            "startup_wall_ns": 209217587,
+            "compile_cpu_ns": 14210612,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3100765,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9262282,
+              "instructions": 25441456,
+              "time_enabled": 3105326,
+              "time_running": 3105326
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68207818,
+            "oracle_ns": 118243888,
+            "prepare_wall_ns": 15631631,
+            "startup_wall_ns": 208202996,
+            "compile_cpu_ns": 14104733,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2939641,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 8800514,
+              "instructions": 25441455,
+              "time_enabled": 2943759,
+              "time_running": 2943759
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 67770998,
+            "oracle_ns": 118573977,
+            "prepare_wall_ns": 15673756,
+            "startup_wall_ns": 208164384,
+            "compile_cpu_ns": 14152578,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2938844,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 8790502,
+              "instructions": 25441456,
+              "time_enabled": 2943183,
+              "time_running": 2943183
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 67984467,
+            "oracle_ns": 117946094,
+            "prepare_wall_ns": 15625300,
+            "startup_wall_ns": 207993169,
+            "compile_cpu_ns": 14116654,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3053611,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9128357,
+              "instructions": 25441456,
+              "time_enabled": 3058305,
+              "time_running": 3058305
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 68206207,
+            "oracle_ns": 119499939,
+            "prepare_wall_ns": 15952928,
+            "startup_wall_ns": 209885367,
+            "compile_cpu_ns": 14455530,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2992987,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 8939889,
+              "instructions": 25441456,
+              "time_enabled": 2997507,
+              "time_running": 2997507
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 69602691,
+            "oracle_ns": 118913471,
+            "prepare_wall_ns": 15789133,
+            "startup_wall_ns": 210944292,
+            "compile_cpu_ns": 14239721,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3187065,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9533083,
+              "instructions": 25441456,
+              "time_enabled": 3192421,
+              "time_running": 3192421
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 69435510,
+            "oracle_ns": 119722060,
+            "prepare_wall_ns": 15902765,
+            "startup_wall_ns": 211529665,
+            "compile_cpu_ns": 14361545,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3106935,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9282822,
+              "instructions": 25441456,
+              "time_enabled": 3111790,
+              "time_running": 3111790
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "masked",
+            "allocator": "fread_huge",
+            "input_load_ns": 69097450,
+            "oracle_ns": 119471931,
+            "prepare_wall_ns": 15884825,
+            "startup_wall_ns": 210932936,
+            "compile_cpu_ns": 14335547,
+            "object_bytes": 1720,
+            "object_hash": "274007c30956e4da",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 3088005,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 9235910,
+              "instructions": 25441456,
+              "time_enabled": 3093498,
+              "time_running": 3093498
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_flow",
+      "strategy": "packed",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 11863492,
+      "relative_mad": 0.004197077892411442,
+      "samples_ns": [
+        11863492,
+        12179335,
+        11813700,
+        11896793,
+        11884563,
+        11941472,
+        11839690,
+        11884468,
+        11774698,
+        11859221,
+        11767328,
+        11879709,
+        11941879,
+        11793929,
+        11761783,
+        11783243,
+        11799721,
+        11894964,
+        11793732,
+        11906095,
+        11905663
+      ],
+      "compile_cpu_ns": 10317501,
+      "object_bytes": 1208,
+      "object_hash": "0e92481e004f45cc",
+      "target": {
+        "cpu": "icelake-server",
+        "triple": "x86_64-pc-linux-gnu",
+        "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+      },
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68493983,
+            "oracle_ns": 119409248,
+            "prepare_wall_ns": 11808281,
+            "startup_wall_ns": 223566907,
+            "compile_cpu_ns": 10302613,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11863492,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35475440,
+              "instructions": 141237075,
+              "time_enabled": 11868068,
+              "time_running": 11868068
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68394102,
+            "oracle_ns": 119494142,
+            "prepare_wall_ns": 11885743,
+            "startup_wall_ns": 223657386,
+            "compile_cpu_ns": 10396973,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 12179335,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 36394127,
+              "instructions": 141237077,
+              "time_enabled": 12185375,
+              "time_running": 12185375
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68240536,
+            "oracle_ns": 121074806,
+            "prepare_wall_ns": 11862999,
+            "startup_wall_ns": 224885167,
+            "compile_cpu_ns": 10353701,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11813700,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35312284,
+              "instructions": 141237082,
+              "time_enabled": 11818931,
+              "time_running": 11818931
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68827791,
+            "oracle_ns": 118997147,
+            "prepare_wall_ns": 11905374,
+            "startup_wall_ns": 223533883,
+            "compile_cpu_ns": 10367175,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11896793,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35504019,
+              "instructions": 141237075,
+              "time_enabled": 11902561,
+              "time_running": 11902561
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68426663,
+            "oracle_ns": 120169344,
+            "prepare_wall_ns": 11876528,
+            "startup_wall_ns": 224343662,
+            "compile_cpu_ns": 10352529,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11884563,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35515241,
+              "instructions": 141237076,
+              "time_enabled": 11889136,
+              "time_running": 11889136
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 69430679,
+            "oracle_ns": 119743459,
+            "prepare_wall_ns": 11887636,
+            "startup_wall_ns": 224993658,
+            "compile_cpu_ns": 10370038,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11941472,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35680294,
+              "instructions": 141237076,
+              "time_enabled": 11945991,
+              "time_running": 11945991
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68757682,
+            "oracle_ns": 119110907,
+            "prepare_wall_ns": 11736056,
+            "startup_wall_ns": 223317733,
+            "compile_cpu_ns": 10234292,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11839690,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35323537,
+              "instructions": 141237076,
+              "time_enabled": 11838867,
+              "time_running": 11838867
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 69570584,
+            "oracle_ns": 119433813,
+            "prepare_wall_ns": 11809234,
+            "startup_wall_ns": 224765712,
+            "compile_cpu_ns": 10317501,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11884468,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35534140,
+              "instructions": 141237076,
+              "time_enabled": 11889072,
+              "time_running": 11889072
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68194149,
+            "oracle_ns": 118273205,
+            "prepare_wall_ns": 11718469,
+            "startup_wall_ns": 221785570,
+            "compile_cpu_ns": 10208354,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11774698,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35170663,
+              "instructions": 141237075,
+              "time_enabled": 11771034,
+              "time_running": 11771034
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68174793,
+            "oracle_ns": 119599229,
+            "prepare_wall_ns": 11775078,
+            "startup_wall_ns": 223403577,
+            "compile_cpu_ns": 10280314,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11859221,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35438347,
+              "instructions": 141237076,
+              "time_enabled": 11863886,
+              "time_running": 11863886
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 67950455,
+            "oracle_ns": 118974272,
+            "prepare_wall_ns": 11767490,
+            "startup_wall_ns": 222247871,
+            "compile_cpu_ns": 10260499,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11767328,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35188244,
+              "instructions": 141237076,
+              "time_enabled": 11771559,
+              "time_running": 11771559
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68884638,
+            "oracle_ns": 118541939,
+            "prepare_wall_ns": 12396700,
+            "startup_wall_ns": 223724320,
+            "compile_cpu_ns": 10523871,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11879709,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35523647,
+              "instructions": 141237075,
+              "time_enabled": 11884159,
+              "time_running": 11884159
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 69344405,
+            "oracle_ns": 120484457,
+            "prepare_wall_ns": 11887653,
+            "startup_wall_ns": 225632250,
+            "compile_cpu_ns": 10371101,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11941879,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35671642,
+              "instructions": 141237076,
+              "time_enabled": 11947574,
+              "time_running": 11947574
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68553873,
+            "oracle_ns": 122186609,
+            "prepare_wall_ns": 11776408,
+            "startup_wall_ns": 226161702,
+            "compile_cpu_ns": 10270711,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11793929,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35250096,
+              "instructions": 141237076,
+              "time_enabled": 11799667,
+              "time_running": 11799667
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 67769562,
+            "oracle_ns": 118620974,
+            "prepare_wall_ns": 11741137,
+            "startup_wall_ns": 221766995,
+            "compile_cpu_ns": 10240869,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11761783,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35173934,
+              "instructions": 141237076,
+              "time_enabled": 11766896,
+              "time_running": 11766896
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 81923891,
+            "oracle_ns": 119847625,
+            "prepare_wall_ns": 11677540,
+            "startup_wall_ns": 237098573,
+            "compile_cpu_ns": 10176837,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11783243,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35246155,
+              "instructions": 141237076,
+              "time_enabled": 11788066,
+              "time_running": 11788066
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68872077,
+            "oracle_ns": 118454412,
+            "prepare_wall_ns": 11651014,
+            "startup_wall_ns": 222640241,
+            "compile_cpu_ns": 10157985,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11799721,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35278296,
+              "instructions": 141237076,
+              "time_enabled": 11804415,
+              "time_running": 11804415
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68577135,
+            "oracle_ns": 119461315,
+            "prepare_wall_ns": 11841978,
+            "startup_wall_ns": 223767990,
+            "compile_cpu_ns": 10326205,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11894964,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35547533,
+              "instructions": 141237075,
+              "time_enabled": 11900106,
+              "time_running": 11900106
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68242437,
+            "oracle_ns": 118506221,
+            "prepare_wall_ns": 11719880,
+            "startup_wall_ns": 222090255,
+            "compile_cpu_ns": 10244884,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11793732,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35265262,
+              "instructions": 141237076,
+              "time_enabled": 11798786,
+              "time_running": 11798786
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 69427292,
+            "oracle_ns": 119686817,
+            "prepare_wall_ns": 11857045,
+            "startup_wall_ns": 224859388,
+            "compile_cpu_ns": 10356187,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11906095,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35611633,
+              "instructions": 141237075,
+              "time_enabled": 11912061,
+              "time_running": 11912061
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "packed",
+            "allocator": "fread_huge",
+            "input_load_ns": 68918925,
+            "oracle_ns": 119460894,
+            "prepare_wall_ns": 11871877,
+            "startup_wall_ns": 224077111,
+            "compile_cpu_ns": 10360477,
+            "object_bytes": 1208,
+            "object_hash": "0e92481e004f45cc",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 11905663,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 35584316,
+              "instructions": 141237076,
+              "time_enabled": 11910823,
+              "time_running": 11910823
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_flow",
+      "strategy": "vector",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 2489348,
+      "relative_mad": 0.03070804082032725,
+      "samples_ns": [
+        2406611,
+        2415970,
+        2489348,
+        2638792,
+        2323241,
+        2477556,
+        2542616,
+        2708710,
+        2367237,
+        2301986,
+        2412905,
+        2499879,
+        2507780,
+        2493600,
+        2383761,
+        2668851,
+        2440636,
+        2617898,
+        2501481,
+        2563329,
+        2394229
+      ],
+      "compile_cpu_ns": 18822703,
+      "object_bytes": 1880,
+      "object_hash": "7d101d61f096ee40",
+      "target": {
+        "cpu": "icelake-server",
+        "triple": "x86_64-pc-linux-gnu",
+        "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+      },
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68472619,
+            "oracle_ns": 119628992,
+            "prepare_wall_ns": 24355649,
+            "startup_wall_ns": 217623824,
+            "compile_cpu_ns": 19161372,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2406611,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 6948342,
+              "instructions": 11203116,
+              "time_enabled": 2411716,
+              "time_running": 2411716
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68659255,
+            "oracle_ns": 118964597,
+            "prepare_wall_ns": 23974059,
+            "startup_wall_ns": 216866317,
+            "compile_cpu_ns": 18849519,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2415970,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 6977424,
+              "instructions": 11203116,
+              "time_enabled": 2420601,
+              "time_running": 2420601
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68114473,
+            "oracle_ns": 118979400,
+            "prepare_wall_ns": 23866328,
+            "startup_wall_ns": 216399520,
+            "compile_cpu_ns": 18766170,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2489348,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7172757,
+              "instructions": 11203117,
+              "time_enabled": 2494032,
+              "time_running": 2494032
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 69240556,
+            "oracle_ns": 119294418,
+            "prepare_wall_ns": 23979277,
+            "startup_wall_ns": 218407754,
+            "compile_cpu_ns": 18858764,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2638792,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7620350,
+              "instructions": 11203116,
+              "time_enabled": 2643228,
+              "time_running": 2643228
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68271046,
+            "oracle_ns": 119753711,
+            "prepare_wall_ns": 24220567,
+            "startup_wall_ns": 217278628,
+            "compile_cpu_ns": 19056426,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2323241,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 6704536,
+              "instructions": 11203116,
+              "time_enabled": 2327707,
+              "time_running": 2327707
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 69799962,
+            "oracle_ns": 119603346,
+            "prepare_wall_ns": 23948574,
+            "startup_wall_ns": 218869568,
+            "compile_cpu_ns": 18822703,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2477556,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7157071,
+              "instructions": 11203116,
+              "time_enabled": 2483682,
+              "time_running": 2483682
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68215337,
+            "oracle_ns": 119164737,
+            "prepare_wall_ns": 23838601,
+            "startup_wall_ns": 216381087,
+            "compile_cpu_ns": 18726136,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2542616,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7300752,
+              "instructions": 11203118,
+              "time_enabled": 2547911,
+              "time_running": 2547911
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68168414,
+            "oracle_ns": 119711026,
+            "prepare_wall_ns": 24072090,
+            "startup_wall_ns": 217604906,
+            "compile_cpu_ns": 18942284,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2708710,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7818896,
+              "instructions": 11203117,
+              "time_enabled": 2713621,
+              "time_running": 2713621
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 67892466,
+            "oracle_ns": 119304672,
+            "prepare_wall_ns": 23922007,
+            "startup_wall_ns": 216306855,
+            "compile_cpu_ns": 18758134,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2367237,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 6838558,
+              "instructions": 11203116,
+              "time_enabled": 2372942,
+              "time_running": 2372942
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68315887,
+            "oracle_ns": 119631656,
+            "prepare_wall_ns": 23967161,
+            "startup_wall_ns": 216966621,
+            "compile_cpu_ns": 18833600,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2301986,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 6635369,
+              "instructions": 11203117,
+              "time_enabled": 2306877,
+              "time_running": 2306877
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68151140,
+            "oracle_ns": 118116618,
+            "prepare_wall_ns": 23679188,
+            "startup_wall_ns": 215412338,
+            "compile_cpu_ns": 18584547,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2412905,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 6972613,
+              "instructions": 11203116,
+              "time_enabled": 2418332,
+              "time_running": 2418332
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68459081,
+            "oracle_ns": 120118012,
+            "prepare_wall_ns": 24073138,
+            "startup_wall_ns": 217810510,
+            "compile_cpu_ns": 18937318,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2499879,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7233481,
+              "instructions": 11203116,
+              "time_enabled": 2504863,
+              "time_running": 2504863
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68861518,
+            "oracle_ns": 119831276,
+            "prepare_wall_ns": 23716007,
+            "startup_wall_ns": 218100463,
+            "compile_cpu_ns": 18663166,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2507780,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7223781,
+              "instructions": 11203117,
+              "time_enabled": 2513377,
+              "time_running": 2513377
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68235181,
+            "oracle_ns": 119595239,
+            "prepare_wall_ns": 23698067,
+            "startup_wall_ns": 216826406,
+            "compile_cpu_ns": 18597141,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2493600,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7209410,
+              "instructions": 11203116,
+              "time_enabled": 2498395,
+              "time_running": 2498395
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 67995411,
+            "oracle_ns": 118322212,
+            "prepare_wall_ns": 23691152,
+            "startup_wall_ns": 215143381,
+            "compile_cpu_ns": 18613164,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2383761,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 6870325,
+              "instructions": 11203117,
+              "time_enabled": 2388629,
+              "time_running": 2388629
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 67920190,
+            "oracle_ns": 119296217,
+            "prepare_wall_ns": 23737798,
+            "startup_wall_ns": 216578873,
+            "compile_cpu_ns": 18651608,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2668851,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7718686,
+              "instructions": 11203116,
+              "time_enabled": 2673268,
+              "time_running": 2673268
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 67918804,
+            "oracle_ns": 118597742,
+            "prepare_wall_ns": 24000385,
+            "startup_wall_ns": 216027929,
+            "compile_cpu_ns": 18912646,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2440636,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7043314,
+              "instructions": 11203117,
+              "time_enabled": 2446057,
+              "time_running": 2446057
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68361395,
+            "oracle_ns": 119253309,
+            "prepare_wall_ns": 24058343,
+            "startup_wall_ns": 217329350,
+            "compile_cpu_ns": 18919629,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2617898,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7558769,
+              "instructions": 11203117,
+              "time_enabled": 2623417,
+              "time_running": 2623417
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 68856073,
+            "oracle_ns": 119647988,
+            "prepare_wall_ns": 23605851,
+            "startup_wall_ns": 217735155,
+            "compile_cpu_ns": 18529908,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2501481,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7219833,
+              "instructions": 11203117,
+              "time_enabled": 2505858,
+              "time_running": 2505858
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 69389883,
+            "oracle_ns": 119233628,
+            "prepare_wall_ns": 23928364,
+            "startup_wall_ns": 218250027,
+            "compile_cpu_ns": 18775103,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2563329,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 7404897,
+              "instructions": 11203116,
+              "time_enabled": 2567950,
+              "time_running": 2567950
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "strategy": "vector",
+            "allocator": "fread_huge",
+            "input_load_ns": 69186564,
+            "oracle_ns": 119886369,
+            "prepare_wall_ns": 24006956,
+            "startup_wall_ns": 218369536,
+            "compile_cpu_ns": 18885254,
+            "object_bytes": 1880,
+            "object_hash": "7d101d61f096ee40",
+            "cpu": "icelake-server",
+            "triple": "x86_64-pc-linux-gnu",
+            "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ]
+          },
+          "timed": {
+            "elapsed_ns": 2394229,
+            "exact": true,
+            "sums": [
+              [
+                1231410782283,
+                114160
+              ]
+            ],
+            "means": [
+              []
+            ],
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 6897762,
+              "instructions": 11203117,
+              "time_enabled": 2399376,
+              "time_running": 2399376
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    }
+  ],
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 1,
+    "relmad_limit": 0.1,
+    "order": "alternating paired",
+    "strategies": [
+      "direct",
+      "masked",
+      "packed",
+      "vector"
+    ],
+    "live_lanes": 1,
+    "batch_rows": 2048,
+    "variable": "accumulator strategy",
+    "native": true,
+    "compile_oracle_warmup_timed": false,
+    "perf_scope": "task user execution including batch orchestration and mean finalization"
+  }
+}

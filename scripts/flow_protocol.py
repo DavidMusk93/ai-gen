@@ -6,6 +6,9 @@ import subprocess
 from export_q6 import sha
 from q6_protocol import ROOT, PackageEnergy, identity as q6_identity, quiet
 
+STRATEGIES = ("direct", "masked", "packed", "vector", "vector_base",
+              "vector_pack", "vector_mask8", "vector_unroll", "vector_mul32")
+
 
 def identity(binary, data, core):
     value = q6_identity(binary, data, core)

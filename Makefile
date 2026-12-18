@@ -355,6 +355,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0055-composable-flow-q1.md feedback/0056-packed-vector-accumulator.md \
        feedback/0057-expanded-validation-q1-q6.md feedback/0058-vector-tile-q1-q6.md \
        feedback/0059-present-group-vector.md feedback/0060-flow-allocator.md \
+       feedback/0061-cpu-pipeline-vector.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

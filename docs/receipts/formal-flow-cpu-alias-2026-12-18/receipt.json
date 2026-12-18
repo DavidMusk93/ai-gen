@@ -1,0 +1,208 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-18T06:30:46.764210+00:00",
+  "claim_boundary": "Finite model/config only. Scope properties are author-declared; the archived config selects TLC checks. Source alignment and replay are separate gates.",
+  "scope": {
+    "schema_version": 1,
+    "subject": "Exact fixed-domain grouped integer pipeline with batch tiles and vector row lanes",
+    "claim": "implementation-model",
+    "bounds": {
+      "rows": 7,
+      "batch_rows": 4,
+      "groups": 6,
+      "lanes": 8,
+      "vector_width": 2,
+      "workers": 1
+    },
+    "properties": [
+      "TypeOK",
+      "DirectPrefix",
+      "MaskedPrefix",
+      "DirectComplete",
+      "SameGroups",
+      "PackedPrefix",
+      "PackedComplete",
+      "SamePacked",
+      "VectorPrefix",
+      "VectorComplete",
+      "SameVector"
+    ],
+    "assumptions": [
+      "Immutable unsigned input",
+      "No integer overflow",
+      "One owned accumulator per strategy",
+      "Each batch is one finite transition; row updates preserve input order",
+      "Unused packed lanes remain zero",
+      "Vector lanes reuse the same finite batch and scalar remainder rows"
+    ],
+    "excluded": [
+      "LLVM correctness",
+      "Memory safety",
+      "File parsing",
+      "Performance",
+      "Liveness",
+      "Concurrency",
+      "General expression semantics and floating point finalization",
+      "Sum-width packing, narrow multiply, byte-mask and unroll-factor choices are width/throughput implementations outside the finite row-lane abstraction and are covered by the C oracle and randomized tests"
+    ],
+    "source_files": [
+      "include/aigen_flow.h",
+      "src/aigen_flow_plan.c",
+      "src/aigen_flow_codegen.c",
+      "tests/test_flow_kernel.c"
+    ],
+    "action_mapping": [
+      {
+        "action": "DirectBatch",
+        "source": "src/aigen_flow_plan.c:aigen_flow_run + src/aigen_flow_codegen.c:aggregate FLOW_DIRECT",
+        "alignment": "one model transition projects a complete scheduled batch; row updates retain source order"
+      },
+      {
+        "action": "MaskedBatch",
+        "source": "src/aigen_flow_codegen.c:aggregate FLOW_MASKED",
+        "alignment": "per-group PHIs receive selected atoms and preserve exact grouped prefixes"
+      },
+      {
+        "action": "PackedBatch",
+        "source": "src/aigen_flow_codegen.c:aggregate FLOW_PACKED + splat_bool",
+        "alignment": "chunked vector insert, masked select, load/add/store preserve exact lanes and unused lanes stay zero; test mutates actual LLVM packed.lane index"
+      },
+      {
+        "action": "VectorBatch",
+        "source": "src/aigen_flow_codegen.c:aggregate_vector + collect_groups + vector_reduce + masked-add select",
+        "alignment": "each 2048-row batch is a cache tile; collect_groups scans immutable admitted group columns during prepare and omits groups with zero raw rows; full 8-row vectors accumulate present-group sum lanes in registers via jitkit_ir_masked_add frozen-passthru select that O3 lowers to merge-masked vpaddq; dynamic sum packing and narrow multiply preserve the same exact per-row atom semantics; horizontal reduction adds exact lane sums; scalar remainder loop handles partial vectors; test mutates named vector.active and replays tails at2049/4097 and absent groups at length5"
+      },
+      {
+        "action": "SkipPresentGroup",
+        "source": "docs/models/group-pipeline/GroupPipeline.tla:VecStep SkipPresentGroup",
+        "alignment": "mutation skips group0 even though raw rows exist; VectorPrefix fails, proving only raw-absent groups may be omitted"
+      },
+      {
+        "action": "DirectGroup",
+        "source": "src/aigen_flow_codegen.c:group_index",
+        "alignment": "mixed radix matches fixed returnflag/status domains; test mutates named group.stride operand"
+      },
+      {
+        "action": "DropTail",
+        "source": "tests/test_flow_kernel.c:main",
+        "alignment": "truncate selected last row at production lengths2049/4097; observed count differs by one"
+      },
+      {
+        "action": "AliasStride",
+        "source": "tests/test_flow_kernel.c:alias_replay",
+        "alignment": "mutate actual LLVM group.stride2->1 before jitkit_add_module; exact output differs"
+      },
+      {
+        "action": "DropMask",
+        "source": "tests/test_flow_kernel.c:main",
+        "alignment": "model accumulates ineligible row; admission/oracle tests keep predicate-masked additions exact"
+      },
+      {
+        "action": "MisplaceLane",
+        "source": "tests/test_flow_kernel.c:lane_replay",
+        "alignment": "mutate actual LLVM packed.lane index0->1 before jitkit_add_module; exact output differs"
+      },
+      {
+        "action": "DropVectorTail",
+        "source": "tests/test_flow_kernel.c:main",
+        "alignment": "truncating production rows2049/4097 removes the scalar remainder row from selected group count"
+      },
+      {
+        "action": "DropVectorMask",
+        "source": "tests/test_flow_kernel.c:vector_replay",
+        "alignment": "mutate actual LLVM vector.active mask to false before jitkit_add_module; exact output differs"
+      },
+      {
+        "action": "MisplaceVectorLane",
+        "source": "src/aigen_flow_codegen.c:aggregate_vector lane accumulation + tests/test_flow_kernel.c:randomized_plans",
+        "alignment": "vector row lanes are independent accumulators; randomized full-matrix checks compare every group/sum/lane aggregate with the scalar oracle"
+      }
+    ],
+    "mutations": [
+      "DropTail loses selected rows",
+      "AliasStride replaces group radix 2 with 1",
+      "DropMask accumulates ineligible row 6",
+      "MisplaceLane swaps price and count lanes",
+      "DropVectorTail loses scalar remainder rows",
+      "DropVectorMask accumulates an ineligible row in vector lanes",
+      "MisplaceVectorLane swaps vector row lanes",
+      "SkipPresentGroup omits group0 even though raw rows exist and violates VectorPrefix"
+    ]
+  },
+  "repo": "<repository>",
+  "git": {
+    "head": "fc5bb1ae331ba41157c97abb3d5fe3fe645a9d18",
+    "dirty_status": "M Makefile\n M README.md\n M docs/flow-pipeline.md\n M docs/models/group-pipeline/scope.json\n M feedback/README.md\n M include/aigen_flow.h\n M scripts/bench_flow.py\n M scripts/bench_flow_alloc.py\n M scripts/compare_flow.py\n M scripts/flow_protocol.py\n M src/aigen_flow_bench.c\n M src/aigen_flow_codegen.c\n M tests/test_flow_kernel.c\n?? docs/receipts/flow-cpu-2026-12-18/\n?? feedback/0061-cpu-pipeline-vector.md"
+  },
+  "source_sha256": {
+    "include/aigen_flow.h": "3dda4a432f27791620e7e943ac5ee0eb1d54f528c0501398d9638472655952d5",
+    "src/aigen_flow_plan.c": "f81cfd6d82ddef43ca7d6959652a2c42f48b9860279c14e5eff1ee6fc514f0cb",
+    "src/aigen_flow_codegen.c": "1f95cf13ca5ab90dc2e54ca2da080814428377d59d3642faff6663ca050ce6f0",
+    "tests/test_flow_kernel.c": "a3b4ab6b500fda6dfe186642923492e36ddba70f1286693e28b3c1000fad1833"
+  },
+  "inputs_sha256": {
+    "GroupPipeline.tla": "5845dd6da791f281a3758a66b834ec4aa0e3a93b4283cc21ec25dc7de45e2973",
+    "GroupPipeline-alias.cfg": "9f4b0795ec3c1b442e5259c2d37310bba0acb76789400e2435188f32ae1717ba",
+    "scope.json": "3db777d49a3d0b9df6d3f84c40b5d4e6a73a0b0e966f7363cc4d01146629c035"
+  },
+  "tools": {
+    "tlc_release": "1.7.4",
+    "tlc_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "python": "3.14.3 (main, Mar 24 2026, 22:50:36) [Clang 22.1.1 ]",
+    "python_runtime": "<python-install>/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14",
+    "java": "openjdk version \"17.0.6\" 2023-01-17\nOpenJDK Runtime Environment (ByteOpenJDK) (build 17.0.6+10)\nOpenJDK 64-Bit Server VM (ByteOpenJDK) (build 17.0.6+10, mixed mode, sharing)",
+    "graphviz": "dot - graphviz version 2.40.1 (20161225.0304)",
+    "runner_sha256": "caef8da475a02b1f964765fa510a678157410a30f039b84a9c099bb77d104e29",
+    "graph_converter_sha256": "31cb5b65bc4ed525218252cb2618f478cc45d17240fef51d9b7446441895ca03",
+    "graph_parser_sha256": "fb28f7df3f31f71bbb29467fbd195e25c68f2b15c88f7efa2ca6c61c5e88de59",
+    "pygraphviz": "2.0.4",
+    "graphviz_binding_sha256": "6e2960a04a405ee1d70982f82019d0e466eb5d093f21cdba72e703740fc1a346"
+  },
+  "command": [
+    "java",
+    "-Xmx1g",
+    "-XX:+UseParallelGC",
+    "-Djava.io.tmpdir=<formal-evidence>/alias",
+    "-cp",
+    "<tool-cache>/tlc/1.7.4/tla2tools.jar",
+    "tlc2.TLC",
+    "-tool",
+    "-workers",
+    "1",
+    "-seed",
+    "1",
+    "-fp",
+    "0",
+    "-metadir",
+    "<formal-evidence>/alias/states",
+    "-dump",
+    "dot,actionlabels",
+    "<formal-evidence>/alias/states.dot",
+    "-config",
+    "<formal-evidence>/alias/input/GroupPipeline-alias.cfg",
+    "<formal-evidence>/alias/input/GroupPipeline.tla"
+  ],
+  "result": {
+    "status": "counterexample",
+    "returncode": 12,
+    "timed_out": false,
+    "message_frames_complete": true,
+    "errors": [
+      "Invariant DirectPrefix is violated.",
+      "The behavior up to this point is:"
+    ],
+    "violated_invariant": "Invariant DirectPrefix is violated.",
+    "states_generated": 2,
+    "distinct_states": 2,
+    "states_left": 0,
+    "trace_states": 2
+  },
+  "graph": {
+    "nodes": 2,
+    "edges": 1,
+    "complete": false,
+    "text_and_mermaid": true,
+    "note": "Above 500 states only the full DOT and JSON are emitted. No projection."
+  },
+  "finished_at": "2026-12-18T06:30:47.811819+00:00"
+}
