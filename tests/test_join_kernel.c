@@ -184,6 +184,9 @@ static aigen_join_plan plan_for(uint32_t capacity, uint32_t partitions) {
   return plan;
 }
 
+static int g_sorted_merge_gate = 0;
+static int g_granule_gate = 0;
+
 /* One variant: compile, run every partition, merge the slices, compare with the
  * reference. Returns 0 when the kernel agrees with the reference. */
 static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
@@ -195,14 +198,21 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   aigen_dataset probe;
   aigen_join_plan plan = plan_for(capacity / partitions, partitions);
   plan.batch = batch;
+  plan.sorted_merge = g_sorted_merge_gate;
+  plan.granule_filter = g_granule_gate;
   if (getenv("AIGEN_GATE_BLOCK_PREDICATE") != NULL && batch <= 1)
     plan.block_predicate = 1;
   if (getenv("AIGEN_GATE_HOIST_POINTERS") != NULL)
     plan.hoist_pointers = 1;
-  const int use_filter = getenv("AIGEN_GATE_BLOCKED_BLOOM") != NULL;
+  const int use_bitmap = getenv("AIGEN_GATE_BITMAP_FILTER") != NULL;
+  const int use_filter =
+      getenv("AIGEN_GATE_BLOCKED_BLOOM") != NULL || use_bitmap;
   if (use_filter) {
     plan.runtime_filter = 1;
-    plan.blocked_bloom = 1;
+    if (use_bitmap)
+      plan.bitmap_filter = 1;
+    else
+      plan.blocked_bloom = 1;
     plan.bloom_bits = 1u << 15;
   }
   aigen_join_layout layout;
@@ -247,6 +257,7 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
     oracle_plan.partition_count = 1;
     oracle_plan.runtime_filter = 0;
     oracle_plan.blocked_bloom = 0;
+    oracle_plan.bitmap_filter = 0;
     oracle_plan.bloom_bits = 0;
     reference = calloc(capacity, sizeof *reference);
     if (reference == NULL)
@@ -1221,6 +1232,82 @@ int main(void) {
   CHECK(build_tables("build/test_join_kernel_build.aigen",
                      "build/test_join_kernel_probe.aigen"),
         "synthetic tables written");
+
+  /* Sorted merge admission: the synthetic tables are ordered on the join key, so
+   * a dense merge must agree with the hash reference. Partitions are refused by
+   * validation, which the gate asserts separately. */
+  if (getenv("AIGEN_GATE_SORTED_MERGE") != NULL) {
+    aigen_join_plan bad = plan_for(4096, 1);
+    aigen_dataset build_ds;
+    aigen_dataset probe_ds;
+    aigen_join_layout layout;
+    aigen_join_plan bad_partitioned = plan_for(4096, 2);
+    bad.sorted_merge = 1;
+    bad_partitioned.sorted_merge = 1;
+    CHECK(aigen_dataset_open("build/test_join_kernel_build.aigen", &build_ds,
+                             err, sizeof err) == AIGEN_OK,
+          "sorted merge build dataset opens");
+    CHECK(aigen_dataset_open("build/test_join_kernel_probe.aigen", &probe_ds,
+                             err, sizeof err) == AIGEN_OK,
+          "sorted merge probe dataset opens");
+    CHECK(aigen_join_validate(&bad, &build_ds, &probe_ds, &layout, err,
+                              sizeof err) == AIGEN_OK,
+          "sorted merge plan admits ordered inputs");
+    CHECK(aigen_join_validate(&bad_partitioned, &build_ds, &probe_ds, &layout,
+                              err, sizeof err) != AIGEN_OK,
+          "sorted merge rejects partitioned plans");
+    aigen_dataset_close(&build_ds);
+    aigen_dataset_close(&probe_ds);
+    g_sorted_merge_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_sorted_merge_gate = 0;
+    remove("build/test_join_kernel_build.aigen");
+    remove("build/test_join_kernel_probe.aigen");
+    if (!exact) {
+      printf("FAIL sorted_merge: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge: %d groups exact\n", groups);
+    printf("{\"status\":\"passed\",\"cases\":1}\n");
+    return 0;
+  }
+  if (getenv("AIGEN_GATE_GRANULE") != NULL) {
+    aigen_join_plan granule_plan = plan_for(4096, 1);
+    aigen_dataset build_ds;
+    aigen_dataset probe_ds;
+    aigen_join_layout layout;
+    granule_plan.granule_filter = 1;
+    CHECK(aigen_dataset_open("build/test_join_kernel_build.aigen", &build_ds,
+                             err, sizeof err) == AIGEN_OK,
+          "granule build dataset opens");
+    CHECK(aigen_dataset_open("build/test_join_kernel_probe.aigen", &probe_ds,
+                             err, sizeof err) == AIGEN_OK,
+          "granule probe dataset opens");
+    CHECK(aigen_join_validate(&granule_plan, &build_ds, &probe_ds, &layout, err,
+                              sizeof err) == AIGEN_OK,
+          "granule filter plan admits sorted probe keys");
+    aigen_dataset_close(&build_ds);
+    aigen_dataset_close(&probe_ds);
+    g_granule_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_granule_gate = 0;
+    remove("build/test_join_kernel_build.aigen");
+    remove("build/test_join_kernel_probe.aigen");
+    if (!exact) {
+      printf("FAIL granule: %d groups, kernel differs from reference\n", groups);
+      return 1;
+    }
+    printf("case granule_filter: %d groups exact\n", groups);
+    printf("{\"status\":\"passed\",\"cases\":1}\n");
+    return 0;
+  }
 
   /* Exactness for every partition count the kernel supports. */
   {

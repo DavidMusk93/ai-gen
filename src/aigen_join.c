@@ -65,6 +65,63 @@ static aigen_status walk_expr(const aigen_expr *expr,
   return walk_expr(expr->right, probe, layout, depth + 1, err, errlen);
 }
 
+static double load_scalar(const aigen_dataset *dataset,
+                          const aigen_column *column, uint64_t row);
+static int predicate_holds(const aigen_dataset *dataset,
+                           const aigen_column *column,
+                           const aigen_predicate *predicate, uint64_t row);
+
+/* Sorted merge admission: both key columns must already be ordered and the
+ * passing build rows must fit the caller's dense output table. The scan is
+ * linear and runs only when the plan asks for sorted merge. */
+static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
+                                          const aigen_dataset *build,
+                                          const aigen_dataset *probe,
+                                          const aigen_join_layout *layout,
+                                          char *err, size_t errlen) {
+  const int32_t *build_keys = aigen_column_bytes(build, layout->build_key);
+  const int32_t *probe_keys = aigen_column_bytes(probe, layout->probe_key);
+  uint64_t passing = 0;
+  uint64_t row;
+  size_t predicate_index;
+
+  if (plan->partition_count > 1 || plan->slot_partition_shift != 0 ||
+      plan->no_key_partition || plan->no_probe_partition ||
+      plan->runtime_filter || plan->epoch_slots || plan->buffered_build ||
+      plan->radix_build || plan->build_seq_slots || plan->probe_depth_one ||
+      plan->batch > 1 || plan->block_predicate || plan->low_hash ||
+      plan->build_prefetch_distance > 0 || plan->prefetch_distance > 0 ||
+      plan->prefetch || plan->phases != AIGEN_JOIN_PHASE_BOTH)
+    return fail(err, errlen,
+                "sorted merge requires a plain full-pipeline plan");
+  for (row = 1; row < build->rows; ++row)
+    if (build_keys[row] <= build_keys[row - 1])
+      return fail(err, errlen,
+                  "sorted merge requires strictly increasing build key");
+  for (row = 1; row < probe->rows; ++row)
+    if (probe_keys[row] < probe_keys[row - 1])
+      return fail(err, errlen,
+                  "sorted merge requires non-decreasing probe key");
+  for (row = 0; row < build->rows; ++row) {
+    int keep = 1;
+    if (build_keys[row] == 0)
+      continue;
+    for (predicate_index = 0; predicate_index < layout->build_predicate_count;
+         ++predicate_index)
+      if (!predicate_holds(build, layout->build_predicates[predicate_index],
+                           &plan->build.predicates[predicate_index], row)) {
+        keep = 0;
+        break;
+      }
+    if (keep)
+      passing += 1;
+  }
+  if (passing > plan->table_capacity)
+    return fail(err, errlen,
+                "sorted merge build rows exceed the table capacity");
+  return AIGEN_OK;
+}
+
 uint32_t aigen_join_sums_stride(const aigen_join_plan *plan) {
   if (plan != NULL && plan->compact_sums > 0 &&
       plan->compact_sums <= AIGEN_JOIN_MAX_AGGS)
@@ -96,9 +153,15 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
        plan->bloom_bits < (plan->blocked_bloom ? 64u : 8u)))
     return fail(err, errlen,
                 "runtime filter bloom bits must be a power of two and fit the mode");
+  if (plan->bitmap_filter && (!plan->runtime_filter || plan->bloom_bits == 0 ||
+                              plan->blocked_bloom))
+    return fail(err, errlen,
+                "bitmap filter needs runtime_filter, bloom_bits and no blocked bloom");
   if (plan->block_predicate && plan->batch > 1)
     return fail(err, errlen,
                 "block predicate requires the scalar probe batch");
+  if (plan->sorted_merge && plan->compact_sums > AIGEN_JOIN_MAX_AGGS)
+    return fail(err, errlen, "compact sums exceeds the aggregate bound");
   if (plan->aggregate_count == 0 ||
       plan->aggregate_count > AIGEN_JOIN_MAX_AGGS)
     return fail(err, errlen, "join needs 1..4 aggregates");
@@ -121,7 +184,36 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
     return AIGEN_INVALID;
   if (layout->probe_key->type != AIGEN_TYPE_I32)
     return fail(err, errlen, "probe join key must be an i32 column");
-
+  {
+    const int32_t *build_key_values =
+        aigen_column_bytes(build, layout->build_key);
+    int64_t minimum = INT32_MAX;
+    int64_t maximum = INT32_MIN;
+    uint64_t row;
+    for (row = 0; row < build->rows; ++row) {
+      const int64_t value = build_key_values[row];
+      if (value < minimum)
+        minimum = value;
+      if (value > maximum)
+        maximum = value;
+    }
+    if (build->rows == 0) {
+      minimum = 0;
+      maximum = -1;
+    }
+    layout->build_key_min = minimum;
+    layout->build_key_max = maximum;
+    {
+      const uint64_t range =
+          maximum >= minimum ? (uint64_t)(maximum - minimum) + 1u : 0u;
+      layout->bitmap_filter_admissible =
+          maximum >= minimum &&
+          range <= (uint64_t)plan->bloom_bits;
+    }
+  }
+  if (plan->bitmap_filter && !layout->bitmap_filter_admissible)
+    return fail(err, errlen,
+                "bitmap filter key range exceeds bloom_bits");
   for (index = 0; index < plan->build.predicate_count; ++index) {
     const aigen_column *column =
         column_of(build, plan->build.predicates[index].column, err, errlen);
@@ -133,6 +225,46 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
       return fail(err, errlen,
                   "build predicate threshold does not fit in i32");
     layout->build_predicates[layout->build_predicate_count++] = column;
+  }
+  if (plan->granule_filter) {
+    const int32_t *probe_key_values =
+        aigen_column_bytes(probe, layout->probe_key);
+    const int32_t *build_key_values =
+        aigen_column_bytes(build, layout->build_key);
+    int64_t minimum = INT32_MAX;
+    int64_t maximum = INT32_MIN;
+    int has_keys = 0;
+    uint64_t row;
+    if (plan->sorted_merge || plan->batch > 1 || plan->block_predicate)
+      return fail(err, errlen,
+                  "granule filter requires the scalar hash probe path");
+    for (row = 1; row < probe->rows; ++row)
+      if (probe_key_values[row] < probe_key_values[row - 1])
+        return fail(err, errlen,
+                    "granule filter requires non-decreasing probe key");
+    for (row = 0; row < build->rows; ++row) {
+      int keep = 1;
+      size_t predicate_index;
+      if (build_key_values[row] == 0)
+        continue;
+      for (predicate_index = 0; predicate_index < layout->build_predicate_count;
+           ++predicate_index)
+        if (!predicate_holds(build, layout->build_predicates[predicate_index],
+                             &plan->build.predicates[predicate_index], row)) {
+          keep = 0;
+          break;
+        }
+      if (!keep)
+        continue;
+      if (!has_keys || build_key_values[row] < minimum)
+        minimum = build_key_values[row];
+      if (!has_keys || build_key_values[row] > maximum)
+        maximum = build_key_values[row];
+      has_keys = 1;
+    }
+    layout->granule_key_min = minimum;
+    layout->granule_key_max = maximum;
+    layout->granule_has_keys = has_keys;
   }
   for (index = 0; index < plan->probe.predicate_count; ++index) {
     const aigen_column *column =
@@ -165,6 +297,8 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
     if (walk_expr(aggregate->value, probe, layout, 0, err, errlen) != AIGEN_OK)
       return AIGEN_INVALID;
   }
+  if (plan->sorted_merge)
+    return validate_sorted_merge(plan, build, probe, layout, err, errlen);
   return AIGEN_OK;
 }
 
@@ -317,7 +451,12 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
         const uint32_t bits = plan->bloom_bits;
         const uint32_t h1 = (key * 2654435761u) & (bits - 1);
         const uint32_t h2 = ((key * 2246822519u) >> 7) & (bits - 1);
-        if (plan->blocked_bloom) {
+        if (plan->bitmap_filter) {
+          const int64_t offset = (int64_t)(int32_t)key - layout.build_key_min;
+          if (offset >= 0 && offset < (int64_t)bits)
+            ((uint64_t *)bloom)[(uint64_t)offset >> 6] |=
+                UINT64_C(1) << ((uint64_t)offset & 63);
+        } else if (plan->blocked_bloom) {
           const uint32_t word = (h1 >> 6) & (bits / 64u - 1u);
           const uint64_t mask = (UINT64_C(1) << (h1 & 63)) |
                                 (UINT64_C(1) << (h2 & 63));
@@ -365,7 +504,13 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
       const uint32_t h1 = (key * 2654435761u) & (bits - 1);
       const uint32_t h2 = ((key * 2246822519u) >> 7) & (bits - 1);
       int hit;
-      if (plan->blocked_bloom) {
+      if (plan->bitmap_filter) {
+        const int64_t offset = (int64_t)(int32_t)key - layout.build_key_min;
+        hit = offset >= 0 && offset < (int64_t)bits &&
+              ((((uint64_t *)bloom)[(uint64_t)offset >> 6] >>
+                ((uint64_t)offset & 63)) &
+               1u);
+      } else if (plan->blocked_bloom) {
         const uint32_t word = (h1 >> 6) & (bits / 64u - 1u);
         const uint64_t value = ((uint64_t *)bloom)[word];
         const uint64_t mask = (UINT64_C(1) << (h1 & 63)) |

@@ -1,0 +1,199 @@
+{
+  "note": "q3 uses measured SF1 cardinalities; q5/q10 use illustrative TPC-H SF1 stats and are planning estimates, not execution receipts.",
+  "queries": {
+    "q10_estimate": {
+      "cardinality": 1825.5696030000004,
+      "cost": 221261.765003,
+      "cost_model": {
+        "hash_build": 2.0,
+        "hash_probe": 1.0,
+        "merge_output": 0.2,
+        "merge_row": 0.4,
+        "units": "normalized row-cost units calibrated on Q3 SF1 measurements"
+      },
+      "plan": {
+        "algorithm": "hash",
+        "cardinality": 1825.5696030000004,
+        "edge": "customer.c_nationkey=nation.n_nationkey",
+        "left": {
+          "cardinality": 25.0,
+          "op": "scan",
+          "rows": 25,
+          "selectivity": 1.0,
+          "table": "nation"
+        },
+        "op": "join",
+        "right": {
+          "algorithm": "hash",
+          "cardinality": 1825.5696030000004,
+          "edge": "customer.c_custkey=orders.o_custkey",
+          "left": {
+            "cardinality": 30000.0,
+            "op": "scan",
+            "rows": 150000,
+            "selectivity": 0.2,
+            "table": "customer"
+          },
+          "op": "join",
+          "right": {
+            "algorithm": "hash",
+            "cardinality": 4680.947700000001,
+            "edge": "orders.o_orderkey=lineitem.l_orderkey",
+            "left": {
+              "cardinality": 120024.3,
+              "op": "scan",
+              "rows": 6001215,
+              "selectivity": 0.02,
+              "table": "lineitem"
+            },
+            "op": "join",
+            "right": {
+              "cardinality": 30000.0,
+              "op": "scan",
+              "rows": 1500000,
+              "selectivity": 0.02,
+              "table": "orders"
+            },
+            "selectivity": 1.3e-06
+          },
+          "selectivity": 1.3e-05
+        },
+        "selectivity": 0.04
+      },
+      "schema": 1,
+      "signature": "hash(scan:nation,hash(scan:customer,hash(scan:lineitem,scan:orders)))",
+      "tables": [
+        "customer",
+        "lineitem",
+        "nation",
+        "orders"
+      ],
+      "tool": "join_order"
+    },
+    "q3": {
+      "cardinality": 151291.0221981568,
+      "cost": 1577308.7860396316,
+      "cost_model": {
+        "hash_build": 2.0,
+        "hash_probe": 1.0,
+        "merge_output": 0.2,
+        "merge_row": 0.4,
+        "units": "normalized row-cost units calibrated on Q3 SF1 measurements"
+      },
+      "plan": {
+        "algorithm": "sorted_merge",
+        "cardinality": 151291.0221981568,
+        "edge": "orders.o_orderkey=lineitem.l_orderkey",
+        "left": {
+          "cardinality": 3094226.454,
+          "op": "scan",
+          "rows": 6001215,
+          "selectivity": 0.5156,
+          "table": "lineitem"
+        },
+        "op": "join",
+        "right": {
+          "cardinality": 773399.9999999999,
+          "op": "scan",
+          "rows": 1500000,
+          "selectivity": 0.5156,
+          "table": "orders"
+        },
+        "selectivity": 6.322034982838647e-08
+      },
+      "schema": 1,
+      "signature": "sorted_merge(scan:lineitem,scan:orders)",
+      "tables": [
+        "lineitem",
+        "orders"
+      ],
+      "tool": "join_order"
+    },
+    "q5_estimate": {
+      "cardinality": 2281.96200375,
+      "cost": 3444124.72925,
+      "cost_model": {
+        "hash_build": 2.0,
+        "hash_probe": 1.0,
+        "merge_output": 0.2,
+        "merge_row": 0.4,
+        "units": "normalized row-cost units calibrated on Q3 SF1 measurements"
+      },
+      "plan": {
+        "algorithm": "hash",
+        "cardinality": 2281.96200375,
+        "edge": "customer.c_custkey=orders.o_custkey",
+        "left": {
+          "cardinality": 30000.0,
+          "op": "scan",
+          "rows": 150000,
+          "selectivity": 0.2,
+          "table": "customer"
+        },
+        "op": "join",
+        "right": {
+          "algorithm": "hash",
+          "cardinality": 5851.184625,
+          "edge": "orders.o_orderkey=lineitem.l_orderkey",
+          "left": {
+            "cardinality": 375000.0,
+            "op": "scan",
+            "rows": 1500000,
+            "selectivity": 0.25,
+            "table": "orders"
+          },
+          "op": "join",
+          "right": {
+            "algorithm": "hash",
+            "cardinality": 12002.43,
+            "edge": "supplier.s_suppkey=lineitem.l_suppkey",
+            "left": {
+              "cardinality": 3000607.5,
+              "op": "scan",
+              "rows": 6001215,
+              "selectivity": 0.5,
+              "table": "lineitem"
+            },
+            "op": "join",
+            "right": {
+              "algorithm": "hash",
+              "cardinality": 400.0,
+              "edge": "supplier.s_nationkey=nation.n_nationkey",
+              "left": {
+                "cardinality": 5.0,
+                "op": "scan",
+                "rows": 25,
+                "selectivity": 0.2,
+                "table": "nation"
+              },
+              "op": "join",
+              "right": {
+                "cardinality": 2000.0,
+                "op": "scan",
+                "rows": 10000,
+                "selectivity": 0.2,
+                "table": "supplier"
+              },
+              "selectivity": 0.04
+            },
+            "selectivity": 1e-05
+          },
+          "selectivity": 1.3e-06
+        },
+        "selectivity": 1.3e-05
+      },
+      "schema": 1,
+      "signature": "hash(scan:customer,hash(scan:orders,hash(scan:lineitem,hash(scan:nation,scan:supplier))))",
+      "tables": [
+        "customer",
+        "lineitem",
+        "nation",
+        "orders",
+        "supplier"
+      ],
+      "tool": "join_order"
+    }
+  },
+  "schema": 1,
+  "tool": "join_order_model_examples"
+}

@@ -646,6 +646,68 @@ static LLVMValueRef emit_bloom_maybe(JoinGen *g, LLVMValueRef key) {
   return result;
 }
 
+/* Dense-domain bitmap filter: one bit per key in [min,max]. Exact membership
+ * when the admitted range fits bloom_bits; key comparison guards the bit load. */
+static void emit_bitmap_set(JoinGen *g, LLVMValueRef key) {
+  LLVMBuilderRef b = g->builder;
+  const int64_t minimum = g->layout->build_key_min;
+  const int64_t maximum = g->layout->build_key_max;
+  LLVMValueRef bloom = pointer_slot(g, offsetof(aigen_join_io, bloom), 0);
+  LLVMValueRef in_low =
+      LLVMBuildICmp(b, LLVMIntSGE, key, c_i64(g, minimum), "");
+  LLVMValueRef in_high =
+      LLVMBuildICmp(b, LLVMIntSLE, key, c_i64(g, maximum), "");
+  LLVMValueRef in_range = LLVMBuildAnd(b, in_low, in_high, "bitmap.range");
+  LLVMBasicBlockRef set = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "bitmap.set");
+  LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "bitmap.set.done");
+  LLVMBuildCondBr(b, in_range, set, done);
+  LLVMPositionBuilderAtEnd(b, set);
+  {
+    LLVMValueRef offset =
+        LLVMBuildSub(b, key, c_i64(g, minimum), "bitmap.offset");
+    LLVMValueRef word = LLVMBuildLShr(b, offset, c_i64(g, 6), "");
+    LLVMValueRef mask = LLVMBuildShl(
+        b, c_i64(g, 1),
+        LLVMBuildAnd(b, offset, c_i64(g, 63), ""), "");
+    LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+        b, t_i64(g), typed(g, bloom, t_i64(g)), &word, 1, "");
+    LLVMValueRef current = LLVMBuildLoad2(b, t_i64(g), pointer, "");
+    LLVMSetAlignment(current, 8);
+    LLVMSetAlignment(
+        LLVMBuildStore(b, LLVMBuildOr(b, current, mask, ""), pointer), 8);
+  }
+  LLVMBuildBr(b, done);
+  LLVMPositionBuilderAtEnd(b, done);
+}
+
+static LLVMValueRef emit_bitmap_maybe(JoinGen *g, LLVMValueRef key) {
+  LLVMBuilderRef b = g->builder;
+  const int64_t minimum = g->layout->build_key_min;
+  const int64_t maximum = g->layout->build_key_max;
+  LLVMValueRef bloom = pointer_slot(g, offsetof(aigen_join_io, bloom), 0);
+  LLVMValueRef in_low =
+      LLVMBuildICmp(b, LLVMIntSGE, key, c_i64(g, minimum), "");
+  LLVMValueRef in_high =
+      LLVMBuildICmp(b, LLVMIntSLE, key, c_i64(g, maximum), "");
+  LLVMValueRef in_range = LLVMBuildAnd(b, in_low, in_high, "bitmap.range");
+  LLVMValueRef offset = LLVMBuildSub(b, key, c_i64(g, minimum), "");
+  LLVMValueRef safe_offset =
+      LLVMBuildSelect(b, in_range, offset, c_i64(g, 0), "");
+  LLVMValueRef word = LLVMBuildLShr(b, safe_offset, c_i64(g, 6), "");
+  LLVMValueRef mask = LLVMBuildShl(
+      b, c_i64(g, 1),
+      LLVMBuildAnd(b, safe_offset, c_i64(g, 63), ""), "");
+  LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+      b, t_i64(g), typed(g, bloom, t_i64(g)), &word, 1, "");
+  LLVMValueRef value = LLVMBuildLoad2(b, t_i64(g), pointer, "");
+  LLVMSetAlignment(value, 8);
+  LLVMValueRef bit = LLVMBuildICmp(
+      b, LLVMIntNE, LLVMBuildAnd(b, value, mask, ""), c_i64(g, 0), "");
+  return LLVMBuildAnd(b, in_range, bit, "bitmap.maybe");
+}
+
 /* keys[slot] = key (the table stores the i32 key, zero means empty). */
 static void emit_store_key(JoinGen *g, LLVMValueRef slot, LLVMValueRef key) {
   LLVMValueRef keys = pointer_slot(g, offsetof(aigen_join_io, keys), 0);
@@ -837,6 +899,319 @@ static int emit_buffered_build(JoinGen *g, LLVMValueRef rows,
   return 1;
 }
 
+/* Sorted merge join: both inputs are ordered on the join key, so one pass over
+ * build and probe emits dense groups in ascending key order with no hash table.
+ * The reference emits a group for every passing build row even when no probe row
+ * matches, so this path preserves that semantics with count zero. */
+static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
+                             LLVMValueRef build_rows, LLVMValueRef probe_rows) {
+  LLVMBuilderRef b = g->builder;
+  LLVMBasicBlockRef skipped = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.skipped");
+  LLVMBasicBlockRef start = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.start");
+  LLVMBasicBlockRef build_loop = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.build.loop");
+  LLVMBasicBlockRef build_body = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.build.body");
+  LLVMBasicBlockRef build_key = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.build.key");
+  LLVMBasicBlockRef build_nonzero = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.build.nonzero");
+  LLVMBasicBlockRef build_next = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.build.next");
+  LLVMBasicBlockRef probe_skip = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.skip");
+  LLVMBasicBlockRef probe_skip_check = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.skip.check");
+  LLVMBasicBlockRef probe_skip_step = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.skip.step");
+  LLVMBasicBlockRef init = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.init");
+  LLVMBasicBlockRef match_loop = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.match.loop");
+  LLVMBasicBlockRef match_check = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.match.check");
+  LLVMBasicBlockRef match_pred = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.match.pred");
+  LLVMBasicBlockRef match_accum = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.match.accum");
+  LLVMBasicBlockRef match_next = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.match.next");
+  LLVMBasicBlockRef match_done = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.match.done");
+  LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(
+      g->context, g->function, "merge.done");
+  LLVMValueRef pi_slot = LLVMBuildAlloca(b, t_i64(g), "merge.pi.slot");
+  LLVMValueRef out_slot = LLVMBuildAlloca(b, t_i64(g), "merge.out.slot");
+  LLVMValueRef run_build =
+      load_i64_field(g, offsetof(aigen_join_io, run_build));
+  LLVMValueRef run_probe =
+      load_i64_field(g, offsetof(aigen_join_io, run_probe));
+  LLVMValueRef active = LLVMBuildAnd(
+      b, LLVMBuildICmp(b, LLVMIntNE, run_build, zero, ""),
+      LLVMBuildICmp(b, LLVMIntNE, run_probe, zero, ""), "merge.active");
+  LLVMValueRef keys_base = pointer_slot(g, offsetof(aigen_join_io, keys), 0);
+  LLVMValueRef sums_base = pointer_slot(g, offsetof(aigen_join_io, sums), 0);
+  LLVMValueRef carried_base =
+      pointer_slot(g, offsetof(aigen_join_io, carried), 0);
+  LLVMValueRef build_key_base =
+      pointer_slot(g, offsetof(aigen_join_io, build_key), 0);
+  LLVMValueRef probe_key_base =
+      pointer_slot(g, offsetof(aigen_join_io, probe_key), 0);
+  LLVMValueRef stride_value =
+      c_i64(g, (int64_t)aigen_join_sums_stride(g->plan));
+  LLVMValueRef bi = NULL;
+  LLVMValueRef key = NULL;
+  LLVMValueRef p = NULL;
+  LLVMValueRef m = NULL;
+
+  LLVMBuildCondBr(b, active, start, skipped);
+
+  LLVMPositionBuilderAtEnd(b, skipped);
+  LLVMSetAlignment(
+      LLVMBuildStore(b, zero,
+                     typed(g, field(g, offsetof(aigen_join_io, groups_seen)),
+                           t_i64(g))),
+      8);
+  LLVMBuildRetVoid(b);
+
+  LLVMPositionBuilderAtEnd(b, start);
+  LLVMSetAlignment(LLVMBuildStore(b, zero, pi_slot), 8);
+  LLVMSetAlignment(LLVMBuildStore(b, zero, out_slot), 8);
+  LLVMBuildBr(b, build_loop);
+
+  LLVMPositionBuilderAtEnd(b, build_loop);
+  {
+    bi = LLVMBuildPhi(b, t_i64(g), "merge.bi");
+    LLVMValueRef more =
+        LLVMBuildICmp(b, LLVMIntULT, bi, build_rows, "merge.build.more");
+    LLVMBuildCondBr(b, more, build_body, done);
+
+    LLVMPositionBuilderAtEnd(b, build_body);
+    {
+      LLVMValueRef keep = emit_predicates(
+          g, bi, g->plan->build.predicates, g->layout->build_predicates,
+          g->layout->build_predicate_count,
+          offsetof(aigen_join_io, build_predicate_columns));
+      if (keep == NULL)
+        LLVMBuildBr(b, build_key);
+      else
+        LLVMBuildCondBr(b, keep, build_key, build_next);
+    }
+
+    LLVMPositionBuilderAtEnd(b, build_key);
+    {
+      key = LLVMBuildSExt(
+          b, column_value(g, build_key_base, bi, t_i32(g), 4), t_i64(g),
+          "merge.key");
+      LLVMValueRef key_zero = LLVMBuildICmp(b, LLVMIntEQ, key, zero, "");
+      LLVMBuildCondBr(b, key_zero, build_next, build_nonzero);
+
+      LLVMPositionBuilderAtEnd(b, build_nonzero);
+      LLVMValueRef pi_start = LLVMBuildLoad2(b, t_i64(g), pi_slot, "");
+      LLVMSetAlignment(pi_start, 8);
+      LLVMBuildBr(b, probe_skip);
+
+      LLVMPositionBuilderAtEnd(b, probe_skip);
+      {
+        p = LLVMBuildPhi(b, t_i64(g), "merge.p");
+        LLVMValueRef in_probe =
+            LLVMBuildICmp(b, LLVMIntULT, p, probe_rows, "");
+        LLVMBuildCondBr(b, in_probe, probe_skip_check, init);
+
+        LLVMPositionBuilderAtEnd(b, probe_skip_check);
+        {
+          LLVMValueRef probe_key = LLVMBuildSExt(
+              b, column_value(g, probe_key_base, p, t_i32(g), 4), t_i64(g),
+              "merge.probe.key");
+          LLVMValueRef less =
+              LLVMBuildICmp(b, LLVMIntSLT, probe_key, key, "");
+          LLVMBuildCondBr(b, less, probe_skip_step, init);
+        }
+
+        LLVMPositionBuilderAtEnd(b, probe_skip_step);
+        {
+          LLVMValueRef p_next = LLVMBuildAdd(b, p, one, "merge.p.next");
+          LLVMBuildBr(b, probe_skip);
+          LLVMAddIncoming(p, &pi_start, &build_nonzero, 1);
+          LLVMAddIncoming(p, &p_next, &probe_skip_step, 1);
+        }
+      }
+
+      LLVMPositionBuilderAtEnd(b, init);
+      {
+        LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
+        LLVMSetAlignment(out, 8);
+        LLVMValueRef key_pointer = LLVMBuildInBoundsGEP2(
+            b, t_i32(g), typed(g, keys_base, t_i32(g)), &out, 1, "");
+        LLVMSetAlignment(
+            LLVMBuildStore(b, LLVMBuildTrunc(b, key, t_i32(g), ""),
+                           key_pointer),
+            4);
+        {
+          size_t carried_index;
+          for (carried_index = 0; carried_index < AIGEN_JOIN_MAX_CARRIED;
+               ++carried_index) {
+            LLVMValueRef linear = LLVMBuildAdd(
+                b, LLVMBuildMul(b, out, c_i64(g, AIGEN_JOIN_MAX_CARRIED), ""),
+                c_i64(g, (int64_t)carried_index), "");
+            LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+                b, t_i32(g), typed(g, carried_base, t_i32(g)), &linear, 1, "");
+            LLVMSetAlignment(LLVMBuildStore(b, c_i32(g, 0), pointer), 4);
+          }
+          for (carried_index = 0; carried_index < g->layout->carried_count;
+               ++carried_index) {
+            LLVMValueRef value = column_value(
+                g,
+                pointer_slot(g, offsetof(aigen_join_io, carried_columns),
+                             carried_index),
+                bi, t_i32(g), 4);
+            LLVMValueRef linear = LLVMBuildAdd(
+                b, LLVMBuildMul(b, out, c_i64(g, AIGEN_JOIN_MAX_CARRIED), ""),
+                c_i64(g, (int64_t)carried_index), "");
+            LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+                b, t_i32(g), typed(g, carried_base, t_i32(g)), &linear, 1, "");
+            LLVMSetAlignment(LLVMBuildStore(b, value, pointer), 4);
+          }
+        }
+        {
+          size_t aggregate_index;
+          for (aggregate_index = 0; aggregate_index < g->plan->aggregate_count;
+               ++aggregate_index) {
+            LLVMValueRef linear = LLVMBuildAdd(
+                b, LLVMBuildMul(b, out, stride_value, ""),
+                c_i64(g, (int64_t)aggregate_index), "");
+            LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+                b, t_f64(g), typed(g, sums_base, t_f64(g)), &linear, 1, "");
+            LLVMSetAlignment(
+                LLVMBuildStore(b, c_f64(g, 0.0), pointer), 8);
+          }
+        }
+        {
+          LLVMTypeRef type = g->plan->compact_counts ? t_i32(g) : t_i64(g);
+          LLVMValueRef counts = pointer_slot(
+              g,
+              g->plan->compact_counts ? offsetof(aigen_join_io, counts32)
+                                       : offsetof(aigen_join_io, counts),
+              0);
+          LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+              b, type, typed(g, counts, type), &out, 1, "");
+          LLVMSetAlignment(
+              LLVMBuildStore(b, g->plan->compact_counts ? c_i32(g, 0) : zero,
+                             pointer),
+              g->plan->compact_counts ? 4 : 8);
+        }
+        LLVMBuildBr(b, match_loop);
+      }
+
+      LLVMPositionBuilderAtEnd(b, match_loop);
+      {
+        m = LLVMBuildPhi(b, t_i64(g), "merge.m");
+        LLVMValueRef more_probe =
+            LLVMBuildICmp(b, LLVMIntULT, m, probe_rows, "");
+        LLVMBuildCondBr(b, more_probe, match_check, match_done);
+
+        LLVMPositionBuilderAtEnd(b, match_check);
+        {
+          LLVMValueRef probe_key = LLVMBuildSExt(
+              b, column_value(g, probe_key_base, m, t_i32(g), 4), t_i64(g),
+              "merge.match.key");
+          LLVMValueRef same = LLVMBuildICmp(b, LLVMIntEQ, probe_key, key, "");
+          LLVMBuildCondBr(b, same, match_pred, match_done);
+        }
+
+        LLVMPositionBuilderAtEnd(b, match_pred);
+        {
+          LLVMValueRef keep = emit_predicates(
+              g, m, g->plan->probe.predicates, g->layout->probe_predicates,
+              g->layout->probe_predicate_count,
+              offsetof(aigen_join_io, probe_predicate_columns));
+          if (keep == NULL)
+            LLVMBuildBr(b, match_accum);
+          else
+            LLVMBuildCondBr(b, keep, match_accum, match_next);
+        }
+
+        LLVMPositionBuilderAtEnd(b, match_accum);
+        {
+          LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
+          size_t aggregate_index;
+          LLVMSetAlignment(out, 8);
+          for (aggregate_index = 0;
+               aggregate_index < g->plan->aggregate_count; ++aggregate_index) {
+            const aigen_aggregate *aggregate =
+                &g->plan->aggregates[aggregate_index];
+            LLVMValueRef value;
+            LLVMValueRef linear;
+            LLVMValueRef pointer;
+            LLVMValueRef current;
+            if (aggregate->kind == AIGEN_AGG_COUNT)
+              continue;
+            value = emit_expression(g, aggregate->value, m);
+            if (value == NULL)
+              return 0;
+            linear = LLVMBuildAdd(
+                b, LLVMBuildMul(b, out, stride_value, ""),
+                c_i64(g, (int64_t)aggregate_index), "");
+            pointer = LLVMBuildInBoundsGEP2(
+                b, t_f64(g), typed(g, sums_base, t_f64(g)), &linear, 1, "");
+            current = LLVMBuildLoad2(b, t_f64(g), pointer, "");
+            LLVMSetAlignment(current, 8);
+            LLVMSetAlignment(
+                LLVMBuildStore(
+                    b, LLVMBuildFAdd(b, current, value, ""), pointer),
+                8);
+          }
+          increment_count(g, out);
+          LLVMBuildBr(b, match_next);
+        }
+
+        LLVMPositionBuilderAtEnd(b, match_next);
+        {
+          LLVMValueRef m_next = LLVMBuildAdd(b, m, one, "merge.m.next");
+          LLVMBuildBr(b, match_loop);
+          LLVMAddIncoming(m, &p, &init, 1);
+          LLVMAddIncoming(m, &m_next, &match_next, 1);
+        }
+
+        LLVMPositionBuilderAtEnd(b, match_done);
+        {
+          LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
+          LLVMValueRef out_next;
+          LLVMSetAlignment(out, 8);
+          LLVMSetAlignment(LLVMBuildStore(b, m, pi_slot), 8);
+          out_next = LLVMBuildAdd(b, out, one, "merge.out.next");
+          LLVMSetAlignment(LLVMBuildStore(b, out_next, out_slot), 8);
+          LLVMBuildBr(b, build_next);
+        }
+      }
+    }
+
+    LLVMPositionBuilderAtEnd(b, build_next);
+    {
+      LLVMValueRef bi_next = LLVMBuildAdd(b, bi, one, "merge.bi.next");
+      LLVMBuildBr(b, build_loop);
+      LLVMAddIncoming(bi, &zero, &start, 1);
+      LLVMAddIncoming(bi, &bi_next, &build_next, 1);
+    }
+
+    LLVMPositionBuilderAtEnd(b, done);
+    {
+      LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
+      LLVMSetAlignment(out, 8);
+      LLVMSetAlignment(
+          LLVMBuildStore(b, out,
+                         typed(g,
+                               field(g, offsetof(aigen_join_io, groups_seen)),
+                               t_i64(g))),
+          8);
+      LLVMBuildRetVoid(b);
+    }
+  }
+  return 1;
+}
+
 LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
                                        const aigen_join_layout *layout,
                                        LLVMContextRef context,
@@ -859,6 +1234,10 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   LLVMBasicBlockRef probe_empty;
   LLVMBasicBlockRef probe_occupied;
   LLVMBasicBlockRef probe_next;
+  LLVMBasicBlockRef probe_granule = NULL;
+  LLVMBasicBlockRef probe_granule_check = NULL;
+  LLVMBasicBlockRef probe_granule_skip = NULL;
+  LLVMValueRef block_end_slot = NULL;
   LLVMBasicBlockRef count_loop;
   LLVMBasicBlockRef count_body;
   LLVMBasicBlockRef finish;
@@ -906,6 +1285,14 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     LLVMSetAlignment(value, 4);
     capacity_value = LLVMBuildZExt(g.builder, value, t_i64(&g), "");
   }
+  if (plan->sorted_merge) {
+    if (!emit_sorted_merge(&g, zero, one, build_rows_value, probe_rows_value))
+      return NULL;
+    LLVMDisposeBuilder(g.builder);
+    if (error != NULL)
+      *error = NULL;
+    return g.module;
+  }
 
   /* Every block is created and terminated; which phases run is decided at
    * runtime by the io flags, so one module serves both arms of a phase split. */
@@ -922,6 +1309,14 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   probe_body = LLVMAppendBasicBlockInContext(context, g.function, "probe.row");
   probe_key = LLVMAppendBasicBlockInContext(context, g.function, "probe.key");
   probe_next = LLVMAppendBasicBlockInContext(context, g.function, "probe.next");
+  if (plan->granule_filter) {
+    probe_granule = LLVMAppendBasicBlockInContext(context, g.function,
+                                                  "probe.granule");
+    probe_granule_check = LLVMAppendBasicBlockInContext(context, g.function,
+                                                        "probe.granule.check");
+    probe_granule_skip = LLVMAppendBasicBlockInContext(context, g.function,
+                                                       "probe.granule.skip");
+  }
   count_loop = LLVMAppendBasicBlockInContext(context, g.function, "count.rows");
   count_body = LLVMAppendBasicBlockInContext(context, g.function, "count.row");
   finish = LLVMAppendBasicBlockInContext(context, g.function, "finish");
@@ -1038,9 +1433,16 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
             typed(&g, field(&g, offsetof(aigen_join_io, partition_index)),
                   t_i64(&g)),
             "partition");
+        /* Bucket ownership: the slot's top bucket bits pick the owner. When the
+         * bucket count equals the worker count this is the plain slot-range
+         * guard; with 256 two-level buckets each worker owns interleaved buckets
+         * (bucket & (workers-1)), so builders still never share a bucket. */
         LLVMValueRef owner = LLVMBuildLShr(
             g.builder, emit_slot_for(&g, key),
             c_i64(&g, (int64_t)plan->slot_partition_shift), "slot.owner");
+        owner = LLVMBuildAnd(
+            g.builder, owner, c_i64(&g, (int64_t)(plan->partition_count - 1)),
+            "slot.bucket.owner");
         LLVMValueRef mine =
             LLVMBuildICmp(g.builder, LLVMIntEQ, owner, index, "build.mine");
         LLVMBasicBlockRef proceed =
@@ -1072,8 +1474,12 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
       LLVMPositionBuilderAtEnd(g.builder, build_empty);
       emit_claim_slot(&g, slot);
       emit_store_key(&g, slot, key);
-      if (plan->runtime_filter && plan->bloom_bits != 0)
-        emit_bloom_set(&g, key);
+      if (plan->runtime_filter && plan->bloom_bits != 0) {
+        if (plan->bitmap_filter)
+          emit_bitmap_set(&g, key);
+        else
+          emit_bloom_set(&g, key);
+      }
       {
         size_t carried_index;
         for (carried_index = 0; carried_index < layout->carried_count;
@@ -1132,6 +1538,10 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     window_low = LLVMBuildSelect(g.builder, bounded, begin, zero, "window.low");
     window_high =
         LLVMBuildSelect(g.builder, bounded, end, probe_rows_value, "window.high");
+    if (plan->granule_filter) {
+      block_end_slot = LLVMBuildAlloca(g.builder, t_i64(&g), "granule.end.slot");
+      LLVMSetAlignment(LLVMBuildStore(g.builder, zero, block_end_slot), 8);
+    }
     LLVMBuildBr(g.builder, probe_rows);
   }
 
@@ -1266,7 +1676,9 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         }
       }
       if (plan->runtime_filter && plan->bloom_bits != 0) {
-        LLVMValueRef maybe = emit_bloom_maybe(&g, key);
+        LLVMValueRef maybe = plan->bitmap_filter
+                                ? emit_bitmap_maybe(&g, key)
+                                : emit_bloom_maybe(&g, key);
         if (maybe == NULL)
           return NULL;
         LLVMBasicBlockRef chain =
@@ -1507,7 +1919,56 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         LLVMBuildICmp(g.builder, LLVMIntNE, run_probe, zero, ""),
         LLVMBuildICmp(g.builder, LLVMIntULT, probe_index, window_high, ""),
         "probe.more");
-    LLVMBuildCondBr(g.builder, more, probe_body, count_loop);
+    LLVMBuildCondBr(g.builder, more,
+                    plan->granule_filter ? probe_granule : probe_body,
+                    count_loop);
+  }
+
+  if (plan->granule_filter) {
+    LLVMPositionBuilderAtEnd(g.builder, probe_granule);
+    {
+      LLVMValueRef block_end =
+          LLVMBuildLoad2(g.builder, t_i64(&g), block_end_slot, "");
+      LLVMSetAlignment(block_end, 8);
+      LLVMValueRef within =
+          LLVMBuildICmp(g.builder, LLVMIntULT, probe_index, block_end, "");
+      LLVMBuildCondBr(g.builder, within, probe_body, probe_granule_check);
+    }
+    LLVMPositionBuilderAtEnd(g.builder, probe_granule_check);
+    {
+      LLVMValueRef raw_end = LLVMBuildAdd(g.builder, probe_index,
+                                          c_i64(&g, 256), "granule.raw.end");
+      LLVMValueRef capped = LLVMBuildSelect(
+          g.builder,
+          LLVMBuildICmp(g.builder, LLVMIntULT, raw_end, window_high, ""),
+          raw_end, window_high, "granule.end");
+      LLVMValueRef last_row = LLVMBuildSub(g.builder, capped, one, "");
+      LLVMValueRef probe_keys_base =
+          pointer_slot(&g, offsetof(aigen_join_io, probe_key), 0);
+      LLVMValueRef first_key = LLVMBuildSExt(
+          g.builder,
+          column_value(&g, probe_keys_base, probe_index, t_i32(&g), 4),
+          t_i64(&g), "");
+      LLVMValueRef last_key = LLVMBuildSExt(
+          g.builder,
+          column_value(&g, probe_keys_base, last_row, t_i32(&g), 4),
+          t_i64(&g), "");
+      LLVMValueRef below =
+          LLVMBuildICmp(g.builder, LLVMIntSLT, last_key,
+                        c_i64(&g, layout->granule_key_min), "");
+      LLVMValueRef above =
+          LLVMBuildICmp(g.builder, LLVMIntSGT, first_key,
+                        c_i64(&g, layout->granule_key_max), "");
+      LLVMValueRef skip =
+          layout->granule_has_keys
+              ? LLVMBuildOr(g.builder, below, above, "granule.skip")
+              : LLVMConstInt(LLVMInt1TypeInContext(g.context), 1, 0);
+      LLVMSetAlignment(LLVMBuildStore(g.builder, capped, block_end_slot), 8);
+      LLVMBuildCondBr(g.builder, skip, probe_granule_skip, probe_body);
+      LLVMPositionBuilderAtEnd(g.builder, probe_granule_skip);
+      LLVMBuildBr(g.builder, probe_rows);
+      LLVMAddIncoming(probe_index, &capped, &probe_granule_skip, 1);
+    }
   }
 
   LLVMPositionBuilderAtEnd(g.builder, probe_body);
@@ -1582,7 +2043,9 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     if (plan->runtime_filter && plan->bloom_bits != 0) {
       /* Runtime filter first: two bit tests reject rows that cannot be in the
        * build side without any table traffic. */
-      LLVMValueRef maybe = emit_bloom_maybe(&g, key);
+      LLVMValueRef maybe = plan->bitmap_filter
+                              ? emit_bitmap_maybe(&g, key)
+                              : emit_bloom_maybe(&g, key);
       if (maybe == NULL)
         return NULL;
       {

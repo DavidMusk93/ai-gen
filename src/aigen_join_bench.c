@@ -119,6 +119,7 @@ int main(int argc, char **argv) {
   int repeats = 5;
   long long cutoff_days = -1;
   long long build_cutoff_days = -1;
+  long long build_key_cutoff = -1;
   uint32_t capacity = 1u << 20;
   uint32_t bloom_bits = 1u << 23;
   int runtime_filter_choice = -1; /* -1 adaptive, 0 off, 1 forced on */
@@ -176,6 +177,11 @@ int main(int argc, char **argv) {
       /* Sweep build cardinality while holding the probe scan fixed. */
       build_cutoff_days = atoll(argv[++index]);
     }
+    else if (strcmp(argv[index], "--build-key-cutoff") == 0 && index + 1 < argc) {
+      /* Clustered build keys: predicate on the join key itself, so granule
+       * pruning of the sorted probe has a non-trivial key range to work with. */
+      build_key_cutoff = atoll(argv[++index]);
+    }
     else if (strcmp(argv[index], "--repeats") == 0 && index + 1 < argc)
       repeats = atoi(argv[++index]);
     else if (build_path == NULL)
@@ -217,6 +223,11 @@ int main(int argc, char **argv) {
     plan.probe.predicates[0].value_int = cutoff_days;
   if (build_cutoff_days >= 0 && plan.build.predicate_count > 0)
     plan.build.predicates[0].value_int = build_cutoff_days;
+  if (build_key_cutoff >= 0 && plan.build.predicate_count > 0) {
+    plan.build.predicates[0].column = "o_orderkey";
+    plan.build.predicates[0].op = AIGEN_CMP_LT;
+    plan.build.predicates[0].value_int = build_key_cutoff;
+  }
   /* Diagnostic hook: measure the build phase with sequential slots to see the
    * ceiling for a build-layout change (radix partitioning). Wrong results, so it is
    * never part of a receipt's answer. */
@@ -230,6 +241,18 @@ int main(int argc, char **argv) {
   /* Slot = key & mask: sequential build when the build side is sorted by key. */
   if (getenv("AIGEN_LOW_HASH") != NULL)
     plan.low_hash = 1;
+  if (getenv("AIGEN_GRANULE") != NULL)
+    plan.granule_filter = 1;
+  /* Ordered-input admission: if the key columns are ordered and the passing
+   * build side fits the table, the dense sorted merge replaces the hash table.
+   * Anything that fails admission falls back to the plain hash plan. */
+  if (getenv("AIGEN_JOIN_HASH") == NULL) {
+    aigen_join_plan ordered = plan;
+    ordered.sorted_merge = 1;
+    if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
+                            sizeof err) == AIGEN_OK)
+      plan = ordered;
+  }
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
       AIGEN_OK) {
     fprintf(stderr, "plan: %s\n", err);
@@ -289,12 +312,26 @@ int main(int argc, char **argv) {
           ? 1.0 - (double)stats.build_attempts / (double)build.rows
           : 0.0;
   runtime_filter_score = runtime_filter_load * runtime_filter_reject;
-  if (runtime_filter_choice < 0) {
+  if (plan.sorted_merge) {
+    plan.runtime_filter = 0;
+    runtime_filter_policy = "not-applicable-sorted-merge";
+  } else if (runtime_filter_choice < 0) {
     plan.runtime_filter =
         runtime_filter_score >= AIGEN_RUNTIME_FILTER_MIN_SCORE ? 1 : 0;
     runtime_filter_policy = "adaptive";
   } else {
     runtime_filter_policy = runtime_filter_choice > 0 ? "forced-on" : "forced-off";
+  }
+  /* Theory admission: when the filter is on and the build key domain fits the
+   * allocated bloom bits, the dense static bitmap is exact and cheaper than a
+   * probabilistic bloom. Otherwise the existing bloom path remains. */
+  if (plan.runtime_filter && !plan.sorted_merge) {
+    aigen_join_plan bitmap = plan;
+    bitmap.bitmap_filter = 1;
+    bitmap.blocked_bloom = 0;
+    if (aigen_join_validate(&bitmap, &build, &probe, &layout, err,
+                            sizeof err) == AIGEN_OK)
+      plan = bitmap;
   }
   memcpy(copy, groups, capacity * sizeof *copy);
   digest = aigen_join_top_digest(copy, capacity, 10, answer, sizeof answer);
@@ -688,8 +725,9 @@ int main(int argc, char **argv) {
     qsort(kernel_samples, (size_t)repeats, sizeof *kernel_samples, cmp_u64);
 
     /* Phase split with the same kernel: one flag per phase decides which loop
-     * runs, so build-only and probe-only are the same generated code. */
-    {
+     * runs, so build-only and probe-only are the same generated code. Sorted
+     * merge is one fused pass, so it has no phase split to time. */
+    if (!plan.sorted_merge) {
       memset(keys, 0, capacity * sizeof *keys);
       if (plan.compact_counts)
         memset(counts32, 0, capacity * sizeof *counts32);
@@ -753,6 +791,7 @@ int main(int argc, char **argv) {
            "\"radix_order_ns\":%llu,\"partition_ns\":%llu,"
            "\"compact_sums\":%d,\"compact_counts\":%d,"
            "\"blocked_bloom\":%d,\"hoist_pointers\":%d,\"block_predicate\":%d,"
+           "\"sorted_merge\":%d,\"bitmap_filter\":%d,"
            "\"runtime_filter\":%d,\"runtime_filter_policy\":\"%s\","
            "\"runtime_filter_load\":%.4f,\"runtime_filter_reject\":%.4f,"
            "\"runtime_filter_score\":%.4f,"
@@ -778,6 +817,7 @@ int main(int argc, char **argv) {
            plan.compact_sums ? 1 : 0, plan.compact_counts ? 1 : 0,
            plan.blocked_bloom ? 1 : 0, plan.hoist_pointers ? 1 : 0,
            plan.block_predicate ? 1 : 0,
+           plan.sorted_merge ? 1 : 0, plan.bitmap_filter ? 1 : 0,
            plan.runtime_filter ? 1 : 0, runtime_filter_policy,
            runtime_filter_load, runtime_filter_reject, runtime_filter_score);
     fprintf(stderr,

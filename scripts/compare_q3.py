@@ -49,6 +49,8 @@ def candidate_workers(candidate):
     """Slot-range owners for a grid candidate name (the number in the name)."""
     if candidate is None or candidate == "baseline":
         return 1
+    if candidate.startswith("sorted_merge"):
+        return 1
     match = re.match(r"(?:shared|parallel)([24])(?:_|\+|$)", candidate)
     if match is None:
         raise ValueError(f"unknown owner count for candidate {candidate}")
@@ -147,6 +149,10 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9
                         "blocked_bloom": entry.get("blocked_bloom", 0),
                         "hoist_pointers": entry.get("hoist_pointers", 0),
                         "block_predicate": entry.get("block_predicate", 0),
+                        "sorted_merge": entry.get("sorted_merge", 0),
+                        "two_level": entry.get("two_level", 0),
+                        "bitmap_filter": entry.get("bitmap_filter", 0),
+                        "granule_filter": entry.get("granule_filter", 0),
                         "kernel_answer": entry.get("answer", "")}
         raise SystemExit(f"grid receipt has no candidate {candidate}")
     output = subprocess.run(
@@ -344,6 +350,10 @@ def main():
             "blocked_bloom": bench.get("blocked_bloom") == 1,
             "hoist_pointers": bench.get("hoist_pointers") == 1,
             "block_predicate": bench.get("block_predicate") == 1,
+            "sorted_merge": bench.get("sorted_merge") == 1,
+            "two_level": bench.get("two_level") == 1,
+            "bitmap_filter": bench.get("bitmap_filter") == 1,
+            "granule_filter": bench.get("granule_filter") == 1,
             "layout_policy": "dynamic-compact",
             "runtime_filter": bool(bench.get("runtime_filter")),
             "runtime_filter_policy": bench.get("runtime_filter_policy"),

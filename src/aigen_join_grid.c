@@ -21,7 +21,7 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 36
+#define GRID_CANDIDATES 42
 #define GRID_ROUNDS 21
 
 typedef struct {
@@ -49,6 +49,10 @@ typedef struct {
   int blocked_bloom;   /* one 64-bit bloom word carries both bits per key */
   int hoist_pointers;  /* load immutable io pointers once at entry */
   int block_predicate; /* branchless 16-row probe predicate mask */
+  int sorted_merge;    /* ordered two-pointer merge join, dense output */
+  int two_level;       /* ClickHouse-style 256-bucket two-level hash table */
+  int bitmap_filter;   /* dense-domain static bitmap runtime filter */
+  int granule_filter;  /* block-level build-key range pruning on sorted probe */
   /* (capacity is a knob, not a candidate: it is measured by running the grid at a
    * different --capacity, so every arm sees the same table size.) */
   /* (no "skip the predicate" diagnostic: it measured 93.05 ms against 57.47 ms
@@ -326,6 +330,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
                    const aigen_join_group *reference, uint32_t capacity,
                    int adaptive_filter, char *err, size_t errlen) {
   aigen_join_plan plan = *base_plan;
+  aigen_join_layout active_layout = *layout;
   jitkit_config config;
   LLVMContextRef context;
   LLVMModuleRef module;
@@ -377,7 +382,16 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.blocked_bloom = candidate->spec.blocked_bloom;
     plan.hoist_pointers = candidate->spec.hoist_pointers;
     plan.block_predicate = candidate->spec.block_predicate;
-
+    plan.sorted_merge = candidate->spec.sorted_merge;
+    plan.bitmap_filter = candidate->spec.bitmap_filter;
+    plan.granule_filter = candidate->spec.granule_filter;
+    if (plan.sorted_merge) {
+      if (aigen_join_validate(&plan, build, probe, &active_layout, err, errlen) !=
+          AIGEN_OK) {
+        snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
+        return 0;
+      }
+    }
 
   candidate->range_start = 0;
   if (candidate->spec.predicate_range) {
@@ -399,23 +413,25 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
   }
     plan.slot_partition_shift = 0;
     if (candidate->spec.slot_partition) {
-      /* The table splits into contiguous slot ranges of capacity/partitions,
-       * which must be a power of two for the wrap-around to stay inside one. */
-      uint32_t size = capacity / partitions;
+      /* The table splits into contiguous slot ranges: `partitions` ranges for
+       * the plain slot-range layout, or 256 buckets for the two-level hash
+       * (ClickHouse 25.1 style) with the same power-of-two wrap rule. */
+      const uint32_t ranges = candidate->spec.two_level ? 256u : partitions;
+      uint32_t size = capacity / ranges;
       uint32_t shift = 0;
       if (size == 0 || (size & (size - 1)) != 0) {
         snprintf(candidate->rejection, sizeof candidate->rejection,
-                 "capacity %u over %u partitions is not a power-of-two slot range",
-                 capacity, partitions);
+                 "capacity %u over %u ranges is not a power-of-two slot range",
+                 capacity, ranges);
         return 0;
       }
       while ((1u << shift) < size)
         shift += 1;
       plan.slot_partition_shift = shift;
     }
-    if (plan.compact_counts || plan.buffered_build) {
-      aigen_join_layout checked;
-      if (aigen_join_validate(&plan, build, probe, &checked, err, errlen) != AIGEN_OK) {
+    if (plan.compact_counts || plan.buffered_build || plan.bitmap_filter ||
+        plan.granule_filter) {
+      if (aigen_join_validate(&plan, build, probe, &active_layout, err, errlen) != AIGEN_OK) {
         snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
         return 0;
       }
@@ -432,7 +448,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     return 0;
   publish_runtime_symbols(candidate->engine, err, errlen);
   context = LLVMContextCreate();
-  module = aigen_join_codegen_build(&plan, layout, context, &problem);
+  module = aigen_join_codegen_build(&plan, &active_layout, context, &problem);
   if (module == NULL || jitkit_add_module(candidate->engine, module, err,
                                           errlen) != JITKIT_OK ||
       jitkit_lookup(candidate->engine, "aigen_join_kernel", &entry, err,
@@ -695,42 +711,48 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_lowhash_c32", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0},
-      {"shared4_slots_lowhash_c32_defer", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0},
-      {"shared4_slots_lowhash_c32_defer_entry", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 2, 0, 0, 0},
-      {"shared2_slots_lowhash_c32_defer_entry", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 2, 0, 0, 0},
-      {"shared4_slots_lowhash_c32_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0},
-      {"shared4_slots_lowhash_c32_buf8", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0},
-      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"baseline_compact_sums", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"baseline_compact_c32_filter", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0},
-      {"shared4_slots_c32_defer_entry", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0},
-      {"baseline_compact_c32", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0},
-      {"baseline_compact_c32_fused", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0},
-      {"parallel2+split_scan", 0, 0, 4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"baseline_compact_c32_block", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1},
-      {"baseline_compact_c32_hoist", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0},
-      {"baseline_compact_c32_filter_blocked", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0},
-      {"baseline_compact_c32_filter_hoist", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0},
-      {"baseline_compact_c32_filter_block", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1},
-      {"baseline_compact_c32_filter_block_hoist", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1},
-      {"baseline_compact_c32_filter_blocked_hoist", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0},
-      {"shared4_slots_c32_defer_entry_hoist", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 1, 0},
-      {"shared4_slots_c32_filter_blocked_hoist", 1, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 1, 1, 0},
-      {"baseline_compact_c32_adaptive_blocked_hoist", -1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0},
-      {"shared4_slots_c32_adaptive_hoist", -1, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 1, 1, 0},
+      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_c32", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_c32_defer", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_c32_defer_entry", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0},
+      {"shared2_slots_lowhash_c32_defer_entry", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_c32_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_c32_buf8", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline_compact_sums", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_filter", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_c32_defer_entry", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_fused", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2+split_scan", 0, 0, 4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_block", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0},
+      {"baseline_compact_c32_hoist", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_filter_blocked", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_filter_hoist", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_filter_block", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0},
+      {"baseline_compact_c32_filter_block_hoist", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0},
+      {"baseline_compact_c32_filter_blocked_hoist", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots_c32_defer_entry_hoist", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots_c32_filter_blocked_hoist", 1, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 1, 1, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_adaptive_blocked_hoist", -1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots_c32_adaptive_hoist", -1, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 1, 1, 0, 0, 0, 0, 0},
+      {"sorted_merge_compact_c32", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0},
+      {"sorted_merge_compact_c32_hoist", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0},
+      {"baseline_twolevel256_c32_hoist", 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0},
+      {"shared4_twolevel256_c32_defer_hoist", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 1, 0, 0, 1, 0, 0},
+      {"baseline_compact_c32_bitmap_filter_hoist",1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0},
+      {"baseline_compact_c32_granule_hoist", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;
@@ -951,6 +973,8 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
             "\"partitions\":%u,\"groups\":%llu,"
             "\"compact_sums\":%d,\"compact_counts\":%d,"
             "\"blocked_bloom\":%d,\"hoist_pointers\":%d,\"block_predicate\":%d,"
+            "\"sorted_merge\":%d,\"two_level\":%d,\"bitmap_filter\":%d,"
+            "\"granule_filter\":%d,"
             "\"median_ns\":%llu,\"best_ns\":%llu,\"relative_mad\":%.4f,"
             "\"digest\":\"%016llx\",\"object_bytes\":%llu,"
             "\"compile_cpu_ns\":%llu,\"rejection\":\"%s\","
@@ -968,6 +992,10 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
             candidate->spec.blocked_bloom ? 1 : 0,
             candidate->spec.hoist_pointers ? 1 : 0,
             candidate->spec.block_predicate ? 1 : 0,
+            candidate->spec.sorted_merge ? 1 : 0,
+            candidate->spec.two_level ? 1 : 0,
+            candidate->spec.bitmap_filter ? 1 : 0,
+            candidate->spec.granule_filter ? 1 : 0,
             (unsigned long long)candidate->median_ns,
             (unsigned long long)candidate->best_ns, candidate->relative_mad,
             (unsigned long long)candidate->digest,
