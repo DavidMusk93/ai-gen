@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "join-resource-sf1.json",
+  "rows": 1500000,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 1.0,
+    "clear_protocol": "one count-only clear after build and probe barriers",
+    "max_relative_mad": 0.1,
+    "samples_order": "chronological",
+    "pairing": "one visit per candidate per round, forward on even rounds and reversed on odd rounds"
+  },
+  "carried_forward": [
+    "q3/baseline_compact_c32/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q3",
+      "carried_forward": "q3/baseline_compact_c32/O3",
+      "median_ns": 71515278,
+      "relative_mad": 0.002,
+      "lead_over_next_strategy_percent": 0.8,
+      "resolved": false,
+      "kept": [
+        {
+          "candidate": "q3/baseline_compact_c32/O3",
+          "median_ns": 71515278
+        },
+        {
+          "candidate": "q3/baseline_compact_sums/O3",
+          "median_ns": 72084783
+        },
+        {
+          "candidate": "q3/baseline_compact_c32_fused/O3",
+          "median_ns": 72660031
+        },
+        {
+          "candidate": "q3/baseline/O3",
+          "median_ns": 73459804
+        }
+      ],
+      "dropped": []
+    }
+  ],
+  "retry": [],
+  "unresolved": [
+    {
+      "plan": "q3",
+      "candidates": [
+        "q3/baseline_compact_c32/O3",
+        "q3/baseline_compact_sums/O3"
+      ],
+      "lead_percent": 0.8,
+      "resolution": "below the 1.0% margin; tie broken by compile CPU (22549469 vs 22655859 ns)"
+    }
+  ],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "domain_split": [],
+  "gaps": [
+    {
+      "strategy": "local_partial_vec4",
+      "note": "the block-local stage accumulates scalar; combining it with the vector accumulator is the only candidate that attacks both measured terms at once"
+    },
+    {
+      "strategy": "prefilter_vec4",
+      "note": "the compaction strategy still accumulates scalar in its second pass; q6's winner is prefilter, so giving it vec4 is the same lever applied once more"
+    },
+    {
+      "strategy": "parallel_join",
+      "note": "partitioned per-thread tables: the codegen supports key partitioning, the thread harness and the merge are the missing pieces -- the structural lever a parallel engine uses"
+    },
+    {
+      "strategy": "vector_probe",
+      "note": "8-16 probe rows per iteration with their slots resolved together, which is the memory-level parallelism a single lookahead cannot produce"
+    }
+  ],
+  "next": {
+    "rounds": 15,
+    "command": "./build/aigen_autobench <dataset> <receipt.json> --rounds 15 --only q3:baseline_compact_c32:3,q3:baseline_compact_sums:3",
+    "reason": "resolve decisions inside the margin and re-measure unstable candidates with more rounds"
+  },
+  "decision_trail": [
+    "4 candidates measured, 4 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+    "0 of 1 plans resolved",
+    "kept 4 candidates within 10% of their plan's winner",
+    "dropped 0 as dominated",
+    "retry 0, unresolved 1"
+  ]
+}

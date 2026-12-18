@@ -43,26 +43,29 @@ and SF2 (11,997,996 rows); Q3 also uses the encoded orders side. Both engines
 exclude loading, parsing, compilation, oracle and warmup from query timing;
 DuckDB SQL dispatch/fetch and ai-gen batch orchestration are included.
 
-| Query | Scale | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                  |
-| ----- | ----- | ------------: | -----------: | --------------: | ------: | --------------------------------------------------------- |
-| Q1    | SF1   | 5.859 ms      | 249.649 ms   | 0.023469        | 42.6x   | `docs/receipts/tpch-suite-2026-12-18/compare-q1-sf1.json` |
-| Q1    | SF2   | 11.588 ms     | 489.683 ms   | 0.023664        | 42.3x   | `docs/receipts/tpch-suite-2026-12-18/compare-q1-sf2.json` |
-| Q3    | SF1   | 74.952 ms     | 74.209 ms    | 1.010008        | 0.99x   | `docs/receipts/tpch-suite-2026-12-18/compare-q3-sf1.json` |
-| Q3    | SF2   | 108.825 ms    | 156.391 ms   | 0.695854        | 1.44x   | `docs/receipts/tpch-suite-2026-12-18/compare-q3-sf2.json` |
-| Q6    | SF1   | 2.721 ms      | 23.643 ms    | 0.115101        | 8.69x   | `docs/receipts/tpch-suite-2026-12-18/compare-q6-sf1.json` |
-| Q6    | SF2   | 5.732 ms      | 46.120 ms    | 0.124274        | 8.05x   | `docs/receipts/tpch-suite-2026-12-18/compare-q6-sf2.json` |
+| Query | Scale | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                          |
+| ----- | ----- | ------------: | -----------: | --------------: | ------: | ----------------------------------------------------------------- |
+| Q1    | SF1   | 5.833 ms      | 247.418 ms   | 0.023574        | 42.4x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q1-sf1.json` |
+| Q1    | SF2   | 11.595 ms     | 492.620 ms   | 0.023537        | 42.5x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q1-sf2.json` |
+| Q3    | SF1   | 72.840 ms     | 71.064 ms    | 1.024987        | 0.98x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q3-sf1.json` |
+| Q3    | SF2   | 102.504 ms    | 156.150 ms   | 0.656444        | 1.52x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q3-sf2.json` |
+| Q6    | SF1   | 2.683 ms      | 23.631 ms    | 0.113529        | 8.81x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q6-sf1.json` |
+| Q6    | SF2   | 5.644 ms      | 46.362 ms    | 0.121748        | 8.21x   | `docs/receipts/tpch-suite-compact-2026-12-18/compare-q6-sf2.json` |
 
-`scripts/auto_plan.py --suite docs/receipts/tpch-suite-2026-12-18/manifest.json`
+`scripts/auto_plan.py --suite docs/receipts/tpch-suite-compact-2026-12-18/manifest.json`
 validates all six receipts, finds zero unresolved items, and computes a
-geometric-mean ratio of 0.133193 (7.51x) while keeping the worst case at
-1.010008. The verdict is **bounded-specialized-suite**, not general SOTA:
+geometric-mean ratio of 0.131455 (7.61x) while keeping the worst case at
+1.024987. The verdict is **bounded-specialized-suite**, not general SOTA:
 only 3 of 22 TPC-H queries are represented, Q3 omits the customer mktsegment
 predicate and only its single-partition arm checks the top-10 answer (DuckDB
 timing includes SQL grouping/order/limit), both arms exclude parsing/loading,
-and the result is one host, one core, threads=1. Q3 SF1 is slightly slower than
-DuckDB while Q3 SF2 is faster, so there is no uniform winner across complex
+and the result is one host, one core, threads=1. Q3 uses bounds-derived compact
+sums and 32-bit counts (feedback 0064), improving absolute time from 74.952 to
+72.840 ms at SF1 and 108.825 to 102.504 ms at SF2; SF1 remains slightly slower
+than DuckDB while SF2 is faster, so there is no uniform winner across complex
 scenarios. The full limitations and gate reasons live in
-`docs/receipts/tpch-suite-2026-12-18/plan-suite.json` and feedback 0063.
+`docs/receipts/tpch-suite-compact-2026-12-18/plan-suite.json`, feedback 0063
+and feedback 0064.
 
 The official 21-round flow grids (`direct,masked,packed,vector`) select
 `vector` at all four flow query/scale combinations. The Q1 ratio improved from
@@ -84,6 +87,7 @@ data properties, and the harness measures candidates before selecting them:
 | present groups       | prepare scans raw group columns; absent groups get no accumulators                                                                                                         | 0059             |
 | vector widths        | every pair of sums whose per-lane batch bound fits 32-bit shares a 64-bit lane; product nodes whose admitted bound fits 32-bit use narrow multiply; otherwise exact 64-bit | 0061, 0062       |
 | CPU flow             | freeze passthru keeps one merge-masked `vpaddq {%k}`; split low/high halves before horizontal reduction; explicit mask8 and unroll ablations were rejected/unresolved      | 0061, 0062       |
+| join layout          | compact sums use the plan aggregate count as stride; 32-bit counts are selected when probe rows fit UINT32_MAX; fused clear rejected on single-thread Q3                   | 0064             |
 | input allocator      | default `fread_huge`; `mmap_ro` wins load/startup/e2e but loses Q6 query; jparser-style buddy loses on single large input                                                  | 0060             |
 
 The first CPU pipeline round moved Q1 `vector` from 6.705 ms to 6.292 ms at SF1
@@ -157,8 +161,8 @@ python3 scripts/compare_flow.py --input .tmp/li_sf1.flow \
   --parquet .tmp/li_sf1.parquet --plan .tmp/flow/plan.json \
   --rounds 11 --core 16 --binary build/release/aigen_flow_bench \
   --out .tmp/flow/compare.json
-python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-2026-12-18/manifest.json \
-  --out docs/receipts/tpch-suite-2026-12-18/plan-suite.json
+python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-compact-2026-12-18/manifest.json \
+  --out docs/receipts/tpch-suite-compact-2026-12-18/plan-suite.json
 ```
 
 Dataset format is documented in [docs/flow-pipeline.md](docs/flow-pipeline.md);
@@ -180,4 +184,4 @@ the older join dataset format remains in [docs/dataset-format.md](docs/dataset-f
 | Formal models      | `docs/models/`                 | bounded TLA+/TLC group pipeline and buddy allocator invariants with mutations         |
 
 Historical details of the earlier single-table, join and Q6-encoded milestones
-are preserved in `feedback/0001`-`0063` and `docs/receipts/`.
+are preserved in `feedback/0001`-`0064` and `docs/receipts/`.

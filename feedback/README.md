@@ -25,7 +25,8 @@ batch bound and splits low/high halves before horizontal reduction. 0063 moves
 comparison evidence to a multi-scenario TPC-H suite (Q1/Q3/Q6 at SF1/SF2),
 adds shared source identity and suite-level `auto_plan` gates, and keeps the
 SOTA claim explicitly bounded because only 3 of 22 queries and one partial
-join shape are measured.
+join shape are measured. 0064 promotes bounds-derived compact sums and 32-bit
+counts for the single-thread Q3 join layout after paired grid ablations.
 
 ```text
 ---
@@ -78,3 +79,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0061](0061-cpu-pipeline-vector.md)               | CPU pipeline: dynamic sum-width packing and narrow multiply           | done   |
 | [0062](0062-multipack-pipeline.md)                | CPU pipeline: batch-lane multi-pair packing and split-half reduction  | done   |
 | [0063](0063-tpch-suite-and-sota.md)               | Multi-scenario TPC-H suite, source identity and SOTA boundary         | done   |
+| [0064](0064-join-resource-layout.md)              | Q3 join resource layout: compact sums and 32-bit counts               | done   |
