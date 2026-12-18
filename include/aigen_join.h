@@ -139,6 +139,10 @@ typedef struct {
    * iterate set bits, avoiding a hard-to-predict branch per build row. Requires
    * sorted_merge and merge_clean. */
   int build_mask;
+  /* Bounds-free lowering for build_mask: full 32-row blocks skip per-lane
+   * in-range checks and only the final partial block uses a bounded tail loop.
+   * Requires build_mask. */
+  int build_mask_fast;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;

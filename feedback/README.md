@@ -52,7 +52,14 @@ uses perf counters and assembly to reject block/fused/vector merge cursors, then
 removes dead per-group work for a paired -2.28%/-1.93% single-thread win while
 keeping the faster parallel t4 arm. 0075 compacts build predicates into a
 branchless 32-row passing mask, winning -2.60%/-2.07% at t1 over clean and
--4.61%/-3.51% at t4 over the previous parallel champion.
+-4.61%/-3.51% at t4 over the previous parallel champion. 0076 rejects probe
+predicate row compaction (+13.8% smoke regression) because sorted merge
+evaluates the probe predicate only on matching keys and conditional joined rows
+are far sparser than the global predicate pass rate. 0077 lowers the build mask
+as a bounds-free full-block vector compare with a scalar tail, winning -6.19%/
+-5.68% at t1 and -1.07%/-2.07% at t4; the final suite geometric mean is
+0.130930 (7.64x), eight wins, zero unresolved, worst 0.346742, still bounded-
+specialized-suite with general_sota=false.
 
 ```text
 ---
