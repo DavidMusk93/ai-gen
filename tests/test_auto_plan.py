@@ -175,6 +175,7 @@ class SuiteContract(unittest.TestCase):
             "aigen_over_duckdb": ratio,
             "protocol": {"order": "alternating paired", "threads": 1,
                          "live_lanes": 1, "rounds": 11},
+            "engine_config": {"aigen_workers": 1, "duckdb_threads": 1},
             "mismatches": [],
         }
         if tool == "compare_flow_q1":
@@ -238,6 +239,24 @@ class SuiteContract(unittest.TestCase):
         self.assertAlmostEqual(plan["summary"]["geometric_mean_ratio"],
                                (0.05 ** 2 * 0.40 ** 2 * 0.12 ** 2) ** (1 / 6))
         self.assertTrue(any("22" in reason for reason in plan["sota"]["reasons"]))
+
+    def test_suite_allows_aligned_multithread_but_rejects_mismatch(self):
+        receipts = self.base_receipts()
+        receipts["q3-sf1"]["protocol"]["threads"] = 4
+        receipts["q3-sf1"]["engine_config"] = {"aigen_workers": 4, "duckdb_threads": 4}
+        receipts["q3-sf1"]["host"]["affinity"] = [16, 17, 18, 19]
+        result, plan = self.run_suite(receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(plan["sota"]["within_declared_suite"])
+        self.assertEqual(plan["summary"]["distinct_threads"], [1, 4])
+        row = next(item for item in plan["scenarios"] if item["id"] == "q3-sf1")
+        self.assertEqual(row["threads"], 4)
+        self.assertEqual(row["affinity"], [16, 17, 18, 19])
+
+        receipts["q3-sf1"]["engine_config"]["duckdb_threads"] = 2
+        result, plan = self.run_suite(receipts)
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+        self.assertTrue(any("aligned" in item["reason"] for item in plan["unresolved"]))
 
     def test_suite_refuses_unbound_answer_or_source_or_host(self):
         receipts = self.base_receipts()

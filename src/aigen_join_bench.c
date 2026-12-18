@@ -116,9 +116,14 @@ int main(int argc, char **argv) {
   const char *probe_path = NULL;
   int repeats = 5;
   long long cutoff_days = -1;
+  long long build_cutoff_days = -1;
   uint32_t capacity = 1u << 20;
   uint32_t bloom_bits = 1u << 23;
-  int runtime_filter = 0;
+  int runtime_filter_choice = -1; /* -1 adaptive, 0 off, 1 forced on */
+  const char *runtime_filter_policy = "adaptive";
+  double runtime_filter_load = 0.0;
+  double runtime_filter_reject = 0.0;
+  double runtime_filter_score = 0.0;
   int prefetch_distance = 0;
 
   aigen_dataset build;
@@ -155,13 +160,19 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[index], "--bloom-bits") == 0 && index + 1 < argc)
       bloom_bits = (uint32_t)strtoul(argv[++index], NULL, 10);
     else if (strcmp(argv[index], "--runtime-filter") == 0)
-      runtime_filter = 1;
+      runtime_filter_choice = 1;
+    else if (strcmp(argv[index], "--no-runtime-filter") == 0)
+      runtime_filter_choice = 0;
     else if (strcmp(argv[index], "--prefetch-distance") == 0 && index + 1 < argc)
       prefetch_distance = atoi(argv[++index]);
     else if (strcmp(argv[index], "--cutoff-days") == 0 && index + 1 < argc) {
       /* Sweep the probe predicate's selectivity without touching the code, so the
        * scan cost and the table cost can be separated. */
       cutoff_days = atoll(argv[++index]);
+    }
+    else if (strcmp(argv[index], "--build-cutoff-days") == 0 && index + 1 < argc) {
+      /* Sweep build cardinality while holding the probe scan fixed. */
+      build_cutoff_days = atoll(argv[++index]);
     }
     else if (strcmp(argv[index], "--repeats") == 0 && index + 1 < argc)
       repeats = atoi(argv[++index]);
@@ -188,7 +199,7 @@ int main(int argc, char **argv) {
   }
   plan = q3_plan(capacity);
   plan.bloom_bits = bloom_bits;
-  plan.runtime_filter = runtime_filter;
+  plan.runtime_filter = runtime_filter_choice == 1 ? 1 : 0;
   plan.prefetch_distance = prefetch_distance;
   plan.partition_count = 1;
   /* Resource-friendly default layout: pack only the plan's aggregates into
@@ -202,6 +213,8 @@ int main(int argc, char **argv) {
   }
   if (cutoff_days >= 0)
     plan.probe.predicates[0].value_int = cutoff_days;
+  if (build_cutoff_days >= 0 && plan.build.predicate_count > 0)
+    plan.build.predicates[0].value_int = build_cutoff_days;
   /* Diagnostic hook: measure the build phase with sequential slots to see the
    * ceiling for a build-layout change (radix partitioning). Wrong results, so it is
    * never part of a receipt's answer. */
@@ -262,6 +275,23 @@ int main(int argc, char **argv) {
                            sizeof err) != AIGEN_OK) {
     fprintf(stderr, "reference: %s\n", err);
     return 1;
+  }
+  /* Adaptive runtime-filter policy: a bloom over build keys competes with the
+   * table probes it removes. Measure the build fill and the estimated probe
+   * rejection from the admitted inputs before compiling the kernel: enable the
+   * filter only when their product clears the calibrated 0.23 threshold. */
+  runtime_filter_load =
+      capacity != 0 ? (double)stats.build_attempts / (double)capacity : 0.0;
+  runtime_filter_reject =
+      build.rows != 0
+          ? 1.0 - (double)stats.build_attempts / (double)build.rows
+          : 0.0;
+  runtime_filter_score = runtime_filter_load * runtime_filter_reject;
+  if (runtime_filter_choice < 0) {
+    plan.runtime_filter = runtime_filter_score >= 0.23 ? 1 : 0;
+    runtime_filter_policy = "adaptive";
+  } else {
+    runtime_filter_policy = runtime_filter_choice > 0 ? "forced-on" : "forced-off";
   }
   memcpy(copy, groups, capacity * sizeof *copy);
   digest = aigen_join_top_digest(copy, capacity, 10, answer, sizeof answer);
@@ -719,6 +749,9 @@ int main(int argc, char **argv) {
            "\"kernel_filter_off_ns\":%llu,\"bloom_bits\":%u,"
            "\"radix_order_ns\":%llu,\"partition_ns\":%llu,"
            "\"compact_sums\":%d,\"compact_counts\":%d,"
+           "\"runtime_filter\":%d,\"runtime_filter_policy\":\"%s\","
+           "\"runtime_filter_load\":%.4f,\"runtime_filter_reject\":%.4f,"
+           "\"runtime_filter_score\":%.4f,"
            "\"arm\":\"kernel\"}\n",
            (unsigned long long)build.rows, (unsigned long long)probe.rows,
            capacity, (unsigned long long)stats.groups,
@@ -738,7 +771,9 @@ int main(int argc, char **argv) {
            (unsigned long long)runtime_filtered,
            (unsigned long long)filter_off_ns, plan.bloom_bits,
            (unsigned long long)order_ns, (unsigned long long)partition_ns,
-           plan.compact_sums ? 1 : 0, plan.compact_counts ? 1 : 0);
+           plan.compact_sums ? 1 : 0, plan.compact_counts ? 1 : 0,
+           plan.runtime_filter ? 1 : 0, runtime_filter_policy,
+           runtime_filter_load, runtime_filter_reject, runtime_filter_score);
     fprintf(stderr,
             "join kernel: median=%.2f ms object=%llu B compile=%.1f ms "
             "mismatched_groups=%d\n",
