@@ -187,6 +187,7 @@ static aigen_join_plan plan_for(uint32_t capacity, uint32_t partitions) {
 static int g_sorted_merge_gate = 0;
 static int g_merge_clean_gate = 0;
 static int g_build_mask_gate = 0;
+static int g_build_mask_fast_gate = 0;
 static int g_granule_gate = 0;
 
 /* One variant: compile, run every partition, merge the slices, compare with the
@@ -201,8 +202,10 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   aigen_join_plan plan = plan_for(capacity / partitions, partitions);
   plan.batch = batch;
   plan.sorted_merge = g_sorted_merge_gate;
-  plan.merge_clean = g_merge_clean_gate || g_build_mask_gate;
-  plan.build_mask = g_build_mask_gate;
+  plan.merge_clean =
+      g_merge_clean_gate || g_build_mask_gate || g_build_mask_fast_gate;
+  plan.build_mask = g_build_mask_gate || g_build_mask_fast_gate;
+  plan.build_mask_fast = g_build_mask_fast_gate;
   plan.granule_filter = g_granule_gate;
   if (getenv("AIGEN_GATE_BLOCK_PREDICATE") != NULL && batch <= 1)
     plan.block_predicate = 1;
@@ -1310,21 +1313,46 @@ int main(void) {
       return 1;
     }
     printf("case sorted_merge_buildmask: %d groups exact\n", groups);
+    g_build_mask_fast_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_build_mask_fast_gate = 0;
+    if (!exact) {
+      printf("FAIL sorted_merge_buildmaskfast: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_buildmaskfast: %d groups exact\n", groups);
     g_build_mask_gate = 1;
     alarm(30);
     CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
           err);
     alarm(0);
     g_build_mask_gate = 0;
-    remove("build/test_join_kernel_build.aigen");
-    remove("build/test_join_kernel_probe.aigen");
     if (!exact) {
       printf("FAIL sorted_merge_parallel4_buildmask: %d groups, kernel differs from reference\n",
              groups);
       return 1;
     }
     printf("case sorted_merge_parallel4_buildmask: %d groups exact\n", groups);
-    printf("{\"status\":\"passed\",\"cases\":5}\n");
+    g_build_mask_fast_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_build_mask_fast_gate = 0;
+    remove("build/test_join_kernel_build.aigen");
+    remove("build/test_join_kernel_probe.aigen");
+    if (!exact) {
+      printf("FAIL sorted_merge_parallel4_buildmaskfast: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_parallel4_buildmaskfast: %d groups exact\n",
+           groups);
+    printf("{\"status\":\"passed\",\"cases\":7}\n");
     return 0;
   }
   if (getenv("AIGEN_GATE_GRANULE") != NULL) {

@@ -509,6 +509,45 @@ static LLVMValueRef emit_cttz_i64(JoinGen *g, LLVMValueRef value) {
   return LLVMBuildCall2(g->builder, function_type, function, args, 2, "mask.bit");
 }
 
+/* Build a 32-row build-predicate mask. Bounded mode clamps out-of-range lanes
+ * to row zero and clears their bits; bounds-free mode is used for full blocks
+ * where every lane is valid row data. */
+static LLVMValueRef emit_build_block_mask(JoinGen *g, LLVMValueRef base,
+                                          LLVMValueRef limit, int bounded,
+                                          LLVMValueRef zero, LLVMValueRef one) {
+  const aigen_predicate *predicates = g->plan->build.predicates;
+  const aigen_column *const *columns = g->layout->build_predicates;
+  const size_t count = g->layout->build_predicate_count;
+  const size_t base_offset = offsetof(aigen_join_io, build_predicate_columns);
+  LLVMValueRef mask = c_i64(g, 0);
+  int lane;
+  for (lane = 0; lane < 32; ++lane) {
+    LLVMValueRef raw = LLVMBuildAdd(g->builder, base, c_i64(g, lane), "");
+    LLVMValueRef bit;
+    if (bounded) {
+      LLVMValueRef in_range =
+          LLVMBuildICmp(g->builder, LLVMIntULT, raw, limit, "");
+      LLVMValueRef safe =
+          LLVMBuildSelect(g->builder, in_range, raw, zero, "");
+      LLVMValueRef keep =
+          emit_predicates(g, safe, predicates, columns, count, base_offset);
+      bit = keep == NULL
+                ? in_range
+                : LLVMBuildAnd(g->builder, in_range, keep, "");
+    } else {
+      bit = emit_predicates(g, raw, predicates, columns, count, base_offset);
+      if (bit == NULL)
+        bit = one;
+    }
+    mask = LLVMBuildOr(
+        g->builder, mask,
+        LLVMBuildShl(g->builder, LLVMBuildZExt(g->builder, bit, t_i64(g), ""),
+                     c_i64(g, lane), ""),
+        "");
+  }
+  return mask;
+}
+
 /* Runtime filter: set both bits of a key during the build phase. */
 static void emit_bloom_set(JoinGen *g, LLVMValueRef key) {
   const uint32_t bits = g->plan->bloom_bits;
@@ -976,6 +1015,9 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
   LLVMBasicBlockRef mask_loop = NULL;
   LLVMBasicBlockRef mask_body = NULL;
   LLVMBasicBlockRef mask_advance = NULL;
+  LLVMBasicBlockRef mask_full = NULL;
+  LLVMBasicBlockRef mask_tail = NULL;
+  LLVMBasicBlockRef mask_tail_lane = NULL;
   if (g->plan->build_mask) {
     mask_loop = LLVMAppendBasicBlockInContext(g->context, g->function,
                                               "merge.mask.loop");
@@ -983,6 +1025,14 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
                                               "merge.mask.body");
     mask_advance = LLVMAppendBasicBlockInContext(g->context, g->function,
                                                  "merge.mask.advance");
+    if (g->plan->build_mask_fast) {
+      mask_full = LLVMAppendBasicBlockInContext(g->context, g->function,
+                                                "merge.mask.full");
+      mask_tail = LLVMAppendBasicBlockInContext(g->context, g->function,
+                                                "merge.mask.tail");
+      mask_tail_lane = LLVMAppendBasicBlockInContext(
+          g->context, g->function, "merge.mask.tail.lane");
+    }
   }
   LLVMBasicBlockRef probe_skip = LLVMAppendBasicBlockInContext(
       g->context, g->function, "merge.skip");
@@ -1040,6 +1090,8 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
   LLVMValueRef current_row = NULL;
   LLVMValueRef current_mask = NULL;
   LLVMValueRef cleared_mask = NULL;
+  LLVMValueRef mask_full_value = NULL;
+  LLVMValueRef mask_tail_value = NULL;
 
   LLVMBuildCondBr(b, active, start, skipped);
 
@@ -1115,31 +1167,80 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
 
     LLVMPositionBuilderAtEnd(b, build_body);
     if (g->plan->build_mask) {
-      LLVMValueRef mask = c_i64(g, 0);
-      int lane;
-      for (lane = 0; lane < 32; ++lane) {
-        LLVMValueRef raw =
-            LLVMBuildAdd(b, bi, c_i64(g, lane), "merge.mask.lane");
-        LLVMValueRef in_range =
-            LLVMBuildICmp(b, LLVMIntULT, raw, b_end, "");
-        LLVMValueRef safe = LLVMBuildSelect(b, in_range, raw, zero, "");
-        LLVMValueRef keep = NULL;
-        LLVMValueRef bit;
-        if (g->layout->build_predicate_count > 0)
-          keep = emit_predicates(
+      LLVMValueRef mask = NULL;
+      if (g->plan->build_mask_fast) {
+        LLVMValueRef remaining = LLVMBuildSub(b, b_end, bi, "");
+        LLVMValueRef full =
+            LLVMBuildICmp(b, LLVMIntUGE, remaining, c_i64(g, 32), "");
+        LLVMBuildCondBr(b, full, mask_full, mask_tail);
+
+        LLVMPositionBuilderAtEnd(b, mask_full);
+        mask_full_value = emit_build_block_mask(g, bi, NULL, 0, zero, one);
+        LLVMBuildBr(b, mask_loop);
+
+        LLVMPositionBuilderAtEnd(b, mask_tail);
+        LLVMBuildBr(b, mask_tail_lane);
+
+        LLVMPositionBuilderAtEnd(b, mask_tail_lane);
+        {
+          LLVMValueRef lane_index =
+              LLVMBuildPhi(b, t_i64(g), "merge.tail.k");
+          LLVMValueRef tail_mask =
+              LLVMBuildPhi(b, t_i64(g), "merge.tail.mask");
+          LLVMValueRef raw = LLVMBuildAdd(b, bi, lane_index, "");
+          LLVMValueRef in_range =
+              LLVMBuildICmp(b, LLVMIntULT, raw, b_end, "");
+          LLVMValueRef safe =
+              LLVMBuildSelect(b, in_range, raw, zero, "");
+          LLVMValueRef keep = emit_predicates(
               g, safe, g->plan->build.predicates,
               g->layout->build_predicates,
               g->layout->build_predicate_count,
               offsetof(aigen_join_io, build_predicate_columns));
-        bit = keep == NULL ? in_range
-                           : LLVMBuildAnd(b, in_range, keep, "");
-        mask = LLVMBuildOr(
-            b, mask,
-            LLVMBuildShl(b, LLVMBuildZExt(b, bit, t_i64(g), ""),
-                         c_i64(g, lane), ""),
-            "");
+          LLVMValueRef bit = keep == NULL
+                                 ? in_range
+                                 : LLVMBuildAnd(b, in_range, keep, "");
+          mask_tail_value = LLVMBuildOr(
+              b, tail_mask,
+              LLVMBuildShl(b, LLVMBuildZExt(b, bit, t_i64(g), ""),
+                           lane_index, ""),
+              "");
+          LLVMValueRef next_k = LLVMBuildAdd(b, lane_index, one, "");
+          LLVMValueRef more =
+              LLVMBuildICmp(b, LLVMIntULT, next_k, c_i64(g, 32), "");
+          LLVMBuildCondBr(b, more, mask_tail_lane, mask_loop);
+          LLVMAddIncoming(lane_index, &zero, &mask_tail, 1);
+          LLVMAddIncoming(lane_index, &next_k, &mask_tail_lane, 1);
+          LLVMAddIncoming(tail_mask, &zero, &mask_tail, 1);
+          LLVMAddIncoming(tail_mask, &mask_tail_value, &mask_tail_lane, 1);
+        }
+      } else {
+        mask = c_i64(g, 0);
+        int lane;
+        for (lane = 0; lane < 32; ++lane) {
+          LLVMValueRef raw =
+              LLVMBuildAdd(b, bi, c_i64(g, lane), "merge.mask.lane");
+          LLVMValueRef in_range =
+              LLVMBuildICmp(b, LLVMIntULT, raw, b_end, "");
+          LLVMValueRef safe = LLVMBuildSelect(b, in_range, raw, zero, "");
+          LLVMValueRef keep = NULL;
+          LLVMValueRef bit;
+          if (g->layout->build_predicate_count > 0)
+            keep = emit_predicates(
+                g, safe, g->plan->build.predicates,
+                g->layout->build_predicates,
+                g->layout->build_predicate_count,
+                offsetof(aigen_join_io, build_predicate_columns));
+          bit = keep == NULL ? in_range
+                             : LLVMBuildAnd(b, in_range, keep, "");
+          mask = LLVMBuildOr(
+              b, mask,
+              LLVMBuildShl(b, LLVMBuildZExt(b, bit, t_i64(g), ""),
+                           c_i64(g, lane), ""),
+              "");
+        }
+        LLVMBuildBr(b, mask_loop);
       }
-      LLVMBuildBr(b, mask_loop);
 
       LLVMPositionBuilderAtEnd(b, mask_loop);
       current_mask = LLVMBuildPhi(b, t_i64(g), "merge.mask");
@@ -1147,7 +1248,12 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
         LLVMValueRef any =
             LLVMBuildICmp(b, LLVMIntNE, current_mask, zero, "");
         LLVMBuildCondBr(b, any, mask_body, mask_advance);
-        LLVMAddIncoming(current_mask, &mask, &build_body, 1);
+        if (g->plan->build_mask_fast) {
+          LLVMAddIncoming(current_mask, &mask_full_value, &mask_full, 1);
+          LLVMAddIncoming(current_mask, &mask_tail_value, &mask_tail_lane, 1);
+        } else {
+          LLVMAddIncoming(current_mask, &mask, &build_body, 1);
+        }
       }
 
       LLVMPositionBuilderAtEnd(b, mask_body);

@@ -99,6 +99,9 @@ static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
   if (plan->build_mask && !plan->merge_clean)
     return fail(err, errlen,
                 "build mask compaction requires merge_clean admission");
+  if (plan->build_mask_fast && !plan->build_mask)
+    return fail(err, errlen,
+                "fast build mask lowering requires build_mask");
   for (row = 1; row < build->rows; ++row)
     if (build_keys[row] <= build_keys[row - 1])
       return fail(err, errlen,
