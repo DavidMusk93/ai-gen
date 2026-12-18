@@ -30,10 +30,10 @@ int main(int argc, char **argv) {
   if (argc < 4 || argc > 5 ||
       (strcmp(argv[2], "q1") && strcmp(argv[2], "q6")) ||
       (strcmp(argv[3], "direct") && strcmp(argv[3], "masked") &&
-       strcmp(argv[3], "packed")) ||
+       strcmp(argv[3], "packed") && strcmp(argv[3], "vector")) ||
       (argc == 5 && strcmp(argv[4], "serve"))) {
-    fprintf(stderr,
-            "usage: aigen_flow_bench input q1|q6 direct|masked|packed [serve]\n");
+    fprintf(stderr, "usage: aigen_flow_bench input q1|q6 "
+                    "direct|masked|packed|vector [serve]\n");
     return 2;
   }
   uint64_t startup = now(), start = startup;
@@ -59,7 +59,9 @@ int main(int argc, char **argv) {
   aigen_flow_strategy strategy =
       !strcmp(argv[3], "direct")
           ? FLOW_DIRECT
-          : (!strcmp(argv[3], "masked") ? FLOW_MASKED : FLOW_PACKED);
+          : (!strcmp(argv[3], "masked")
+                 ? FLOW_MASKED
+                 : (!strcmp(argv[3], "packed") ? FLOW_PACKED : FLOW_VECTOR));
   if (!aigen_flow_prepare(&lane, &p, &d, strategy, 1, error, sizeof error)) {
     fprintf(stderr, "%s\n", error);
     aigen_flow_close(&d);

@@ -13,6 +13,7 @@
 #define AIGEN_FLOW_GROUPS 8u
 #define AIGEN_FLOW_MEANS 4u
 #define AIGEN_FLOW_BATCH 2048u
+#define AIGEN_FLOW_VECTOR_LANES 8u
 
 typedef enum {
   FLOW_CONST,
@@ -22,7 +23,12 @@ typedef enum {
   FLOW_MUL
 } aigen_flow_op;
 typedef enum { FLOW_LT, FLOW_LE, FLOW_GE } aigen_flow_cmp;
-typedef enum { FLOW_DIRECT, FLOW_MASKED, FLOW_PACKED } aigen_flow_strategy;
+typedef enum {
+  FLOW_DIRECT,
+  FLOW_MASKED,
+  FLOW_PACKED,
+  FLOW_VECTOR
+} aigen_flow_strategy;
 typedef struct {
   aigen_flow_op op;
   unsigned a, b;

@@ -57,21 +57,33 @@ from the SQL result. DuckDB emits DOUBLE averages; the external comparator
 checks exact integer sums/counts and predeclares relative/absolute AVG bounds of
 1e-12, recording observed deltas.
 
-Direct indexing, masked per-group PHIs and packed vector lanes differ only in
-accumulator strategy. All use native targeting, the same plans, source order,
-predicates, expressions and scheduling. Packed splits each group's eight sum
-lanes into power-of-two vector chunks (4+2 for Q1), builds atoms, applies one
-vector predicate mask, and performs one load/add/store per chunk; unused lanes
-remain zero. On this host jitkit's native `default<O3>` SLP-vectorizes scalar
-direct IR into the same 4+2 object as a scalar-select packed variant, so the
-explicit packed candidate instead uses a branchless vector mask to reduce
-instructions per row. The grid records21 alternating pairs with one live lane
-per visit. It records compile, complete C startup, preparation, oracle and
-input load wall times separately from execution. User-region perf uses
-enabled/running deltas and rejects multiplexed counters. Grid candidates never
-choose themselves; `auto_plan.py` owns the1% margin and relMAD≤10% decision. An
-unquiet host yields an unresolved plan. Rejected candidates retain their samples
-and object identity.
+Direct indexing, masked per-group PHIs, packed vector lanes and vector row
+lanes differ only in accumulator strategy. All use native targeting, the same
+plans, source order, predicates, expressions and scheduling. Packed splits each
+group's eight sum lanes into power-of-two vector chunks (4+2 for Q1), builds
+atoms, applies one vector predicate mask, and performs one load/add/store per
+chunk; unused lanes remain zero. On this host jitkit's native `default<O3>`
+SLP-vectorizes scalar direct IR into the same 4+2 object as a scalar-select
+packed variant, so the explicit packed candidate instead uses a branchless
+vector mask to reduce instructions per row.
+
+The vector strategy treats each 2048-row scheduler batch as a cache tile and
+processes eight rows per AVX512 vector. It computes predicates, group indices
+and DAG atoms as `<8 x i64>` vectors, keeps group×sum accumulators in zmm
+registers across the batch (split into sum chunks sized to stay within32 zmm),
+and reduces each accumulator's eight row lanes into the exact scalar sum once
+per batch. Loads are `vpmovzx*` memory-to-vector extensions; full vectors use
+8-row strides and a scalar remainder loop handles partial batches. The
+accumulator select uses a frozen passthru so jitkit's O3 InstCombine cannot
+rewrite `select(mask, acc+atom, acc)` into `acc + select(mask, atom, 0)`;
+backend then emits a single merge-masked `vpaddq {%k}` instead of a masked
+zeroing move plus scalar add. The grid records21 alternating pairs with one
+live lane per visit. It records compile, complete C startup, preparation,
+oracle and input load wall times separately from execution. User-region perf
+uses enabled/running deltas and rejects multiplexed counters. Grid candidates
+never choose themselves; `auto_plan.py` owns the1% margin and relMAD≤10%
+decision. An unquiet host yields an unresolved plan. Rejected candidates retain
+their samples and object identity.
 
 ```sh
 make LLVM_ROOT=/usr/lib/llvm-14 test-lane
@@ -79,7 +91,8 @@ make LLVM_ROOT=/usr/lib/llvm-14 release-flow ZIG=zig
 python3 scripts/export_flow.py --source .tmp/li_sf1.parquet \
   --out .tmp/li_sf1.flow --receipt .tmp/flow/export-sf1.json
 python3 scripts/bench_flow.py --input .tmp/li_sf1.flow --query q1 \
-  --rounds 21 --core 16 --out .tmp/flow/grid-sf1.json
+  --rounds 21 --core 16 --strategies direct,packed,vector \
+  --out .tmp/flow/grid-sf1.json
 python3 scripts/auto_plan.py --receipt .tmp/flow/grid-sf1.json \
   --out .tmp/flow/plan-sf1.json
 python3 scripts/compare_flow.py --input .tmp/li_sf1.flow \
@@ -98,11 +111,12 @@ independently to energy. Q1 and Q6 grids are decided per plan: packed wins Q1,
 while direct wins Q6, so neither strategy is selected globally.
 
 The finite [group model](models/group-pipeline/README.md) precedes implementation.
-DropTail, AliasStride, DropMask and MisplaceLane mutants fail the intended
-invariants. Kernel tests replay selected tails at2049/4097 and mutate the named
-actual LLVM group-stride and packed-lane operands before compilation. A
-deterministic property gate generates15 valid random plans over batch-boundary
-row counts (0 through4097) and checks all90 native/generic direct/masked/packed
+DropTail, AliasStride, DropMask, MisplaceLane, DropVectorTail, DropVectorMask
+and MisplaceVectorLane mutants fail the intended invariants. Kernel tests replay
+selected tails at2049/4097 and mutate the named actual LLVM group-stride,
+packed-lane and vector-mask operands before compilation. A deterministic
+property gate generates15 valid random plans over batch-boundary row counts
+(0 through4097) and checks all120 native/generic direct/masked/packed/vector
 lanes against the C oracle. Model/source alignment is a separate acceptance
 gate, not an unbounded proof of generated code. Pure C, Fil-C, Zig, ASAN/UBSAN,
 lane, existing join/policy and external tooling gates cover the implementation.

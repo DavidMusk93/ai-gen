@@ -14,7 +14,7 @@ def main():
     parser.add_argument("--query", choices=("q1", "q6"), default="q1")
     parser.add_argument("--rounds", type=int, default=21)
     parser.add_argument("--core", type=int, default=16)
-    parser.add_argument("--strategies", default="direct,masked,packed",
+    parser.add_argument("--strategies", default="direct,masked,packed,vector",
                         help="comma-separated accumulator strategies")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -22,8 +22,8 @@ def main():
         raise SystemExit("flow grid needs 3..101 odd rounds")
     strategies = args.strategies.split(",")
     if (len(strategies) < 2 or len(set(strategies)) != len(strategies) or
-            any(s not in {"direct", "masked", "packed"} for s in strategies)):
-        raise SystemExit("flow grid needs two or more distinct direct/masked/packed strategies")
+            any(s not in {"direct", "masked", "packed", "vector"} for s in strategies)):
+        raise SystemExit("flow grid needs two or more distinct direct/masked/packed/vector strategies")
     binary = args.binary.resolve()
     metadata = identity(binary, args.input, args.core)
     before = quiet(args.core)
