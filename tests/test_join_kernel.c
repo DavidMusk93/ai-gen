@@ -194,6 +194,7 @@ static int g_build_mask_gate = 0;
 static int g_build_mask_fast_gate = 0;
 static int g_match_mask_gate = 0;
 static int g_skip_mask_gate = 0;
+static int g_native_target_gate = 0;
 static int g_granule_gate = 0;
 
 /* One variant: compile, run every partition, merge the slices, compare with the
@@ -210,14 +211,17 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   plan.sorted_merge = g_sorted_merge_gate;
   plan.merge_clean =
       g_merge_clean_gate || g_build_mask_gate || g_build_mask_fast_gate ||
-      g_match_mask_gate || g_skip_mask_gate;
+      g_match_mask_gate || g_skip_mask_gate || g_native_target_gate;
   plan.build_mask =
       g_build_mask_gate || g_build_mask_fast_gate || g_match_mask_gate ||
-      g_skip_mask_gate;
+      g_skip_mask_gate || g_native_target_gate;
   plan.build_mask_fast =
-      g_build_mask_fast_gate || g_match_mask_gate || g_skip_mask_gate;
-  plan.match_mask = g_match_mask_gate || g_skip_mask_gate;
-  plan.skip_mask = g_skip_mask_gate;
+      g_build_mask_fast_gate || g_match_mask_gate || g_skip_mask_gate ||
+      g_native_target_gate;
+  plan.match_mask =
+      g_match_mask_gate || g_skip_mask_gate || g_native_target_gate;
+  plan.skip_mask = g_skip_mask_gate || g_native_target_gate;
+  plan.native_target = g_native_target_gate;
   plan.granule_filter = g_granule_gate;
   if (getenv("AIGEN_GATE_BLOCK_PREDICATE") != NULL && batch <= 1)
     plan.block_predicate = 1;
@@ -291,6 +295,13 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   memset(&config, 0, sizeof config);
   config.max_object_bytes = 4u << 20;
   config.opt_level = 3;
+  if (plan.native_target) {
+    jitkit_target_info host;
+    if (jitkit_target_host(&host, err, errlen) != JITKIT_OK)
+      return 0;
+    config.cpu = host.cpu;
+    config.features = host.features;
+  }
   if (jitkit_create(&config, &engine, err, errlen) != JITKIT_OK)
     return 0;
   publish_runtime_symbols(engine, err, errlen);
@@ -1399,9 +1410,6 @@ int main(void) {
           err);
     alarm(0);
     g_skip_mask_gate = 0;
-    g_sorted_merge_gate = 0;
-    remove("build/test_join_kernel_build.aigen");
-    remove("build/test_join_kernel_probe.aigen");
     if (!exact) {
       printf("FAIL sorted_merge_parallel4_skipmask: %d groups, kernel differs from reference\n",
              groups);
@@ -1409,7 +1417,34 @@ int main(void) {
     }
     printf("case sorted_merge_parallel4_skipmask: %d groups exact\n",
            groups);
-    printf("{\"status\":\"passed\",\"cases\":11}\n");
+    g_native_target_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_native_target_gate = 0;
+    if (!exact) {
+      printf("FAIL sorted_merge_native: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_native: %d groups exact\n", groups);
+    g_native_target_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_native_target_gate = 0;
+    g_sorted_merge_gate = 0;
+    remove("build/test_join_kernel_build.aigen");
+    remove("build/test_join_kernel_probe.aigen");
+    if (!exact) {
+      printf("FAIL sorted_merge_parallel4_native: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_parallel4_native: %d groups exact\n", groups);
+    printf("{\"status\":\"passed\",\"cases\":13}\n");
     return 0;
   }
   if (getenv("AIGEN_GATE_GRANULE") != NULL) {

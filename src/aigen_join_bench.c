@@ -254,6 +254,7 @@ int main(int argc, char **argv) {
     ordered.build_mask_fast = ordered.build_mask;
     ordered.match_mask = 1;
     ordered.skip_mask = 1;
+    ordered.native_target = 1;
     if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
                             sizeof err) != AIGEN_OK) {
       ordered.match_mask = 0;
@@ -585,6 +586,15 @@ int main(int argc, char **argv) {
     memset(&config, 0, sizeof config);
     config.max_object_bytes = 4u << 20;
     config.opt_level = 3;
+    if (plan.native_target) {
+      jitkit_target_info host;
+      if (jitkit_target_host(&host, err, sizeof err) != JITKIT_OK) {
+        fprintf(stderr, "jitkit_target_host: %s\n", err);
+        return 1;
+      }
+      config.cpu = host.cpu;
+      config.features = host.features;
+    }
     if (jitkit_create(&config, &engine, err, sizeof err) != JITKIT_OK) {
       fprintf(stderr, "jitkit_create: %s\n", err);
       return 1;

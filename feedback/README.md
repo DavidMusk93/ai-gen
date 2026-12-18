@@ -68,7 +68,13 @@ unresolved, worst 0.315811, still bounded-specialized-suite with general_sota=fa
 0079 adds a symmetric 8-lane vector skip-run mask with ctz advance and a scalar
 tail, winning -3.50%/-3.66% at t1 and -1.01%/-1.47% at t4; the suite reaches
 0.123361 (8.11x), eight wins, zero unresolved, worst 0.302596, still
-bounded-specialized-suite with general_sota=false.
+bounded-specialized-suite with general_sota=false. 0080 adds host-native target
+compilation via `jitkit_target_host`, lowering explicit 8-lane masks to
+AVX-512 mask-register compares and winning -11.24%/-10.14% at t1 and
+-8.26%/-8.76% at t4. A compact generic mask lowering measured only -0.45% and
+was rejected; AVX2-only `x86-64-v3` measured 16.84 ms versus 16.62 ms for host
+native. The suite reaches 0.116402 (8.59x), eight wins, zero unresolved, worst
+0.281743, still bounded-specialized-suite with general_sota=false.
 
 ```text
 ---
@@ -91,45 +97,50 @@ deleting it would lose the reason.
 
 A note is the durable record of *why*; the commit message records *what*.
 
-| #                                                 | Title                                                                 | Status |
-| ------------------------------------------------- | --------------------------------------------------------------------- | ------ |
-| [0001](0001-milestone-one.md)                     | Milestone one: TPC-H Q1 from a plan                                   | done   |
-| [0002](0002-autonomy-loop.md)                     | The autonomy loop                                                     | done   |
-| [0003](0003-masked-simd-and-tolerance.md)         | masked_simd measured; exactness gate corrected                        | done   |
-| [0004](0004-prefilter-and-cost-split.md)          | prefilter rejected; the cost split                                    | done   |
-| [0005](0005-vec4-and-margin-rule.md)              | vec4: the cost split named the bottleneck                             | done   |
-| [0006](0006-per-plan-decisions-and-plan-space.md) | Decisions are per plan                                                | done   |
-| [0007](0007-open-domain-and-the-moat.md)          | Open domain; the closed domain is not the moat                        | done   |
-| [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4; domain cost +-4%                                           | done   |
-| [0009](0009-block-pruning-and-layout.md)          | Block pruning pays on clustered data only                             | done   |
-| [0010](0010-local-partial-stage.md)               | A second operator stage: block-local accumulation                     | done   |
-| [0011](0011-join-pipeline.md)                     | The join pipeline as a reference                                      | done   |
-| [0012](0012-join-kernel.md)                       | The join kernel exists and is exact; at SF1 it loses to DuckDB        | done   |
-| [0048](0048-physical-duckdb2-baseline.md)         | Physical-host baseline against DuckDB 2.0.1                           | done   |
-| [0049](0049-compact-counts-physical.md)           | Compact counts pass both physical-host scales                         | done   |
-| [0050](0050-single-pass-build-buffer.md)          | Buffered build correctness; historical timing needs remeasurement     | done   |
-| [0051](0051-late-stage-margin-and-batch.md)       | One-percent floor; historical b8 timing needs remeasurement           | done   |
-| [0052](0052-timed-clear-protocol.md)              | Correct the timed clear barrier and withdraw affected claims          | done   |
-| [0053](0053-count-entry-late-stage.md)            | Count entry gains and corrected DuckDB 2.0.1 comparisons              | done   |
-| [0054](0054-q6-encoded-pipeline.md)               | Q6 encoded fusion, native target and paired package energy            | done   |
-| [0055](0055-composable-flow-q1.md)                | Composable flow IR and complete Q1 physical-host evidence             | done   |
-| [0056](0056-packed-vector-accumulator.md)         | Packed vector accumulator: branchless mask and physical Q1 gain       | done   |
-| [0057](0057-expanded-validation-q1-q6.md)         | Expanded validation: complete Q1/Q6, per-plan decisions, random plans | done   |
-| [0058](0058-vector-tile-q1-q6.md)                 | Cache-tiled vector row lanes: Q1 and Q6 physical gains                | done   |
-| [0059](0059-present-group-vector.md)              | Present-group specialization for vector accumulation                  | done   |
-| [0060](0060-flow-allocator.md)                    | Measured flow input allocators: hugepage default, mmap startup trade  | done   |
-| [0061](0061-cpu-pipeline-vector.md)               | CPU pipeline: dynamic sum-width packing and narrow multiply           | done   |
-| [0062](0062-multipack-pipeline.md)                | CPU pipeline: batch-lane multi-pair packing and split-half reduction  | done   |
-| [0063](0063-tpch-suite-and-sota.md)               | Multi-scenario TPC-H suite, source identity and SOTA boundary         | done   |
-| [0064](0064-join-resource-layout.md)              | Q3 join resource layout: compact sums and 32-bit counts               | done   |
-| [0065](0065-join-cardinality-adaptive.md)         | Join build order, adaptive runtime filter and aligned threads         | done   |
-| [0066](0066-join-perf-paths.md)                   | Perf-guided join: blocked bloom, hoisted pointers, rejected mask      | done   |
-| [0067](0067-join-methodology-research.md)         | Join methodology and ordered research roadmap                         | done   |
-| [0068](0068-sorted-merge-join.md)                 | Sorted merge join admission and single-thread promotion               | done   |
-| [0069](0069-two-level-bucket-build.md)            | 256-bucket two-level hash: t4 win, t1 rejection                       | done   |
-| [0070](0070-theory-bitmap-filter.md)              | Dense-domain bitmap runtime filter: theory and SF1 win                | done   |
-| [0071](0071-granule-runtime-filter.md)            | Granule-level runtime filter: narrow-key win, broad-key rejection     | done   |
-| [0072](0072-multi-table-join-order.md)            | DPsub-style cost-based join order planner and multi-table boundary    | done   |
-| [0073](0073-parallel-key-range-merge.md)          | Key-range parallel sorted merge: t4 -54%/-56%                         | done   |
-| [0074](0074-merge-cleanup.md)                     | Sorted merge perf split, rejected cursors and 2% dead-work cleanup    | done   |
-| [0075](0075-build-predicate-mask.md)              | Build-predicate 32-row mask compaction: t1 -2.6%, t4 -4.6%            | done   |
+| #                                                 | Title                                                                 | Status   |
+| ------------------------------------------------- | --------------------------------------------------------------------- | -------- |
+| [0001](0001-milestone-one.md)                     | Milestone one: TPC-H Q1 from a plan                                   | done     |
+| [0002](0002-autonomy-loop.md)                     | The autonomy loop                                                     | done     |
+| [0003](0003-masked-simd-and-tolerance.md)         | masked_simd measured; exactness gate corrected                        | done     |
+| [0004](0004-prefilter-and-cost-split.md)          | prefilter rejected; the cost split                                    | done     |
+| [0005](0005-vec4-and-margin-rule.md)              | vec4: the cost split named the bottleneck                             | done     |
+| [0006](0006-per-plan-decisions-and-plan-space.md) | Decisions are per plan                                                | done     |
+| [0007](0007-open-domain-and-the-moat.md)          | Open domain; the closed domain is not the moat                        | done     |
+| [0008](0008-hash-vec4-and-domain-cost.md)         | hash_vec4; domain cost +-4%                                           | done     |
+| [0009](0009-block-pruning-and-layout.md)          | Block pruning pays on clustered data only                             | done     |
+| [0010](0010-local-partial-stage.md)               | A second operator stage: block-local accumulation                     | done     |
+| [0011](0011-join-pipeline.md)                     | The join pipeline as a reference                                      | done     |
+| [0012](0012-join-kernel.md)                       | The join kernel exists and is exact; at SF1 it loses to DuckDB        | done     |
+| [0048](0048-physical-duckdb2-baseline.md)         | Physical-host baseline against DuckDB 2.0.1                           | done     |
+| [0049](0049-compact-counts-physical.md)           | Compact counts pass both physical-host scales                         | done     |
+| [0050](0050-single-pass-build-buffer.md)          | Buffered build correctness; historical timing needs remeasurement     | done     |
+| [0051](0051-late-stage-margin-and-batch.md)       | One-percent floor; historical b8 timing needs remeasurement           | done     |
+| [0052](0052-timed-clear-protocol.md)              | Correct the timed clear barrier and withdraw affected claims          | done     |
+| [0053](0053-count-entry-late-stage.md)            | Count entry gains and corrected DuckDB 2.0.1 comparisons              | done     |
+| [0054](0054-q6-encoded-pipeline.md)               | Q6 encoded fusion, native target and paired package energy            | done     |
+| [0055](0055-composable-flow-q1.md)                | Composable flow IR and complete Q1 physical-host evidence             | done     |
+| [0056](0056-packed-vector-accumulator.md)         | Packed vector accumulator: branchless mask and physical Q1 gain       | done     |
+| [0057](0057-expanded-validation-q1-q6.md)         | Expanded validation: complete Q1/Q6, per-plan decisions, random plans | done     |
+| [0058](0058-vector-tile-q1-q6.md)                 | Cache-tiled vector row lanes: Q1 and Q6 physical gains                | done     |
+| [0059](0059-present-group-vector.md)              | Present-group specialization for vector accumulation                  | done     |
+| [0060](0060-flow-allocator.md)                    | Measured flow input allocators: hugepage default, mmap startup trade  | done     |
+| [0061](0061-cpu-pipeline-vector.md)               | CPU pipeline: dynamic sum-width packing and narrow multiply           | done     |
+| [0062](0062-multipack-pipeline.md)                | CPU pipeline: batch-lane multi-pair packing and split-half reduction  | done     |
+| [0063](0063-tpch-suite-and-sota.md)               | Multi-scenario TPC-H suite, source identity and SOTA boundary         | done     |
+| [0064](0064-join-resource-layout.md)              | Q3 join resource layout: compact sums and 32-bit counts               | done     |
+| [0065](0065-join-cardinality-adaptive.md)         | Join build order, adaptive runtime filter and aligned threads         | done     |
+| [0066](0066-join-perf-paths.md)                   | Perf-guided join: blocked bloom, hoisted pointers, rejected mask      | done     |
+| [0067](0067-join-methodology-research.md)         | Join methodology and ordered research roadmap                         | done     |
+| [0068](0068-sorted-merge-join.md)                 | Sorted merge join admission and single-thread promotion               | done     |
+| [0069](0069-two-level-bucket-build.md)            | 256-bucket two-level hash: t4 win, t1 rejection                       | done     |
+| [0070](0070-theory-bitmap-filter.md)              | Dense-domain bitmap runtime filter: theory and SF1 win                | done     |
+| [0071](0071-granule-runtime-filter.md)            | Granule-level runtime filter: narrow-key win, broad-key rejection     | done     |
+| [0072](0072-multi-table-join-order.md)            | DPsub-style cost-based join order planner and multi-table boundary    | done     |
+| [0073](0073-parallel-key-range-merge.md)          | Key-range parallel sorted merge: t4 -54%/-56%                         | done     |
+| [0074](0074-merge-cleanup.md)                     | Sorted merge perf split, rejected cursors and 2% dead-work cleanup    | done     |
+| [0075](0075-build-predicate-mask.md)              | Build-predicate 32-row mask compaction: t1 -2.6%, t4 -4.6%            | done     |
+| [0076](0076-probe-filter-rejected.md)             | Probe predicate row compaction rejected (+13.8%)                      | rejected |
+| [0077](0077-build-mask-full-block.md)             | Bounds-free full-block build mask lowering: t1 -6.2%, t4 -2.1%        | done     |
+| [0078](0078-match-run-mask.md)                    | 8-lane match-run vector masks: t1 -11%, t4 -5% and gate fix           | done     |
+| [0079](0079-skip-run-mask.md)                     | 8-lane skip-run vector masks: t1 -3.5%, t4 -1.5%                      | done     |
+| [0080](0080-native-target.md)                     | Host-native join target: t1 -11%, t4 -8.5%; suite 8.59x               | done     |
