@@ -46,6 +46,8 @@ when the key range fits bloom bits and rejecting SF2 by range. 0071 implements
 clustered build keys. 0072 delivers the first multi-table lever: a DPsub-style
 cost-based join order/physical algorithm planner with tests and a Q3/Q5/Q10
 model receipt, while keeping multi-table execution and SOTA coverage bounded.
+0073 parallelizes sorted merge by build-row key windows, winning -54.1%/-55.9%
+at four-thread SF1/SF2 and superseding the two-level hash t4 suite arm.
 
 ```text
 ---
@@ -107,3 +109,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0070](0070-theory-bitmap-filter.md)              | Dense-domain bitmap runtime filter: theory and SF1 win                | done   |
 | [0071](0071-granule-runtime-filter.md)            | Granule-level runtime filter: narrow-key win, broad-key rejection     | done   |
 | [0072](0072-multi-table-join-order.md)            | DPsub-style cost-based join order planner and multi-table boundary    | done   |
+| [0073](0073-parallel-key-range-merge.md)          | Key-range parallel sorted merge: t4 -54%/-56%                         | done   |
