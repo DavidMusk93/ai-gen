@@ -596,17 +596,22 @@ static LLVMValueRef column_vector(JoinGen *g, LLVMValueRef base,
 }
 
 /* Splat a runtime i32 across an 8-lane vector. */
-static LLVMValueRef splat_i32(JoinGen *g, LLVMValueRef value) {
-  LLVMTypeRef vector_type = LLVMVectorType(t_i32(g), 8);
+static LLVMValueRef splat_i32_lanes(JoinGen *g, LLVMValueRef value,
+                                    unsigned lanes) {
+  LLVMTypeRef vector_type = LLVMVectorType(t_i32(g), lanes);
   LLVMValueRef poison = LLVMGetUndef(vector_type);
   LLVMValueRef first = LLVMBuildInsertElement(
       g->builder, poison, value, LLVMConstInt(t_i32(g), 0, 0), "");
-  LLVMValueRef mask_values[8];
-  int lane;
-  for (lane = 0; lane < 8; ++lane)
+  LLVMValueRef mask_values[16];
+  unsigned lane;
+  for (lane = 0; lane < lanes; ++lane)
     mask_values[lane] = LLVMConstInt(t_i32(g), 0, 0);
   return LLVMBuildShuffleVector(g->builder, first, poison,
-                                LLVMConstVector(mask_values, 8), "");
+                                LLVMConstVector(mask_values, lanes), "");
+}
+
+static LLVMValueRef splat_i32(JoinGen *g, LLVMValueRef value) {
+  return splat_i32_lanes(g, value, 8);
 }
 
 /* Build the equality and probe-predicate masks for 8 probe rows starting at
@@ -719,18 +724,20 @@ static LLVMValueRef emit_match_block_mask(JoinGen *g, LLVMValueRef base,
   return eq_mask;
 }
 
-/* Build the less-than mask for 8 probe keys starting at `base`. */
+/* Build the less-than mask for `lanes` probe keys starting at `base`. */
 static LLVMValueRef emit_skip_block_mask(JoinGen *g, LLVMValueRef base,
-                                         LLVMValueRef key) {
+                                         LLVMValueRef key, unsigned lanes) {
   LLVMValueRef key_base =
       pointer_slot(g, offsetof(aigen_join_io, probe_key), 0);
-  LLVMTypeRef vector_type = LLVMVectorType(t_i32(g), 8);
+  LLVMTypeRef vector_type = LLVMVectorType(t_i32(g), lanes);
+  LLVMTypeRef mask_type = lanes == 16 ? LLVMInt16TypeInContext(g->context)
+                                      : t_i8(g);
   LLVMValueRef keys =
       column_vector(g, key_base, base, vector_type, t_i32(g), 4);
   LLVMValueRef key32 = LLVMBuildTrunc(g->builder, key, t_i32(g), "");
   LLVMValueRef less = LLVMBuildICmp(g->builder, LLVMIntSLT, keys,
-                                    splat_i32(g, key32), "");
-  LLVMValueRef byte = LLVMBuildBitCast(g->builder, less, t_i8(g), "");
+                                    splat_i32_lanes(g, key32, lanes), "");
+  LLVMValueRef byte = LLVMBuildBitCast(g->builder, less, mask_type, "");
   return LLVMBuildZExt(g->builder, byte, t_i64(g), "");
 }
 
@@ -1557,6 +1564,8 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
       if (g->plan->skip_mask) {
         LLVMPositionBuilderAtEnd(b, skip_mask_loop);
         {
+          const unsigned skip_lanes = g->plan->wide_skip ? 16u : 8u;
+          const int64_t skip_full_mask = skip_lanes == 16 ? 0xFFFF : 0xFF;
           LLVMValueRef sp = LLVMBuildPhi(b, t_i64(g), "merge.skip.p");
           LLVMValueRef more =
               LLVMBuildICmp(b, LLVMIntULT, sp, probe_high, "");
@@ -1566,21 +1575,23 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
           {
             LLVMValueRef remaining =
                 LLVMBuildSub(b, probe_high, sp, "");
-            LLVMValueRef full =
-                LLVMBuildICmp(b, LLVMIntUGE, remaining, c_i64(g, 8), "");
+            LLVMValueRef full = LLVMBuildICmp(
+                b, LLVMIntUGE, remaining,
+                c_i64(g, (int64_t)skip_lanes), "");
             LLVMBuildCondBr(b, full, skip_mask_full, skip_mask_tail);
           }
 
           LLVMPositionBuilderAtEnd(b, skip_mask_full);
           {
-            LLVMValueRef mask = emit_skip_block_mask(g, sp, key);
+            LLVMValueRef mask =
+                emit_skip_block_mask(g, sp, key, skip_lanes);
             LLVMValueRef not_mask =
                 LLVMBuildXor(b, mask, c_i64(g, -1), "");
             LLVMValueRef advance = emit_cttz_i64(g, not_mask);
             LLVMValueRef next_p =
                 LLVMBuildAdd(b, sp, advance, "merge.skip.next");
-            LLVMValueRef all_less =
-                LLVMBuildICmp(b, LLVMIntEQ, mask, c_i64(g, 0xFF), "");
+            LLVMValueRef all_less = LLVMBuildICmp(
+                b, LLVMIntEQ, mask, c_i64(g, skip_full_mask), "");
             skip_full_next = next_p;
             LLVMBuildCondBr(b, all_less, skip_mask_loop, skip_exit);
             LLVMAddIncoming(sp, &pi_start, &build_nonzero, 1);
