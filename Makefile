@@ -229,6 +229,9 @@ test-lane: check-env test build/aigen_bench build/aigen_autobench \
 	AIGEN_GATE_DEFER_COUNT=2 ./build/test_join_kernel
 	AIGEN_GATE_DEFER_COUNT=2 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_LOW_HASH=1 ./build/test_join_kernel
 	AIGEN_GATE_DEFER_COUNT=2 AIGEN_GATE_COUNTS32=1 AIGEN_GATE_SLOTS_B8=1 ./build/test_join_kernel
+	AIGEN_GATE_BLOCK_PREDICATE=1 ./build/test_join_kernel # code-lint: allow(whitespace.tab)
+	AIGEN_GATE_HOIST_POINTERS=1 ./build/test_join_kernel # code-lint: allow(whitespace.tab)
+	AIGEN_GATE_BLOCKED_BLOOM=1 AIGEN_GATE_BLOCK_PREDICATE=1 ./build/test_join_kernel # code-lint: allow(whitespace.tab)
 	@echo "lane binaries built: aigen_bench aigen_autobench aigen_join_bench"
 
 # Fil-C gates every translation unit that does not link LLVM: the dataset
@@ -362,6 +365,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0061-cpu-pipeline-vector.md feedback/0062-multipack-pipeline.md \
        feedback/0063-tpch-suite-and-sota.md feedback/0064-join-resource-layout.md \
        feedback/0065-join-cardinality-adaptive.md \
+       feedback/0066-join-perf-paths.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

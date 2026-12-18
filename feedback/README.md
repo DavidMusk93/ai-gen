@@ -29,7 +29,10 @@ join shape are measured. 0064 promotes bounds-derived compact sums and 32-bit
 counts for the single-thread Q3 join layout after paired grid ablations. 0065
 rejects sequential-looking low-hash build order, selects the runtime filter
 from admitted cardinality/load with threshold 0.23, and aligns four-thread Q3
-workers, pinned cores and DuckDB threads with DuckDB top-10 verification.
+workers, pinned cores and DuckDB threads with DuckDB top-10 verification. 0066
+uses kernel perf attribution to add an aligned blocked-bloom word and hoisted io
+pointers, promotes both through adaptive candidates, and rejects the scalar
+branchless predicate block with paired grid numbers.
 
 ```text
 ---
@@ -84,3 +87,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0063](0063-tpch-suite-and-sota.md)               | Multi-scenario TPC-H suite, source identity and SOTA boundary         | done   |
 | [0064](0064-join-resource-layout.md)              | Q3 join resource layout: compact sums and 32-bit counts               | done   |
 | [0065](0065-join-cardinality-adaptive.md)         | Join build order, adaptive runtime filter and aligned threads         | done   |
+| [0066](0066-join-perf-paths.md)                   | Perf-guided join: blocked bloom, hoisted pointers, rejected mask      | done   |

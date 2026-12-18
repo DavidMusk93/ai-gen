@@ -195,6 +195,16 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   aigen_dataset probe;
   aigen_join_plan plan = plan_for(capacity / partitions, partitions);
   plan.batch = batch;
+  if (getenv("AIGEN_GATE_BLOCK_PREDICATE") != NULL && batch <= 1)
+    plan.block_predicate = 1;
+  if (getenv("AIGEN_GATE_HOIST_POINTERS") != NULL)
+    plan.hoist_pointers = 1;
+  const int use_filter = getenv("AIGEN_GATE_BLOCKED_BLOOM") != NULL;
+  if (use_filter) {
+    plan.runtime_filter = 1;
+    plan.blocked_bloom = 1;
+    plan.bloom_bits = 1u << 15;
+  }
   aigen_join_layout layout;
   aigen_join_group *reference;
   aigen_join_group *mine;
@@ -210,6 +220,7 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   double *sums;
   uint64_t *counts;
   int32_t *carried;
+  uint8_t *bloom = NULL;
   uint32_t per = capacity / partitions;
   uint32_t partition;
   size_t index;
@@ -234,6 +245,9 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
     aigen_join_plan oracle_plan = plan;
     oracle_plan.table_capacity = capacity;
     oracle_plan.partition_count = 1;
+    oracle_plan.runtime_filter = 0;
+    oracle_plan.blocked_bloom = 0;
+    oracle_plan.bloom_bits = 0;
     reference = calloc(capacity, sizeof *reference);
     if (reference == NULL)
       return 0;
@@ -275,10 +289,13 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   sums = calloc((size_t)capacity * AIGEN_JOIN_MAX_AGGS, sizeof *sums);
   counts = calloc(capacity, sizeof *counts);
   carried = calloc((size_t)capacity * AIGEN_JOIN_MAX_CARRIED, sizeof *carried);
+  if (use_filter)
+    bloom = calloc(plan.bloom_bits / 8, 1);
   mine = calloc(capacity, sizeof *mine);
   if (keys == NULL || sums == NULL || counts == NULL || carried == NULL ||
-      mine == NULL) {
+      mine == NULL || (use_filter && bloom == NULL)) {
     free(reference);
+    free(bloom);
     return 0;
   }
 
@@ -291,6 +308,11 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
     io[partition].table_capacity = per;
     io[partition].run_build = 1;
     io[partition].run_probe = 1;
+    if (use_filter) {
+      io[partition].runtime_filter = 1;
+      io[partition].bloom = bloom;
+      io[partition].bloom_bits = plan.bloom_bits;
+    }
     io[partition].partition_index = partition;
     io[partition].partition_count = partitions;
     io[partition].keys = keys + (size_t)partition * per;
@@ -354,6 +376,7 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   free(sums);
   free(counts);
   free(carried);
+  free(bloom);
   free(mine);
   free(reference);
   jitkit_destroy(engine, NULL, err, errlen);
@@ -646,6 +669,10 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
   /* Order-preserving slot: the build file is sorted by key, so slot = key & mask
    * makes the build walk the table in order. Exactness must not depend on it. */
   plan.low_hash = buffered || getenv("AIGEN_GATE_LOW_HASH") != NULL;
+  if (getenv("AIGEN_GATE_BLOCK_PREDICATE") != NULL)
+    plan.block_predicate = 1;
+  if (getenv("AIGEN_GATE_HOIST_POINTERS") != NULL)
+    plan.hoist_pointers = 1;
   stride = aigen_join_sums_stride(&plan);
   {
     uint32_t size = capacity / workers;

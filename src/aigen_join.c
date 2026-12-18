@@ -91,6 +91,14 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
        plan->build_seq_slots || plan->build_prefetch_distance ||
        plan->runtime_filter || plan->epoch_slots))
     return fail(err, errlen, "buffered build requires plain slot-range ownership");
+  if (plan->runtime_filter && plan->bloom_bits != 0 &&
+      ((plan->bloom_bits & (plan->bloom_bits - 1u)) != 0 ||
+       plan->bloom_bits < (plan->blocked_bloom ? 64u : 8u)))
+    return fail(err, errlen,
+                "runtime filter bloom bits must be a power of two and fit the mode");
+  if (plan->block_predicate && plan->batch > 1)
+    return fail(err, errlen,
+                "block predicate requires the scalar probe batch");
   if (plan->aggregate_count == 0 ||
       plan->aggregate_count > AIGEN_JOIN_MAX_AGGS)
     return fail(err, errlen, "join needs 1..4 aggregates");
@@ -309,8 +317,15 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
         const uint32_t bits = plan->bloom_bits;
         const uint32_t h1 = (key * 2654435761u) & (bits - 1);
         const uint32_t h2 = ((key * 2246822519u) >> 7) & (bits - 1);
-        bloom[h1 >> 3] |= (uint8_t)(1u << (h1 & 7));
-        bloom[h2 >> 3] |= (uint8_t)(1u << (h2 & 7));
+        if (plan->blocked_bloom) {
+          const uint32_t word = (h1 >> 6) & (bits / 64u - 1u);
+          const uint64_t mask = (UINT64_C(1) << (h1 & 63)) |
+                                (UINT64_C(1) << (h2 & 63));
+          ((uint64_t *)bloom)[word] |= mask;
+        } else {
+          bloom[h1 >> 3] |= (uint8_t)(1u << (h1 & 7));
+          bloom[h2 >> 3] |= (uint8_t)(1u << (h2 & 7));
+        }
       }
       groups[slot].key = (int32_t)key;
       groups[slot].count = 0;
@@ -349,8 +364,17 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
       const uint32_t bits = plan->bloom_bits;
       const uint32_t h1 = (key * 2654435761u) & (bits - 1);
       const uint32_t h2 = ((key * 2246822519u) >> 7) & (bits - 1);
-      const int hit = ((bloom[h1 >> 3] >> (h1 & 7)) & 1u) &&
-                      ((bloom[h2 >> 3] >> (h2 & 7)) & 1u);
+      int hit;
+      if (plan->blocked_bloom) {
+        const uint32_t word = (h1 >> 6) & (bits / 64u - 1u);
+        const uint64_t value = ((uint64_t *)bloom)[word];
+        const uint64_t mask = (UINT64_C(1) << (h1 & 63)) |
+                              (UINT64_C(1) << (h2 & 63));
+        hit = (value & mask) == mask;
+      } else {
+        hit = ((bloom[h1 >> 3] >> (h1 & 7)) & 1u) &&
+              ((bloom[h2 >> 3] >> (h2 & 7)) & 1u);
+      }
       if (!hit) {
         stats->runtime_filtered += 1;
         continue;

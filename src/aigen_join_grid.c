@@ -21,12 +21,12 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
-#define GRID_CANDIDATES 25
+#define GRID_CANDIDATES 36
 #define GRID_ROUNDS 21
 
 typedef struct {
   const char *name;
-  int runtime_filter;
+  int runtime_filter; /* -1 selects from admitted cardinality/load score */
   int prefetch_distance;
   uint32_t partitions;
   int batch;
@@ -46,6 +46,9 @@ typedef struct {
   int compact_counts; /* validated whole-input bound permits uint32_t counts */
   int buffered_build; /* one-pass per-bucket keys and original-row buffers */
   int defer_build_count; /* count after the build barrier, when probe finishes */
+  int blocked_bloom;   /* one 64-bit bloom word carries both bits per key */
+  int hoist_pointers;  /* load immutable io pointers once at entry */
+  int block_predicate; /* branchless 16-row probe predicate mask */
   /* (capacity is a knob, not a candidate: it is measured by running the grid at a
    * different --capacity, so every arm sees the same table size.) */
   /* (no "skip the predicate" diagnostic: it measured 93.05 ms against 57.47 ms
@@ -95,6 +98,7 @@ typedef struct {
   int clear_after_run;
   int audit_before_clear;
   int protocol_failed;
+  int runtime_filter_effective;
   char rejection[128];
   char answer[512];
 } GridCandidate;
@@ -320,7 +324,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
                    const aigen_join_layout *layout, const aigen_dataset *build,
                    const aigen_dataset *probe,
                    const aigen_join_group *reference, uint32_t capacity,
-                   char *err, size_t errlen) {
+                   int adaptive_filter, char *err, size_t errlen) {
   aigen_join_plan plan = *base_plan;
   jitkit_config config;
   LLVMContextRef context;
@@ -341,7 +345,10 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
              candidate->spec.partitions);
     return 0;
   }
-  plan.runtime_filter = candidate->spec.runtime_filter;
+  plan.runtime_filter = candidate->spec.runtime_filter < 0
+                            ? adaptive_filter
+                            : candidate->spec.runtime_filter;
+  candidate->runtime_filter_effective = plan.runtime_filter;
   plan.prefetch_distance = candidate->spec.prefetch_distance;
   plan.batch = candidate->spec.batch;
   /* Each partition owns its own table slice, and the generated mask must match
@@ -367,6 +374,9 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.compact_counts = candidate->spec.compact_counts;
     plan.buffered_build = candidate->spec.buffered_build;
     plan.defer_build_count = candidate->spec.defer_build_count;
+    plan.blocked_bloom = candidate->spec.blocked_bloom;
+    plan.hoist_pointers = candidate->spec.hoist_pointers;
+    plan.block_predicate = candidate->spec.block_predicate;
 
 
   candidate->range_start = 0;
@@ -497,7 +507,7 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
       io->table_capacity = candidate->per_table_capacity;
       io->run_build = 1;
       io->run_probe = 1;
-      io->runtime_filter = candidate->spec.runtime_filter;
+      io->runtime_filter = candidate->runtime_filter_effective;
       if (candidate->spec.phases_split) {
         /* One shared table: each worker inserts its key subset in phase one, then
          * probes its row range against the finished table in phase two. With S7
@@ -685,31 +695,42 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
-{"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0},
-      {"shared4_slots_lowhash_c32", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0},
-      {"shared4_slots_lowhash_c32_defer", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1},
-      {"shared4_slots_lowhash_c32_defer_entry", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 2},
-      {"shared2_slots_lowhash_c32_defer_entry", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 2},
-      {"shared4_slots_lowhash_c32_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0},
-      {"shared4_slots_lowhash_c32_buf8", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0},
-      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0},
-      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0},
-      {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0},
-      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"baseline_compact_sums", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-      {"baseline_compact_c32_filter", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0},
-      {"shared4_slots_c32_defer_entry", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2},
-      {"baseline_compact_c32", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0},
-      {"baseline_compact_c32_fused", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0},
-      {"parallel2+split_scan", 0, 0, 4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared2_slots_fused", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_compact", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_fused", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_c32", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_c32_defer", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0},
+      {"shared4_slots_lowhash_c32_defer_entry", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 2, 0, 0, 0},
+      {"shared2_slots_lowhash_c32_defer_entry", 0, 0, 2, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 2, 0, 0, 0},
+      {"shared4_slots_lowhash_c32_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_c32_buf8", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_b8", 0, 0, 4, 8, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_lowhash_pf4", 0, 4, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_buildseq", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_epoch", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_range", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"shared4_slots_d1", 0, 0, 4, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline_compact_sums", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_filter", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0},
+      {"shared4_slots_c32_defer_entry", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0},
+      {"baseline_compact_c32", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_fused", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0},
+      {"parallel2+split_scan", 0, 0, 4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {"baseline_compact_c32_block", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1},
+      {"baseline_compact_c32_hoist", 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0},
+      {"baseline_compact_c32_filter_blocked", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0},
+      {"baseline_compact_c32_filter_hoist", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0},
+      {"baseline_compact_c32_filter_block", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1},
+      {"baseline_compact_c32_filter_block_hoist", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1},
+      {"baseline_compact_c32_filter_blocked_hoist", 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0},
+      {"shared4_slots_c32_defer_entry_hoist", 0, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 1, 0},
+      {"shared4_slots_c32_filter_blocked_hoist", 1, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 1, 1, 0},
+      {"baseline_compact_c32_adaptive_blocked_hoist", -1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0},
+      {"shared4_slots_c32_adaptive_hoist", -1, 0, 4, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 1, 1, 0},
   };
   GridCandidate candidates[GRID_CANDIDATES];
   aigen_join_group *reference;
@@ -764,6 +785,14 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   }
   (void)aigen_join_top_digest(reference, capacity, 10, reference_answer,
                               sizeof reference_answer);
+  const double filter_load =
+      capacity != 0 ? (double)stats.build_attempts / (double)capacity : 0.0;
+  const double filter_reject =
+      build->rows != 0
+          ? 1.0 - (double)stats.build_attempts / (double)build->rows
+          : 0.0;
+  const int adaptive_filter =
+      filter_load * filter_reject >= AIGEN_RUNTIME_FILTER_MIN_SCORE;
 
   for (index = 0; index < GRID_CANDIDATES; ++index) {
     /* JOIN_GRID_ONLY=baseline,parallel4 narrows the set: on a memory-tight host,
@@ -785,7 +814,7 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     if (candidates[index].spec.partitions == 0)
       continue;
     if (!prepare(&candidates[index], base_plan, layout, build, probe, reference,
-                 capacity, err, sizeof err)) {
+                 capacity, adaptive_filter, err, sizeof err)) {
       /* A candidate that fails is reported, not removed: its rejection is part
        * of the round's evidence. */
       if (candidates[index].rejection[0] == '\0')
@@ -918,8 +947,10 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
             "  {\"plan\":\"q3\",\"strategy\":\"%s\",\"opt_level\":3,"
             "\"prepared\":%s,\"exact\":%s,\"eligible\":%s,"
             "\"timed_protocol_verified\":%s,"
-            "\"runtime_filter\":%s,\"partitions\":%u,\"groups\":%llu,"
+            "\"runtime_filter\":%s,\"runtime_filter_policy\":\"%s\","
+            "\"partitions\":%u,\"groups\":%llu,"
             "\"compact_sums\":%d,\"compact_counts\":%d,"
+            "\"blocked_bloom\":%d,\"hoist_pointers\":%d,\"block_predicate\":%d,"
             "\"median_ns\":%llu,\"best_ns\":%llu,\"relative_mad\":%.4f,"
             "\"digest\":\"%016llx\",\"object_bytes\":%llu,"
             "\"compile_cpu_ns\":%llu,\"rejection\":\"%s\","
@@ -928,11 +959,15 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
             candidate->exact ? "true" : "false",
             candidate->eligible ? "true" : "false",
             candidate->exact && !candidate->protocol_failed ? "true" : "false",
-            candidate->spec.runtime_filter ? "true" : "false",
+            candidate->runtime_filter_effective ? "true" : "false",
+            candidate->spec.runtime_filter < 0 ? "adaptive-grid" : "grid-candidate",
             candidate->spec.partitions > 0 ? candidate->spec.partitions : 1u,
             (unsigned long long)candidate->expected_groups,
             candidate->spec.compact_sums ? 1 : 0,
             candidate->spec.compact_counts ? 1 : 0,
+            candidate->spec.blocked_bloom ? 1 : 0,
+            candidate->spec.hoist_pointers ? 1 : 0,
+            candidate->spec.block_predicate ? 1 : 0,
             (unsigned long long)candidate->median_ns,
             (unsigned long long)candidate->best_ns, candidate->relative_mad,
             (unsigned long long)candidate->digest,

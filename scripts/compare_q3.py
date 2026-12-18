@@ -140,9 +140,13 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9
                         "mismatched_groups": 0 if entry["exact"] else 1,
                         "groups": None,
                         "runtime_filter": entry.get("runtime_filter", False),
-                        "runtime_filter_policy": "grid-candidate",
+                        "runtime_filter_policy": entry.get(
+                            "runtime_filter_policy", "grid-candidate"),
                         "compact_sums": entry.get("compact_sums", 0),
                         "compact_counts": entry.get("compact_counts", 0),
+                        "blocked_bloom": entry.get("blocked_bloom", 0),
+                        "hoist_pointers": entry.get("hoist_pointers", 0),
+                        "block_predicate": entry.get("block_predicate", 0),
                         "kernel_answer": entry.get("answer", "")}
         raise SystemExit(f"grid receipt has no candidate {candidate}")
     output = subprocess.run(
@@ -337,6 +341,9 @@ def main():
             "opt_level": 3,
             "compact_sums": bench.get("compact_sums") == 1,
             "compact_counts": bench.get("compact_counts") == 1,
+            "blocked_bloom": bench.get("blocked_bloom") == 1,
+            "hoist_pointers": bench.get("hoist_pointers") == 1,
+            "block_predicate": bench.get("block_predicate") == 1,
             "layout_policy": "dynamic-compact",
             "runtime_filter": bool(bench.get("runtime_filter")),
             "runtime_filter_policy": bench.get("runtime_filter_policy"),

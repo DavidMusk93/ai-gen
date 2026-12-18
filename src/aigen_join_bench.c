@@ -101,6 +101,8 @@ static aigen_join_plan q3_plan(uint32_t capacity) {
    * It stays selectable because the trade flips when the table is much larger. */
   plan.runtime_filter = 0;
   plan.bloom_bits = 1u << 23; /* 1 MiB: about 2.6% false positive at SF1 */
+  plan.blocked_bloom = 1;
+  plan.hoist_pointers = 1;
   return plan;
 }
 
@@ -288,7 +290,8 @@ int main(int argc, char **argv) {
           : 0.0;
   runtime_filter_score = runtime_filter_load * runtime_filter_reject;
   if (runtime_filter_choice < 0) {
-    plan.runtime_filter = runtime_filter_score >= 0.23 ? 1 : 0;
+    plan.runtime_filter =
+        runtime_filter_score >= AIGEN_RUNTIME_FILTER_MIN_SCORE ? 1 : 0;
     runtime_filter_policy = "adaptive";
   } else {
     runtime_filter_policy = runtime_filter_choice > 0 ? "forced-on" : "forced-off";
@@ -749,6 +752,7 @@ int main(int argc, char **argv) {
            "\"kernel_filter_off_ns\":%llu,\"bloom_bits\":%u,"
            "\"radix_order_ns\":%llu,\"partition_ns\":%llu,"
            "\"compact_sums\":%d,\"compact_counts\":%d,"
+           "\"blocked_bloom\":%d,\"hoist_pointers\":%d,\"block_predicate\":%d,"
            "\"runtime_filter\":%d,\"runtime_filter_policy\":\"%s\","
            "\"runtime_filter_load\":%.4f,\"runtime_filter_reject\":%.4f,"
            "\"runtime_filter_score\":%.4f,"
@@ -772,6 +776,8 @@ int main(int argc, char **argv) {
            (unsigned long long)filter_off_ns, plan.bloom_bits,
            (unsigned long long)order_ns, (unsigned long long)partition_ns,
            plan.compact_sums ? 1 : 0, plan.compact_counts ? 1 : 0,
+           plan.blocked_bloom ? 1 : 0, plan.hoist_pointers ? 1 : 0,
+           plan.block_predicate ? 1 : 0,
            plan.runtime_filter ? 1 : 0, runtime_filter_policy,
            runtime_filter_load, runtime_filter_reject, runtime_filter_score);
     fprintf(stderr,
