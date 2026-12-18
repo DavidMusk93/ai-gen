@@ -719,6 +719,21 @@ static LLVMValueRef emit_match_block_mask(JoinGen *g, LLVMValueRef base,
   return eq_mask;
 }
 
+/* Build the less-than mask for 8 probe keys starting at `base`. */
+static LLVMValueRef emit_skip_block_mask(JoinGen *g, LLVMValueRef base,
+                                         LLVMValueRef key) {
+  LLVMValueRef key_base =
+      pointer_slot(g, offsetof(aigen_join_io, probe_key), 0);
+  LLVMTypeRef vector_type = LLVMVectorType(t_i32(g), 8);
+  LLVMValueRef keys =
+      column_vector(g, key_base, base, vector_type, t_i32(g), 4);
+  LLVMValueRef key32 = LLVMBuildTrunc(g->builder, key, t_i32(g), "");
+  LLVMValueRef less = LLVMBuildICmp(g->builder, LLVMIntSLT, keys,
+                                    splat_i32(g, key32), "");
+  LLVMValueRef byte = LLVMBuildBitCast(g->builder, less, t_i8(g), "");
+  return LLVMBuildZExt(g->builder, byte, t_i64(g), "");
+}
+
 /* Runtime filter: set both bits of a key during the build phase. */
 static void emit_bloom_set(JoinGen *g, LLVMValueRef key) {
   const uint32_t bits = g->plan->bloom_bits;
@@ -1205,12 +1220,42 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
           g->context, g->function, "merge.mask.tail.lane");
     }
   }
-  LLVMBasicBlockRef probe_skip = LLVMAppendBasicBlockInContext(
-      g->context, g->function, "merge.skip");
-  LLVMBasicBlockRef probe_skip_check = LLVMAppendBasicBlockInContext(
-      g->context, g->function, "merge.skip.check");
-  LLVMBasicBlockRef probe_skip_step = LLVMAppendBasicBlockInContext(
-      g->context, g->function, "merge.skip.step");
+  LLVMBasicBlockRef probe_skip = NULL;
+  LLVMBasicBlockRef probe_skip_check = NULL;
+  LLVMBasicBlockRef probe_skip_step = NULL;
+  LLVMBasicBlockRef skip_mask_loop = NULL;
+  LLVMBasicBlockRef skip_mask_choose = NULL;
+  LLVMBasicBlockRef skip_mask_full = NULL;
+  LLVMBasicBlockRef skip_mask_tail = NULL;
+  LLVMBasicBlockRef skip_tail_loop = NULL;
+  LLVMBasicBlockRef skip_tail_check = NULL;
+  LLVMBasicBlockRef skip_tail_step = NULL;
+  LLVMBasicBlockRef skip_exit = NULL;
+  if (g->plan->skip_mask) {
+    skip_mask_loop = LLVMAppendBasicBlockInContext(
+        g->context, g->function, "merge.skip.mask.loop");
+    skip_mask_choose = LLVMAppendBasicBlockInContext(
+        g->context, g->function, "merge.skip.mask.choose");
+    skip_mask_full = LLVMAppendBasicBlockInContext(
+        g->context, g->function, "merge.skip.mask.full");
+    skip_mask_tail = LLVMAppendBasicBlockInContext(
+        g->context, g->function, "merge.skip.mask.tail");
+    skip_tail_loop = LLVMAppendBasicBlockInContext(
+        g->context, g->function, "merge.skip.tail.loop");
+    skip_tail_check = LLVMAppendBasicBlockInContext(
+        g->context, g->function, "merge.skip.tail.check");
+    skip_tail_step = LLVMAppendBasicBlockInContext(
+        g->context, g->function, "merge.skip.tail.step");
+    skip_exit = LLVMAppendBasicBlockInContext(
+        g->context, g->function, "merge.skip.exit");
+  } else {
+    probe_skip = LLVMAppendBasicBlockInContext(g->context, g->function,
+                                               "merge.skip");
+    probe_skip_check = LLVMAppendBasicBlockInContext(
+        g->context, g->function, "merge.skip.check");
+    probe_skip_step = LLVMAppendBasicBlockInContext(
+        g->context, g->function, "merge.skip.step");
+  }
   LLVMBasicBlockRef init = LLVMAppendBasicBlockInContext(
       g->context, g->function, "merge.init");
   LLVMBasicBlockRef match_loop = NULL;
@@ -1295,6 +1340,8 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
   LLVMValueRef cleared_mask = NULL;
   LLVMValueRef mask_full_value = NULL;
   LLVMValueRef mask_tail_value = NULL;
+  LLVMValueRef skip_full_next = NULL;
+  LLVMValueRef skip_tail_p = NULL;
 
   LLVMBuildCondBr(b, active, start, skipped);
 
@@ -1503,32 +1550,105 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
 
       LLVMPositionBuilderAtEnd(b, build_nonzero);
       LLVMValueRef pi_start = LLVMBuildLoad2(b, t_i64(g), pi_slot, "");
+      LLVMValueRef key_i32 = LLVMBuildTrunc(b, key, t_i32(g), "");
       LLVMSetAlignment(pi_start, 8);
-      LLVMBuildBr(b, probe_skip);
+      LLVMBuildBr(b, g->plan->skip_mask ? skip_mask_loop : probe_skip);
 
-      LLVMPositionBuilderAtEnd(b, probe_skip);
-      {
-        p = LLVMBuildPhi(b, t_i64(g), "merge.p");
-        LLVMValueRef in_probe =
-            LLVMBuildICmp(b, LLVMIntULT, p, probe_high, "");
-        LLVMBuildCondBr(b, in_probe, probe_skip_check, init);
-
-        LLVMPositionBuilderAtEnd(b, probe_skip_check);
+      if (g->plan->skip_mask) {
+        LLVMPositionBuilderAtEnd(b, skip_mask_loop);
         {
-          LLVMValueRef probe_key = LLVMBuildSExt(
-              b, column_value(g, probe_key_base, p, t_i32(g), 4), t_i64(g),
-              "merge.probe.key");
-          LLVMValueRef less =
-              LLVMBuildICmp(b, LLVMIntSLT, probe_key, key, "");
-          LLVMBuildCondBr(b, less, probe_skip_step, init);
+          LLVMValueRef sp = LLVMBuildPhi(b, t_i64(g), "merge.skip.p");
+          LLVMValueRef more =
+              LLVMBuildICmp(b, LLVMIntULT, sp, probe_high, "");
+          LLVMBuildCondBr(b, more, skip_mask_choose, skip_exit);
+
+          LLVMPositionBuilderAtEnd(b, skip_mask_choose);
+          {
+            LLVMValueRef remaining =
+                LLVMBuildSub(b, probe_high, sp, "");
+            LLVMValueRef full =
+                LLVMBuildICmp(b, LLVMIntUGE, remaining, c_i64(g, 8), "");
+            LLVMBuildCondBr(b, full, skip_mask_full, skip_mask_tail);
+          }
+
+          LLVMPositionBuilderAtEnd(b, skip_mask_full);
+          {
+            LLVMValueRef mask = emit_skip_block_mask(g, sp, key);
+            LLVMValueRef not_mask =
+                LLVMBuildXor(b, mask, c_i64(g, -1), "");
+            LLVMValueRef advance = emit_cttz_i64(g, not_mask);
+            LLVMValueRef next_p =
+                LLVMBuildAdd(b, sp, advance, "merge.skip.next");
+            LLVMValueRef all_less =
+                LLVMBuildICmp(b, LLVMIntEQ, mask, c_i64(g, 0xFF), "");
+            skip_full_next = next_p;
+            LLVMBuildCondBr(b, all_less, skip_mask_loop, skip_exit);
+            LLVMAddIncoming(sp, &pi_start, &build_nonzero, 1);
+            LLVMAddIncoming(sp, &next_p, &skip_mask_full, 1);
+          }
+
+          LLVMPositionBuilderAtEnd(b, skip_mask_tail);
+          LLVMBuildBr(b, skip_tail_loop);
+
+          LLVMPositionBuilderAtEnd(b, skip_tail_loop);
+          {
+            skip_tail_p = LLVMBuildPhi(b, t_i64(g), "merge.skip.tail.p");
+            LLVMValueRef more_tail =
+                LLVMBuildICmp(b, LLVMIntULT, skip_tail_p, probe_high, "");
+            LLVMBuildCondBr(b, more_tail, skip_tail_check, skip_exit);
+            LLVMAddIncoming(skip_tail_p, &sp, &skip_mask_tail, 1);
+          }
+
+          LLVMPositionBuilderAtEnd(b, skip_tail_check);
+          {
+            LLVMValueRef probe_key =
+                column_value(g, probe_key_base, skip_tail_p, t_i32(g), 4);
+            LLVMValueRef less =
+                LLVMBuildICmp(b, LLVMIntSLT, probe_key, key_i32, "");
+            LLVMBuildCondBr(b, less, skip_tail_step, skip_exit);
+          }
+
+          LLVMPositionBuilderAtEnd(b, skip_tail_step);
+          {
+            LLVMValueRef tp_next =
+                LLVMBuildAdd(b, skip_tail_p, one, "merge.skip.tail.next");
+            LLVMBuildBr(b, skip_tail_loop);
+            LLVMAddIncoming(skip_tail_p, &tp_next, &skip_tail_step, 1);
+          }
+
+          LLVMPositionBuilderAtEnd(b, skip_exit);
+          p = LLVMBuildPhi(b, t_i64(g), "merge.skip.done");
+          LLVMAddIncoming(p, &sp, &skip_mask_loop, 1);
+          LLVMAddIncoming(p, &skip_full_next, &skip_mask_full, 1);
+          LLVMAddIncoming(p, &skip_tail_p, &skip_tail_loop, 1);
+          LLVMAddIncoming(p, &skip_tail_p, &skip_tail_check, 1);
+          LLVMBuildBr(b, init);
         }
-
-        LLVMPositionBuilderAtEnd(b, probe_skip_step);
+      } else {
+        LLVMPositionBuilderAtEnd(b, probe_skip);
         {
-          LLVMValueRef p_next = LLVMBuildAdd(b, p, one, "merge.p.next");
-          LLVMBuildBr(b, probe_skip);
-          LLVMAddIncoming(p, &pi_start, &build_nonzero, 1);
-          LLVMAddIncoming(p, &p_next, &probe_skip_step, 1);
+          p = LLVMBuildPhi(b, t_i64(g), "merge.p");
+          LLVMValueRef in_probe =
+              LLVMBuildICmp(b, LLVMIntULT, p, probe_high, "");
+          LLVMBuildCondBr(b, in_probe, probe_skip_check, init);
+
+          LLVMPositionBuilderAtEnd(b, probe_skip_check);
+          {
+            LLVMValueRef probe_key = LLVMBuildSExt(
+                b, column_value(g, probe_key_base, p, t_i32(g), 4), t_i64(g),
+                "merge.probe.key");
+            LLVMValueRef less =
+                LLVMBuildICmp(b, LLVMIntSLT, probe_key, key, "");
+            LLVMBuildCondBr(b, less, probe_skip_step, init);
+          }
+
+          LLVMPositionBuilderAtEnd(b, probe_skip_step);
+          {
+            LLVMValueRef p_next = LLVMBuildAdd(b, p, one, "merge.p.next");
+            LLVMBuildBr(b, probe_skip);
+            LLVMAddIncoming(p, &pi_start, &build_nonzero, 1);
+            LLVMAddIncoming(p, &p_next, &probe_skip_step, 1);
+          }
         }
       }
 
