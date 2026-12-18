@@ -9,6 +9,8 @@ from export_q6 import sha
 
 ROOT = Path(__file__).resolve().parents[1]
 
+from source_identity import repository_identity
+
 
 class PackageEnergy:
     """Observed RAPL domains on the selected core's package; never task-only energy."""
@@ -90,6 +92,7 @@ def identity(binary, data, core):
             "engine_config": {"threads": 1, "affinity": [core], "batch_rows": 2048,
                               "llvm": "14", "opt_level": 3, "exact_integer_atoms": True},
             "source_identity": {"git_head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                                "repo_digest": repository_identity(ROOT)["repo_digest"],
                                 "files_sha256": {str(p.relative_to(ROOT)): sha(p) for p in sources}},
             "binary_sha256": sha(binary), "lane_sha256": sha(ROOT.parent / "jitkit/build/libjitkit.a"),
             "data_sha256": sha(data)}

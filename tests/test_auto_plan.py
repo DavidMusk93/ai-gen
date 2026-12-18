@@ -7,6 +7,8 @@ import tempfile
 import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "auto_plan.py"
+sys.path.insert(0, str(SCRIPT.parent))
+from source_identity import repository_identity
 
 
 class MarginContract(unittest.TestCase):
@@ -156,6 +158,113 @@ class MarginContract(unittest.TestCase):
             plan = json.loads(output.read_text())
             self.assertEqual(plan["carried_forward"], [])
             self.assertEqual(plan["unresolved"][0]["reason"], "host was not quiet")
+
+
+class SuiteContract(unittest.TestCase):
+    def receipt(self, tool, query, ratio, **overrides):
+        host = {"model": "Test CPU", "logical_cpus": 8, "kernel": "test",
+                "affinity": [16], "smt_siblings": [16, 80], "hostname": "benchmark-host"}
+        value = {
+            "schema": 1, "tool": tool, "query": query,
+            "host": host,
+            "host_quiet": {"verified": True},
+            "source_identity": {"repo_digest": repository_identity()["repo_digest"]},
+            "lane_sha256": "lane-test",
+            "eligible": True,
+            "median_ns": {"aigen": ratio * 1000, "duckdb": 1000},
+            "aigen_over_duckdb": ratio,
+            "protocol": {"order": "alternating paired", "threads": 1,
+                         "live_lanes": 1, "rounds": 11},
+            "mismatches": [],
+        }
+        if tool == "compare_flow_q1":
+            value["exact_integer_sums_counts"] = True
+        elif tool == "compare_flow_q6":
+            value["exact_integer_sum_count"] = True
+        elif tool == "compare_q6":
+            value["exact"] = True
+        elif tool == "compare_q3":
+            value["answer_checked_against_duckdb"] = True
+            value["measurement_status"] = "qualified"
+        value.update(overrides)
+        return value
+
+    def run_suite(self, receipts, scenarios=None):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            entries = []
+            for name, value in receipts.items():
+                path = root / f"{name}.json"
+                path.write_text(json.dumps(value))
+                entries.append({"id": name, "query": value["query"],
+                                "scale": "sf1" if name.endswith("1") else "sf2",
+                                "complexity": "complex",
+                                "tpch_complete": value["query"] in {"q1", "q6"},
+                                "compare": path.name})
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({
+                "schema": 1, "name": "synthetic-tpch-suite",
+                "requirements": {"min_distinct_queries": 3, "min_scenarios": 6,
+                                 "min_scales": 2},
+                "limitations": ["encoded inputs exclude parsing"],
+                "scenarios": scenarios if scenarios is not None else entries,
+            }))
+            output = root / "suite-plan.json"
+            result = subprocess.run([sys.executable, str(SCRIPT), "--suite",
+                                     str(manifest), "--out", str(output)],
+                                    capture_output=True, text=True)
+            return result, json.loads(output.read_text()) if output.exists() else None
+
+    def base_receipts(self):
+        return {
+            "q1-sf1": self.receipt("compare_flow_q1", "q1", 0.05),
+            "q1-sf2": self.receipt("compare_flow_q1", "q1", 0.05),
+            "q3-sf1": self.receipt("compare_q3", "q3", 0.40),
+            "q3-sf2": self.receipt("compare_q3", "q3", 0.40),
+            "q6-sf1": self.receipt("compare_flow_q6", "q6", 0.12),
+            "q6-sf2": self.receipt("compare_flow_q6", "q6", 0.12),
+        }
+
+    def test_suite_reports_bounded_coverage_not_general_sota(self):
+        result, plan = self.run_suite(self.base_receipts())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(plan["claim"] if "claim" in plan else plan["sota"]["claim"],
+                         "bounded-specialized-suite")
+        self.assertTrue(plan["sota"]["within_declared_suite"])
+        self.assertFalse(plan["sota"]["general_sota"])
+        self.assertEqual(plan["summary"]["distinct_queries"], ["q1", "q3", "q6"])
+        self.assertEqual(plan["summary"]["complete_tpch_queries"], ["q1", "q6"])
+        self.assertEqual(plan["summary"]["aigen_wins"], 6)
+        self.assertAlmostEqual(plan["summary"]["geometric_mean_ratio"],
+                               (0.05 ** 2 * 0.40 ** 2 * 0.12 ** 2) ** (1 / 6))
+        self.assertTrue(any("22" in reason for reason in plan["sota"]["reasons"]))
+
+    def test_suite_refuses_unbound_answer_or_source_or_host(self):
+        receipts = self.base_receipts()
+        receipts["q3-sf1"]["answer_checked_against_duckdb"] = False
+        result, plan = self.run_suite(receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+        self.assertEqual(plan["sota"]["claim"], "insufficient-evidence")
+        self.assertTrue(any("top-10" in item["reason"] for item in plan["unresolved"]))
+
+        receipts = self.base_receipts()
+        receipts["q1-sf1"]["source_identity"]["repo_digest"] = "stale"
+        result, plan = self.run_suite(receipts)
+        self.assertFalse(plan["source"]["matches_tree"])
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+
+        receipts = self.base_receipts()
+        receipts["q6-sf1"]["host"]["model"] = "Other CPU"
+        result, plan = self.run_suite(receipts)
+        self.assertFalse(plan["host_consistent"])
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+
+        receipts = self.base_receipts()
+        receipts["q6-sf2"]["host_quiet"]["verified"] = False
+        result, plan = self.run_suite(receipts)
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+        self.assertTrue(any("quiet" in item["reason"] for item in plan["unresolved"]))
 
 
 if __name__ == "__main__":

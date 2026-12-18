@@ -25,10 +25,15 @@ import json
 import math
 import os
 import sys
+from pathlib import Path
+
+from source_identity import repository_identity
 
 KEEP_BAND = 0.10
 MARGIN = 3.0
 NEXT_ROUNDS = 15
+TPCH_QUERY_COUNT = 22
+SUITE_TOOLS = {"compare_flow_q1", "compare_flow_q6", "compare_q6", "compare_q3"}
 UNIMPLEMENTED = {
     "local_partial_vec4": "the block-local stage accumulates scalar; combining "
                           "it with the vector accumulator is the only candidate "
@@ -53,15 +58,230 @@ def spec(candidate):
     return f"{candidate['plan']}:{candidate['strategy']}:{candidate['opt_level']}"
 
 
+def _receipt_checks(receipt):
+    tool = receipt.get("tool")
+    if tool not in SUITE_TOOLS:
+        return False, [f"unsupported compare tool {tool!r}"]
+    reasons = []
+    ratio = receipt.get("aigen_over_duckdb")
+    if not isinstance(ratio, (int, float)) or isinstance(ratio, bool) or not math.isfinite(ratio) or ratio <= 0:
+        reasons.append("missing or invalid aigen_over_duckdb ratio")
+    if receipt.get("eligible") is not True:
+        reasons.append("receipt is not eligible")
+    if (receipt.get("host_quiet") or {}).get("verified") is not True:
+        reasons.append("host quiet gate is not verified")
+    if receipt.get("mismatches"):
+        reasons.append("receipt reports result mismatches")
+    protocol = receipt.get("protocol") or {}
+    if protocol.get("order") != "alternating paired" or protocol.get("threads") != 1:
+        reasons.append("comparison protocol is not alternating-paired single-thread")
+    if tool == "compare_q3":
+        if receipt.get("answer_checked_against_duckdb") is not True:
+            reasons.append("Q3 top-10 answer was not checked against DuckDB")
+        if receipt.get("measurement_status") != "qualified":
+            reasons.append("Q3 measurement_status is not qualified")
+    elif tool.startswith("compare_flow_") or tool == "compare_q6":
+        if protocol.get("live_lanes") != 1:
+            reasons.append("comparison live_lanes is not one")
+    exact = (receipt.get("answer_checked_against_duckdb") is True
+             if tool == "compare_q3" else
+             receipt.get("exact") is True or
+             receipt.get("exact_integer_sums_counts") is True or
+             receipt.get("exact_integer_sum_count") is True)
+    if not exact:
+        reasons.append("receipt does not declare exact result verification")
+    if not isinstance(receipt.get("median_ns"), dict):
+        reasons.append("missing median_ns map")
+    return not reasons, reasons
+
+
+def run_suite(args):
+    manifest_path = Path(args.suite)
+    try:
+        manifest = json.loads(manifest_path.read_text())
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"auto-plan: cannot read suite manifest: {error}")
+    if not isinstance(manifest, dict) or manifest.get("schema") != 1 or \
+            not isinstance(manifest.get("scenarios"), list) or not manifest["scenarios"]:
+        raise SystemExit("auto-plan: suite manifest needs schema 1 and non-empty scenarios")
+    requirements = manifest.get("requirements") or {}
+    min_queries = int(requirements.get("min_distinct_queries", 3))
+    min_scenarios = int(requirements.get("min_scenarios", 3))
+    min_scales = int(requirements.get("min_scales", 1))
+    current_identity = repository_identity()
+    expected_digest = current_identity["repo_digest"]
+    scenarios = []
+    unresolved = []
+    seen_ids = set()
+    lane_hashes = set()
+    host_keys = set()
+    for entry in manifest["scenarios"]:
+        if not isinstance(entry, dict) or not entry.get("id") or not entry.get("query") or \
+                not entry.get("scale") or not entry.get("compare"):
+            raise SystemExit("auto-plan: each suite scenario needs id, query, scale and compare")
+        scenario_id = str(entry["id"])
+        if scenario_id in seen_ids:
+            raise SystemExit(f"auto-plan: duplicate scenario id {scenario_id}")
+        seen_ids.add(scenario_id)
+        receipt_path = Path(entry["compare"])
+        if not receipt_path.is_absolute():
+            receipt_path = manifest_path.parent / receipt_path
+        row = {
+            "id": scenario_id,
+            "query": str(entry["query"]),
+            "scale": str(entry["scale"]),
+            "complexity": entry.get("complexity", "unspecified"),
+            "tpch_complete": entry.get("tpch_complete") is True,
+            "receipt": str(receipt_path.relative_to(manifest_path.parent))
+            if receipt_path.is_relative_to(manifest_path.parent) else str(receipt_path),
+        }
+        try:
+            receipt = json.loads(receipt_path.read_text())
+        except (OSError, ValueError) as error:
+            unresolved.append({"scenario": scenario_id, "reason": f"cannot read receipt: {error}"})
+            row["ok"] = False
+            row["reasons"] = ["cannot read receipt"]
+            scenarios.append(row)
+            continue
+        ok, reasons = _receipt_checks(receipt)
+        digest = (receipt.get("source_identity") or {}).get("repo_digest")
+        if digest != expected_digest:
+            reasons.append("source repo_digest does not match current tree")
+        lane_hash = receipt.get("lane_sha256")
+        if lane_hash:
+            lane_hashes.add(lane_hash)
+        host = receipt.get("host") or {}
+        host_key = (host.get("model"), host.get("logical_cpus"), host.get("kernel"),
+                    tuple(host.get("affinity") or []))
+        host_keys.add(host_key)
+        ratio = receipt.get("aigen_over_duckdb")
+        medians = receipt.get("median_ns") or {}
+        row.update({
+            "tool": receipt.get("tool"),
+            "receipt_status": receipt.get("measurement_status", "receipt"),
+            "repo_digest": digest,
+            "ratio": ratio,
+            "aigen_ns": medians.get("aigen"),
+            "duckdb_ns": medians.get("duckdb"),
+            "eligible": receipt.get("eligible") is True,
+            "quiet": (receipt.get("host_quiet") or {}).get("verified") is True,
+            "exact": (receipt.get("answer_checked_against_duckdb") is True
+                      if receipt.get("tool") == "compare_q3" else
+                      receipt.get("exact") is True or
+                      receipt.get("exact_integer_sums_counts") is True or
+                      receipt.get("exact_integer_sum_count") is True),
+            "source_matches_tree": digest == expected_digest,
+            "host": {"model": host.get("model"), "logical_cpus": host.get("logical_cpus"),
+                     "kernel": host.get("kernel"), "affinity": host.get("affinity")},
+            "ok": ok and digest == expected_digest,
+            "reasons": reasons,
+        })
+        scenarios.append(row)
+        if not row["ok"]:
+            unresolved.append({"scenario": scenario_id, "reason": "; ".join(reasons)})
+    if len(host_keys) != 1:
+        unresolved.append({"scenario": "suite", "reason": "host identity differs across scenarios"})
+    if len(lane_hashes) > 1:
+        unresolved.append({"scenario": "suite", "reason": "jitkit lane hash differs across scenarios"})
+    ratios = [row["ratio"] for row in scenarios
+              if isinstance(row.get("ratio"), (int, float)) and not isinstance(row["ratio"], bool)
+              and math.isfinite(row["ratio"]) and row["ratio"] > 0]
+    geom = math.exp(sum(math.log(value) for value in ratios) / len(ratios)) if ratios else None
+    distinct_queries = sorted({row["query"] for row in scenarios})
+    distinct_scales = sorted({row["scale"] for row in scenarios})
+    complete_queries = sorted({row["query"] for row in scenarios
+                               if row["tpch_complete"] and all(
+                                   other["tpch_complete"] for other in scenarios
+                                   if other["query"] == row["query"])})
+    within = (not unresolved and len(scenarios) >= min_scenarios and
+              len(distinct_queries) >= min_queries and len(distinct_scales) >= min_scales)
+    general_sota = (within and len(complete_queries) >= TPCH_QUERY_COUNT and
+                    len(distinct_queries) >= TPCH_QUERY_COUNT)
+    reasons = []
+    if unresolved:
+        reasons.append(f"{len(unresolved)} unresolved suite item(s)")
+    if len(complete_queries) < TPCH_QUERY_COUNT:
+        reasons.append(f"complete TPC-H query coverage is {len(complete_queries)} of {TPCH_QUERY_COUNT}")
+    incomplete = sorted({row["query"] for row in scenarios if not row["tpch_complete"]})
+    if incomplete:
+        reasons.append("scenarios with declared TPC-H boundary gaps: " + ", ".join(incomplete))
+    limitations = manifest.get("limitations", [])
+    if isinstance(limitations, list):
+        reasons += [str(item) for item in limitations]
+    if not reasons and not general_sota:
+        reasons.append("general SOTA gate requires complete coverage of all 22 TPC-H queries")
+    summary = {
+        "scenario_count": len(scenarios),
+        "distinct_queries": distinct_queries,
+        "distinct_scales": distinct_scales,
+        "complete_tpch_queries": complete_queries,
+        "geometric_mean_ratio": geom,
+        "geometric_mean_speedup": (1.0 / geom) if geom else None,
+        "best_ratio": min(ratios) if ratios else None,
+        "worst_ratio": max(ratios) if ratios else None,
+        "aigen_wins": sum(isinstance(row.get("ratio"), (int, float)) and
+                          not isinstance(row["ratio"], bool) and row["ratio"] < 1.0
+                          for row in scenarios),
+    }
+    plan = {
+        "schema": 1,
+        "tool": "auto_plan_suite",
+        "manifest": manifest_path.name,
+        "name": manifest.get("name", manifest_path.stem),
+        "requirements": {"min_distinct_queries": min_queries,
+                         "min_scenarios": min_scenarios,
+                         "min_scales": min_scales},
+        "source": {"expected_repo_digest": expected_digest,
+                   "receipt_repo_digests": sorted({row.get("repo_digest") for row in scenarios
+                                                   if row.get("repo_digest")}),
+                   "matches_tree": all(row.get("source_matches_tree") for row in scenarios)},
+        "host_consistent": len(host_keys) == 1,
+        "scenarios": scenarios,
+        "summary": summary,
+        "unresolved": unresolved,
+        "sota": {
+            "within_declared_suite": within,
+            "general_sota": general_sota,
+            "claim": ("general-tpch-sota" if general_sota else
+                      "bounded-specialized-suite" if within else "insufficient-evidence"),
+            "reasons": reasons,
+            "coverage": {"complete_tpch_queries": complete_queries,
+                         "tpch_query_count": TPCH_QUERY_COUNT},
+        },
+        "decision_trail": [
+            f"{len(scenarios)} scenarios, {len(distinct_queries)} distinct queries, "
+            f"{len(distinct_scales)} scales",
+            f"{len(unresolved)} unresolved suite items",
+            f"within declared suite: {within}; general SOTA: {general_sota}",
+        ],
+    }
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    with open(args.out, "w") as handle:
+        json.dump(plan, handle, indent=2)
+        handle.write("\n")
+    print("auto-plan suite: " + plan["sota"]["claim"] + " (" + plan["name"] + ")")
+    for line in plan["decision_trail"]:
+        print(f"  {line}")
+    for item in unresolved:
+        print(f"  unresolved {item['scenario']}: {item['reason']}")
+    if geom:
+        print(f"  geometric mean ratio {geom:.6f}; speedup {1.0 / geom:.2f}x")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--receipt", required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--receipt")
+    group.add_argument("--suite", help="multi-scenario comparison manifest")
     parser.add_argument("--out", required=True)
     parser.add_argument("--keep-band", type=float, default=KEEP_BAND)
     parser.add_argument("--margin", type=float, default=None,
                         help="override the receipt's predeclared margin")
     parser.add_argument("--rounds", type=int, default=NEXT_ROUNDS)
     args = parser.parse_args()
+    if args.suite:
+        return run_suite(args)
 
     with open(args.receipt) as handle:
         receipt = json.load(handle)

@@ -14,11 +14,11 @@ pipeline's *semantics* now and gives the number the kernel has to beat later.
 """
 
 import argparse
-import hashlib
 import json
 import math
 import os
 import platform
+from pathlib import Path
 import re
 import statistics
 import subprocess
@@ -26,6 +26,9 @@ import sys
 import time
 
 import duckdb
+
+from q6_protocol import cpus_for, quiet as core_quiet
+from source_identity import repository_identity, sha_file
 
 Q3_SQL = """
 SELECT l_orderkey,
@@ -73,16 +76,16 @@ def paired_stats(ours, theirs):
     }
 
 
-def host_info():
+def host_info(core):
     cpu_model = platform.machine()
     with open("/proc/cpuinfo") as handle:
         for line in handle:
             if line.startswith("model name"):
                 cpu_model = line.split(":", 1)[1].strip()
                 break
-    return {"hostname": "benchmark-host", "cpu_model": cpu_model,
-            "logical_cpus": os.cpu_count(),
-            "affinity": sorted(os.sched_getaffinity(0)),
+    return {"hostname": "benchmark-host", "model": cpu_model,
+            "cpu_model": cpu_model, "logical_cpus": os.cpu_count(),
+            "affinity": [core], "smt_siblings": cpus_for(core),
             "kernel": platform.release()}
 
 
@@ -187,6 +190,8 @@ def main():
     parser.add_argument("--threads", type=int, default=1,
                         help="duckdb threads; 1 aligns with the single-threaded "
                              "kernel, the default matches duckdb's own default")
+    parser.add_argument("--core", type=int, default=16,
+                        help="pin both engines and the quiet gate to this core")
     parser.add_argument("--memory-limit", default="1GB")
     parser.add_argument("--margin", type=float, default=1.0,
                         help="predeclared late-stage comparison margin percent")
@@ -202,8 +207,15 @@ def main():
         parser.error(str(problem))
     if args.repeats < 3:
         parser.error("at least three paired rounds are required")
-    host = host_info()
+    os.sched_setaffinity(0, {args.core})
+    host = host_info(args.core)
     load_samples = [os.getloadavg()[0]]
+    before_quiet = core_quiet(args.core)
+    for _ in range(25):
+        if before_quiet["quiet"]:
+            break
+        time.sleep(0.2)
+        before_quiet = core_quiet(args.core)
 
     # Paired cross-engine rounds: alternate the two arms so host drift lands on
     # both, and report medians with each arm's own MAD. Single pairs measured
@@ -235,6 +247,7 @@ def main():
                                                   args.cutoff_days])
                 theirs.append(elapsed)
         load_samples.append(os.getloadavg()[0])
+    after_quiet = core_quiet(args.core)
     con.close()
     bench = bench_last
 
@@ -267,33 +280,52 @@ def main():
     duck_ns = median(theirs)
     ours_ns = median(ours)
     stats = paired_stats(ours, theirs)
-    quiet = max(load_samples) < host["logical_cpus"] / 2
+    host_quiet = {"before": before_quiet, "after": after_quiet,
+                  "verified": before_quiet["quiet"] and after_quiet["quiet"]}
     stable = max(stats["aigen_relative_mad"], stats["duckdb_relative_mad"]) <= 0.10
-    with open(args.bench, "rb") as handle:
-        binary_sha256 = hashlib.sha256(handle.read()).hexdigest()
+    eligible = host_quiet["verified"] and stable and not problems and answer_checked
+    binary_sha256 = sha_file(Path(args.bench))
+    lane_path = Path(__file__).resolve().parents[2] / "jitkit/build/libjitkit.a"
+    identity = repository_identity()
 
     report = {
         "schema": 1,
+        "tool": "compare_q3",
         "query": "q3",
-        "host": {**host, "load1_samples": load_samples, "quiet": quiet},
+        "host": {**host, "load1_samples": load_samples},
+        "host_quiet": host_quiet,
+        "source_identity": identity,
+        "binary_sha256": binary_sha256,
+        "lane_sha256": sha_file(lane_path) if lane_path.is_file() else None,
         "engine_config": {
             "duckdb_version": duckdb.__version__,
             "aigen_binary_sha256": binary_sha256,
             "kernel_candidate": args.kernel_candidate or "baseline",
             "aigen_workers": workers,
             "duckdb_threads": args.threads,
+            "core": args.core,
             "capacity": args.capacity,
             "cutoff_days": args.cutoff_days,
             "memory_limit": args.memory_limit,
             "preserve_insertion_order": False,
+            "llvm": "14",
+            "opt_level": 3,
         },
         "protocol": {"paired_rounds": args.repeats,
                      "grid_visits_per_arm": 3 if args.kernel_candidate else 1,
                      "max_relative_mad": 0.10, "margin_percent": args.margin,
                      "timed_protocol_verified": bool(args.kernel_candidate),
-                     "pairing": "forward on even rounds, reversed on odd"},
+                     "order": "alternating paired",
+                     "pairing": "forward on even rounds, reversed on odd",
+                     "threads": args.threads, "live_lanes": 1,
+                     "load_compile_oracle_warmup_timed": False,
+                     "quiet_minimum_idle": 0.95},
         "paired": stats,
-        "measurement_status": "qualified" if quiet and stable else "unresolved",
+        "median_ns": {"aigen": ours_ns, "duckdb": duck_ns},
+        "relative_mad": {"aigen": stats["aigen_relative_mad"],
+                         "duckdb": stats["duckdb_relative_mad"]},
+        "measurement_status": "qualified" if eligible else "unresolved",
+        "eligible": eligible,
         "datasets": {"orders": os.path.basename(args.orders),
                      "lineitem": os.path.basename(args.lineitem)},
         "aigen": {

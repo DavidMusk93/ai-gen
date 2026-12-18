@@ -31,30 +31,47 @@ graph: flat
 [C oracle, timed query, perf and JSON -> bench_flow -> auto_plan -> compare_flow]
 ```
 
-## Current flow results
+## Current multi-scenario TPC-H suite
 
 Physical host: Xeon Platinum 8336C, one pinned core (core 16, SMT sibling 80),
-LLVM 14.0.6, native target specialization. Data are AIGFLOW1 compact SoA files
-exported from TPC-H SF1 (6,001,215 lineitem rows) and SF2 (11,997,996 rows).
-Both engines exclude loading, compilation, oracle and warmup from query
-timing; DuckDB SQL dispatch/fetch and ai-gen batch orchestration are included.
-DuckDB 2.0.1 runs with `threads=1`; ai-gen is single-threaded.
+LLVM 14.0.6, threads=1, DuckDB 2.0.1, native target specialization. The suite
+focuses comparison on three distinct TPC-H query shapes at SF1 and SF2: Q1
+(multi-aggregate group-by), Q3 (two-table join, per-order aggregation and
+top-10 answer check) and Q6 (selective filter with exact sum/count). Data are
+AIGFLOW1 compact SoA files exported from TPC-H SF1 (6,001,215 lineitem rows)
+and SF2 (11,997,996 rows); Q3 also uses the encoded orders side. Both engines
+exclude loading, parsing, compilation, oracle and warmup from query timing;
+DuckDB SQL dispatch/fetch and ai-gen batch orchestration are included.
 
-| Query | Scale | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                          |
-| ----- | ----- | ------------: | -----------: | --------------: | ------: | ----------------------------------------------------------------- |
-| Q1    | SF1   | 5.812 ms      | 247.521 ms   | 0.023482        | 42.6x   | `docs/receipts/flow-cpu-multipack-2026-12-18/compare-q1-sf1.json` |
-| Q1    | SF2   | 11.569 ms     | 490.897 ms   | 0.023568        | 42.4x   | `docs/receipts/flow-cpu-multipack-2026-12-18/compare-q1-sf2.json` |
-| Q6    | SF1   | 2.783 ms      | 23.782 ms    | 0.117017        | 8.55x   | `docs/receipts/flow-cpu-multipack-2026-12-18/compare-q6-sf1.json` |
-| Q6    | SF2   | 5.681 ms      | 46.021 ms    | 0.123446        | 8.10x   | `docs/receipts/flow-cpu-multipack-2026-12-18/compare-q6-sf2.json` |
+| Query | Scale | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                  |
+| ----- | ----- | ------------: | -----------: | --------------: | ------: | --------------------------------------------------------- |
+| Q1    | SF1   | 5.859 ms      | 249.649 ms   | 0.023469        | 42.6x   | `docs/receipts/tpch-suite-2026-12-18/compare-q1-sf1.json` |
+| Q1    | SF2   | 11.588 ms     | 489.683 ms   | 0.023664        | 42.3x   | `docs/receipts/tpch-suite-2026-12-18/compare-q1-sf2.json` |
+| Q3    | SF1   | 74.952 ms     | 74.209 ms    | 1.010008        | 0.99x   | `docs/receipts/tpch-suite-2026-12-18/compare-q3-sf1.json` |
+| Q3    | SF2   | 108.825 ms    | 156.391 ms   | 0.695854        | 1.44x   | `docs/receipts/tpch-suite-2026-12-18/compare-q3-sf2.json` |
+| Q6    | SF1   | 2.721 ms      | 23.643 ms    | 0.115101        | 8.69x   | `docs/receipts/tpch-suite-2026-12-18/compare-q6-sf1.json` |
+| Q6    | SF2   | 5.732 ms      | 46.120 ms    | 0.124274        | 8.05x   | `docs/receipts/tpch-suite-2026-12-18/compare-q6-sf2.json` |
 
-The official 21-round grids (`direct,masked,packed,vector`) select `vector` at
-all four query/scale combinations. The Q1 ratio improved from about 0.0272 to
-0.0257 in feedback 0061 and to 0.0235 after batch-lane multi-pair packing
-described below. All reported
-comparisons are quiet-host and stability eligible (predeclared 1% margin,
-relMAD at most 10%). Ratios are a snapshot of this host and representation,
-not a portable claim; DuckDB is general and parallel whereas ai-gen spends
-compile/prepare memory to know its schema and group domain.
+`scripts/auto_plan.py --suite docs/receipts/tpch-suite-2026-12-18/manifest.json`
+validates all six receipts, finds zero unresolved items, and computes a
+geometric-mean ratio of 0.133193 (7.51x) while keeping the worst case at
+1.010008. The verdict is **bounded-specialized-suite**, not general SOTA:
+only 3 of 22 TPC-H queries are represented, Q3 omits the customer mktsegment
+predicate and only its single-partition arm checks the top-10 answer (DuckDB
+timing includes SQL grouping/order/limit), both arms exclude parsing/loading,
+and the result is one host, one core, threads=1. Q3 SF1 is slightly slower than
+DuckDB while Q3 SF2 is faster, so there is no uniform winner across complex
+scenarios. The full limitations and gate reasons live in
+`docs/receipts/tpch-suite-2026-12-18/plan-suite.json` and feedback 0063.
+
+The official 21-round flow grids (`direct,masked,packed,vector`) select
+`vector` at all four flow query/scale combinations. The Q1 ratio improved from
+about 0.0272 to 0.0257 in feedback 0061 and to 0.0235 after the batch-lane
+multi-pair packing described below. All reported comparisons are quiet-host
+and stability eligible (predeclared 1% margin, relMAD at most 10%). Ratios are
+a snapshot of this host and representation, not a portable claim; DuckDB is
+general and parallel whereas ai-gen spends compile/prepare memory to know its
+schema and group domain.
 
 ### Dynamic plan and implementation
 
@@ -98,8 +115,13 @@ query now live in `jitkit` (jitkit feedback 0006).
 - Receipts carry host, engine configuration, source identity, object hash,
   target and per-sample timings; compile/load/prepare/oracle are recorded
   separately from query execution.
-- `scripts/auto_plan.py` owns the predeclared margin and relMAD decisions.
-  Unresolved or unquiet candidates are retained, never promoted by hand.
+- `scripts/source_identity.py` gives flow, Q6 and Q3 comparisons one shared
+  repository digest; a suite refuses stale source, host/lane mismatch, unquiet
+  or ineligible receipts and unbound Q3 answers.
+- `scripts/auto_plan.py` owns the predeclared margin and relMAD decisions, and
+  its additive `--suite` mode computes multi-scenario coverage and an explicit
+  bounded-versus-general SOTA verdict. Unresolved or unquiet candidates are
+  retained, never promoted by hand.
 - `feedback/` keeps the durable why and rejected candidates with their numbers;
   `docs/receipts/` keeps raw receipts and formal/model evidence.
 
@@ -135,6 +157,8 @@ python3 scripts/compare_flow.py --input .tmp/li_sf1.flow \
   --parquet .tmp/li_sf1.parquet --plan .tmp/flow/plan.json \
   --rounds 11 --core 16 --binary build/release/aigen_flow_bench \
   --out .tmp/flow/compare.json
+python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-2026-12-18/manifest.json \
+  --out docs/receipts/tpch-suite-2026-12-18/plan-suite.json
 ```
 
 Dataset format is documented in [docs/flow-pipeline.md](docs/flow-pipeline.md);
@@ -149,10 +173,11 @@ the older join dataset format remains in [docs/dataset-format.md](docs/dataset-f
 | Memory safety      | `make test-asan`               | ASan + UBSan over flow/join/Q6 kernels, allocator and generated tests                 |
 | Flow JIT lane      | `make test-lane`               | all ten strategies, mutation replay and 300 randomized generic/native lanes           |
 | Flow tools         | `make test-flow-tools`         | auto-plan receipts, unquiet refusal and comparison tool contracts                     |
+| Suite tools        | `make test-suite-tools`        | Q3 comparison guards and auto-plan suite source/host/coverage/SOTA gates              |
 | Join policy        | `make check-policy`            | adaptive join policy matches deciding scale receipts                                  |
 | Documentation      | `make lint-docs`               | all docs and feedback notes pass md-lint                                              |
 | Public tree        | `scripts/check-public-tree.py` | tracked tree contains no private paths or artifacts                                   |
 | Formal models      | `docs/models/`                 | bounded TLA+/TLC group pipeline and buddy allocator invariants with mutations         |
 
 Historical details of the earlier single-table, join and Q6-encoded milestones
-are preserved in `feedback/0001`-`0062` and `docs/receipts/`.
+are preserved in `feedback/0001`-`0063` and `docs/receipts/`.
