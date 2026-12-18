@@ -13,7 +13,8 @@ the independent complete Q6 encoded pipeline, native target and package energy.
 0055 adds bounded composable flow IR and complete Q1 physical-host evidence.
 0056 adds the packed vector accumulator and its physical Q1 evidence.
 0057 expands validation to complete Q1 and Q6 at both scales plus randomized
-plans, with per-plan strategy decisions.
+plans, with per-plan strategy decisions. 0058 adds cache-tiled vector row lanes
+and freeze-preserved merge-masked accumulation for Q1/Q6.
 
 ```text
 ---
@@ -60,3 +61,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0055](0055-composable-flow-q1.md)                | Composable flow IR and complete Q1 physical-host evidence             | done   |
 | [0056](0056-packed-vector-accumulator.md)         | Packed vector accumulator: branchless mask and physical Q1 gain       | done   |
 | [0057](0057-expanded-validation-q1-q6.md)         | Expanded validation: complete Q1/Q6, per-plan decisions, random plans | done   |
+| [0058](0058-vector-tile-q1-q6.md)                 | Cache-tiled vector row lanes: Q1 and Q6 physical gains                | done   |

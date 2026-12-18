@@ -86,6 +86,46 @@ static void lane_replay(const aigen_flow_data *d, const aigen_flow_plan *p,
         mutant.sum[0][1] != oracle->sum[0][1]);
   CHECK(aigen_flow_release(&lane, error, sizeof error));
 }
+static void vector_replay(const aigen_flow_data *d, const aigen_flow_plan *p,
+                          const aigen_flow_result *oracle) {
+  char error[512];
+  LLVMContextRef c = LLVMContextCreate();
+  LLVMModuleRef m =
+      aigen_flow_codegen(p, d, FLOW_VECTOR, c, error, sizeof error);
+  CHECK(m);
+  LLVMValueRef fn = LLVMGetNamedFunction(m, "flow_aggregate");
+  unsigned mutations = 0;
+  for (LLVMBasicBlockRef block = LLVMGetFirstBasicBlock(fn); block;
+       block = LLVMGetNextBasicBlock(block))
+    for (LLVMValueRef ins = LLVMGetFirstInstruction(block); ins;
+         ins = LLVMGetNextInstruction(ins))
+      if (!strcmp(LLVMGetValueName(ins), "vector.active")) {
+        LLVMSetOperand(ins, 1, LLVMConstNull(LLVMTypeOf(ins)));
+        ++mutations;
+      }
+  CHECK(mutations == 1);
+  char *message = NULL;
+  CHECK(!LLVMVerifyModule(m, LLVMReturnStatusAction, &message));
+  LLVMDisposeMessage(message);
+  aigen_flow_lane lane = {0};
+  jitkit_config config = {0};
+  config.opt_level = 3;
+  CHECK(jitkit_create(&config, &lane.engine, error, sizeof error) == JITKIT_OK);
+  CHECK(jitkit_add_module(lane.engine, m, error, sizeof error) == JITKIT_OK);
+  LLVMDisposeModule(m);
+  LLVMContextDispose(c);
+  void *entry = NULL;
+  CHECK(jitkit_lookup(lane.engine, "flow_aggregate", &entry, error,
+                      sizeof error) == JITKIT_OK);
+  lane.aggregate = (aigen_flow_fn)entry;
+  CHECK(jitkit_lookup(lane.engine, "flow_finalize", &entry, error,
+                      sizeof error) == JITKIT_OK);
+  lane.finalize = (aigen_flow_fn)entry;
+  aigen_flow_result mutant = aigen_flow_run(d, lane.aggregate, lane.finalize);
+  CHECK(memcmp(&mutant, oracle, sizeof mutant));
+  CHECK(mutant.sum[0][0] != oracle->sum[0][0]);
+  CHECK(aigen_flow_release(&lane, error, sizeof error));
+}
 static uint64_t rng_state = 0x9e3779b97f4a7c15ULL;
 static uint64_t next_rand(void) {
   uint64_t x = rng_state;
@@ -179,7 +219,7 @@ static void randomized_plans(void) {
     }
     aigen_flow_result oracle = aigen_flow_reference(&d, &p);
     for (int native = 0; native < 2; ++native)
-      for (unsigned s = 0; s < 3; ++s) {
+      for (unsigned s = 0; s < 4; ++s) {
         aigen_flow_lane lane;
         if (!aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, native,
                                 error, sizeof error)) {
@@ -194,7 +234,7 @@ static void randomized_plans(void) {
       }
     fixture_close(&d);
   }
-  CHECK(lanes_run == 90);
+  CHECK(lanes_run == 120);
 }
 int main(void) {
   char error[512];
@@ -215,7 +255,7 @@ int main(void) {
       CHECK(aigen_flow_admit(&p, &d, error, sizeof error));
       aigen_flow_result oracle = aigen_flow_reference(&d, &p);
       for (int native = 0; native < 2; ++native)
-        for (unsigned s = 0; s < 3; ++s) {
+        for (unsigned s = 0; s < 4; ++s) {
           aigen_flow_lane lane;
           if (!aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, native,
                                   error, sizeof error)) {
@@ -254,6 +294,15 @@ int main(void) {
   aigen_flow_result oracle = aigen_flow_reference(&ld, &lp);
   lane_replay(&ld, &lp, &oracle);
   fixture_close(&ld);
+  /* All 16 rows take the vector path; clearing the vector mask must change
+   * the exact result. */
+  aigen_flow_data vd = fixture(16);
+  aigen_flow_plan vp = aigen_flow_q1();
+  CHECK(aigen_flow_measure(&vd, error, sizeof error));
+  CHECK(aigen_flow_admit(&vp, &vd, error, sizeof error));
+  aigen_flow_result voracle = aigen_flow_reference(&vd, &vp);
+  vector_replay(&vd, &vp, &voracle);
+  fixture_close(&vd);
   /* A different DAG must compile without query-specific generator branches. */
   aigen_flow_data d = fixture(7);
   aigen_flow_plan p = {0};
@@ -267,7 +316,7 @@ int main(void) {
   p.node[5] = (aigen_flow_node){FLOW_CONST, 0, 0, 1};
   p.sum[0] = 4;
   p.sum[1] = 5;
-  for (unsigned s = 0; s < 3; ++s) {
+  for (unsigned s = 0; s < 4; ++s) {
     aigen_flow_lane lane;
     CHECK(aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, 0, error,
                              sizeof error));
@@ -279,7 +328,8 @@ int main(void) {
   fixture_close(&d);
   randomized_plans();
   puts("flow JIT: Q1/Q6 and custom DAG exact; generic/native "
-       "direct/masked/packed; 2049/4097 tail and LLVM group-stride/packed-lane "
-       "mutation replay; randomized plans exact; zero mappings");
+       "direct/masked/packed/vector; 2049/4097 tail and LLVM "
+       "group-stride/packed-lane/vector-mask mutation replay; randomized plans "
+       "exact; zero mappings");
   return 0;
 }
