@@ -256,9 +256,11 @@ int main(int argc, char **argv) {
     ordered.skip_mask = 1;
     ordered.native_target = 1;
     ordered.wide_skip = 1;
+    ordered.fused_skip_match = 1;
     if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
                             sizeof err) != AIGEN_OK) {
       ordered.match_mask = 0;
+      ordered.fused_skip_match = 0;
       if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
                               sizeof err) != AIGEN_OK) {
         ordered.merge_clean = 0;

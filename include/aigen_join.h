@@ -158,6 +158,10 @@ typedef struct {
   /* Wide skip-run mask: compare 16 probe keys per full skip block instead of
    * 8. Requires skip_mask. */
   int wide_skip;
+  /* Reuse the 16-lane skip block's loaded probe keys to derive the equality
+   * mask for the common case where the match run ends inside that block.
+   * Requires skip_mask, wide_skip and match_mask. */
+  int fused_skip_match;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;

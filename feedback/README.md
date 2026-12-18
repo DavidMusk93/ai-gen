@@ -79,7 +79,18 @@ native. The suite reaches 0.116402 (8.59x), eight wins, zero unresolved, worst
 -5.18%/-4.30% at t1 and -1.60%/-2.23% at t4; compact combined match-mask
 lowering regressed ~4% on native and was reverted. Suite geomean 0.116541
 (8.58x), eight wins, zero unresolved, worst 0.274104, still
-bounded-specialized-suite with general_sota=false.
+bounded-specialized-suite with general_sota=false. 0082 first attributes the
+current kernel with kernel-only perf counters, predicate extremes, flag
+ablations and dynamic block statistics: skip/match/pass loops dominate samples,
+build-mask's 1.3% sample share still underpins a -11.5% branch-miss ablation
+delta, and LLC miss latency is overlapped (a one-block-ahead prefetch pipeline
+cut LLC misses 92.6% but raised cycles 0.50% and instructions 24%, so it was
+reverted). Fused skip/match key reuse then removes the separate 8-lane match
+key load/compare on 93.6% of SF1 groups and falls back for long or boundary
+runs, winning -5.62%/-4.47% at t1; t4 leads -0.88%/-0.56% stay below the 1%
+margin and keep the wide-skip parallel4 arm. Suite geomean 0.115833 (8.63x),
+eight wins, zero unresolved, worst 0.272543, still bounded-specialized-suite
+with general_sota=false.
 
 ```text
 ---
@@ -149,3 +160,5 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0078](0078-match-run-mask.md)                    | 8-lane match-run vector masks: t1 -11%, t4 -5% and gate fix           | done     |
 | [0079](0079-skip-run-mask.md)                     | 8-lane skip-run vector masks: t1 -3.5%, t4 -1.5%                      | done     |
 | [0080](0080-native-target.md)                     | Host-native join target: t1 -11%, t4 -8.5%; suite 8.59x               | done     |
+| [0081](0081-wide-skip.md)                         | 16-lane skip masks: t1 -5.2%/-4.3%, t4 -1.6%/-2.2%                    | done     |
+| [0082](0082-fused-skip-match.md)                  | Fused skip/match key reuse: t1 -5.6%/-4.5%; t4 below margin           | done     |

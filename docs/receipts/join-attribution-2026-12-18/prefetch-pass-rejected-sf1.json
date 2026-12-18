@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "tool": "join_attribution_candidate",
+  "date": "2026-12-18",
+  "candidate": "prefetch_pass (pipeline one match block behind and prefetch probe aggregate columns for pass rows)",
+  "status": "rejected",
+  "exactness": "verified on SF1 capacity 1M: 726,663 groups, mismatches=0",
+  "perf_stat_slopes_sf1": {
+    "full": {
+      "cycles:u": 45055499.3,
+      "instructions:u": 51459404.67,
+      "branches:u": 8484965.5,
+      "branch-misses:u": 214932.23,
+      "L1-dcache-loads": 12262636.23,
+      "L1-dcache-load-misses": 1630114.17,
+      "LLC-loads": 109343.5,
+      "LLC-load-misses": 81182.87
+    },
+    "prefetch_pass": {
+      "cycles:u": 45278996.23,
+      "instructions:u": 63780991.27,
+      "branches:u": 9936031.83,
+      "branch-misses:u": 216546.9,
+      "L1-dcache-loads": 16897931.8,
+      "L1-dcache-load-misses": 1670534.67,
+      "LLC-loads": 10002.83,
+      "LLC-load-misses": 6009.1
+    },
+    "cycles_delta_percent": 0.5,
+    "instructions_delta_percent": 23.94,
+    "llc_load_misses_delta_percent": -92.6
+  },
+  "decision": "Rejected and reverted: LLC load misses fell 92.6% but cycles rose 0.50% and instructions +24% from pipeline state/register pressure; LLC miss latency was not the critical path."
+}

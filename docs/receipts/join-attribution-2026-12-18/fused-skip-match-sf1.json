@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "tool": "join_attribution_candidate",
+  "date": "2026-12-18",
+  "candidate": "fused_skip_match (reuse the 16-lane skip key vector for equality bits; fall back to the full 8-lane match loop when the run crosses the block or reaches 8 lanes)",
+  "status": "paired-grid promoted for t1; t4 below 1% margin",
+  "exactness": "verified on SF1 capacity 1M: 726,663 groups, mismatches=0; sorted gate 17 exact cases",
+  "perf_stat_slopes_sf1": {
+    "full": {
+      "cycles:u": 45055499.3,
+      "instructions:u": 51459404.67,
+      "branches:u": 8484965.5,
+      "branch-misses:u": 214932.23,
+      "L1-dcache-loads": 12262636.23,
+      "L1-dcache-load-misses": 1630114.17,
+      "LLC-loads": 109343.5,
+      "LLC-load-misses": 81182.87
+    },
+    "fused_skip_match": {
+      "cycles:u": 42060602.8,
+      "instructions:u": 57382907.53,
+      "branches:u": 5861317.13,
+      "branch-misses:u": 260841.6,
+      "L1-dcache-loads": 11576334.13,
+      "L1-dcache-load-misses": 1624376.83,
+      "LLC-loads": 111433.17,
+      "LLC-load-misses": 82588.77
+    },
+    "cycles_delta_percent": -6.65,
+    "instructions_delta_percent": 11.51,
+    "branches_delta_percent": -30.92
+  },
+  "dynamic_paths_sf1": {
+    "skip16_full_blocks": 776575,
+    "skip16_full_continues": 49914,
+    "match_full_blocks": 726661,
+    "fused_fast_groups": 679973,
+    "fused_fallback_groups": 46690,
+    "fused_fast_share": 0.9357,
+    "probe_key_load_bytes_before": 72953952,
+    "probe_key_load_bytes_fused": 49700800
+  },
+  "decision": "t1 paired grids win -5.62% SF1 and -4.47% SF2 and auto_plan carries fused_skip_match; t4 paired leads -0.88%/-0.55% are below the predeclared 1% margin, so auto_plan keeps the wide-skip parallel4 arm."
+}
