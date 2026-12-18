@@ -162,6 +162,10 @@ typedef struct {
    * mask for the common case where the match run ends inside that block.
    * Requires skip_mask, wide_skip and match_mask. */
   int fused_skip_match;
+  /* Build the 32-row build mask with two 16-lane i32 compares instead of the
+   * scalar builder's auto-vectorized reduction. Requires sorted merge and
+   * build_mask_fast. */
+  int build_mask_vec;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;

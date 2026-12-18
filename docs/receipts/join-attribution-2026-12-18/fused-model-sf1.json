@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "tool": "join_attribution_model",
+  "date": "2026-12-18",
+  "base_commit": "c7d137a",
+  "host": "v41 Intel Xeon Platinum 8336C, core 16, LLVM 14.0.6",
+  "fused_kernel_sf1": {
+    "cycles": 42060603,
+    "instructions": 57382908,
+    "branches": 5862968,
+    "branch_misses": 260842,
+    "l1_dcache_load_misses": 1624377,
+    "llc_load_misses": 82589,
+    "cycles_per_group": 57.88,
+    "instructions_per_group": 78.97,
+    "ipc": 1.364,
+    "groups": 726663
+  },
+  "sample_region_pct_sf1": {
+    "cycles": {
+      "skip_full_fastcond": 34.54,
+      "fused_pass": 32.57,
+      "fused_pred": 14.36,
+      "fallback_init_match": 3.16,
+      "fallback_pass": 2.44,
+      "group_init": 3.39,
+      "dispatch_next": 2.64,
+      "build_key": 2.05,
+      "build_mask_full": 1.25
+    },
+    "l1_dcache_load_misses": {
+      "skip_full_fastcond": 34.21,
+      "fused_pass": 22.74,
+      "fused_pred": 20.78,
+      "group_init": 5.39,
+      "fallback_init_match": 4.64
+    },
+    "llc_load_misses": {
+      "fused_pass": 65.91,
+      "skip_full_fastcond": 10.82,
+      "fallback_pass": 6.86,
+      "dispatch_next": 6.14,
+      "build_key": 4.64
+    },
+    "branch_misses": {
+      "skip_full_fastcond": 34.95,
+      "fused_pass": 19.24,
+      "fallback_init_match": 16.37,
+      "fused_pred": 7.79,
+      "build_key": 5.18
+    }
+  },
+  "ablations_sf1": {
+    "full": {
+      "cycles": 42060603,
+      "instructions": 57382908,
+      "branch_misses": 260842,
+      "llc_load_misses": 82589
+    },
+    "probe_reject_all": {
+      "cycles": 32921719,
+      "instructions": 55924285,
+      "branch_misses": 148580,
+      "llc_load_misses": 5710,
+      "cycles_delta_percent": -21.73
+    },
+    "probe_all_pass": {
+      "cycles": 70596017,
+      "instructions": 83446506,
+      "branch_misses": 825069,
+      "llc_load_misses": 34904,
+      "cycles_delta_percent": 67.84
+    },
+    "no_build_mask": {
+      "cycles": 50446507,
+      "instructions": 62540431,
+      "branch_misses": 928520,
+      "llc_load_misses": 86327,
+      "cycles_delta_percent": 19.94
+    }
+  },
+  "dynamic_shape_sf1": {
+    "groups": 726663,
+    "matched": 2908202,
+    "joined": 151291,
+    "skipped": 3093011,
+    "groups_gap_zero": 351934,
+    "skip16_full_blocks": 776575,
+    "skip16_full_continues": 49914,
+    "match_full_blocks": 726661,
+    "match_any_pass_blocks": 57228,
+    "match_pass_bits": 151291,
+    "build_full_blocks": 46875,
+    "build_mask_bits": 726663
+  },
+  "model_findings": [
+    "Per group the fused kernel spends 57.9 cycles and 79 instructions at IPC 1.36; instruction issue is not saturated, so reducing instruction count alone (simple condition -6.5M instructions) did not lower cycles.",
+    "The probe cursor forms a loop-carried dependency through the 16-lane key load, compare, mask move, ctz and pointer add; skip/fastcond sits at 34.5% of samples and 34.2% of L1 misses.",
+    "The pass loop has 9.14M cycles marginal cost (-21.7% when probe predicate rejects all), 112k branch misses, and 65.9% of LLC load misses; prefetching only LLC lines did not lower cycles because lead time and pipeline state overhead offset it.",
+    "The build mask is only 1.25% of cycle samples but its scalar 32-lane auto-vectorized reduction still cost about 68 instructions per 32-row block (3.2M instructions); vectorizing it to two 16-lane compares yielded the only >1% local win.",
+    "Conclusion: the fused kernel is not at a hardware or algorithmic limit (IPC 1.36, 57.9 cycles/group with 32.6%/14.4%/34.5% three hot regions and serial key-load/cursor dependency), but local micro-optimizations are near a plateau. Structural headroom remains in pass-loop sparse-load latency and probe-key block reuse; any further large step should be tested as a new pit/architecture experiment rather than more condition tweaks."
+  ]
+}

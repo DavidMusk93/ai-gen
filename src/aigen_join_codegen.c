@@ -544,6 +544,11 @@ static LLVMValueRef emit_cttz_i64(JoinGen *g, LLVMValueRef value) {
 /* Build a 32-row build-predicate mask. Bounded mode clamps out-of-range lanes
  * to row zero and clears their bits; bounds-free mode is used for full blocks
  * where every lane is valid row data. */
+static LLVMValueRef column_vector(JoinGen *g, LLVMValueRef base,
+                                  LLVMValueRef row, LLVMTypeRef vector_type,
+                                  LLVMTypeRef element_type, size_t element_size);
+static LLVMValueRef splat_i32_lanes(JoinGen *g, LLVMValueRef value,
+                                    unsigned lanes);
 static LLVMValueRef emit_build_block_mask(JoinGen *g, LLVMValueRef base,
                                           LLVMValueRef limit, int bounded,
                                           LLVMValueRef zero, LLVMValueRef one) {
@@ -553,6 +558,64 @@ static LLVMValueRef emit_build_block_mask(JoinGen *g, LLVMValueRef base,
   const size_t base_offset = offsetof(aigen_join_io, build_predicate_columns);
   LLVMValueRef mask = c_i64(g, 0);
   int lane;
+  if (!bounded && g->plan->build_mask_vec && count > 0) {
+    size_t predicate_index;
+    int all_i32 = 1;
+    for (predicate_index = 0; predicate_index < count; ++predicate_index) {
+      if (columns[predicate_index]->type != AIGEN_TYPE_I32) {
+        all_i32 = 0;
+        break;
+      }
+    }
+    if (all_i32) {
+      LLVMTypeRef vector_type = LLVMVectorType(t_i32(g), 16);
+      LLVMTypeRef mask_type = LLVMInt16TypeInContext(g->context);
+      LLVMValueRef low = c_i64(g, 0xFFFF);
+      LLVMValueRef high = c_i64(g, 0xFFFF);
+      LLVMValueRef high_base =
+          LLVMBuildAdd(g->builder, base, c_i64(g, 16), "");
+      for (predicate_index = 0; predicate_index < count; ++predicate_index) {
+        LLVMValueRef column_base = pointer_slot(g, base_offset, predicate_index);
+        LLVMValueRef bound =
+            c_i32(g, (int32_t)predicates[predicate_index].value_int);
+        int half;
+        for (half = 0; half < 2; ++half) {
+          LLVMValueRef row_base = half == 0 ? base : high_base;
+          LLVMValueRef values = column_vector(
+              g, column_base, row_base, vector_type, t_i32(g), 4);
+          LLVMValueRef splat = splat_i32_lanes(g, bound, 16);
+          LLVMValueRef cmp;
+          LLVMValueRef bits;
+          switch (predicates[predicate_index].op) {
+          case AIGEN_CMP_LE:
+            cmp = LLVMBuildICmp(g->builder, LLVMIntSLE, values, splat, "");
+            break;
+          case AIGEN_CMP_LT:
+            cmp = LLVMBuildICmp(g->builder, LLVMIntSLT, values, splat, "");
+            break;
+          case AIGEN_CMP_GE:
+            cmp = LLVMBuildICmp(g->builder, LLVMIntSGE, values, splat, "");
+            break;
+          case AIGEN_CMP_GT:
+            cmp = LLVMBuildICmp(g->builder, LLVMIntSGT, values, splat, "");
+            break;
+          default:
+            cmp = LLVMBuildICmp(g->builder, LLVMIntEQ, values, splat, "");
+            break;
+          }
+          bits = LLVMBuildZExt(
+              g->builder,
+              LLVMBuildBitCast(g->builder, cmp, mask_type, ""), t_i64(g), "");
+          if (half == 0)
+            low = LLVMBuildAnd(g->builder, low, bits, "");
+          else
+            high = LLVMBuildAnd(g->builder, high, bits, "");
+        }
+      }
+      return LLVMBuildOr(g->builder, low,
+                         LLVMBuildShl(g->builder, high, c_i64(g, 16), ""), "");
+    }
+  }
   for (lane = 0; lane < 32; ++lane) {
     LLVMValueRef raw = LLVMBuildAdd(g->builder, base, c_i64(g, lane), "");
     LLVMValueRef bit;
