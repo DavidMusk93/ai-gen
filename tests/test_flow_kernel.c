@@ -219,7 +219,7 @@ static void randomized_plans(void) {
     }
     aigen_flow_result oracle = aigen_flow_reference(&d, &p);
     for (int native = 0; native < 2; ++native)
-      for (unsigned s = 0; s <= FLOW_VECTOR_MUL32; ++s) {
+      for (unsigned s = 0; s <= FLOW_VECTOR_SINGLEPACK; ++s) {
         aigen_flow_lane lane;
         if (!aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, native,
                                 error, sizeof error)) {
@@ -239,7 +239,7 @@ static void randomized_plans(void) {
       }
     fixture_close(&d);
   }
-  CHECK(lanes_run == 270);
+  CHECK(lanes_run == 300);
 }
 int main(void) {
   char error[512];
@@ -260,7 +260,7 @@ int main(void) {
       CHECK(aigen_flow_admit(&p, &d, error, sizeof error));
       aigen_flow_result oracle = aigen_flow_reference(&d, &p);
       for (int native = 0; native < 2; ++native)
-        for (unsigned s = 0; s <= FLOW_VECTOR_MUL32; ++s) {
+        for (unsigned s = 0; s <= FLOW_VECTOR_SINGLEPACK; ++s) {
           aigen_flow_lane lane;
           if (!aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, native,
                                   error, sizeof error)) {
@@ -321,7 +321,7 @@ int main(void) {
   p.node[5] = (aigen_flow_node){FLOW_CONST, 0, 0, 1};
   p.sum[0] = 4;
   p.sum[1] = 5;
-  for (unsigned s = 0; s <= FLOW_VECTOR_MUL32; ++s) {
+  for (unsigned s = 0; s <= FLOW_VECTOR_SINGLEPACK; ++s) {
     aigen_flow_lane lane;
     CHECK(aigen_flow_prepare(&lane, &p, &d, (aigen_flow_strategy)s, 0, error,
                              sizeof error));

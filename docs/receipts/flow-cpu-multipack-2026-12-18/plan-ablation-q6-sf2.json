@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "ablation-q6-sf2.json",
+  "rows": 11997996,
+  "protocol": {
+    "rounds": 21,
+    "margin_percent": 1,
+    "relmad_limit": 0.1,
+    "order": "alternating paired",
+    "strategies": [
+      "vector_singlepack",
+      "vector"
+    ],
+    "live_lanes": 1,
+    "batch_rows": 2048,
+    "variable": "accumulator strategy",
+    "native": true,
+    "compile_oracle_warmup_timed": false,
+    "perf_scope": "task user execution including batch orchestration and mean finalization"
+  },
+  "carried_forward": [
+    "q6_flow/vector/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q6_flow",
+      "carried_forward": "q6_flow/vector/O3",
+      "median_ns": 5460885,
+      "relative_mad": 0.015,
+      "lead_over_next_strategy_percent": 0.1,
+      "resolved": false,
+      "kept": [
+        {
+          "candidate": "q6_flow/vector_singlepack/O3",
+          "median_ns": 5455244
+        },
+        {
+          "candidate": "q6_flow/vector/O3",
+          "median_ns": 5460885
+        }
+      ],
+      "dropped": []
+    }
+  ],
+  "retry": [],
+  "unresolved": [
+    {
+      "plan": "q6_flow",
+      "candidates": [
+        "q6_flow/vector_singlepack/O3",
+        "q6_flow/vector/O3"
+      ],
+      "lead_percent": 0.1,
+      "resolution": "below the 1% margin; tie broken by compile CPU (18883509 vs 18916178 ns)"
+    }
+  ],
+  "rejected": [],
+  "diagnostics": [],
+  "cost_split": [],
+  "domain_split": [],
+  "gaps": [],
+  "next": {
+    "rounds": 15,
+    "command": "python3 scripts/bench_flow.py --input <dataset> --query q6 --rounds 15 --strategies vector_singlepack,vector --binary build/release/aigen_flow_bench --core 16 --out <receipt.json>",
+    "reason": "resolve decisions inside the margin and re-measure unstable candidates with more rounds"
+  },
+  "decision_trail": [
+    "2 candidates measured, 2 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+    "0 of 1 plans resolved",
+    "kept 2 candidates within 10% of their plan's winner",
+    "dropped 0 as dominated",
+    "retry 0, unresolved 1"
+  ]
+}

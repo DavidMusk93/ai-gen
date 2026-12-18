@@ -45,6 +45,8 @@ static int parse_strategy(const char *name, aigen_flow_strategy *out) {
     *out = FLOW_VECTOR_UNROLL;
   else if (!strcmp(name, "vector_mul32"))
     *out = FLOW_VECTOR_MUL32;
+  else if (!strcmp(name, "vector_singlepack"))
+    *out = FLOW_VECTOR_SINGLEPACK;
   else
     return 0;
   return 1;
@@ -57,7 +59,8 @@ int main(int argc, char **argv) {
     fprintf(stderr,
             "usage: aigen_flow_bench input q1|q6 "
             "direct|masked|packed|vector|vector_base|vector_pack|"
-            "vector_mask8|vector_unroll|vector_mul32 [allocator] [serve]\n");
+            "vector_mask8|vector_unroll|vector_mul32|vector_singlepack "
+            "[allocator] [serve]\n");
     return 2;
   }
   int serve = 0;

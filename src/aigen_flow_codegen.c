@@ -280,7 +280,8 @@ static unsigned collect_groups(const aigen_flow_plan *p,
 static int vector_strategy(aigen_flow_strategy strategy) {
   return strategy == FLOW_VECTOR || strategy == FLOW_VECTOR_BASE ||
          strategy == FLOW_VECTOR_PACK || strategy == FLOW_VECTOR_MASK8 ||
-         strategy == FLOW_VECTOR_UNROLL || strategy == FLOW_VECTOR_MUL32;
+         strategy == FLOW_VECTOR_UNROLL || strategy == FLOW_VECTOR_MUL32 ||
+         strategy == FLOW_VECTOR_SINGLEPACK;
 }
 
 static LLVMValueRef splat8(FlowGenerator *g, unsigned value) {
@@ -370,11 +371,18 @@ static int flow_node_ranges(const aigen_flow_plan *p, const aigen_flow_data *d,
 
 static int vector_sum_fits_u32(const aigen_flow_plan *p,
                                const aigen_flow_data *d, unsigned index,
-                               const uint64_t hi[AIGEN_FLOW_NODES]) {
+                               const uint64_t hi[AIGEN_FLOW_NODES],
+                               int batch_bound) {
   uint64_t maximum = hi[p->sum[index]];
   if (maximum > UINT32_MAX)
     return 0;
-  if (maximum && d->rows > UINT32_MAX / maximum)
+  uint64_t rows = d->rows;
+  if (batch_bound) {
+    if (rows > AIGEN_FLOW_BATCH)
+      rows = AIGEN_FLOW_BATCH;
+    rows = (rows + AIGEN_FLOW_VECTOR_LANES - 1) / AIGEN_FLOW_VECTOR_LANES;
+  }
+  if (maximum && rows > UINT32_MAX / maximum)
     return 0;
   return 1;
 }
@@ -387,43 +395,69 @@ typedef struct {
 static unsigned vector_atoms(const aigen_flow_plan *p, const aigen_flow_data *d,
                              unsigned base, unsigned width,
                              const uint64_t hi[AIGEN_FLOW_NODES], int pack,
-                             FlowVectorAtom *atoms) {
+                             int multipack, FlowVectorAtom *atoms) {
   int fits[8] = {0};
   int used[8] = {0};
   unsigned count = 0;
   if (pack) {
     for (unsigned i = 0; i < width; ++i)
-      fits[i] = vector_sum_fits_u32(p, d, base + i, hi);
-    int high = -1, low = -1;
-    for (unsigned i = 0; i < width; ++i) {
-      if (!fits[i] || p->node[p->sum[base + i]].op != FLOW_CONST)
-        continue;
-      for (unsigned j = 0; j < width; ++j) {
-        if (j != i && fits[j]) {
-          high = (int)i;
-          low = (int)j;
-          break;
-        }
-      }
-      if (high >= 0)
-        break;
-    }
-    if (high < 0) {
-      for (unsigned i = 0; i < width && high < 0; ++i) {
-        if (!fits[i])
+      fits[i] = vector_sum_fits_u32(p, d, base + i, hi, multipack);
+    if (multipack) {
+      for (unsigned i = 0; i < width; ++i) {
+        if (!fits[i] || used[i] ||
+            p->node[p->sum[base + i]].op != FLOW_CONST)
           continue;
-        for (unsigned j = i + 1; j < width; ++j) {
-          if (fits[j]) {
-            low = (int)i;
-            high = (int)j;
+        for (unsigned j = 0; j < width; ++j) {
+          if (j != i && fits[j] && !used[j]) {
+            atoms[count++] = (FlowVectorAtom){j, i};
+            used[i] = used[j] = 1;
             break;
           }
         }
       }
-    }
-    if (high >= 0) {
-      atoms[count++] = (FlowVectorAtom){(unsigned)low, (unsigned)high};
-      used[low] = used[high] = 1;
+      for (unsigned i = 0; i < width; ++i) {
+        if (!fits[i] || used[i])
+          continue;
+        for (unsigned j = i + 1; j < width; ++j) {
+          if (fits[j] && !used[j]) {
+            atoms[count++] = (FlowVectorAtom){i, j};
+            used[i] = used[j] = 1;
+            break;
+          }
+        }
+      }
+    } else {
+      int high = -1, low = -1;
+      for (unsigned i = 0; i < width; ++i) {
+        if (!fits[i] || p->node[p->sum[base + i]].op != FLOW_CONST)
+          continue;
+        for (unsigned j = 0; j < width; ++j) {
+          if (j != i && fits[j]) {
+            high = (int)i;
+            low = (int)j;
+            break;
+          }
+        }
+        if (high >= 0)
+          break;
+      }
+      if (high < 0) {
+        for (unsigned i = 0; i < width && high < 0; ++i) {
+          if (!fits[i])
+            continue;
+          for (unsigned j = i + 1; j < width; ++j) {
+            if (fits[j]) {
+              low = (int)i;
+              high = (int)j;
+              break;
+            }
+          }
+        }
+      }
+      if (high >= 0) {
+        atoms[count++] = (FlowVectorAtom){(unsigned)low, (unsigned)high};
+        used[low] = used[high] = 1;
+      }
     }
   }
   for (unsigned i = 0; i < width; ++i)
@@ -443,10 +477,14 @@ static void aggregate_vector(FlowGenerator *g, const aigen_flow_plan *p,
                              const aigen_flow_data *d,
                              aigen_flow_strategy strategy) {
   int dynamic = strategy == FLOW_VECTOR;
-  int enable_pack = strategy == FLOW_VECTOR_PACK || dynamic;
+  int singlepack = strategy == FLOW_VECTOR_SINGLEPACK;
+  int multipack = dynamic;
+  int enable_pack =
+      strategy == FLOW_VECTOR_PACK || dynamic || singlepack;
   int enable_mask8 = strategy == FLOW_VECTOR_MASK8;
   int enable_unroll = strategy == FLOW_VECTOR_UNROLL;
-  int enable_mul32 = strategy == FLOW_VECTOR_MUL32 || dynamic;
+  int enable_mul32 =
+      strategy == FLOW_VECTOR_MUL32 || dynamic || singlepack;
   int use_mask8 = enable_mask8 && vector_mask8_ok(p);
   uint64_t node_lo[AIGEN_FLOW_NODES], node_hi[AIGEN_FLOW_NODES];
   int ranges_ok = flow_node_ranges(p, d, node_lo, node_hi);
@@ -472,8 +510,9 @@ static void aggregate_vector(FlowGenerator *g, const aigen_flow_plan *p,
     for (unsigned base = 0; base < p->sums; base += chunk) {
       unsigned width = p->sums - base < chunk ? p->sums - base : chunk;
       FlowVectorAtom atoms[8];
-      unsigned atom_count = vector_atoms(p, d, base, width, node_hi,
-                                         enable_pack && ranges_ok, atoms);
+      unsigned atom_count =
+          vector_atoms(p, d, base, width, node_hi,
+                       enable_pack && ranges_ok, multipack, atoms);
       unsigned unit = ngroups * atom_count;
       unsigned unroll = 1;
       if (enable_unroll && unit && chunk_count == 1) {
@@ -583,13 +622,23 @@ static void aggregate_vector(FlowGenerator *g, const aigen_flow_plan *p,
           for (unsigned u = 1; u < unroll; ++u)
             combined =
                 LLVMBuildAdd(g->b, combined, final[u][gi][a], "vector.sum");
-          LLVMValueRef reduced = vector_reduce(g, combined);
           FlowVectorAtom atom = atoms[a];
           if (atom.high == FLOW_VECTOR_SINGLE) {
+            LLVMValueRef reduced = vector_reduce(g, combined);
             add_sum_value(g, groups[gi], base + atom.low, reduced);
+          } else if (multipack) {
+            LLVMValueRef lo_vec = LLVMBuildAnd(
+                g->b, combined, splat64(g, UINT32_MAX), "vector.pack.lo");
+            LLVMValueRef hi_vec = LLVMBuildLShr(
+                g->b, combined, splat64(g, 32), "vector.pack.hi");
+            LLVMValueRef lo = vector_reduce(g, lo_vec);
+            LLVMValueRef hi_value = vector_reduce(g, hi_vec);
+            add_sum_value(g, groups[gi], base + atom.low, lo);
+            add_sum_value(g, groups[gi], base + atom.high, hi_value);
           } else {
-            LLVMValueRef lo = LLVMBuildAnd(g->b, reduced, ci(g, UINT32_MAX),
-                                           "vector.pack.lo");
+            LLVMValueRef reduced = vector_reduce(g, combined);
+            LLVMValueRef lo =
+                LLVMBuildAnd(g->b, reduced, ci(g, UINT32_MAX), "vector.pack.lo");
             LLVMValueRef hi_value =
                 LLVMBuildLShr(g->b, reduced, ci(g, 32), "vector.pack.hi");
             add_sum_value(g, groups[gi], base + atom.low, lo);
