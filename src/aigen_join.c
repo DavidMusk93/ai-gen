@@ -96,6 +96,9 @@ static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
                 "sorted merge requires a plain full-pipeline plan");
   if (plan->partition_count == 0)
     return fail(err, errlen, "sorted merge needs at least one partition");
+  if (plan->build_mask && !plan->merge_clean)
+    return fail(err, errlen,
+                "build mask compaction requires merge_clean admission");
   for (row = 1; row < build->rows; ++row)
     if (build_keys[row] <= build_keys[row - 1])
       return fail(err, errlen,

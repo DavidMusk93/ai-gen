@@ -50,7 +50,9 @@ model receipt, while keeping multi-table execution and SOTA coverage bounded.
 at four-thread SF1/SF2 and superseding the two-level hash t4 suite arm. 0074
 uses perf counters and assembly to reject block/fused/vector merge cursors, then
 removes dead per-group work for a paired -2.28%/-1.93% single-thread win while
-keeping the faster parallel t4 arm.
+keeping the faster parallel t4 arm. 0075 compacts build predicates into a
+branchless 32-row passing mask, winning -2.60%/-2.07% at t1 over clean and
+-4.61%/-3.51% at t4 over the previous parallel champion.
 
 ```text
 ---
@@ -114,3 +116,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0072](0072-multi-table-join-order.md)            | DPsub-style cost-based join order planner and multi-table boundary    | done   |
 | [0073](0073-parallel-key-range-merge.md)          | Key-range parallel sorted merge: t4 -54%/-56%                         | done   |
 | [0074](0074-merge-cleanup.md)                     | Sorted merge perf split, rejected cursors and 2% dead-work cleanup    | done   |
+| [0075](0075-build-predicate-mask.md)              | Build-predicate 32-row mask compaction: t1 -2.6%, t4 -4.6%            | done   |

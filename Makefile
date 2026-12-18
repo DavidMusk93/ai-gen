@@ -378,6 +378,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0072-multi-table-join-order.md \
        feedback/0073-parallel-key-range-merge.md \
        feedback/0074-merge-cleanup.md \
+       feedback/0075-build-predicate-mask.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
