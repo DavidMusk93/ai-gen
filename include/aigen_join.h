@@ -148,6 +148,10 @@ typedef struct {
    * passing bits, and advance by the trailing equal-key count. Requires
    * sorted_merge. */
   int match_mask;
+  /* Skip-run mask compaction for sorted merge: compare 8 probe keys at a time
+   * against the build key and advance by the trailing less-than count, avoiding
+   * the per-group scalar skip loop exit. Requires sorted_merge. */
+  int skip_mask;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;

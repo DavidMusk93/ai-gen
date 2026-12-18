@@ -332,6 +332,8 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
   }
   if (plan->match_mask && !plan->sorted_merge)
     return fail(err, errlen, "match mask requires sorted merge");
+  if (plan->skip_mask && !plan->sorted_merge)
+    return fail(err, errlen, "skip mask requires sorted merge");
   if (plan->sorted_merge)
     return validate_sorted_merge(plan, build, probe, layout, err, errlen);
   return AIGEN_OK;

@@ -65,6 +65,10 @@ pass accumulation and branchless run-length advance, winning -11.20%/-10.33% at
 t1 and -4.67%/-5.14% at t4; it also fixes the sorted gate flag reset and covers a
 12-row match run. The refreshed suite reaches 0.124441 (8.04x), eight wins, zero
 unresolved, worst 0.315811, still bounded-specialized-suite with general_sota=false.
+0079 adds a symmetric 8-lane vector skip-run mask with ctz advance and a scalar
+tail, winning -3.50%/-3.66% at t1 and -1.01%/-1.47% at t4; the suite reaches
+0.123361 (8.11x), eight wins, zero unresolved, worst 0.302596, still
+bounded-specialized-suite with general_sota=false.
 
 ```text
 ---
