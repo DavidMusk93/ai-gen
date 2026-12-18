@@ -249,9 +249,16 @@ int main(int argc, char **argv) {
   if (getenv("AIGEN_JOIN_HASH") == NULL) {
     aigen_join_plan ordered = plan;
     ordered.sorted_merge = 1;
+    ordered.merge_clean = 1;
     if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
-                            sizeof err) == AIGEN_OK)
+                            sizeof err) == AIGEN_OK) {
       plan = ordered;
+    } else {
+      ordered.merge_clean = 0;
+      if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
+                              sizeof err) == AIGEN_OK)
+        plan = ordered;
+    }
   }
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
       AIGEN_OK) {

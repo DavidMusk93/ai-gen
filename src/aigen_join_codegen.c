@@ -1116,8 +1116,12 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
       key = LLVMBuildSExt(
           b, column_value(g, build_key_base, bi, t_i32(g), 4), t_i64(g),
           "merge.key");
-      LLVMValueRef key_zero = LLVMBuildICmp(b, LLVMIntEQ, key, zero, "");
-      LLVMBuildCondBr(b, key_zero, build_next, build_nonzero);
+      if (g->plan->merge_clean) {
+        LLVMBuildBr(b, build_nonzero);
+      } else {
+        LLVMValueRef key_zero = LLVMBuildICmp(b, LLVMIntEQ, key, zero, "");
+        LLVMBuildCondBr(b, key_zero, build_next, build_nonzero);
+      }
 
       LLVMPositionBuilderAtEnd(b, build_nonzero);
       LLVMValueRef pi_start = LLVMBuildLoad2(b, t_i64(g), pi_slot, "");
@@ -1162,8 +1166,10 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
             4);
         {
           size_t carried_index;
-          for (carried_index = 0; carried_index < AIGEN_JOIN_MAX_CARRIED;
-               ++carried_index) {
+          const size_t zero_start =
+              g->plan->merge_clean ? g->layout->carried_count : 0;
+          for (carried_index = zero_start;
+               carried_index < AIGEN_JOIN_MAX_CARRIED; ++carried_index) {
             LLVMValueRef linear = LLVMBuildAdd(
                 b, LLVMBuildMul(b, out, c_i64(g, AIGEN_JOIN_MAX_CARRIED), ""),
                 c_i64(g, (int64_t)carried_index), "");
