@@ -164,6 +164,10 @@ typedef struct {
    * with selects instead of scanning rows. Requires probe_skip_block to be a
    * power of two in 2..64. */
   int probe_skip_binary;
+  /* Prefetch probe predicate columns for the stopped skip block before the
+   * binary tail search, hiding their load latency before the match stage.
+   * Requires probe_skip_binary. */
+  int match_prefetch;
   /* Native target codegen: compile the generated join kernel for the host CPU
    * and feature set instead of the generic target. Requires sorted_merge. */
   int native_target;

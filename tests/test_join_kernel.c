@@ -207,6 +207,7 @@ static int g_build_mask_vec_gate = 0;
 static int g_block_pass_buffer_gate = 0;
 static int g_probe_skip_block_gate = 0;
 static int g_probe_skip_binary_gate = 0;
+static int g_match_prefetch_gate = 0;
 static int g_semi_filter_vec_gate = 0;
 static int g_dense_no_clear_gate = 0;
 static int g_granule_gate = 0;
@@ -258,6 +259,7 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   plan.block_pass_buffer = g_block_pass_buffer_gate;
   plan.probe_skip_block = g_probe_skip_block_gate ? 8 : 0;
   plan.probe_skip_binary = g_probe_skip_binary_gate ? 1 : 0;
+  plan.match_prefetch = g_match_prefetch_gate ? 1 : 0;
   plan.semi_filter_vec = g_semi_filter_vec_gate ? 1 : 0;
   plan.granule_filter = g_granule_gate;
   aigen_join_semi semi;
@@ -1543,6 +1545,33 @@ int main(void) {
     }
     printf("case sorted_merge_parallel4_skip_binary: %d groups exact\n",
            groups);
+    g_probe_skip_block_gate = 1;
+    g_probe_skip_binary_gate = 1;
+    g_match_prefetch_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    if (!exact) {
+      printf("FAIL sorted_merge_match_prefetch: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_match_prefetch: %d groups exact\n", groups);
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_probe_skip_block_gate = 0;
+    g_probe_skip_binary_gate = 0;
+    g_match_prefetch_gate = 0;
+    if (!exact) {
+      printf("FAIL sorted_merge_parallel4_match_prefetch: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_parallel4_match_prefetch: %d groups exact\n",
+           groups);
     g_match_mask_gate = 1;
     alarm(30);
     CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
@@ -1805,7 +1834,7 @@ int main(void) {
     }
     printf("case sorted_merge_parallel4_dense_no_clear: %d groups exact\n",
            groups);
-    printf("{\"status\":\"passed\",\"cases\":33}\n");
+    printf("{\"status\":\"passed\",\"cases\":35}\n");
     return 0;
   }
   if (getenv("AIGEN_GATE_GRANULE") != NULL) {

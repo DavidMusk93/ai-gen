@@ -400,6 +400,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0097-sorted-merge-skip-block.md \
        feedback/0098-semi-vector-filter.md \
        feedback/0099-probe-skip-binary-tail.md \
+       feedback/0100-match-prefetch.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
