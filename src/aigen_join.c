@@ -347,6 +347,10 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
       (!plan->sorted_merge || !plan->build_mask || !plan->build_mask_fast))
     return fail(err, errlen,
                 "vector build mask requires sorted merge and build mask fast");
+  if (plan->block_pass_buffer &&
+      (!plan->fused_skip_match || !plan->build_mask || !plan->build_mask_fast))
+    return fail(err, errlen,
+                "block pass buffer requires fused skip match and build mask fast");
   if (plan->sorted_merge)
     return validate_sorted_merge(plan, build, probe, layout, err, errlen);
   return AIGEN_OK;

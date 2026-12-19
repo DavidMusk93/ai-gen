@@ -387,6 +387,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0081-wide-skip.md \
        feedback/0082-fused-skip-match.md \
        feedback/0083-vector-build-mask.md \
+       feedback/0084-block-pass-buffer.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

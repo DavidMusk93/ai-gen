@@ -258,16 +258,20 @@ int main(int argc, char **argv) {
     ordered.native_target = 1;
     ordered.wide_skip = 1;
     ordered.fused_skip_match = 1;
+    ordered.block_pass_buffer =
+        ordered.fused_skip_match && ordered.build_mask && ordered.build_mask_fast;
     if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
                             sizeof err) != AIGEN_OK) {
       ordered.match_mask = 0;
       ordered.fused_skip_match = 0;
+      ordered.block_pass_buffer = 0;
       if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
                               sizeof err) != AIGEN_OK) {
         ordered.merge_clean = 0;
         ordered.build_mask = 0;
         ordered.build_mask_fast = 0;
         ordered.build_mask_vec = 0;
+        ordered.block_pass_buffer = 0;
         if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
                                 sizeof err) != AIGEN_OK)
           ordered.sorted_merge = 0;

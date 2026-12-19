@@ -166,6 +166,10 @@ typedef struct {
    * scalar builder's auto-vectorized reduction. Requires sorted merge and
    * build_mask_fast. */
   int build_mask_vec;
+  /* Buffer fused fast-path pass groups per 32-row build block, prefetch their
+   * aggregate columns, and aggregate at block end. Requires fused_skip_match,
+   * build_mask and build_mask_fast. */
+  int block_pass_buffer;
   /* Hoist immutable io pointer fields once at kernel entry instead of reloading
    * them from the io struct in every row or chain iteration. */
   int hoist_pointers;
