@@ -126,3 +126,33 @@ graph: flat
   t4, not a branch/cache micro-optimization.
 - The dense protocol now reads per-partition `groups_seen`; multi-table Q3 with
   customer semi-join and new query shapes remain future coverage work.
+
+## Follow-up: block bulk init and local plateau (round 0086)
+
+A follow-up tried to remove per-group output initialization from the hot loop
+by pre-initializing each 32-row build block in its mask block: compress-store
+16 keys with `vpcompressd`, compress-store four 8-row chunks of packed carried
+pairs with `vpcompressq`, zero counts with masked vector stores, and zero sums
+with an inline masked-store loop. The dense contract let this run before the
+match loop (tail blocks kept a small scalar pre-init loop) and exactness
+remained zero mismatches, but performance regressed:
+
+- Full bulk init: instructions 57.2M to 51.0M (minus 11%), cycles about 39.0M
+  to 42.1M (plus 8%), paired SF1 kernel median 13.90 to 14.75 ms (plus 6.1%),
+  branches plus 0.24M and branch misses plus 37k.
+- Replacing the two `llvm.memset` calls with masked stores removed the call
+  branches, yet cycles stayed at 42.1M; the memory-form compress stores and
+  masked stores serialize the block prologue and lose OoO overlap with probe
+  work.
+- Keeping carried pairs in the per-group init (bulk keys/sums/counts only) was
+  still 14.40 vs 13.88 ms (plus 3.8%); the two key compress stores alone do not
+  pay for losing the scalar init schedule.
+- Disabling pointer hoisting was 14.51 vs 13.94 ms (plus 4.4%), confirming the
+  hoisted stack pointer reloads are cheaper than repeatedly walking `io`.
+
+The bulk-init candidate and branch were reverted. The dense no-clear protocol
+and its receipts remain unchanged. This supports moving to a new pit instead of
+more init/branch micro-transformations: a selectivity and cardinality shape
+sweep (high probe pass rate and sparse/clustered build keys) and a broader
+multi-table or new query shape to find where the sorted-merge assumptions
+actually break.
