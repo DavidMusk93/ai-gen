@@ -313,12 +313,15 @@ int main(int argc, char **argv) {
        * at one thread and making match_mask pay at four threads too. The
        * runtime-dispatched SIMD semi membership helper (feedback 0098) then
        * cuts full Q3 another 13-16% by gathering the dense bitset 8 words at a
-       * time; keep the two-table promotion untouched. */
+       * time; the branchless binary tail inside a stopped skip block (feedback
+       * 0099) removes the last scalar skip exit branch. Keep the two-table
+       * promotion untouched. */
       ordered.build_mask_vec = ordered.build_mask;
       ordered.semi_filter_vec = 1;
       ordered.match_mask = 1;
       ordered.skip_mask = 0;
       ordered.probe_skip_block = 8;
+      ordered.probe_skip_binary = 1;
       ordered.native_target = 0;
       ordered.wide_skip = 0;
       ordered.fused_skip_match = 0;
@@ -991,7 +994,8 @@ int main(int argc, char **argv) {
            "\"radix_order_ns\":%llu,\"partition_ns\":%llu,"
            "\"compact_sums\":%d,\"compact_counts\":%d,"
            "\"blocked_bloom\":%d,\"hoist_pointers\":%d,\"block_predicate\":%d,"
-           "\"probe_skip_block\":%d,\"semi_filter_vec\":%d,"
+           "\"probe_skip_block\":%d,\"probe_skip_binary\":%d,"
+           "\"semi_filter_vec\":%d,"
            "\"sorted_merge\":%d,\"bitmap_filter\":%d,"
            "\"runtime_filter\":%d,\"runtime_filter_policy\":\"%s\","
            "\"runtime_filter_load\":%.4f,\"runtime_filter_reject\":%.4f,"
@@ -1020,7 +1024,7 @@ int main(int argc, char **argv) {
            plan.compact_sums ? 1 : 0, plan.compact_counts ? 1 : 0,
            plan.blocked_bloom ? 1 : 0, plan.hoist_pointers ? 1 : 0,
            plan.block_predicate ? 1 : 0, plan.probe_skip_block,
-           plan.semi_filter_vec ? 1 : 0,
+           plan.probe_skip_binary ? 1 : 0, plan.semi_filter_vec ? 1 : 0,
            plan.sorted_merge ? 1 : 0, plan.bitmap_filter ? 1 : 0,
            plan.runtime_filter ? 1 : 0, runtime_filter_policy,
            runtime_filter_load, runtime_filter_reject, runtime_filter_score,

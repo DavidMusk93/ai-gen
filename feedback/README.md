@@ -232,6 +232,15 @@ full SF1/SF2 totals 8.122/16.806 ms t1 and 2.201/4.473 ms t4 against DuckDB
 0.106886/0.115385), geometric mean 0.085628 (11.68x), eight wins, zero
 unresolved, worst 0.172702, `matches_tree: true`, still
 bounded-specialized-suite with `general_sota=false`.
+0099 explores the stopped skip-block tail: a branchless binary search over the
+stopped full block removes the scalar skip exit branch, winning full-Q3 t1
+8.32%/7.23% and t4 4.88%/3.91%; SSE/AVX vector tails and block widths 4/16 are
+rejected (blk8bin wins all four medians, t4 SF2 sub-margin tie recorded).
+The refreshed complete-Q3 suite reports Q3 full SF1/SF2 totals 7.526/15.626 ms
+t1 and 2.106/4.283 ms t4 against DuckDB 50.448/98.179 and 20.868/37.871 ms
+(ratios 0.149179/0.159155 and 0.100922/0.113085), geometric mean 0.082881
+(12.07x), eight wins, zero unresolved, worst 0.159155, `matches_tree: true`,
+still bounded-specialized-suite with `general_sota=false`.
 
 ```text
 ---
@@ -318,3 +327,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0096](0096-semi-fill-sse2-direct-pack.md)        | SSE2 direct semi bitset packing (SWAR fallback); suite 10.44x             | done     |
 | [0097](0097-sorted-merge-skip-block.md)           | Sorted-merge skip block N=8: t1 -5-6%, t4 -7-8%; suite 10.71x             | done     |
 | [0098](0098-semi-vector-filter.md)                | SIMD semi mask helper: t1 -15-16%, t4 -13-14%; suite 11.68x               | done     |
+| [0099](0099-probe-skip-binary-tail.md)            | Binary skip tail: t1 -7-8%, t4 -4-5%; suite 12.07x                        | done     |

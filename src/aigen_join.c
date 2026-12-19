@@ -347,6 +347,12 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
   if (plan->probe_skip_block != 0 && plan->skip_mask)
     return fail(err, errlen,
                 "probe skip block excludes skip mask compaction");
+  if (plan->probe_skip_binary &&
+      (plan->probe_skip_block < 2 ||
+       (plan->probe_skip_block & (plan->probe_skip_block - 1)) != 0))
+    return fail(err, errlen,
+                "binary probe skip tail requires a power-of-two probe skip "
+                "block of at least 2 rows");
   if (plan->native_target && !plan->sorted_merge)
     return fail(err, errlen, "native target requires sorted merge");
   if (plan->wide_skip && !plan->skip_mask)

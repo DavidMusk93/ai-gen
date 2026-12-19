@@ -159,6 +159,11 @@ typedef struct {
    * smaller, then finish with the scalar skip. 0 disables the block loop; N
    * must be at least 2. Requires sorted_merge and excludes skip_mask. */
   int probe_skip_block;
+  /* Branchless binary tail inside the stopped probe skip block: when the block
+   * is full but its last key reached the build key, binary-search the block
+   * with selects instead of scanning rows. Requires probe_skip_block to be a
+   * power of two in 2..64. */
+  int probe_skip_binary;
   /* Native target codegen: compile the generated join kernel for the host CPU
    * and feature set instead of the generic target. Requires sorted_merge. */
   int native_target;

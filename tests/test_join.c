@@ -295,6 +295,20 @@ static int case_semi_filter(void) {
             AIGEN_INVALID,
         "probe skip block requires sorted merge");
   plan.sorted_merge = 1;
+  plan.probe_skip_block = 8;
+  plan.probe_skip_binary = 1;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_OK,
+        err);
+  plan.probe_skip_block = 6;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "binary probe skip tail requires a power-of-two block");
+  plan.probe_skip_block = 0;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "binary probe skip tail requires a block");
+  plan.probe_skip_binary = 0;
   plan.probe_skip_block = 0;
   plan.build_mask = 1;
   plan.build_mask_fast = 1;
