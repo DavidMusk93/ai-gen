@@ -10,6 +10,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__SSE2__) && !defined(__FILC__)
+#include <emmintrin.h>
+#endif
+
 static aigen_status fail(char *err, size_t errlen, const char *message) {
   if (err != NULL && errlen > 0)
     snprintf(err, errlen, "%s", message);
@@ -533,6 +537,81 @@ static void semi_pack_bits(const aigen_join_semi *semi) {
   }
 }
 
+/* Sequential inner keys and an i8 equality predicate can be packed word by
+ * word straight from the value column: SWAR zero-byte detection produces the
+ * high-bit mask for eight values, the multiply gathers those bits into one
+ * byte, and the 64-row bit word is written directly without byte staging. */
+static void semi_fill_seq_i8_eq_direct(aigen_join_semi *semi,
+                                       const int8_t *values, uint64_t rows,
+                                       int64_t bound) {
+  const uint64_t words =
+      semi->key_count == 0 ? 1u : (semi->key_count + 63u) / 64u;
+  const uint64_t limit = rows < semi->key_count ? rows : semi->key_count;
+#if defined(__SSE2__) && !defined(__FILC__)
+  const __m128i want = _mm_set1_epi8((char)(int8_t)bound);
+  size_t word;
+  for (word = 0; word < words; ++word) {
+    uint64_t mask = 0;
+    int group;
+    for (group = 0; group < 4; ++group) {
+      const uint64_t base = (uint64_t)word * 64u + (uint64_t)group * 16u;
+      __m128i value;
+      if (base + 16u <= limit) {
+        memcpy(&value, values + base, 16);
+      } else {
+        unsigned char tail[16] = {0};
+        if (base < limit)
+          memcpy(tail, values + base, (size_t)(limit - base));
+        memcpy(&value, tail, 16);
+      }
+      {
+        const __m128i eq = _mm_cmpeq_epi8(value, want);
+        mask |= (uint64_t)(unsigned)_mm_movemask_epi8(eq)
+                << (unsigned)(group * 16);
+      }
+    }
+    if (word + 1u == words && (limit & 63u) != 0u)
+      mask &= (UINT64_C(1) << (limit & 63u)) - 1u;
+    semi->bits[word] = mask;
+  }
+#else
+  const uint64_t splat =
+      UINT64_C(0x0101010101010101) * (uint64_t)(uint8_t)(int8_t)bound;
+  const uint64_t lo7 = UINT64_C(0x7F7F7F7F7F7F7F7F);
+  const uint64_t hi = UINT64_C(0x8080808080808080);
+  size_t word;
+  for (word = 0; word < words; ++word) {
+    uint64_t mask = 0;
+    int group;
+    for (group = 0; group < 8; ++group) {
+      const uint64_t base = (uint64_t)word * 64u + (uint64_t)group * 8u;
+      const uint64_t valid =
+          base < limit ? (limit - base < 8u ? limit - base : 8u) : 0u;
+      uint64_t value = 0;
+      if (valid == 8u) {
+        memcpy(&value, values + base, 8);
+      } else if (valid > 0) {
+        unsigned char tail[8] = {0};
+        memcpy(tail, values + base, (size_t)valid);
+        memcpy(&value, tail, 8);
+      }
+      {
+        const uint64_t diff = value ^ splat;
+        const uint64_t eq_hi =
+            (~((((diff & lo7) + lo7)) | diff | lo7)) & hi;
+        const uint64_t bits =
+            (((eq_hi >> 7) * UINT64_C(0x0102040810204080)) >> 56) &
+            UINT64_C(0xFF);
+        mask |= bits << (unsigned)(group * 8);
+      }
+    }
+    if (word + 1u == words && (limit & 63u) != 0u)
+      mask &= (UINT64_C(1) << (limit & 63u)) - 1u;
+    semi->bits[word] = mask;
+  }
+#endif
+}
+
 static void semi_fill_resolved(const aigen_dataset *inner,
                                const aigen_column *key,
                                const aigen_predicate *predicates,
@@ -547,11 +626,17 @@ static void semi_fill_resolved(const aigen_dataset *inner,
     const aigen_predicate *pred = &predicates[0];
     const aigen_column *column = &columns[0];
     uint8_t *scratch = semi->scratch;
-    memset(scratch, 0, words * 64u * sizeof *scratch);
     if (semi->key_count == 0) {
       memset(semi->bits, 0, words * sizeof *semi->bits);
       return;
     }
+    if (semi->sequential_keys && column->type == AIGEN_TYPE_I8 &&
+        pred->op == AIGEN_CMP_EQ) {
+      semi_fill_seq_i8_eq_direct(semi, aigen_column_bytes(inner, column),
+                                 inner->rows, pred->value_int);
+      return;
+    }
+    memset(scratch, 0, words * 64u * sizeof *scratch);
     if (column->type == AIGEN_TYPE_I8) {
       if (semi->sequential_keys)
         SEMI_SCAN_INT(int8_t, aigen_column_bytes(inner, column),

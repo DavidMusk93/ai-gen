@@ -196,6 +196,16 @@ unmasked). The refreshed complete-Q3 suite reports Q3 full SF1/SF2 totals
 20.953/38.314 ms (ratios 0.207845/0.220513 and 0.136746/0.151784), geometric
 mean 0.097041 (10.30x), eight wins, zero unresolved, worst 0.220513,
 `matches_tree: true`, still bounded-specialized-suite with `general_sota=false`.
+0096 explores three semi levers at once: byte membership lookup is rejected
+(16-17% slower than L1 bitset), the ctz compact mask prototype is rejected
+(13-23% slower), and SSE2 direct bitset-word packing with a portable SWAR
+fallback is promoted (semi phase 93/191 -> 18/21 us; t4 total -3.54%/-2.36%
+clearing 1%, t1 -0.96%/-0.63% below total margin but all-round wins and phase
+5-9x smaller). The refreshed complete-Q3 suite reports Q3 full SF1/SF2 totals
+10.349/21.436 ms t1 and 2.787/5.664 ms t4 against DuckDB 50.616/98.292 and
+21.457/38.734 ms (ratios 0.204468/0.218081 and 0.129889/0.146229), geometric
+mean 0.095822 (10.44x), eight wins, zero unresolved, worst 0.218081,
+`matches_tree: true`, still bounded-specialized-suite with `general_sota=false`.
 0094 tested enabling the host-native target on the winning full-Q3
 buildmaskfast_vec arm as temporary grid candidates; native is 4.44-8.23% slower
 across all four formats (10.592->11.172 ms t1 SF1, 2.684->2.905 ms t4 SF1) and
@@ -284,3 +294,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0093](0093-semi-mask-straight-line.md)           | Straight-line 32-lane semi mask: t4 -3.2-3.5%; suite 10.16x               | done     |
 | [0094](0094-native-target-rejected-full-q3.md)    | Native target rejected for full Q3: 4.4-8.2% slower; no source change     | done     |
 | [0095](0095-full-q3-mask-matrix.md)               | Full-Q3 merge mask matrix: t1 match_mask -3.4%, t4 unmasked; suite 10.30x | done     |
+| [0096](0096-semi-fill-sse2-direct-pack.md)        | SSE2 direct semi bitset packing (SWAR fallback); suite 10.44x             | done     |
