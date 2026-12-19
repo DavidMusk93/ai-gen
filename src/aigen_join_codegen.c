@@ -1510,6 +1510,7 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
   LLVMBasicBlockRef probe_skip_step = NULL;
   LLVMBasicBlockRef probe_block_loop = NULL;
   LLVMBasicBlockRef probe_block_check = NULL;
+  LLVMBasicBlockRef probe_binary = NULL;
   LLVMValueRef probe_block_p = NULL;
   LLVMBasicBlockRef skip_mask_loop = NULL;
   LLVMBasicBlockRef skip_mask_choose = NULL;
@@ -1548,6 +1549,9 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
           g->context, g->function, "merge.skip.block.loop");
       probe_block_check = LLVMAppendBasicBlockInContext(
           g->context, g->function, "merge.skip.block.check");
+      if (g->plan->probe_skip_binary)
+        probe_binary = LLVMAppendBasicBlockInContext(
+            g->context, g->function, "merge.skip.binary");
     }
   }
   LLVMBasicBlockRef init = LLVMAppendBasicBlockInContext(
@@ -2100,6 +2104,7 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
           LLVMBuildBr(b, init);
         }
       } else {
+        LLVMValueRef probe_binary_value = NULL;
         if (skip_block) {
           const int64_t block = (int64_t)g->plan->probe_skip_block;
           LLVMPositionBuilderAtEnd(b, probe_block_loop);
@@ -2122,9 +2127,32 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
                 b, LLVMIntSLT, last_key, key_i32, "merge.skip.block.less");
             LLVMValueRef block_next = LLVMBuildAdd(
                 b, probe_block_p, c_i64(g, block), "merge.skip.block.next");
-            LLVMBuildCondBr(b, less, probe_block_loop, probe_skip);
+            LLVMBuildCondBr(
+                b, less, probe_block_loop,
+                probe_binary != NULL ? probe_binary : probe_skip);
             LLVMAddIncoming(probe_block_p, &pi_start, &build_nonzero, 1);
             LLVMAddIncoming(probe_block_p, &block_next, &probe_block_check, 1);
+          }
+
+          if (probe_binary != NULL) {
+            LLVMPositionBuilderAtEnd(b, probe_binary);
+            probe_binary_value = probe_block_p;
+            {
+              int64_t step;
+              for (step = block / 2; step >= 1; step /= 2) {
+                LLVMValueRef index = LLVMBuildAdd(
+                    b, probe_binary_value, c_i64(g, step - 1), "");
+                LLVMValueRef value =
+                    column_value(g, probe_key_base, index, t_i32(g), 4);
+                LLVMValueRef less = LLVMBuildICmp(
+                    b, LLVMIntSLT, value, key_i32, "merge.skip.binary.less");
+                LLVMValueRef next = LLVMBuildAdd(
+                    b, probe_binary_value, c_i64(g, step), "");
+                probe_binary_value = LLVMBuildSelect(
+                    b, less, next, probe_binary_value, "merge.skip.binary.p");
+              }
+            }
+            LLVMBuildBr(b, probe_skip);
           }
         }
         LLVMPositionBuilderAtEnd(b, probe_skip);
@@ -2150,7 +2178,10 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
             LLVMBuildBr(b, probe_skip);
             if (skip_block) {
               LLVMAddIncoming(p, &probe_block_p, &probe_block_loop, 1);
-              LLVMAddIncoming(p, &probe_block_p, &probe_block_check, 1);
+              if (probe_binary != NULL)
+                LLVMAddIncoming(p, &probe_binary_value, &probe_binary, 1);
+              else
+                LLVMAddIncoming(p, &probe_block_p, &probe_block_check, 1);
             } else {
               LLVMAddIncoming(p, &pi_start, &build_nonzero, 1);
             }
