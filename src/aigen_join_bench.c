@@ -301,10 +301,13 @@ int main(int argc, char **argv) {
        * groups and pass rows, the simple buildmask-fast sorted merge beats the
        * two-table match/skip/native/blockpass pipeline at both scales and
        * thread counts. The straight-line semi mask vector path then wins
-       * another 3.2-4.5% over the scalar build mask (feedback 0093). Keep the
-       * two-table promotion untouched. */
+       * another 3.2-4.5% over the scalar build mask (feedback 0093). The mask
+       * matrix sweep (feedback 0095) shows match_mask helps single-thread full
+       * Q3 by 3.3-3.6% but costs 1.4-1.7% at four threads, so only the
+       * single-thread admission enables it; skip_mask variants lose badly.
+       * Keep the two-table promotion untouched. */
       ordered.build_mask_vec = ordered.build_mask;
-      ordered.match_mask = 0;
+      ordered.match_mask = 1;
       ordered.skip_mask = 0;
       ordered.native_target = 0;
       ordered.wide_skip = 0;

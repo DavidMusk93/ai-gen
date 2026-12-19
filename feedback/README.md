@@ -187,6 +187,15 @@ and 2.885/5.798 ms t4 against DuckDB 49.912/99.225 and 20.710/37.694 ms
 (ratios 0.216860/0.224018 and 0.139325/0.153811), geometric mean 0.098398
 (10.16x), eight wins, zero unresolved, worst 0.224018, `matches_tree: true`,
 still bounded-specialized-suite with `general_sota=false`.
+0095 explores an extensible full-Q3 merge-mask matrix on top of the straight-line
+build mask: on single-thread, match_mask wins 3.63%/3.27% (SF1/SF2) while
+skip_mask variants lose 6-35%; at four threads match_mask loses 1.40%/1.69%, so
+the policy splits by thread shape (t1 match_mask enabled, t4 parallel4
+unmasked). The refreshed complete-Q3 suite reports Q3 full SF1/SF2 totals
+10.448/23.406 ms t1 and 2.865/5.815 ms t4 against DuckDB 50.266/106.141 and
+20.953/38.314 ms (ratios 0.207845/0.220513 and 0.136746/0.151784), geometric
+mean 0.097041 (10.30x), eight wins, zero unresolved, worst 0.220513,
+`matches_tree: true`, still bounded-specialized-suite with `general_sota=false`.
 0094 tested enabling the host-native target on the winning full-Q3
 buildmaskfast_vec arm as temporary grid candidates; native is 4.44-8.23% slower
 across all four formats (10.592->11.172 ms t1 SF1, 2.684->2.905 ms t4 SF1) and
@@ -274,3 +283,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0092](0092-full-q3-strategy-sweep.md)            | Full-Q3 strategy sweep selects buildmaskfast; suite 10.05x                | done     |
 | [0093](0093-semi-mask-straight-line.md)           | Straight-line 32-lane semi mask: t4 -3.2-3.5%; suite 10.16x               | done     |
 | [0094](0094-native-target-rejected-full-q3.md)    | Native target rejected for full Q3: 4.4-8.2% slower; no source change     | done     |
+| [0095](0095-full-q3-mask-matrix.md)               | Full-Q3 merge mask matrix: t1 match_mask -3.4%, t4 unmasked; suite 10.30x | done     |
