@@ -577,47 +577,25 @@ static LLVMValueRef emit_semi_row(JoinGen *g, LLVMValueRef row,
   return LLVMBuildAnd(b, in_range, is_member, "semi.keep");
 }
 
-/* Filter a 32-lane build mask by the semi membership set, walking only the
- * predicate-passing bits so the common case tests one row per set bit. */
+/* Filter a 32-lane build mask by the semi membership set. All 32 lane tests
+ * are emitted straight-line so the compiler can schedule the independent
+ * bitset loads without the ctz loop's carried dependency; the predicate mask
+ * still discards lanes that failed the vector build predicate. */
 static LLVMValueRef emit_semi_filter_mask(JoinGen *g, LLVMValueRef mask,
                                           LLVMValueRef base, LLVMValueRef zero,
                                           LLVMValueRef one) {
-  LLVMBasicBlockRef entry = LLVMGetInsertBlock(g->builder);
-  LLVMBasicBlockRef loop = LLVMAppendBasicBlockInContext(
-      g->context, g->function, "merge.semi.loop");
-  LLVMBasicBlockRef body = LLVMAppendBasicBlockInContext(
-      g->context, g->function, "merge.semi.body");
-  LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(
-      g->context, g->function, "merge.semi.done");
-  LLVMValueRef bits;
-  LLVMValueRef result;
-  LLVMValueRef more;
-  LLVMValueRef bit;
-  LLVMValueRef keep;
-  LLVMValueRef rest;
-  LLVMValueRef kept;
-  LLVMValueRef next_result;
-  LLVMBuildBr(g->builder, loop);
-  LLVMPositionBuilderAtEnd(g->builder, loop);
-  bits = LLVMBuildPhi(g->builder, t_i64(g), "merge.semi.bits");
-  result = LLVMBuildPhi(g->builder, t_i64(g), "merge.semi.result");
-  more = LLVMBuildICmp(g->builder, LLVMIntNE, bits, zero, "");
-  LLVMBuildCondBr(g->builder, more, body, done);
-  LLVMPositionBuilderAtEnd(g->builder, body);
-  bit = emit_cttz_i64(g, bits);
-  keep = emit_semi_row(g, LLVMBuildAdd(g->builder, base, bit, ""), zero);
-  rest = LLVMBuildAnd(g->builder, bits,
-                      LLVMBuildSub(g->builder, bits, one, ""), "");
-  kept = LLVMBuildOr(g->builder, result,
-                     LLVMBuildShl(g->builder, one, bit, ""), "");
-  next_result = LLVMBuildSelect(g->builder, keep, kept, result, "");
-  LLVMBuildBr(g->builder, loop);
-  LLVMAddIncoming(bits, &mask, &entry, 1);
-  LLVMAddIncoming(bits, &rest, &body, 1);
-  LLVMAddIncoming(result, &zero, &entry, 1);
-  LLVMAddIncoming(result, &next_result, &body, 1);
-  LLVMPositionBuilderAtEnd(g->builder, done);
-  return result;
+  LLVMValueRef keep_mask = zero;
+  int lane;
+  (void)one;
+  for (lane = 0; lane < 32; ++lane) {
+    LLVMValueRef row = LLVMBuildAdd(g->builder, base, c_i64(g, lane), "");
+    LLVMValueRef keep = emit_semi_row(g, row, zero);
+    LLVMValueRef bit = LLVMBuildShl(
+        g->builder, LLVMBuildZExt(g->builder, keep, t_i64(g), ""),
+        c_i64(g, lane), "");
+    keep_mask = LLVMBuildOr(g->builder, keep_mask, bit, "");
+  }
+  return LLVMBuildAnd(g->builder, mask, keep_mask, "");
 }
 
 /* Build a 32-row build-predicate mask. Bounded mode clamps out-of-range lanes
