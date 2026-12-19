@@ -93,6 +93,7 @@ static int write_table(const char *path, const char *const *names,
 }
 
 static int32_t order_key[ORDERS];
+static int32_t customer_key[ORDERS];
 static int32_t order_date[ORDERS];
 static int32_t priority[ORDERS];
 static int32_t line_key[ITEMS];
@@ -101,12 +102,13 @@ static double price[ITEMS];
 static double discount[ITEMS];
 
 static int build_tables(const char *build_path, const char *probe_path) {
-  const char *build_names[3] = {"o_orderkey", "o_orderdate", "o_shippriority"};
-  const aigen_column_type build_types[3] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
-                                            AIGEN_TYPE_I32};
-  const void *build_data[3] = {order_key, order_date, priority};
-  const uint64_t build_bytes[3] = {sizeof order_key, sizeof order_date,
-                                   sizeof priority};
+  const char *build_names[4] = {"o_orderkey", "o_custkey", "o_orderdate",
+                                "o_shippriority"};
+  const aigen_column_type build_types[4] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
+                                            AIGEN_TYPE_I32, AIGEN_TYPE_I32};
+  const void *build_data[4] = {order_key, customer_key, order_date, priority};
+  const uint64_t build_bytes[4] = {sizeof order_key, sizeof customer_key,
+                                   sizeof order_date, sizeof priority};
   const char *probe_names[4] = {"l_orderkey", "l_shipdate", "l_extendedprice",
                                 "l_discount"};
   const aigen_column_type probe_types[4] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
@@ -117,6 +119,7 @@ static int build_tables(const char *build_path, const char *probe_path) {
   int index;
   for (index = 0; index < ORDERS; ++index) {
     order_key[index] = index + 1;
+    customer_key[index] = index % 100 + 1;
     /* Half the orders are before the cutoff, half after; the final order is
      * kept so its 12 probe rows exercise match runs longer than one 8-lane
      * mask block. */
@@ -142,7 +145,7 @@ static int build_tables(const char *build_path, const char *probe_path) {
     discount[index] = 0.01 * (double)(index % 11);
   }
   return write_table(build_path, build_names, build_types, build_data,
-                     build_bytes, ORDERS, 3) &&
+                     build_bytes, ORDERS, 4) &&
          write_table(probe_path, probe_names, probe_types, probe_data,
                      probe_bytes, ITEMS, 4);
 }
@@ -201,6 +204,7 @@ static int g_build_mask_vec_gate = 0;
 static int g_block_pass_buffer_gate = 0;
 static int g_dense_no_clear_gate = 0;
 static int g_granule_gate = 0;
+static int g_semi_filter_gate = 0;
 
 /* One variant: compile, run every partition, merge the slices, compare with the
  * reference. Returns 0 when the kernel agrees with the reference. */
@@ -246,6 +250,21 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   plan.build_mask_vec = g_build_mask_vec_gate || g_block_pass_buffer_gate;
   plan.block_pass_buffer = g_block_pass_buffer_gate;
   plan.granule_filter = g_granule_gate;
+  aigen_join_semi semi;
+  memset(&semi, 0, sizeof semi);
+  if (g_semi_filter_gate) {
+    int key;
+    semi.key_min = 0;
+    semi.key_count = 101;
+    semi.bits = calloc(2, sizeof *semi.bits);
+    if (semi.bits == NULL)
+      return 0;
+    for (key = 1; key <= 100; ++key)
+      if ((key & 1) == 0)
+        semi.bits[(uint64_t)key >> 6] |= UINT64_C(1) << ((uint64_t)key & 63);
+    plan.semi_filter = 1;
+    plan.semi_key_column = "o_custkey";
+  }
   if (getenv("AIGEN_GATE_BLOCK_PREDICATE") != NULL && batch <= 1)
     plan.block_predicate = 1;
   if (getenv("AIGEN_GATE_HOIST_POINTERS") != NULL)
@@ -291,6 +310,7 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
     return 0;
   if (aigen_join_validate(&plan, &build, &probe, &layout, err, errlen) !=
       AIGEN_OK) {
+    free(semi.bits);
     aigen_dataset_close(&build);
     aigen_dataset_close(&probe);
     return 0;
@@ -308,9 +328,11 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
     reference = calloc(capacity, sizeof *reference);
     if (reference == NULL)
       return 0;
-    if (aigen_join_reference(&oracle_plan, &build, &probe, reference, &stats,
-                             err, errlen) != AIGEN_OK) {
+    if (aigen_join_reference_semi(&oracle_plan, &build, &probe,
+                                  g_semi_filter_gate ? &semi : NULL, reference,
+                                  &stats, err, errlen) != AIGEN_OK) {
       free(reference);
+      free(semi.bits);
       return 0;
     }
   }
@@ -390,6 +412,12 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
     for (index = 0; index < layout.probe_column_count; ++index)
       io[partition].probe_columns[index] =
           aigen_column_bytes(&probe, layout.probe_columns[index]);
+    if (g_semi_filter_gate) {
+      io[partition].semi_key = aigen_column_bytes(&build, layout.semi_key);
+      io[partition].semi_bits = semi.bits;
+      io[partition].semi_key_min = semi.key_min;
+      io[partition].semi_key_count = semi.key_count;
+    }
   }
 
   if (g_dense_no_clear_gate && plan.sorted_merge) {
@@ -468,6 +496,7 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   free(bloom);
   free(mine);
   free(reference);
+  free(semi.bits);
   jitkit_destroy(engine, NULL, err, errlen);
   aigen_dataset_close(&build);
   aigen_dataset_close(&probe);
@@ -1336,6 +1365,21 @@ int main(void) {
     CHECK(aigen_join_validate(&bad_filtered, &build_ds, &probe_ds, &layout,
                               err, sizeof err) != AIGEN_OK,
           "sorted merge rejects incompatible runtime filter");
+    {
+      aigen_join_plan semi_hash = plan_for(4096, 1);
+      aigen_join_plan semi_missing = plan_for(4096, 1);
+      semi_hash.semi_filter = 1;
+      semi_hash.semi_key_column = "o_custkey";
+      CHECK(aigen_join_validate(&semi_hash, &build_ds, &probe_ds, &layout,
+                                err, sizeof err) != AIGEN_OK,
+            "semi filter rejects the hash path");
+      semi_missing.sorted_merge = 1;
+      semi_missing.semi_filter = 1;
+      semi_missing.semi_key_column = "o_missing";
+      CHECK(aigen_join_validate(&semi_missing, &build_ds, &probe_ds, &layout,
+                                err, sizeof err) != AIGEN_OK,
+            "semi filter rejects a missing semi key column");
+    }
     aigen_dataset_close(&build_ds);
     aigen_dataset_close(&probe_ds);
     g_sorted_merge_gate = 1;
@@ -1359,6 +1403,28 @@ int main(void) {
       return 1;
     }
     printf("case sorted_merge_parallel4: %d groups exact\n", groups);
+    g_semi_filter_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    if (!exact) {
+      printf("FAIL sorted_merge_semi: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_semi: %d groups exact\n", groups);
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_semi_filter_gate = 0;
+    if (!exact) {
+      printf("FAIL sorted_merge_parallel4_semi: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_parallel4_semi: %d groups exact\n", groups);
     g_merge_clean_gate = 1;
     alarm(30);
     CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
@@ -1584,6 +1650,30 @@ int main(void) {
     }
     printf("case sorted_merge_parallel4_fused_vec_blockpass: %d groups exact\n",
            groups);
+    g_semi_filter_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    if (!exact) {
+      printf("FAIL sorted_merge_fused_vec_blockpass_semi: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_fused_vec_blockpass_semi: %d groups exact\n",
+           groups);
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_semi_filter_gate = 0;
+    if (!exact) {
+      printf("FAIL sorted_merge_parallel4_fused_vec_blockpass_semi: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_parallel4_fused_vec_blockpass_semi: %d groups exact\n",
+           groups);
     g_dense_no_clear_gate = 1;
     alarm(30);
     CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
@@ -1603,7 +1693,7 @@ int main(void) {
     }
     printf("case sorted_merge_parallel4_dense_no_clear: %d groups exact\n",
            groups);
-    printf("{\"status\":\"passed\",\"cases\":22}\n");
+    printf("{\"status\":\"passed\",\"cases\":26}\n");
     return 0;
   }
   if (getenv("AIGEN_GATE_GRANULE") != NULL) {

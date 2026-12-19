@@ -20,6 +20,8 @@ extern "C" {
 
 #define AIGEN_JOIN_MAX_AGGS 4u
 #define AIGEN_JOIN_MAX_CARRIED 2u
+/* Dense-domain admission bound for the semi-join membership set: 128 Mi bits. */
+#define AIGEN_JOIN_SEMI_MAX_KEYS ((uint64_t)1 << 27)
 
 /* The slot hash, in one place: the generated kernel bakes it and a harness that
  * pre-orders the build side by slot must use the same multiplier, or the order it
@@ -185,6 +187,12 @@ typedef struct {
    * table capacity. Writes dense groups 0..out-1 in key order; validation
    * rejects the combination with partitioning, bloom, batching and prefetch. */
   int sorted_merge;
+  /* Exact build-side semi-join filter: when set, a build row also passes only if
+   * its `semi_key_column` value is present in the dense membership set supplied
+   * through io->semi_bits. Requires sorted_merge; the two-table path leaves this
+   * zero and never touches the extra io fields. */
+  int semi_filter;
+  const char *semi_key_column;
   /* Which phases the kernel and the reference run. Splitting them is how the
    * cost of a two-input pipeline is attributed: build, probe, or both. */
   int phases; /* AIGEN_JOIN_PHASE_* */
@@ -205,6 +213,11 @@ typedef struct {
   const int32_t *probe_key;
   const void *build_predicate_columns[AIGEN_MAX_PREDICATES];
   const void *probe_predicate_columns[AIGEN_MAX_PREDICATES];
+  /* Semi-join filter inputs, read only when plan.semi_filter is set. */
+  const int32_t *semi_key;
+  const uint64_t *semi_bits;
+  int64_t semi_key_min;
+  uint64_t semi_key_count;
   const void *carried_columns[AIGEN_JOIN_MAX_CARRIED];
   const void *probe_columns[AIGEN_MAX_COLUMNS];
 
@@ -259,6 +272,7 @@ typedef struct {
 typedef struct {
   const aigen_column *build_key;
   const aigen_column *probe_key;
+  const aigen_column *semi_key;
   const aigen_column *build_predicates[AIGEN_MAX_PREDICATES];
   size_t build_predicate_count;
   const aigen_column *probe_predicates[AIGEN_MAX_PREDICATES];
@@ -307,6 +321,30 @@ typedef struct {
   uint64_t runtime_filtered;
 } aigen_join_stats;
 
+/* Exact dense membership set for a build-side semi-join filter. `bits` is owned
+ * by the set and over [key_min, key_min+key_count); prepare allocates it by
+ * scanning the filtered inner side once, fill rebuilds the membership bits and
+ * is the timed phase. Both require an i32 inner key column. */
+typedef struct {
+  uint64_t *bits;
+  int64_t key_min;
+  uint64_t key_count;
+} aigen_join_semi;
+
+aigen_status aigen_join_semi_prepare(const aigen_dataset *inner,
+                                     const char *key_column,
+                                     const aigen_predicate *predicates,
+                                     size_t predicate_count,
+                                     aigen_join_semi *semi, char *err,
+                                     size_t errlen);
+aigen_status aigen_join_semi_fill(const aigen_dataset *inner,
+                                  const char *key_column,
+                                  const aigen_predicate *predicates,
+                                  size_t predicate_count,
+                                  aigen_join_semi *semi, char *err,
+                                  size_t errlen);
+void aigen_join_semi_release(aigen_join_semi *semi);
+
 /* Plain C reference: the same build/probe hash join. */
 aigen_status aigen_join_reference(const aigen_join_plan *plan,
                                   const aigen_dataset *build,
@@ -314,6 +352,15 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
                                   aigen_join_group *groups,
                                   aigen_join_stats *stats, char *err,
                                   size_t errlen);
+
+/* Reference with the optional semi-join membership set the plan refers to. */
+aigen_status aigen_join_reference_semi(const aigen_join_plan *plan,
+                                       const aigen_dataset *build,
+                                       const aigen_dataset *probe,
+                                       const aigen_join_semi *semi,
+                                       aigen_join_group *groups,
+                                       aigen_join_stats *stats, char *err,
+                                       size_t errlen);
 
 /* Top-N by sums[0] descending (ties by key ascending): the form a TPC-H Q3
  * answer is compared in. Returns an FNV-1a digest of the selected rows and fills
