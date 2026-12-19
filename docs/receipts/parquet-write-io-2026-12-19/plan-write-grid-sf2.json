@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "write-grid-sf2.json",
+  "rows": {
+    "ship_unique": 2526,
+    "qty_unique": 50,
+    "disc_unique": 11,
+    "price_sample_rows": 65536,
+    "price_sample_unique": 63195,
+    "recommended_dictionary_mask": 11,
+    "reason": "unique ship/qty/disc 2526/50/11; price sample 63195/65536; dict mask 0xb"
+  },
+  "protocol": {
+    "rounds": 7,
+    "margin_percent": 1,
+    "byte_budget_percent": 5.0,
+    "relmad_limit": 0.1,
+    "order": "alternating paired",
+    "strategies": [
+      "plain_snappy",
+      "adaptive_snappy",
+      "adaptive_raw"
+    ],
+    "live_lanes": 1,
+    "core": 47,
+    "variable": "write encoding and codec",
+    "load_compile_oracle_warmup_timed": false,
+    "perf_scope": "timed writer includes dictionary build, page encoding, Snappy compression and buffered file write/close; read-back verification happens after the timer"
+  },
+  "carried_forward": [
+    "q6_parquet_write/adaptive_snappy/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q6_parquet_write",
+      "carried_forward": "q6_parquet_write/adaptive_snappy/O3",
+      "median_ns": 819905373,
+      "relative_mad": 0.015,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q6_parquet_write/adaptive_snappy/O3",
+          "median_ns": 819905373
+        }
+      ],
+      "dropped": []
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [
+    {
+      "candidate": "q6_parquet_write/plain_snappy/O3",
+      "median_ns": 1104386609
+    },
+    {
+      "candidate": "q6_parquet_write/adaptive_raw/O3",
+      "median_ns": 291704743
+    }
+  ],
+  "cost_split": [],
+  "domain_split": [],
+  "byte_policy": {
+    "budget_percent": 5.0,
+    "minimum_bytes": 103523284,
+    "byte_limit": 108699448,
+    "rejected": [
+      "q6_parquet_write/plain_snappy/O3",
+      "q6_parquet_write/adaptive_raw/O3"
+    ]
+  },
+  "gaps": [],
+  "next": {
+    "rounds": 15,
+    "command": "python3 scripts/bench_parquet_write.py --input <dataset> --rounds 15 --strategies plain_snappy,adaptive_snappy,adaptive_raw --binary build/release/aigen_parquet_write_bench --core 47 --out <receipt.json>",
+    "reason": "confirm each plan's carried-forward strategy"
+  },
+  "decision_trail": [
+    "3 candidates measured, 1 eligible, 0 unstable, 0 rejected, 2 diagnostic",
+    "1 of 1 plans resolved",
+    "kept 1 candidates within 10% of their plan's winner",
+    "dropped 0 as dominated",
+    "retry 0, unresolved 0",
+    "byte budget 5.0% over 103523284 bytes rejected 2 candidate(s)"
+  ]
+}

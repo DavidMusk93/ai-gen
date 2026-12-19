@@ -371,6 +371,33 @@ def main():
     if not eligible:
         raise SystemExit("auto-plan: no eligible candidate to build on")
 
+    byte_policy = None
+    if protocol.get("byte_budget_percent") is not None:
+        budget = protocol["byte_budget_percent"]
+        if (not isinstance(budget, (int, float)) or isinstance(budget, bool)
+                or not math.isfinite(budget) or budget < 0 or budget > 100):
+            raise SystemExit("auto-plan: byte_budget_percent must be in [0,100]")
+        sized = [c for c in eligible
+                 if isinstance(c.get("bytes"), int) and not isinstance(c.get("bytes"), bool)
+                 and c["bytes"] > 0]
+        if sized:
+            minimum = min(c["bytes"] for c in sized)
+            limit = minimum * (1.0 + budget / 100.0)
+            rejected_bytes = [c for c in eligible
+                              if isinstance(c.get("bytes"), int) and c["bytes"] > limit]
+            if rejected_bytes:
+                for candidate in rejected_bytes:
+                    diagnostic.append(dict(candidate, diagnostic=True,
+                                           byte_rejected=True, eligible=False))
+                eligible = [c for c in eligible
+                            if not (isinstance(c.get("bytes"), int) and c["bytes"] > limit)]
+            byte_policy = {
+                "budget_percent": budget,
+                "minimum_bytes": minimum,
+                "byte_limit": int(limit),
+                "rejected": [label(c) for c in rejected_bytes],
+            }
+
     per_plan = []
     retry = []
     unresolved = []
@@ -481,7 +508,8 @@ def main():
     implemented = {c["strategy"] for c in eligible}
     gaps = [{"strategy": name, "note": note}
             for name, note in UNIMPLEMENTED.items() if name not in implemented]
-    if receipt.get("tool") in {"aigen_q6_grid", "aigen_flow_grid", "aigen_flow_alloc_grid"}:
+    if receipt.get("tool") in {"aigen_q6_grid", "aigen_flow_grid",
+                               "aigen_flow_alloc_grid", "aigen_parquet_write_grid"}:
         gaps = []
 
     # The next round must contain a comparison, not a lone candidate: for each
@@ -518,6 +546,14 @@ def main():
         next_command = (f"python3 scripts/bench_flow.py --input <dataset> --query {query} "
                         f"--rounds {next_rounds}{strategy_arg} --binary build/release/aigen_flow_bench "
                         "--core 16 --out <receipt.json>")
+    if receipt.get("tool") == "aigen_parquet_write_grid":
+        strategies = protocol.get("strategies")
+        strategy_arg = f" --strategies {','.join(strategies)}" if strategies else ""
+        core = protocol.get("core", 16)
+        next_command = (f"python3 scripts/bench_parquet_write.py --input <dataset> "
+                        f"--rounds {next_rounds}{strategy_arg} "
+                        "--binary build/release/aigen_parquet_write_bench "
+                        f"--core {core} --out <receipt.json>")
     if receipt.get("tool") == "aigen_flow_alloc_grid":
         query = candidates[0]["plan"].split("_flow", 1)[0]
         allocators = protocol.get("allocators")
@@ -543,6 +579,7 @@ def main():
                         for c in diagnostic],
         "cost_split": cost_split,
         "domain_split": domain_split,
+        "byte_policy": byte_policy,
         "gaps": gaps,
         "next": {
             "rounds": next_rounds,
@@ -562,6 +599,8 @@ def main():
             f"{int(args.keep_band * 100)}% of their plan's winner",
             f"dropped {sum(len(p['dropped']) for p in per_plan)} as dominated",
             f"retry {len(retry)}, unresolved {len(unresolved)}",
+            *([] if not byte_policy else
+              [f"byte budget {byte_policy['budget_percent']}% over {byte_policy['minimum_bytes']} bytes rejected {len(byte_policy['rejected'])} candidate(s)"]),
         ],
     }
 

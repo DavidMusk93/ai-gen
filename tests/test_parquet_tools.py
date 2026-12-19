@@ -7,11 +7,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from export_flow import NAMES, export as export_flow
 BINARY = ROOT / "build" / "aigen_parquet_bench"
+WRITE_BINARY = ROOT / "build" / "aigen_parquet_write_bench"
 SHIP = [8766, 9131, 8765, 9000, 8766, 9000, 9000, 9130, 8766, 9131, 8700, 9000]
 QTY = [23.0, 10.0, 10.0, 24.0, 22.0, 5.0, 23.0, 10.0, 24.0, 1.0, 10.0, 23.0]
 PRICE = [10.00, 20.00, 30.00, 40.00, 50.25, 60.10,
@@ -73,6 +77,93 @@ class ParquetTools(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(lines, [])
             self.assertIn("required", result.stderr)
+
+    def test_write_bench_roundtrip_and_external_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dirpath = Path(directory)
+            source = dirpath / "source.parquet"
+            flow = dirpath / "source.flow"
+            output = dirpath / "written.parquet"
+            data = {
+                "l_shipdate": SHIP,
+                "l_quantity": QTY,
+                "l_discount": DISC,
+                "l_extendedprice": PRICE,
+                "l_tax": [0.01] * len(SHIP),
+                "l_returnflag": ["A"] * len(SHIP),
+                "l_linestatus": ["F"] * len(SHIP),
+            }
+            pq.write_table(pa.table({name: data[name] for name in NAMES}), source)
+            export_flow(source, flow)
+            for strategy in ("adaptive_snappy", "adaptive_raw", "auto"):
+                result = subprocess.run(
+                    [str(WRITE_BINARY), str(flow), str(output), strategy],
+                    capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                lines = [json.loads(line) for line in result.stdout.splitlines()
+                         if line.strip()]
+                ready, timed, closed = lines[0], lines[1], lines[2]
+                self.assertTrue(ready["ready"] and timed["exact"] and closed["closed"])
+                self.assertEqual((ready["result"]["revenue_atoms"],
+                                  ready["result"]["count"]), (201045, 5))
+                self.assertEqual(timed["bytes"], output.stat().st_size)
+                self.assertGreater(timed["bytes"], timed["payload_bytes"])
+                connection = duckdb.connect()
+                connection.execute("SET threads=1")
+                row = connection.execute(
+                    """SELECT SUM(CAST(l_extendedprice AS DECIMAL(15,2)) *
+                       CAST(l_discount AS DECIMAL(4,2))), COUNT(*)
+                       FROM read_parquet(?) WHERE l_shipdate >= 8766
+                       AND l_shipdate < 9131 AND l_quantity < 24
+                       AND l_discount >= 0.05 AND l_discount <= 0.07""",
+                    [str(output)]).fetchone()
+                connection.close()
+                self.assertEqual((int(row[0] * 10000), row[1]), (201045, 5))
+
+    def test_write_grid_and_duckdb_comparison(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dirpath = Path(directory)
+            source = dirpath / "source.parquet"
+            flow = dirpath / "source.flow"
+            data = {
+                "l_shipdate": SHIP, "l_quantity": QTY, "l_discount": DISC,
+                "l_extendedprice": PRICE, "l_tax": [0.01] * len(SHIP),
+                "l_returnflag": ["A"] * len(SHIP), "l_linestatus": ["F"] * len(SHIP),
+            }
+            pq.write_table(pa.table({name: data[name] for name in NAMES}), source)
+            export_flow(source, flow)
+            core = min(os.sched_getaffinity(0))
+            grid = dirpath / "grid.json"
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "bench_parquet_write.py"),
+                 "--input", str(flow), "--binary", str(WRITE_BINARY),
+                 "--rounds", "3", "--core", str(core), "--out", str(grid)],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            receipt = json.loads(grid.read_text())
+            self.assertEqual(receipt["tool"], "aigen_parquet_write_grid")
+            self.assertEqual(receipt["protocol"]["byte_budget_percent"], 5.0)
+            self.assertEqual(len(receipt["candidates"]), 3)
+            for candidate in receipt["candidates"]:
+                self.assertTrue(candidate["exact"])
+                self.assertGreater(candidate["bytes"], 0)
+                self.assertEqual(len(candidate["samples_ns"]), 3)
+            compare = dirpath / "compare.json"
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "compare_parquet_write.py"),
+                 "--input", str(flow), "--source-parquet", str(source),
+                 "--binary", str(WRITE_BINARY), "--rounds", "3",
+                 "--core", str(core), "--out", str(compare)],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            receipt = json.loads(compare.read_text())
+            self.assertEqual(receipt["tool"], "compare_parquet_write")
+            self.assertEqual(receipt["strategy"], "adaptive_snappy")
+            self.assertTrue(receipt["exact"])
+            self.assertEqual((receipt["revenue_atoms"], receipt["count"]), (201045, 5))
+            self.assertEqual(set(receipt["median_ns"]), {"aigen", "duckdb"})
+            self.assertGreater(receipt["aigen_bytes"], 0)
+            self.assertGreater(receipt["duckdb_bytes"], 0)
 
     def test_comparison_script_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
