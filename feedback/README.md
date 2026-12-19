@@ -178,6 +178,15 @@ DuckDB 50.946/97.112 and 20.951/38.676 ms (ratios 0.222490/0.239084 and
 0.142447/0.155537), geometric mean 0.099453 (10.05x), eight wins, zero
 unresolved, worst 0.239084, `matches_tree: true`, still
 bounded-specialized-suite with `general_sota=false`.
+0093 replaces the ctz loop in the vector build-mask semi filter with
+straight-line 32-lane membership tests. The new buildmaskfast_vec candidates win
+all four semi-aware 21-round grids by 3.17-4.45% over scalar buildmaskfast
+(10.341/22.072 ms t1, 2.702/5.674 ms t4) and resolve 1 of 1 in auto_plan. The
+refreshed complete-Q3 suite reports Q3 full SF1/SF2 totals 10.824/22.228 ms t1
+and 2.885/5.798 ms t4 against DuckDB 49.912/99.225 and 20.710/37.694 ms
+(ratios 0.216860/0.224018 and 0.139325/0.153811), geometric mean 0.098398
+(10.16x), eight wins, zero unresolved, worst 0.224018, `matches_tree: true`,
+still bounded-specialized-suite with `general_sota=false`.
 
 ```text
 ---
@@ -258,3 +267,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0090](0090-semi-fill-scratch-pack.md)            | Branchless byte staging + SWAR semi fill: t4 -7-9%; suite 9.53x           | done     |
 | [0091](0091-semi-fill-sequential-keys.md)         | Full-domain sequential semi staging: t1 -1.5%, t4 -5%; suite 9.68x        | done     |
 | [0092](0092-full-q3-strategy-sweep.md)            | Full-Q3 strategy sweep selects buildmaskfast; suite 10.05x                | done     |
+| [0093](0093-semi-mask-straight-line.md)           | Straight-line 32-lane semi mask: t4 -3.2-3.5%; suite 10.16x               | done     |
