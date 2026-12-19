@@ -1278,6 +1278,8 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
   LLVMBuilderRef b = g->builder;
   const int fused = g->plan->fused_skip_match && g->plan->match_mask &&
                     g->plan->skip_mask && g->plan->wide_skip;
+  const int block_pass = g->plan->block_pass_buffer && fused &&
+                         g->plan->build_mask && g->plan->build_mask_fast;
   LLVMBasicBlockRef skipped = LLVMAppendBasicBlockInContext(
       g->context, g->function, "merge.skipped");
   LLVMBasicBlockRef start = LLVMAppendBasicBlockInContext(
@@ -1366,7 +1368,13 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
   LLVMBasicBlockRef mask_match_advance = NULL;
   LLVMBasicBlockRef fused_pred = NULL;
   LLVMBasicBlockRef fused_pass_loop = NULL;
+  LLVMBasicBlockRef fused_buffer = NULL;
   LLVMBasicBlockRef fused_advance = NULL;
+  LLVMBasicBlockRef pass_flush_outer = NULL;
+  LLVMBasicBlockRef pass_flush_entry = NULL;
+  LLVMBasicBlockRef pass_flush_bits = NULL;
+  LLVMBasicBlockRef pass_flush_next = NULL;
+  LLVMBasicBlockRef pass_flush_done = NULL;
   if (g->plan->match_mask) {
     mask_match_loop = LLVMAppendBasicBlockInContext(
         g->context, g->function, "merge.match.mask.loop");
@@ -1385,8 +1393,23 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
     if (fused) {
       fused_pred = LLVMAppendBasicBlockInContext(
           g->context, g->function, "merge.fused.pred");
-      fused_pass_loop = LLVMAppendBasicBlockInContext(
-          g->context, g->function, "merge.fused.pass");
+      if (block_pass) {
+        fused_buffer = LLVMAppendBasicBlockInContext(
+            g->context, g->function, "merge.fused.buffer");
+        pass_flush_outer = LLVMAppendBasicBlockInContext(
+            g->context, g->function, "merge.pass.flush.outer");
+        pass_flush_entry = LLVMAppendBasicBlockInContext(
+            g->context, g->function, "merge.pass.flush.entry");
+        pass_flush_bits = LLVMAppendBasicBlockInContext(
+            g->context, g->function, "merge.pass.flush.bits");
+        pass_flush_next = LLVMAppendBasicBlockInContext(
+            g->context, g->function, "merge.pass.flush.next");
+        pass_flush_done = LLVMAppendBasicBlockInContext(
+            g->context, g->function, "merge.pass.flush.done");
+      } else {
+        fused_pass_loop = LLVMAppendBasicBlockInContext(
+            g->context, g->function, "merge.fused.pass");
+      }
       fused_advance = LLVMAppendBasicBlockInContext(
           g->context, g->function, "merge.fused.advance");
     }
@@ -1412,6 +1435,18 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
       g->context, g->function, "merge.bounds.keys");
   LLVMValueRef pi_slot = LLVMBuildAlloca(b, t_i64(g), "merge.pi.slot");
   LLVMValueRef out_slot = LLVMBuildAlloca(b, t_i64(g), "merge.out.slot");
+  LLVMValueRef pass_out_buf = NULL;
+  LLVMValueRef pass_p_buf = NULL;
+  LLVMValueRef pass_mask_buf = NULL;
+  LLVMValueRef pass_count_slot = NULL;
+  LLVMValueRef flush_idx = NULL;
+  if (block_pass) {
+    LLVMTypeRef array_type = LLVMArrayType(t_i64(g), 32);
+    pass_out_buf = LLVMBuildAlloca(b, array_type, "merge.pass.out.buf");
+    pass_p_buf = LLVMBuildAlloca(b, array_type, "merge.pass.p.buf");
+    pass_mask_buf = LLVMBuildAlloca(b, array_type, "merge.pass.mask.buf");
+    pass_count_slot = LLVMBuildAlloca(b, t_i64(g), "merge.pass.count");
+  }
   LLVMValueRef b_begin = NULL;
   LLVMValueRef b_end = NULL;
   LLVMValueRef probe_high = NULL;
@@ -1535,10 +1570,16 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
         LLVMBuildCondBr(b, full, mask_full, mask_tail);
 
         LLVMPositionBuilderAtEnd(b, mask_full);
+        if (block_pass)
+          LLVMSetAlignment(
+              LLVMBuildStore(b, zero, pass_count_slot), 8);
         mask_full_value = emit_build_block_mask(g, bi, NULL, 0, zero, one);
         LLVMBuildBr(b, mask_loop);
 
         LLVMPositionBuilderAtEnd(b, mask_tail);
+        if (block_pass)
+          LLVMSetAlignment(
+              LLVMBuildStore(b, zero, pass_count_slot), 8);
         LLVMBuildBr(b, mask_tail_lane);
 
         LLVMPositionBuilderAtEnd(b, mask_tail_lane);
@@ -1627,7 +1668,76 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
       }
 
       LLVMPositionBuilderAtEnd(b, mask_advance);
-      {
+      if (block_pass) {
+        LLVMTypeRef array_type = LLVMArrayType(t_i64(g), 32);
+        LLVMValueRef flush_count;
+        LLVMValueRef flush_p;
+        LLVMValueRef flush_out;
+        LLVMValueRef flush_mask;
+        LLVMValueRef flush_bits;
+        LLVMValueRef flush_next_bits;
+        LLVMValueRef flush_idx_next;
+        LLVMBuildBr(b, pass_flush_outer);
+        LLVMPositionBuilderAtEnd(b, pass_flush_outer);
+        flush_idx = LLVMBuildPhi(b, t_i64(g), "merge.pass.flush.idx");
+        flush_count = LLVMBuildLoad2(b, t_i64(g), pass_count_slot, "");
+        LLVMSetAlignment(flush_count, 8);
+        {
+          LLVMValueRef more = LLVMBuildICmp(
+              b, LLVMIntULT, flush_idx, flush_count, "");
+          LLVMBuildCondBr(b, more, pass_flush_entry, pass_flush_done);
+        }
+        LLVMPositionBuilderAtEnd(b, pass_flush_entry);
+        {
+          LLVMValueRef indices[2] = {zero, flush_idx};
+          LLVMValueRef out_ptr = LLVMBuildInBoundsGEP2(
+              b, array_type, pass_out_buf, indices, 2, "");
+          LLVMValueRef p_ptr = LLVMBuildInBoundsGEP2(
+              b, array_type, pass_p_buf, indices, 2, "");
+          LLVMValueRef mask_ptr = LLVMBuildInBoundsGEP2(
+              b, array_type, pass_mask_buf, indices, 2, "");
+          flush_out = LLVMBuildLoad2(b, t_i64(g), out_ptr, "");
+          flush_p = LLVMBuildLoad2(b, t_i64(g), p_ptr, "");
+          flush_mask = LLVMBuildLoad2(b, t_i64(g), mask_ptr, "");
+          LLVMSetAlignment(flush_out, 8);
+          LLVMSetAlignment(flush_p, 8);
+          LLVMSetAlignment(flush_mask, 8);
+          LLVMBuildBr(b, pass_flush_bits);
+        }
+        LLVMPositionBuilderAtEnd(b, pass_flush_bits);
+        {
+          LLVMValueRef bit;
+          LLVMValueRef row;
+          LLVMValueRef more_bits;
+          flush_bits = LLVMBuildPhi(b, t_i64(g), "merge.pass.flush.bits");
+          bit = emit_cttz_i64(g, flush_bits);
+          row = LLVMBuildAdd(b, flush_p, bit, "merge.pass.flush.row");
+          flush_next_bits = LLVMBuildAnd(
+              b, flush_bits, LLVMBuildSub(b, flush_bits, one, ""), "");
+          more_bits =
+              LLVMBuildICmp(b, LLVMIntNE, flush_next_bits, zero, "");
+          if (!emit_aggregate_row(g, row, flush_out, stride_value))
+            return 0;
+          LLVMBuildCondBr(b, more_bits, pass_flush_bits, pass_flush_next);
+          LLVMAddIncoming(flush_bits, &flush_mask, &pass_flush_entry, 1);
+          LLVMAddIncoming(flush_bits, &flush_next_bits, &pass_flush_bits, 1);
+        }
+        LLVMPositionBuilderAtEnd(b, pass_flush_next);
+        flush_idx_next =
+            LLVMBuildAdd(b, flush_idx, one, "merge.pass.flush.idx.next");
+        LLVMBuildBr(b, pass_flush_outer);
+        LLVMAddIncoming(flush_idx, &zero, &mask_advance, 1);
+        LLVMAddIncoming(flush_idx, &flush_idx_next, &pass_flush_next, 1);
+
+        LLVMPositionBuilderAtEnd(b, pass_flush_done);
+        {
+          LLVMValueRef bi_next = LLVMBuildAdd(
+              b, bi, c_i64(g, 32), "merge.bi.block.next");
+          LLVMBuildBr(b, build_loop);
+          LLVMAddIncoming(bi, &b_begin, &bounds_end, 1);
+          LLVMAddIncoming(bi, &bi_next, &pass_flush_done, 1);
+        }
+      } else {
         LLVMValueRef bi_next =
             LLVMBuildAdd(b, bi, c_i64(g, 32), "merge.bi.block.next");
         LLVMBuildBr(b, build_loop);
@@ -2025,26 +2135,73 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
               LLVMBuildAnd(b, fused_eq8, pred_mask, "");
           LLVMValueRef any_pass =
               LLVMBuildICmp(b, LLVMIntNE, pass_mask, zero, "");
-          LLVMBuildCondBr(b, any_pass, fused_pass_loop, fused_advance);
+          if (block_pass) {
+            LLVMTypeRef array_type = LLVMArrayType(t_i64(g), 32);
+            LLVMBuildCondBr(b, any_pass, fused_buffer, fused_advance);
+            LLVMPositionBuilderAtEnd(b, fused_buffer);
+            {
+              LLVMValueRef count =
+                  LLVMBuildLoad2(b, t_i64(g), pass_count_slot, "");
+              LLVMValueRef out =
+                  LLVMBuildLoad2(b, t_i64(g), out_slot, "");
+              LLVMValueRef indices[2] = {zero, count};
+              LLVMValueRef out_ptr = LLVMBuildInBoundsGEP2(
+                  b, array_type, pass_out_buf, indices, 2, "");
+              LLVMValueRef p_ptr = LLVMBuildInBoundsGEP2(
+                  b, array_type, pass_p_buf, indices, 2, "");
+              LLVMValueRef mask_ptr = LLVMBuildInBoundsGEP2(
+                  b, array_type, pass_mask_buf, indices, 2, "");
+              LLVMValueRef next_count =
+                  LLVMBuildAdd(b, count, one, "merge.pass.count.next");
+              size_t column_index;
+              LLVMValueRef last_row =
+                  LLVMBuildAdd(b, p, c_i64(g, 7), "");
+              LLVMValueRef rows[2] = {p, last_row};
+              LLVMSetAlignment(count, 8);
+              LLVMSetAlignment(out, 8);
+              LLVMSetAlignment(LLVMBuildStore(b, out, out_ptr), 8);
+              LLVMSetAlignment(LLVMBuildStore(b, p, p_ptr), 8);
+              LLVMSetAlignment(LLVMBuildStore(b, pass_mask, mask_ptr), 8);
+              LLVMSetAlignment(
+                  LLVMBuildStore(b, next_count, pass_count_slot), 8);
+              for (column_index = 0;
+                   column_index < g->layout->probe_column_count;
+                   ++column_index) {
+                LLVMValueRef column_base = pointer_slot(
+                    g, offsetof(aigen_join_io, probe_columns), column_index);
+                int which;
+                for (which = 0; which < 2; ++which) {
+                  LLVMValueRef offset =
+                      LLVMBuildMul(b, rows[which], c_i64(g, 8), "");
+                  LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+                      b, t_i8(g), column_base, &offset, 1, "");
+                  emit_prefetch(g, pointer);
+                }
+              }
+              LLVMBuildBr(b, fused_advance);
+            }
+          } else {
+            LLVMBuildCondBr(b, any_pass, fused_pass_loop, fused_advance);
 
-          LLVMPositionBuilderAtEnd(b, fused_pass_loop);
-          {
-            LLVMValueRef bits =
-                LLVMBuildPhi(b, t_i64(g), "merge.fused.bits");
-            LLVMValueRef bit = emit_cttz_i64(g, bits);
-            LLVMValueRef row =
-                LLVMBuildAdd(b, p, bit, "merge.fused.row");
-            LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
-            LLVMValueRef next_bits = LLVMBuildAnd(
-                b, bits, LLVMBuildSub(b, bits, one, ""), "");
-            LLVMValueRef more_bits =
-                LLVMBuildICmp(b, LLVMIntNE, next_bits, zero, "");
-            LLVMSetAlignment(out, 8);
-            if (!emit_aggregate_row(g, row, out, stride_value))
-              return 0;
-            LLVMBuildCondBr(b, more_bits, fused_pass_loop, fused_advance);
-            LLVMAddIncoming(bits, &pass_mask, &fused_pred, 1);
-            LLVMAddIncoming(bits, &next_bits, &fused_pass_loop, 1);
+            LLVMPositionBuilderAtEnd(b, fused_pass_loop);
+            {
+              LLVMValueRef bits =
+                  LLVMBuildPhi(b, t_i64(g), "merge.fused.bits");
+              LLVMValueRef bit = emit_cttz_i64(g, bits);
+              LLVMValueRef row =
+                  LLVMBuildAdd(b, p, bit, "merge.fused.row");
+              LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
+              LLVMValueRef next_bits = LLVMBuildAnd(
+                  b, bits, LLVMBuildSub(b, bits, one, ""), "");
+              LLVMValueRef more_bits =
+                  LLVMBuildICmp(b, LLVMIntNE, next_bits, zero, "");
+              LLVMSetAlignment(out, 8);
+              if (!emit_aggregate_row(g, row, out, stride_value))
+                return 0;
+              LLVMBuildCondBr(b, more_bits, fused_pass_loop, fused_advance);
+              LLVMAddIncoming(bits, &pass_mask, &fused_pred, 1);
+              LLVMAddIncoming(bits, &next_bits, &fused_pass_loop, 1);
+            }
           }
 
           LLVMPositionBuilderAtEnd(b, fused_advance);

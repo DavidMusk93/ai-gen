@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "tool": "join_attribution_candidate",
+  "date": "2026-12-18",
+  "base_commit": "cb29156",
+  "candidate": "block_pass_buffer: record fused fast-path pass groups per 32-row build block, prefetch probe aggregate columns for p..p+7, and aggregate buffered entries at block end",
+  "exactness": "verified on SF1 capacity 1M: 726,663 groups, mismatches=0; sorted gate 21 exact cases",
+  "perf_stat_slopes_sf1": {
+    "baseline_fused_vec": {
+      "cycles": 41270150,
+      "instructions": 54576821,
+      "branches": 5862300,
+      "branch_misses": 263521,
+      "l1_dcache_load_misses": 1630329,
+      "llc_load_misses": 81463
+    },
+    "block_pass_buffer": {
+      "cycles": 38799154,
+      "instructions": 56562230,
+      "branches": 6620655,
+      "branch_misses": 292332,
+      "l1_dcache_load_misses": 1660152,
+      "llc_load_misses": 13667
+    },
+    "cycles_delta_percent": -5.99,
+    "instructions_delta_percent": 3.64,
+    "llc_load_misses_delta_percent": -83.23
+  },
+  "alternating_ab_ms": {
+    "baseline_fused_vec": 14.8085,
+    "block_pass_buffer": 13.7908,
+    "delta_percent": -6.87
+  },
+  "object": {
+    "baseline_bytes": 4040,
+    "candidate_bytes": 4200,
+    "baseline_compile_cpu_ns": 39276677,
+    "candidate_compile_cpu_ns": 42484808
+  },
+  "dynamic_basis": {
+    "full_build_blocks": 46875,
+    "groups": 726663,
+    "groups_with_pass": 57228,
+    "average_pass_groups_per_full_block": 1.22,
+    "buffer_capacity": 32,
+    "invariant": "a 32-row build block emits at most 32 fast-path group records; flush happens at mask_advance before the next block resets count"
+  }
+}

@@ -102,7 +102,15 @@ cuts object size 4800 to 4040 bytes and compile CPU (~52 to ~39 ms), and wins
 fused_vec_buildmask on all four grids. Suite geomean 0.113796 (8.79x), eight
 wins, zero unresolved, worst 0.264561, still bounded-specialized-suite with
 general_sota=false and structural headroom in probe-key reuse and pass-load
-latency.
+latency. 0084 amortizes pass aggregation over the existing 32-row build block:
+fast-path pass groups record out, p and pass_mask in 32-entry stack buffers and
+prefetch aggregate columns at p..p+7; block-end flush aggregates entries in
+recording order. LLC load misses fall 81,463 to 13,667 (-83.2%), cycles
+41.27M to 38.80M (-5.99%), A/B median -6.87%; 21-round grids win
+-6.58%/-6.10% at t1 and -5.21%/-5.23% at t4, resolving all four plans for
+fused_vec_blockpass. Suite geomean 0.112282 (8.91x), eight wins, zero
+unresolved, worst 0.258189, still bounded-specialized-suite with
+general_sota=false.
 
 ```text
 ---
@@ -175,3 +183,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0081](0081-wide-skip.md)                         | 16-lane skip masks: t1 -5.2%/-4.3%, t4 -1.6%/-2.2%                        | done     |
 | [0082](0082-fused-skip-match.md)                  | Fused skip/match key reuse: t1 -5.6%/-4.5%; t4 below margin               | done     |
 | [0083](0083-vector-build-mask.md)                 | Perf model limit check; vector build mask: -2.0%/-1.8% t1, -3.9%/-3.2% t4 | done     |
+| [0084](0084-block-pass-buffer.md)                 | Block-buffered pass aggregation: -6.6%/-6.1% t1, -5.2%/-5.2% t4           | done     |
