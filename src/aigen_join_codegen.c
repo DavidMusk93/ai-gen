@@ -1491,12 +1491,11 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
   LLVMBuildCondBr(b, active, start, skipped);
 
   LLVMPositionBuilderAtEnd(b, skipped);
-  if (g->plan->partition_count <= 1)
-    LLVMSetAlignment(
-        LLVMBuildStore(b, zero,
-                       typed(g, field(g, offsetof(aigen_join_io, groups_seen)),
-                             t_i64(g))),
-        8);
+  LLVMSetAlignment(
+      LLVMBuildStore(b, zero,
+                     typed(g, field(g, offsetof(aigen_join_io, groups_seen)),
+                           t_i64(g))),
+      8);
   LLVMBuildRetVoid(b);
 
   LLVMPositionBuilderAtEnd(b, start);
@@ -2253,16 +2252,14 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
 
     LLVMPositionBuilderAtEnd(b, done);
     {
-      if (g->plan->partition_count <= 1) {
-        LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
-        LLVMSetAlignment(out, 8);
-        LLVMSetAlignment(
-            LLVMBuildStore(b, out,
-                           typed(g,
-                                 field(g, offsetof(aigen_join_io, groups_seen)),
-                                 t_i64(g))),
-            8);
-      }
+      LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
+      LLVMSetAlignment(out, 8);
+      LLVMSetAlignment(
+          LLVMBuildStore(b, out,
+                         typed(g,
+                               field(g, offsetof(aigen_join_io, groups_seen)),
+                               t_i64(g))),
+          8);
       LLVMBuildRetVoid(b);
     }
   }

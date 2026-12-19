@@ -636,12 +636,28 @@ int main(int argc, char **argv) {
     kernel = (void (*)(aigen_join_io *))entry;
     jitkit_ledger_read(engine, &ledger);
 
-    memset(keys, 0, capacity * sizeof *keys);
-    if (plan.compact_counts)
-      memset(counts32, 0, capacity * sizeof *counts32);
-    else
-      memset(counts, 0, capacity * sizeof *counts);
-    memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
+    if (plan.sorted_merge) {
+      /* Dense merge overwrites [0, groups_seen) and must not read prior output. */
+      memset(keys, 0x5A, capacity * sizeof *keys);
+      if (plan.compact_counts)
+        memset(counts32, 0x5A, capacity * sizeof *counts32);
+      else
+        memset(counts, 0x5A, capacity * sizeof *counts);
+      memset(sums, 0x5A,
+             (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
+      memset(carried, 0x5A,
+             (size_t)capacity * AIGEN_JOIN_MAX_CARRIED * sizeof *carried);
+    } else {
+      memset(keys, 0, capacity * sizeof *keys);
+      if (plan.compact_counts)
+        memset(counts32, 0, capacity * sizeof *counts32);
+      else
+        memset(counts, 0, capacity * sizeof *counts);
+      memset(sums, 0,
+             (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
+      memset(carried, 0,
+             (size_t)capacity * AIGEN_JOIN_MAX_CARRIED * sizeof *carried);
+    }
     kernel(&io);
 
     /* Exactness: densify both sides, sort by key, merge-compare. A per-group
@@ -661,23 +677,28 @@ int main(int argc, char **argv) {
         fprintf(stderr, "out of memory densifying %u groups\n", capacity);
         return 1;
       }
-      for (size_t index = 0; index < capacity; ++index) {
+      for (size_t index = 0; index < capacity; ++index)
         if (groups[index].key != 0)
           reference_dense[reference_count++] = groups[index];
-        if (keys[index] == 0)
-          continue;
-        kernel_dense[kernel_count].key = (int32_t)keys[index];
-        kernel_dense[kernel_count].count =
-            plan.compact_counts ? counts32[index] : counts[index];
-        memset(kernel_dense[kernel_count].sums, 0,
-               sizeof kernel_dense[kernel_count].sums);
-        memcpy(kernel_dense[kernel_count].sums,
-               &sums[(size_t)index * aigen_join_sums_stride(&plan)],
-               (size_t)plan.aggregate_count * sizeof(double));
-        memcpy(kernel_dense[kernel_count].carried,
-               &carried[index * AIGEN_JOIN_MAX_CARRIED],
-               sizeof kernel_dense[kernel_count].carried);
-        kernel_count += 1;
+      {
+        const size_t kernel_limit =
+            plan.sorted_merge ? (size_t)io.groups_seen : capacity;
+        for (size_t index = 0; index < kernel_limit; ++index) {
+          if (!plan.sorted_merge && keys[index] == 0)
+            continue;
+          kernel_dense[kernel_count].key = (int32_t)keys[index];
+          kernel_dense[kernel_count].count =
+              plan.compact_counts ? counts32[index] : counts[index];
+          memset(kernel_dense[kernel_count].sums, 0,
+                 sizeof kernel_dense[kernel_count].sums);
+          memcpy(kernel_dense[kernel_count].sums,
+                 &sums[(size_t)index * aigen_join_sums_stride(&plan)],
+                 (size_t)plan.aggregate_count * sizeof(double));
+          memcpy(kernel_dense[kernel_count].carried,
+                 &carried[index * AIGEN_JOIN_MAX_CARRIED],
+                 sizeof kernel_dense[kernel_count].carried);
+          kernel_count += 1;
+        }
       }
       qsort(reference_dense, reference_count, sizeof *reference_dense,
             compare_join_groups);
@@ -729,15 +750,19 @@ int main(int argc, char **argv) {
       aigen_join_group *copy_kernel = malloc((size_t)capacity * sizeof *copy_kernel);
       if (copy_kernel != NULL) {
         memset(copy_kernel, 0, (size_t)capacity * sizeof *copy_kernel);
-        for (size_t index = 0; index < capacity; ++index) {
-          if (keys[index] == 0)
-            continue;
-          copy_kernel[index].key = (int32_t)keys[index];
-          copy_kernel[index].count =
-              plan.compact_counts ? counts32[index] : counts[index];
-          memcpy(copy_kernel[index].sums,
-                 &sums[(size_t)index * aigen_join_sums_stride(&plan)],
-                 (size_t)plan.aggregate_count * sizeof(double));
+        {
+          const size_t kernel_limit =
+              plan.sorted_merge ? (size_t)io.groups_seen : capacity;
+          for (size_t index = 0; index < kernel_limit; ++index) {
+            if (!plan.sorted_merge && keys[index] == 0)
+              continue;
+            copy_kernel[index].key = (int32_t)keys[index];
+            copy_kernel[index].count =
+                plan.compact_counts ? counts32[index] : counts[index];
+            memcpy(copy_kernel[index].sums,
+                   &sums[(size_t)index * aigen_join_sums_stride(&plan)],
+                   (size_t)plan.aggregate_count * sizeof(double));
+          }
         }
         kernel_digest = aigen_join_top_digest(copy_kernel, capacity, 10,
                                               kernel_answer,
@@ -748,13 +773,15 @@ int main(int argc, char **argv) {
 
     for (run = 0; run < repeats; ++run) {
       const uint64_t start = now_ns();
-      memset(keys, 0, capacity * sizeof *keys);
-      if (plan.compact_counts)
-        memset(counts32, 0, capacity * sizeof *counts32);
-      else
-        memset(counts, 0, capacity * sizeof *counts);
-      memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
-      memset(bloom, 0, plan.bloom_bits / 8);
+      if (!plan.sorted_merge) {
+        memset(keys, 0, capacity * sizeof *keys);
+        if (plan.compact_counts)
+          memset(counts32, 0, capacity * sizeof *counts32);
+        else
+          memset(counts, 0, capacity * sizeof *counts);
+        memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
+        memset(bloom, 0, plan.bloom_bits / 8);
+      }
       kernel(&io);
       kernel_samples[run] = now_ns() - start;
     }
@@ -796,12 +823,14 @@ int main(int argc, char **argv) {
         io.runtime_filter = 0;
         for (run = 0; run < repeats; ++run) {
           const uint64_t start = now_ns();
-          memset(keys, 0, capacity * sizeof *keys);
-          if (plan.compact_counts)
-            memset(counts32, 0, capacity * sizeof *counts32);
-          else
-            memset(counts, 0, capacity * sizeof *counts);
-          memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
+          if (!plan.sorted_merge) {
+            memset(keys, 0, capacity * sizeof *keys);
+            if (plan.compact_counts)
+              memset(counts32, 0, capacity * sizeof *counts32);
+            else
+              memset(counts, 0, capacity * sizeof *counts);
+            memset(sums, 0, (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
+          }
           kernel(&io);
           without[run] = now_ns() - start;
         }
