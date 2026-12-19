@@ -135,7 +135,8 @@ int main(int argc, char **argv) {
       fprintf(stderr, "%s\n", error);
       goto fail;
     }
-  } else if (!aigen_parquet_lane_prepare(&pq_lane, 1, error, sizeof error)) {
+  } else if (!aigen_parquet_lane_prepare(&pq_lane, prep, 1, error,
+                                         sizeof error)) {
     fprintf(stderr, "%s\n", error);
     goto fail;
   }
@@ -154,8 +155,9 @@ int main(int argc, char **argv) {
           aigen_flow_run(&data, flow_lane.aggregate, flow_lane.finalize);
       actual.sum = value.sum[0][0];
       actual.count = value.sum[0][1];
-    } else if (!aigen_parquet_scan_fused(prep, pq_lane.scan, &actual, error,
-                                         sizeof error)) {
+    } else if (!aigen_parquet_scan_fused_narrow(prep, pq_lane.scan,
+                                                &pq_lane.decode, &actual,
+                                                error, sizeof error)) {
       fprintf(stderr, "%s\n", error);
       ok = 0;
       break;
@@ -233,8 +235,9 @@ int main(int argc, char **argv) {
           aigen_flow_run(&data, flow_lane.aggregate, flow_lane.finalize);
       actual.sum = value.sum[0][0];
       actual.count = value.sum[0][1];
-    } else if (!aigen_parquet_scan_fused(prep, pq_lane.scan, &actual, error,
-                                         sizeof error)) {
+    } else if (!aigen_parquet_scan_fused_narrow(prep, pq_lane.scan,
+                                                &pq_lane.decode, &actual,
+                                                error, sizeof error)) {
       fprintf(stderr, "%s\n", error);
       ok = 0;
       break;

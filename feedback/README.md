@@ -351,3 +351,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0102](0102-q4-coverage.md)                       | Build-filter t4 layout attribution; Q4 coverage added                     | done     |
 | [0103](0103-parquet-jit-vertical-slice.md)        | Parquet V1 reader + fused dictionary Q6 JIT vertical slice                | done     |
 | [0104](0104-parquet-write-io.md)                  | Parquet write slice, Snappy writer, IO byte budget and DuckDB readback    | done     |
+| [0105](0105-parquet-jit-decode-io.md)             | JIT width-specialized read decode, fast Snappy and writer compressor      | done     |

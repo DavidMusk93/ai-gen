@@ -891,6 +891,108 @@ static int snappy_decompress(const unsigned char *src, size_t src_len,
   return 1;
 }
 
+/* Trusted fast path for admitted Snappy pages: admission runs the checked
+ * decoder over the same immutable bytes, so the hot path skips per-tag bounds
+ * branches, uses 16-byte overcopy into padded scratch/file buffers, and keeps
+ * one final output/input coverage check. */
+static int snappy_decompress_fast(const unsigned char *src, size_t src_len,
+                                  unsigned char *dst, size_t dst_len) {
+  size_t ipos = 0;
+  uint64_t announced = 0;
+  unsigned shift = 0;
+  for (unsigned i = 0; i < 5; ++i) {
+    unsigned char b = src[ipos++];
+    announced |= (uint64_t)(b & 0x7fu) << shift;
+    if (!(b & 0x80u))
+      break;
+    shift += 7;
+  }
+  if (announced != dst_len)
+    return 0;
+  size_t opos = 0;
+  while (ipos < src_len) {
+    unsigned char tag = src[ipos++];
+    unsigned kind = tag & 3u;
+    if (kind == 0) {
+      size_t len = tag >> 2;
+      if (len < 60) {
+        len += 1;
+      } else {
+        unsigned extra = (unsigned)len - 59;
+        uint64_t n = 0;
+        for (unsigned i = 0; i < extra; ++i)
+          n |= (uint64_t)src[ipos + i] << (8 * i);
+        ipos += extra;
+        len = (size_t)n + 1;
+      }
+      if (len <= 16) {
+        uint64_t first, second;
+        memcpy(&first, src + ipos, 8);
+        memcpy(&second, src + ipos + 8, 8);
+        memcpy(dst + opos, &first, 8);
+        memcpy(dst + opos + 8, &second, 8);
+      } else {
+        memcpy(dst + opos, src + ipos, len);
+      }
+      ipos += len;
+      opos += len;
+    } else {
+      size_t len, offset;
+      if (kind == 1) {
+        offset = (size_t)((tag & 0xe0u) << 3) | src[ipos++];
+        len = 4 + ((tag >> 2) & 7u);
+      } else if (kind == 2) {
+        offset = (size_t)src[ipos] | ((size_t)src[ipos + 1] << 8);
+        ipos += 2;
+        len = 1 + (tag >> 2);
+      } else {
+        offset = (size_t)src[ipos] | ((size_t)src[ipos + 1] << 8) |
+                 ((size_t)src[ipos + 2] << 16) |
+                 ((size_t)src[ipos + 3] << 24);
+        ipos += 4;
+        len = 1 + (tag >> 2);
+      }
+      unsigned char *out = dst + opos;
+      if (offset >= 16) {
+        size_t left = len;
+        while (left > 16) {
+          uint64_t first, second;
+          memcpy(&first, out - offset, 8);
+          memcpy(&second, out - offset + 8, 8);
+          memcpy(out, &first, 8);
+          memcpy(out + 8, &second, 8);
+          out += 16;
+          left -= 16;
+        }
+        uint64_t first, second;
+        memcpy(&first, out - offset, 8);
+        memcpy(&second, out - offset + 8, 8);
+        memcpy(out, &first, 8);
+        memcpy(out + 8, &second, 8);
+      } else if (offset >= 8) {
+        size_t left = len;
+        unsigned char *cursor = out;
+        while (left >= 8) {
+          uint64_t word;
+          memcpy(&word, cursor - offset, 8);
+          memcpy(cursor, &word, 8);
+          cursor += 8;
+          left -= 8;
+        }
+        while (left--) {
+          *cursor = *(cursor - offset);
+          cursor++;
+        }
+      } else {
+        for (size_t i = 0; i < len; ++i)
+          out[i] = out[i - (ptrdiff_t)offset];
+      }
+      opos += len;
+    }
+  }
+  return opos == dst_len && ipos == src_len;
+}
+
 /* ------------------------------------------------------------------------- */
 /* Compact-domain conversion and RLE/bit-packed hybrid decoding.             */
 
@@ -1188,13 +1290,20 @@ int aigen_parquet_open(const char *path, aigen_parquet **out, char *error,
     return 0;
   }
   pq->size = (size_t)length;
-  pq->file = malloc(pq->size);
+  if (pq->size > SIZE_MAX - 32) {
+    snprintf(error, cap, "parquet: input too large");
+    free(pq);
+    fclose(f);
+    return 0;
+  }
+  pq->file = malloc(pq->size + 32);
   if (!pq->file) {
     snprintf(error, cap, "parquet: allocation failed");
     free(pq);
     fclose(f);
     return 0;
   }
+  memset(pq->file + pq->size, 0, 32);
   if (fread(pq->file, 1, pq->size, f) != pq->size) {
     snprintf(error, cap, "parquet: short read");
     free(pq->file);
@@ -1358,6 +1467,7 @@ typedef struct {
   uint32_t codec;
   uint32_t encoding;
   uint32_t dict_values;
+  uint32_t bit_width;
   uint64_t rows;
   const unsigned char *data_body;
   uint32_t data_body_len;
@@ -1388,6 +1498,8 @@ struct aigen_parquet_prepared {
   size_t max_uncompressed;
   unsigned char *scratch;
   uint32_t *idx[3];
+  uint32_t index_bytes[3];
+  uint64_t width_masks[3];
 };
 
 void aigen_parquet_prepared_close(aigen_parquet_prepared *prep) {
@@ -1645,11 +1757,12 @@ int aigen_parquet_prepare_read(const aigen_parquet *pq,
     snprintf(error, cap, "parquet: empty input");
     goto fail;
   }
-  prep->scratch = malloc(prep->max_uncompressed);
+  prep->scratch = malloc(prep->max_uncompressed + 32);
   if (!prep->scratch) {
     snprintf(error, cap, "parquet: scratch allocation failed");
     goto fail;
   }
+  memset(prep->scratch + prep->max_uncompressed, 0, 32);
   for (unsigned i = 0; i < 3; ++i) {
     prep->idx[i] = xcalloc(prep->max_rows, sizeof *prep->idx[i]);
     if (!prep->idx[i]) {
@@ -1658,6 +1771,8 @@ int aigen_parquet_prepare_read(const aigen_parquet *pq,
     }
   }
   uint64_t max_price = 0;
+  uint32_t max_dict[3] = {0, 0, 0};
+  uint64_t width_masks[3] = {0, 0, 0};
   for (uint32_t g = 0; g < pq->row_groups; ++g) {
     parquet_row_group *rg = &pq->rg[g];
     parquet_prep_rg *prg = &prep->rg[g];
@@ -1692,6 +1807,27 @@ int aigen_parquet_prepare_read(const aigen_parquet *pq,
       if (is_dict) {
         if (!prepare_column_dict(prep, prg, k, chunk, col, error, cap))
           goto fail;
+        if (!decompress_data(col, prep->scratch, error, cap))
+          goto fail;
+        if (!col->data_uncompressed) {
+          snprintf(error, cap, "parquet: empty dictionary data page");
+          goto fail;
+        }
+        col->bit_width = prep->scratch[0];
+        if (col->bit_width > 32) {
+          snprintf(error, cap, "parquet: dictionary bit width above 32");
+          goto fail;
+        }
+        if (!rle_decode_indices(prep->scratch, col->data_uncompressed,
+                                (uint32_t)col->rows, col->dict_values,
+                                prep->idx[0], error, cap))
+          goto fail;
+        if (k < 3) {
+          if (col->dict_values > max_dict[k])
+            max_dict[k] = col->dict_values;
+          if (col->bit_width >= 1 && col->bit_width <= 16)
+            width_masks[k] |= UINT64_C(1) << col->bit_width;
+        }
       } else if (k == 3 || strategy == AIGEN_PARQUET_STRATEGY_EAGER_COMPACT) {
         if (!decompress_data(col, prep->scratch, error, cap))
           goto fail;
@@ -1710,6 +1846,15 @@ int aigen_parquet_prepare_read(const aigen_parquet *pq,
         goto fail;
       }
     }
+  }
+  for (unsigned k = 0; k < 3; ++k) {
+    uint32_t bytes = 4;
+    if (max_dict[k] && max_dict[k] <= 256)
+      bytes = 1;
+    else if (max_dict[k] && max_dict[k] <= 65536)
+      bytes = 2;
+    prep->index_bytes[k] = bytes;
+    prep->width_masks[k] = width_masks[k];
   }
   if (strategy == AIGEN_PARQUET_STRATEGY_FUSED_DICT && max_price) {
     uint32_t max_weight = 0;
@@ -1828,6 +1973,95 @@ int aigen_parquet_decode_compact(aigen_parquet_prepared *prep, void *shipdate,
   return 1;
 }
 
+static int decompress_data_fast(const parquet_prep_col *col,
+                                unsigned char *scratch) {
+  if (col->codec == AIGEN_PARQUET_CODEC_UNCOMPRESSED) {
+    memcpy(scratch, col->data_body, col->data_uncompressed);
+    return 1;
+  }
+  if (col->codec == AIGEN_PARQUET_CODEC_SNAPPY)
+    return snappy_decompress_fast(col->data_body, col->data_body_len, scratch,
+                                  col->data_uncompressed);
+  return 0;
+}
+
+void aigen_parquet_prepared_decode_info(const aigen_parquet_prepared *prep,
+                                        uint32_t index_bytes[3],
+                                        uint64_t width_masks[3]) {
+  for (unsigned k = 0; k < 3; ++k) {
+    index_bytes[k] = prep ? prep->index_bytes[k] : 4;
+    width_masks[k] = prep ? prep->width_masks[k] : 0;
+  }
+}
+
+int aigen_parquet_scan_fused_narrow(
+    aigen_parquet_prepared *prep, aigen_parquet_q6_narrow_fn kernel,
+    const aigen_parquet_decode_table *decode, aigen_parquet_result *result,
+    char *error, size_t cap) {
+  if (!prep || !kernel || !decode || !result) {
+    snprintf(error, cap, "parquet: invalid narrow scan arguments");
+    return 0;
+  }
+  if (prep->strategy != AIGEN_PARQUET_STRATEGY_FUSED_DICT) {
+    snprintf(error, cap, "parquet: prepared plan is not fused");
+    return 0;
+  }
+  aigen_parquet_result total = {0, 0};
+  for (uint32_t g = 0; g < prep->row_groups; ++g) {
+    parquet_prep_rg *prg = &prep->rg[g];
+    if (prg->skip)
+      continue;
+    for (unsigned k = 0; k < 3; ++k) {
+      parquet_prep_col *col = &prg->col[k];
+      if (!decompress_data_fast(col, prep->scratch)) {
+        snprintf(error, cap, "parquet: validated page decode failed");
+        return 0;
+      }
+      uint32_t width = col->bit_width;
+      if (width == 0) {
+        memset(prep->idx[k], 0, (size_t)prg->rows * prep->index_bytes[k]);
+      } else if (width <= 16 && decode->column[k][width]) {
+        decode->column[k][width](prep->scratch, (uint32_t)prg->rows,
+                                 prep->idx[k]);
+      } else if (width > 16 && prep->index_bytes[k] == 4) {
+        if (!rle_decode_indices(prep->scratch, col->data_uncompressed,
+                                (uint32_t)col->rows, col->dict_values,
+                                prep->idx[k], error, cap))
+          return 0;
+      } else {
+        snprintf(error, cap, "parquet: missing JIT decode for width %u", width);
+        return 0;
+      }
+    }
+    if (prg->col[3].encoding != AIGEN_PARQUET_ENCODING_PLAIN) {
+      snprintf(error, cap, "parquet: fused narrow scan needs plain price");
+      return 0;
+    }
+    if (!decompress_data_fast(&prg->col[3], prep->scratch)) {
+      snprintf(error, cap, "parquet: validated price decode failed");
+      return 0;
+    }
+    aigen_parquet_q6_narrow_batch batch;
+    batch.rows = prg->rows;
+    batch.ship_idx = prep->idx[0];
+    batch.ship_mask = prg->col[0].ship_mask;
+    batch.qty_idx = prep->idx[1];
+    batch.qty_mask = prg->col[1].qty_mask;
+    batch.disc_idx = prep->idx[2];
+    batch.disc_mask = prg->col[2].disc_mask;
+    batch.disc_weight = prg->col[2].disc_weight;
+    batch.price = (const double *)(const void *)prep->scratch;
+    if (!batch.ship_mask || !batch.qty_mask || !batch.disc_mask ||
+        !batch.disc_weight) {
+      snprintf(error, cap, "parquet: missing fused dictionary mask");
+      return 0;
+    }
+    kernel(&batch, &total);
+  }
+  *result = total;
+  return 1;
+}
+
 int aigen_parquet_scan_fused(aigen_parquet_prepared *prep,
                              aigen_parquet_q6_fn kernel,
                              aigen_parquet_result *result, char *error,
@@ -1847,14 +2081,18 @@ int aigen_parquet_scan_fused(aigen_parquet_prepared *prep,
       continue;
     for (unsigned k = 0; k < 3; ++k) {
       parquet_prep_col *col = &prg->col[k];
-      if (!decompress_data(col, prep->scratch, error, cap))
+      if (!decompress_data_fast(col, prep->scratch)) {
+        snprintf(error, cap, "parquet: validated page decode failed");
         return 0;
+      }
       if (!decode_indices(col, prep->scratch, prep->idx[k], error, cap))
         return 0;
     }
     parquet_prep_col *price = &prg->col[3];
-    if (!decompress_data(price, prep->scratch, error, cap))
+    if (!decompress_data_fast(price, prep->scratch)) {
+      snprintf(error, cap, "parquet: validated price decode failed");
       return 0;
+    }
     aigen_parquet_q6_batch batch;
     batch.rows = prg->rows;
     batch.ship_idx = prep->idx[0];

@@ -456,6 +456,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0100-match-prefetch.md \
        feedback/0103-parquet-jit-vertical-slice.md \
        feedback/0104-parquet-write-io.md \
+       feedback/0105-parquet-jit-decode-io.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
