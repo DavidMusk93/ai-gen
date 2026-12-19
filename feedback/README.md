@@ -167,6 +167,17 @@ DuckDB 49.150/98.514 and 21.231/37.586 ms (ratios 0.244020/0.248632 and
 0.158575/0.175069), geometric mean 0.103301 (9.68x), eight wins, zero
 unresolved, worst 0.248632, `matches_tree: true`, still
 bounded-specialized-suite with `general_sota=false`.
+0092 sweeps semi-aware sorted-merge strategies with 21 rounds and 1% margin: for
+full Q3 the two-table blockpass pipeline is not optimal; the simpler
+buildmaskfast arm wins all four formats by 5.6-11.1% over blockpass
+(`sorted_merge_[parallel4_]buildmaskfast_c32_hoist`), with auto_plan carrying it
+forward. The two-table promotion stays unchanged; full Q3 selects buildmaskfast
+at t1 and parallel4_buildmaskfast at t4. The refreshed complete-Q3 suite reports
+Q3 full SF1/SF2 totals 11.335/23.218 ms t1 and 2.984/6.016 ms t4 against
+DuckDB 50.946/97.112 and 20.951/38.676 ms (ratios 0.222490/0.239084 and
+0.142447/0.155537), geometric mean 0.099453 (10.05x), eight wins, zero
+unresolved, worst 0.239084, `matches_tree: true`, still
+bounded-specialized-suite with `general_sota=false`.
 
 ```text
 ---
@@ -246,3 +257,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0089](0089-full-q3-parallel-grid.md)             | Parallel full Q3 via semi-aware grid; complete-Q3 suite 9.22x             | done     |
 | [0090](0090-semi-fill-scratch-pack.md)            | Branchless byte staging + SWAR semi fill: t4 -7-9%; suite 9.53x           | done     |
 | [0091](0091-semi-fill-sequential-keys.md)         | Full-domain sequential semi staging: t1 -1.5%, t4 -5%; suite 9.68x        | done     |
+| [0092](0092-full-q3-strategy-sweep.md)            | Full-Q3 strategy sweep selects buildmaskfast; suite 10.05x                | done     |
