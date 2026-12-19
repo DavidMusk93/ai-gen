@@ -149,6 +149,14 @@ against DuckDB 49.854/98.234 and 21.609/38.385 ms (ratios 0.250679/0.260172 and
 8-scenario suite reports geometric mean 0.108480 (9.22x), eight wins, zero
 unresolved, worst 0.260172, `matches_tree: true`, complete queries
 `[q1, q3, q6]` of 22, still bounded-specialized-suite with `general_sota=false`.
+0090 attacks the serial semi membership rebuild: branchless byte staging plus
+SWAR packing halves the phase (0.539/1.048 ms -> 0.256/0.514 ms at t1) and wins
+paired A/B 7/7 in all scenarios (-3.05%/-2.65% t1, -8.70%/-7.08% t4, predeclared
+1% margin). The refreshed complete-Q3 suite reports Q3 full SF1/SF2 totals
+12.131/24.799 ms t1 and 3.426/6.944 ms t4 against DuckDB 49.339/98.400 and
+21.313/37.286 ms (ratios 0.245873/0.252025 and 0.160764/0.186238), geometric
+mean 0.104897 (9.53x), eight wins, zero unresolved, worst 0.252025,
+`matches_tree: true`, still bounded-specialized-suite with `general_sota=false`.
 
 ```text
 ---
@@ -226,3 +234,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0087](0087-shape-sweep-and-latency-model.md)     | Shape sweep and latency model; three candidates rejected                  | done     |
 | [0088](0088-full-q3-semi-join.md)                 | Full three-table Q3: dense customer mktsegment semi-join, suite 9.19x     | done     |
 | [0089](0089-full-q3-parallel-grid.md)             | Parallel full Q3 via semi-aware grid; complete-Q3 suite 9.22x             | done     |
+| [0090](0090-semi-fill-scratch-pack.md)            | Branchless byte staging + SWAR semi fill: t4 -7-9%; suite 9.53x           | done     |
