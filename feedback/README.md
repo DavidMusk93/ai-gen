@@ -187,6 +187,11 @@ and 2.885/5.798 ms t4 against DuckDB 49.912/99.225 and 20.710/37.694 ms
 (ratios 0.216860/0.224018 and 0.139325/0.153811), geometric mean 0.098398
 (10.16x), eight wins, zero unresolved, worst 0.224018, `matches_tree: true`,
 still bounded-specialized-suite with `general_sota=false`.
+0094 tested enabling the host-native target on the winning full-Q3
+buildmaskfast_vec arm as temporary grid candidates; native is 4.44-8.23% slower
+across all four formats (10.592->11.172 ms t1 SF1, 2.684->2.905 ms t4 SF1) and
+is rejected before promotion. Temporary grid entries were reverted; source
+digest and 0093 suite receipts are unchanged.
 
 ```text
 ---
@@ -268,3 +273,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0091](0091-semi-fill-sequential-keys.md)         | Full-domain sequential semi staging: t1 -1.5%, t4 -5%; suite 9.68x        | done     |
 | [0092](0092-full-q3-strategy-sweep.md)            | Full-Q3 strategy sweep selects buildmaskfast; suite 10.05x                | done     |
 | [0093](0093-semi-mask-straight-line.md)           | Straight-line 32-lane semi mask: t4 -3.2-3.5%; suite 10.16x               | done     |
+| [0094](0094-native-target-rejected-full-q3.md)    | Native target rejected for full Q3: 4.4-8.2% slower; no source change     | done     |
