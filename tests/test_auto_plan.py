@@ -108,6 +108,43 @@ class MarginContract(unittest.TestCase):
             self.assertEqual(plan["carried_forward"], ["q1_flow/packed/O3"])
             self.assertIn("--strategies direct,packed", plan["next"]["command"])
 
+    def test_parquet_write_grid_carries_writer_and_next_command(self):
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = pathlib.Path(directory) / "receipt.json"
+            output = pathlib.Path(directory) / "plan.json"
+            candidates = []
+            for name, time_ns, byte_size in (("plain_snappy", 900, 150),
+                                             ("adaptive_snappy", 700, 100),
+                                             ("adaptive_raw", 600, 130)):
+                candidates.append({
+                    "plan": "q6_parquet_write", "strategy": name, "opt_level": 3,
+                    "prepared": True, "eligible": True, "exact": True,
+                    "timed_protocol_verified": True, "destroy_mapping_growth": 0,
+                    "median_ns": time_ns, "relative_mad": 0.001,
+                    "compile_cpu_ns": 0, "object_bytes": 0,
+                    "bytes": byte_size})
+            receipt.write_text(json.dumps({
+                "tool": "aigen_parquet_write_grid", "rows": {},
+                "host_quiet": {"verified": True},
+                "protocol": {"margin_percent": 1, "order": "alternating paired",
+                             "live_lanes": 1, "core": 47, "byte_budget_percent": 5,
+                             "strategies": ["plain_snappy", "adaptive_snappy",
+                                            "adaptive_raw"]},
+                "candidates": candidates}))
+            result = subprocess.run([sys.executable, str(SCRIPT), "--receipt", str(receipt),
+                                     "--out", str(output)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(output.read_text())
+            self.assertEqual(plan["carried_forward"], ["q6_parquet_write/adaptive_snappy/O3"])
+            self.assertEqual(plan["byte_policy"]["minimum_bytes"], 100)
+            self.assertEqual(plan["byte_policy"]["rejected"],
+                             ["q6_parquet_write/plain_snappy/O3",
+                              "q6_parquet_write/adaptive_raw/O3"])
+            self.assertIn("bench_parquet_write.py", plan["next"]["command"])
+            self.assertIn("--strategies plain_snappy,adaptive_snappy,adaptive_raw",
+                          plan["next"]["command"])
+            self.assertFalse(plan["gaps"])
+
     def test_flow_alloc_grid_decides_each_metric_and_preserves_allocators(self):
         with tempfile.TemporaryDirectory() as directory:
             receipt = pathlib.Path(directory) / "receipt.json"

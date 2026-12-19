@@ -1,0 +1,1386 @@
+{
+  "host": {
+    "hostname": "benchmark-host",
+    "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      47
+    ],
+    "smt_siblings": [
+      47,
+      111
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "engine_config": {
+    "threads": 1,
+    "affinity": [
+      47
+    ],
+    "batch_rows": 2048,
+    "llvm": "14",
+    "opt_level": 3,
+    "exact_integer_atoms": true,
+    "input_schema": "AIGFLOW1 compact Q6 columns",
+    "output_schema": "Parquet V1 flat required Q6 columns",
+    "target": "scalar C writer",
+    "io_scope": "buffered page writes and close included in timed path",
+    "row_group_rows": 131072
+  },
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "repo_digest": "8980bca63a9d4b93d855573fecdc8cf47a0712e2a47b50af9a6a82f1058ef995",
+    "files_sha256": {
+      "Makefile": "5e093aca956bab24c1a5fa126e6fb972d70834c211041b8e06da0010f02103c0",
+      "include/aigen_flow.h": "65c1f54b144944e8071c95bd97bc2797de2a16d4371112bdcf16ce4f64a1e581",
+      "include/aigen_parquet.h": "47c8603b606253a84376e794e6387e98da2e732b9df4a0f1b208e13c04fc9fb2",
+      "include/aigen_parquet_codegen.h": "179ae083b1861e30c686f61013ba5fcfbba4840092f6bce6b8efda773deb1c36",
+      "include/aigen_parquet_lane.h": "cf62a81c5c6f15aa5e60dcf8891557d19c306ef0faf5bea2b9c29a26425bd34c",
+      "include/aigen_parquet_write.h": "98aadb42e6bf02987669798874ba8f5b37f6b16d60c79f88cbcd136c8a6686c9",
+      "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
+      "scripts/auto_plan.py": "a67446aa649aa14d4b0ff6a733178d69ec98a4bb4a96f6967ecf4938bce158de",
+      "scripts/bench_parquet_write.py": "1bc7d06ddcdb929a76fdea8b74ba1bd73410a53d59d43f0d6c70807decd75fd5",
+      "scripts/compare_parquet_q6.py": "c7b2606e0fc0ac23deeb94975ca7cc8c38d2cd92e212c43aecd1f8ff8c11ef45",
+      "scripts/compare_parquet_write.py": "2002f087fb2f8e9b244e96fd4d0e9dc666cd8021fd8bde1ae311b3610fc4f1c1",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/q6_protocol.py": "3ec7109c6a95200c8fff89f0cc8f1880e087c1f784c13733b9f931bd533c44f9",
+      "src/aigen_parquet.c": "89f69820d290886ab4fc6ed8c5f164e8c23ba7b372135ffd0c9706a85fc26213",
+      "src/aigen_parquet_bench.c": "de3556eda4c74c29abcba032a431d795124746a381a4242b78250c7bd14576a5",
+      "src/aigen_parquet_codegen.c": "b06fe636d097469e9da47c962248fc4cd4a10d6b325d02ce23b248bbe4e58d04",
+      "src/aigen_parquet_lane.c": "b879fb8b9369a6c7389fdf7faffee74400d6534a179c117fe1942eae27034fc9",
+      "src/aigen_parquet_write.c": "a9fb63271ae578f312bdd85d7bddd42fcf7e92e69782d0efa2ad4e8b51baed6b",
+      "src/aigen_parquet_write_bench.c": "8fc500bea38006d16704798d2bdd908e05525af4c1c6073aa848b9cdc150801f"
+    }
+  },
+  "binary_sha256": "5270f9003256132a3e360f3ab84731199e35fbb927c9e25278fec5c6cadfb8de",
+  "lane_sha256": "5fdbe9611194dae6bce12f8a26c286430a1dda64e38f061d97504f0242dd692c",
+  "data_sha256": "8b12c1d75578488776e52fe751623d45d24e40cae8bd02f8daeffda5760412c6",
+  "tool": "aigen_parquet_write_grid",
+  "rows": {
+    "ship_unique": 2526,
+    "qty_unique": 50,
+    "disc_unique": 11,
+    "price_sample_rows": 65536,
+    "price_sample_unique": 62983,
+    "recommended_dictionary_mask": 11,
+    "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+  },
+  "input_rows": 6001215,
+  "host_quiet": {
+    "before": {
+      "idle_fraction": {
+        "cpu": 0.9578125,
+        "cpu47": 1.0,
+        "cpu111": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "6.69 6.54 6.79 7/7779 3283788"
+    },
+    "after": {
+      "idle_fraction": {
+        "cpu": 0.9503712387651426,
+        "cpu47": 1.0,
+        "cpu111": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "7.85 6.87 6.89 4/7703 3284842"
+    },
+    "verified": true
+  },
+  "result": {
+    "revenue_atoms": 1231410782283,
+    "count": 114160
+  },
+  "features": {
+    "features": {
+      "ship_unique": 2526,
+      "qty_unique": 50,
+      "disc_unique": 11,
+      "price_sample_rows": 65536,
+      "price_sample_unique": 62983,
+      "recommended_dictionary_mask": 11,
+      "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+    },
+    "dictionary_mask": 0,
+    "codec": 1,
+    "row_group_rows": 131072
+  },
+  "candidates": [
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "plain_snappy",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 543230056,
+      "relative_mad": 0.001022807913264652,
+      "samples_ns": [
+        566817819,
+        543217265,
+        542674436,
+        550971661,
+        548433699,
+        542772405,
+        543230056
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 75220828,
+      "bytes_per_row": 12.534266,
+      "payload_bytes": 168034020,
+      "row_groups": 46,
+      "dictionary_chunks": 0,
+      "pages": 184,
+      "codec": 1,
+      "throughput_bytes_per_s": 132707239.4,
+      "median_bytes": 75220828,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "plain_snappy",
+            "strategy": "plain_snappy",
+            "codec": 1,
+            "dictionary_mask": 0,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67407157,
+            "probe_ns": 10833556,
+            "startup_wall_ns": 2144646440,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 566817819,
+            "exact": true,
+            "bytes": 75220828,
+            "payload_bytes": 168034020,
+            "row_groups": 46,
+            "dictionary_chunks": 0,
+            "pages": 184,
+            "codec": 1,
+            "bytes_per_row": 12.534266,
+            "throughput_bytes_per_s": 132707239.4,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1436012546,
+              "instructions": 3173686161,
+              "time_enabled": 556487135,
+              "time_running": 556487135
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "plain_snappy",
+            "strategy": "plain_snappy",
+            "codec": 1,
+            "dictionary_mask": 0,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67116592,
+            "probe_ns": 10836650,
+            "startup_wall_ns": 2174795960,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 543217265,
+            "exact": true,
+            "bytes": 75220828,
+            "payload_bytes": 168034020,
+            "row_groups": 46,
+            "dictionary_chunks": 0,
+            "pages": 184,
+            "codec": 1,
+            "bytes_per_row": 12.534266,
+            "throughput_bytes_per_s": 138472822.7,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1423279607,
+              "instructions": 3173686160,
+              "time_enabled": 543163757,
+              "time_running": 543163757
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "plain_snappy",
+            "strategy": "plain_snappy",
+            "codec": 1,
+            "dictionary_mask": 0,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67354391,
+            "probe_ns": 10820573,
+            "startup_wall_ns": 2160092718,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 542674436,
+            "exact": true,
+            "bytes": 75220828,
+            "payload_bytes": 168034020,
+            "row_groups": 46,
+            "dictionary_chunks": 0,
+            "pages": 184,
+            "codec": 1,
+            "bytes_per_row": 12.534266,
+            "throughput_bytes_per_s": 138611334.9,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1414019822,
+              "instructions": 3173686146,
+              "time_enabled": 538882348,
+              "time_running": 538882348
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "plain_snappy",
+            "strategy": "plain_snappy",
+            "codec": 1,
+            "dictionary_mask": 0,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67101090,
+            "probe_ns": 10803457,
+            "startup_wall_ns": 2172128793,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 550971661,
+            "exact": true,
+            "bytes": 75220828,
+            "payload_bytes": 168034020,
+            "row_groups": 46,
+            "dictionary_chunks": 0,
+            "pages": 184,
+            "codec": 1,
+            "bytes_per_row": 12.534266,
+            "throughput_bytes_per_s": 136523950.9,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1427900335,
+              "instructions": 3173686151,
+              "time_enabled": 546245968,
+              "time_running": 546245968
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "plain_snappy",
+            "strategy": "plain_snappy",
+            "codec": 1,
+            "dictionary_mask": 0,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 66905351,
+            "probe_ns": 10764832,
+            "startup_wall_ns": 2172447696,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 548433699,
+            "exact": true,
+            "bytes": 75220828,
+            "payload_bytes": 168034020,
+            "row_groups": 46,
+            "dictionary_chunks": 0,
+            "pages": 184,
+            "codec": 1,
+            "bytes_per_row": 12.534266,
+            "throughput_bytes_per_s": 137155736.7,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1423044824,
+              "instructions": 3173686161,
+              "time_enabled": 541365953,
+              "time_running": 541365953
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "plain_snappy",
+            "strategy": "plain_snappy",
+            "codec": 1,
+            "dictionary_mask": 0,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 66835884,
+            "probe_ns": 10764980,
+            "startup_wall_ns": 2165302355,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 542772405,
+            "exact": true,
+            "bytes": 75220828,
+            "payload_bytes": 168034020,
+            "row_groups": 46,
+            "dictionary_chunks": 0,
+            "pages": 184,
+            "codec": 1,
+            "bytes_per_row": 12.534266,
+            "throughput_bytes_per_s": 138586315.9,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1425161741,
+              "instructions": 3173686146,
+              "time_enabled": 542728653,
+              "time_running": 542728653
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "plain_snappy",
+            "strategy": "plain_snappy",
+            "codec": 1,
+            "dictionary_mask": 0,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67263634,
+            "probe_ns": 10866186,
+            "startup_wall_ns": 2171281249,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 543230056,
+            "exact": true,
+            "bytes": 75220828,
+            "payload_bytes": 168034020,
+            "row_groups": 46,
+            "dictionary_chunks": 0,
+            "pages": 184,
+            "codec": 1,
+            "bytes_per_row": 12.534266,
+            "throughput_bytes_per_s": 138469562.1,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1415152883,
+              "instructions": 3173686144,
+              "time_enabled": 539388669,
+              "time_running": 539388669
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "adaptive_snappy",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 401900489,
+      "relative_mad": 0.0033794659055515607,
+      "samples_ns": [
+        403940838,
+        401660450,
+        401900489,
+        400542280,
+        403298809,
+        401785080,
+        403302270
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 51781517,
+      "bytes_per_row": 8.628506,
+      "payload_bytes": 65000140,
+      "row_groups": 46,
+      "dictionary_chunks": 138,
+      "pages": 322,
+      "codec": 1,
+      "throughput_bytes_per_s": 128190844.1,
+      "median_bytes": 51781517,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_snappy",
+            "strategy": "adaptive_snappy",
+            "codec": 1,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67282169,
+            "probe_ns": 10805249,
+            "startup_wall_ns": 1391352616,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 403940838,
+            "exact": true,
+            "bytes": 51781517,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "bytes_per_row": 8.628506,
+            "throughput_bytes_per_s": 128190844.1,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1099482287,
+              "instructions": 2819844574,
+              "time_enabled": 401219092,
+              "time_running": 401219092
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_snappy",
+            "strategy": "adaptive_snappy",
+            "codec": 1,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67322986,
+            "probe_ns": 10795919,
+            "startup_wall_ns": 1403295545,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 401660450,
+            "exact": true,
+            "bytes": 51781517,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "bytes_per_row": 8.628506,
+            "throughput_bytes_per_s": 128918635.1,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1100924312,
+              "instructions": 2819844574,
+              "time_enabled": 401602066,
+              "time_running": 401602066
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_snappy",
+            "strategy": "adaptive_snappy",
+            "codec": 1,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 66987355,
+            "probe_ns": 10818081,
+            "startup_wall_ns": 1403184552,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 401900489,
+            "exact": true,
+            "bytes": 51781517,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "bytes_per_row": 8.628506,
+            "throughput_bytes_per_s": 128841637.2,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1100201799,
+              "instructions": 2819844579,
+              "time_enabled": 401881785,
+              "time_running": 401881785
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_snappy",
+            "strategy": "adaptive_snappy",
+            "codec": 1,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67171354,
+            "probe_ns": 10784477,
+            "startup_wall_ns": 1397783272,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 400542280,
+            "exact": true,
+            "bytes": 51781517,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "bytes_per_row": 8.628506,
+            "throughput_bytes_per_s": 129278529.6,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1100680741,
+              "instructions": 2819844574,
+              "time_enabled": 400520214,
+              "time_running": 400520214
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_snappy",
+            "strategy": "adaptive_snappy",
+            "codec": 1,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 66616711,
+            "probe_ns": 10896352,
+            "startup_wall_ns": 1395417236,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 403298809,
+            "exact": true,
+            "bytes": 51781517,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "bytes_per_row": 8.628506,
+            "throughput_bytes_per_s": 128394916.7,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1101828085,
+              "instructions": 2819844579,
+              "time_enabled": 400982163,
+              "time_running": 400982163
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_snappy",
+            "strategy": "adaptive_snappy",
+            "codec": 1,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67987353,
+            "probe_ns": 10794783,
+            "startup_wall_ns": 1400026635,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 401785080,
+            "exact": true,
+            "bytes": 51781517,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "bytes_per_row": 8.628506,
+            "throughput_bytes_per_s": 128878645.8,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1096655487,
+              "instructions": 2819844568,
+              "time_enabled": 399436264,
+              "time_running": 399436264
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_snappy",
+            "strategy": "adaptive_snappy",
+            "codec": 1,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 66385651,
+            "probe_ns": 10727416,
+            "startup_wall_ns": 1396073201,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 403302270,
+            "exact": true,
+            "bytes": 51781517,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "bytes_per_row": 8.628506,
+            "throughput_bytes_per_s": 128393814.9,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1100349556,
+              "instructions": 2819844576,
+              "time_enabled": 400907918,
+              "time_running": 400907918
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "adaptive_raw",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 139435465,
+      "relative_mad": 0.0015579895688661418,
+      "samples_ns": [
+        139652704,
+        145967620,
+        138598547,
+        139435465,
+        139897064,
+        139386827,
+        139338638
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 65016892,
+      "bytes_per_row": 10.833955,
+      "payload_bytes": 65000140,
+      "row_groups": 46,
+      "dictionary_chunks": 138,
+      "pages": 322,
+      "codec": 0,
+      "throughput_bytes_per_s": 465561282.7,
+      "median_bytes": 65016892,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_raw",
+            "strategy": "adaptive_raw",
+            "codec": 0,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 66963684,
+            "probe_ns": 10783246,
+            "startup_wall_ns": 652712706,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 139652704,
+            "exact": true,
+            "bytes": 65016892,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 0,
+            "bytes_per_row": 10.833955,
+            "throughput_bytes_per_s": 465561282.7,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 295487199,
+              "instructions": 1108490596,
+              "time_enabled": 139605052,
+              "time_running": 139605052
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_raw",
+            "strategy": "adaptive_raw",
+            "codec": 0,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67545992,
+            "probe_ns": 10765147,
+            "startup_wall_ns": 668323126,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 145967620,
+            "exact": true,
+            "bytes": 65016892,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 0,
+            "bytes_per_row": 10.833955,
+            "throughput_bytes_per_s": 445419963.7,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 296770907,
+              "instructions": 1108490595,
+              "time_enabled": 141162163,
+              "time_running": 141162163
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_raw",
+            "strategy": "adaptive_raw",
+            "codec": 0,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67153147,
+            "probe_ns": 10806185,
+            "startup_wall_ns": 669228561,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 138598547,
+            "exact": true,
+            "bytes": 65016892,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 0,
+            "bytes_per_row": 10.833955,
+            "throughput_bytes_per_s": 469102262.7,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 294857491,
+              "instructions": 1108490595,
+              "time_enabled": 138563128,
+              "time_running": 138563128
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_raw",
+            "strategy": "adaptive_raw",
+            "codec": 0,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67083154,
+            "probe_ns": 10770984,
+            "startup_wall_ns": 668614441,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 139435465,
+            "exact": true,
+            "bytes": 65016892,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 0,
+            "bytes_per_row": 10.833955,
+            "throughput_bytes_per_s": 466286622.3,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 296650515,
+              "instructions": 1108490595,
+              "time_enabled": 139398328,
+              "time_running": 139398328
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_raw",
+            "strategy": "adaptive_raw",
+            "codec": 0,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67234419,
+            "probe_ns": 10809876,
+            "startup_wall_ns": 668487204,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 139897064,
+            "exact": true,
+            "bytes": 65016892,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 0,
+            "bytes_per_row": 10.833955,
+            "throughput_bytes_per_s": 464748080.8,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 299493433,
+              "instructions": 1108490601,
+              "time_enabled": 139854814,
+              "time_running": 139854814
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_raw",
+            "strategy": "adaptive_raw",
+            "codec": 0,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67180997,
+            "probe_ns": 10764258,
+            "startup_wall_ns": 672713303,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 139386827,
+            "exact": true,
+            "bytes": 65016892,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 0,
+            "bytes_per_row": 10.833955,
+            "throughput_bytes_per_s": 466449329.5,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 297777033,
+              "instructions": 1108490597,
+              "time_enabled": 139344049,
+              "time_running": 139344049
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_raw",
+            "strategy": "adaptive_raw",
+            "codec": 0,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb"
+            },
+            "input_load_ns": 67139471,
+            "probe_ns": 10807640,
+            "startup_wall_ns": 670390132,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 139338638,
+            "exact": true,
+            "bytes": 65016892,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 0,
+            "bytes_per_row": 10.833955,
+            "throughput_bytes_per_s": 466610646.8,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 296880455,
+              "instructions": 1108490596,
+              "time_enabled": 139295340,
+              "time_running": 139295340
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    }
+  ],
+  "protocol": {
+    "rounds": 7,
+    "margin_percent": 1,
+    "byte_budget_percent": 5.0,
+    "relmad_limit": 0.1,
+    "order": "alternating paired",
+    "strategies": [
+      "plain_snappy",
+      "adaptive_snappy",
+      "adaptive_raw"
+    ],
+    "live_lanes": 1,
+    "core": 47,
+    "variable": "write encoding and codec",
+    "load_compile_oracle_warmup_timed": false,
+    "perf_scope": "timed writer includes dictionary build, page encoding, Snappy compression and buffered file write/close; read-back verification happens after the timer"
+  }
+}

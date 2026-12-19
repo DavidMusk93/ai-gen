@@ -27,7 +27,7 @@ LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
 .PHONY: all check-env test verify test-filc test-asan release-q6 release-flow release-parquet test-q6-tools test-flow-tools test-parquet-tools test-suite-tools corpus generate compare \
         autobench autoplan lint-public lint-docs hooks clean
 
-all: build/aigen_bench build/aigen_join_bench build/aigen_q6_bench build/aigen_flow_bench build/aigen_parquet_bench
+all: build/aigen_bench build/aigen_join_bench build/aigen_q6_bench build/aigen_flow_bench build/aigen_parquet_bench build/aigen_parquet_write_bench
 
 check-env:
 	@test -n "$(LLVM_ROOT)" || { echo "set LLVM_ROOT=<llvm 14 with llvm-c headers>"; exit 2; }
@@ -120,6 +120,19 @@ release-parquet: check-env
 	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
 	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_parquet_bench.c $(PARQUET_CORE) $(PARQUET_LANE) $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/release/aigen_parquet_bench
 
+PARQUET_WRITE = src/aigen_parquet_write.c
+
+build/test_parquet_write: tests/test_parquet_write.c $(PARQUET_CORE) $(PARQUET_WRITE) $(PARQUET_HEADERS) | build
+	$(CC) $(CFLAGS) -Iinclude tests/test_parquet_write.c $(PARQUET_CORE) $(PARQUET_WRITE) -o $@
+
+build/aigen_parquet_write_bench: src/aigen_parquet_write_bench.c $(PARQUET_CORE) $(PARQUET_WRITE) $(PARQUET_HEADERS) src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c include/aigen_region_perf.h | build
+	$(CC) $(CFLAGS) -Iinclude src/aigen_parquet_write_bench.c $(PARQUET_CORE) $(PARQUET_WRITE) src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c -o $@
+
+release-parquet-write: check-env
+	@mkdir -p build/release
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
+	  -ffile-prefix-map=$(CURDIR)=. -Iinclude src/aigen_parquet_write_bench.c $(PARQUET_CORE) $(PARQUET_WRITE) src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c -o build/release/aigen_parquet_write_bench
+
 build/aigen_join.o: src/aigen_join.c include/aigen_join.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
@@ -204,13 +217,14 @@ verify:
 
 # `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
 # Anything that links the lane is built by `make check-env` targets instead.
-test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc build/test_parquet
+test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc build/test_parquet build/test_parquet_write
 	./build/test_plan
 	./build/test_join
 	./build/test_q6
 	./build/test_flow
 	./build/test_flow_alloc
 	./build/test_parquet
+	./build/test_parquet_write
 
 # Optional comparison tooling requires the operator's DuckDB Python environment.
 .PHONY: test-compare-q3
@@ -226,7 +240,7 @@ test-flow-tools:
 	$(PYTHON) tests/test_flow_tools.py
 	$(PYTHON) tests/test_auto_plan.py
 
-test-parquet-tools: build/aigen_parquet_bench
+test-parquet-tools: build/aigen_parquet_bench build/aigen_parquet_write_bench
 	$(PYTHON) tests/test_parquet_tools.py
 
 test-suite-tools:
@@ -281,6 +295,9 @@ test-filc:
 	  tests/test_parquet.c $(PARQUET_CORE) -o build/filc/test_parquet
 	./build/filc/test_parquet
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  tests/test_parquet_write.c $(PARQUET_CORE) $(PARQUET_WRITE) -o build/filc/test_parquet_write
+	./build/filc/test_parquet_write
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
 	  tests/test_flow.c $(FLOW_CORE) -o build/filc/test_flow
 	./build/filc/test_flow
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
@@ -311,6 +328,9 @@ test-asan: check-env
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L -Iinclude tests/test_parquet.c $(PARQUET_CORE) -o build/asan/test_parquet
 	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_parquet
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L -Iinclude tests/test_parquet_write.c $(PARQUET_CORE) $(PARQUET_WRITE) -o build/asan/test_parquet_write
+	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_parquet_write
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_parquet_kernel.c $(PARQUET_CORE) $(PARQUET_LANE) $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/asan/test_parquet_kernel
 	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_parquet_kernel
@@ -435,6 +455,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0099-probe-skip-binary-tail.md \
        feedback/0100-match-prefetch.md \
        feedback/0103-parquet-jit-vertical-slice.md \
+       feedback/0104-parquet-write-io.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
@@ -511,15 +532,16 @@ release-q6: check-env
 	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_q6_bench.c src/aigen_q6.c \
 	  src/aigen_q6_codegen.c src/aigen_q6_lane.c $(LD) -o build/release/aigen_q6_bench
 
-release: check-env release-q6 release-flow release-parquet
+release: check-env release-q6 release-flow release-parquet release-parquet-write
 	@command -v $(ZIG) >/dev/null 2>&1 || { echo "zig not found (set ZIG)"; exit 2; }
 	@mkdir -p build/release
-	$(ZIG) cc -O3 -std=c11 -DNDEBUG -ffile-prefix-map=$(CURDIR)=. \
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -ffile-prefix-map=$(CURDIR)=. \
 	  $(INC) -c src/aigen_codegen.c -o build/release/aigen_codegen.o
-	$(ZIG) cc -O3 -std=c11 -DNDEBUG -ffile-prefix-map=$(CURDIR)=. \
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -ffile-prefix-map=$(CURDIR)=. \
 	  $(INC) -c src/aigen_bench.c -o build/release/aigen_bench.o
-	$(ZIG) cc -O3 -std=c11 -DNDEBUG -Iinclude -c src/aigen_plan.c -o build/release/aigen_plan.o
-	$(ZIG) cc -O3 -std=c11 -DNDEBUG -Iinclude -c src/aigen_data.c -o build/release/aigen_data.o
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Iinclude -c src/aigen_plan.c -o build/release/aigen_plan.o
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Iinclude -c src/aigen_plans.c -o build/release/aigen_plans.o
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Iinclude -c src/aigen_data.c -o build/release/aigen_data.o
 	$(ZIG) cc build/release/*.o $(LD) -o build/release/aigen_bench
 	@echo "release: build/release/aigen_bench"
 
