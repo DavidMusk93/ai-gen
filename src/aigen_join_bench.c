@@ -296,14 +296,29 @@ int main(int argc, char **argv) {
     ordered.merge_clean = 1;
     ordered.build_mask = plan.build.predicate_count > 0 ? 1 : 0;
     ordered.build_mask_fast = ordered.build_mask;
-    ordered.build_mask_vec = ordered.build_mask;
-    ordered.match_mask = 1;
-    ordered.skip_mask = 1;
-    ordered.native_target = 1;
-    ordered.wide_skip = 1;
-    ordered.fused_skip_match = 1;
-    ordered.block_pass_buffer =
-        ordered.fused_skip_match && ordered.build_mask && ordered.build_mask_fast;
+    if (plan.semi_filter) {
+      /* Full-Q3 sweep (feedback 0092): with the semi filter reducing build
+       * groups and pass rows, the simple buildmask-fast sorted merge beats the
+       * two-table match/skip/native/blockpass pipeline at both scales and
+       * thread counts. Keep the two-table promotion untouched. */
+      ordered.build_mask_vec = 0;
+      ordered.match_mask = 0;
+      ordered.skip_mask = 0;
+      ordered.native_target = 0;
+      ordered.wide_skip = 0;
+      ordered.fused_skip_match = 0;
+      ordered.block_pass_buffer = 0;
+    } else {
+      ordered.build_mask_vec = ordered.build_mask;
+      ordered.match_mask = 1;
+      ordered.skip_mask = 1;
+      ordered.native_target = 1;
+      ordered.wide_skip = 1;
+      ordered.fused_skip_match = 1;
+      ordered.block_pass_buffer =
+          ordered.fused_skip_match && ordered.build_mask &&
+          ordered.build_mask_fast;
+    }
     if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
                             sizeof err) != AIGEN_OK) {
       ordered.match_mask = 0;
