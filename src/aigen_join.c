@@ -73,6 +73,7 @@ static double load_scalar(const aigen_dataset *dataset,
                           const aigen_column *column, uint64_t row);
 static int predicate_holds(const aigen_dataset *dataset,
                            const aigen_column *column,
+                           const aigen_column *rhs_column,
                            const aigen_predicate *predicate, uint64_t row);
 
 /* Sorted merge admission: both key columns must already be ordered and the
@@ -110,9 +111,19 @@ static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
     size_t predicate_index;
     for (predicate_index = 0;
          predicate_index < layout->probe_predicate_count; ++predicate_index)
-      if (layout->probe_predicates[predicate_index]->type != AIGEN_TYPE_I32)
+      if (layout->probe_predicates[predicate_index]->type != AIGEN_TYPE_I32 ||
+          layout->probe_predicate_rhs[predicate_index] != NULL)
         return fail(err, errlen,
-                    "match mask supports i32 probe predicates only");
+                    "match mask supports constant i32 probe predicates only");
+  }
+  if (plan->build_mask_vec) {
+    size_t predicate_index;
+    for (predicate_index = 0;
+         predicate_index < layout->build_predicate_count; ++predicate_index)
+      if (layout->build_predicate_rhs[predicate_index] != NULL)
+        return fail(err, errlen,
+                    "vector build mask does not support column-to-column "
+                    "predicates");
   }
   for (row = 1; row < build->rows; ++row)
     if (build_keys[row] <= build_keys[row - 1])
@@ -144,6 +155,7 @@ static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
              predicate_index < layout->build_predicate_count;
              ++predicate_index)
           if (!predicate_holds(build, layout->build_predicates[predicate_index],
+                               layout->build_predicate_rhs[predicate_index],
                                &plan->build.predicates[predicate_index], row)) {
             keep = 0;
             break;
@@ -256,11 +268,24 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
         column_of(build, plan->build.predicates[index].column, err, errlen);
     if (column == NULL)
       return AIGEN_INVALID;
-    if (column->type != AIGEN_TYPE_F64 &&
-        (plan->build.predicates[index].value_int < INT32_MIN ||
-         plan->build.predicates[index].value_int > INT32_MAX))
+    if (plan->build.predicates[index].right_column != NULL) {
+      const aigen_column *rhs =
+          column_of(build, plan->build.predicates[index].right_column, err,
+                    errlen);
+      if (rhs == NULL)
+        return AIGEN_INVALID;
+      if (rhs->type != column->type ||
+          (column->type != AIGEN_TYPE_I32 &&
+           column->type != AIGEN_TYPE_F64))
+        return fail(err, errlen,
+                    "build predicate columns must share i32 or f64 type");
+      layout->build_predicate_rhs[layout->build_predicate_count] = rhs;
+    } else if (column->type != AIGEN_TYPE_F64 &&
+               (plan->build.predicates[index].value_int < INT32_MIN ||
+                plan->build.predicates[index].value_int > INT32_MAX)) {
       return fail(err, errlen,
                   "build predicate threshold does not fit in i32");
+    }
     layout->build_predicates[layout->build_predicate_count++] = column;
   }
   if (plan->granule_filter) {
@@ -287,6 +312,7 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
       for (predicate_index = 0; predicate_index < layout->build_predicate_count;
            ++predicate_index)
         if (!predicate_holds(build, layout->build_predicates[predicate_index],
+                             layout->build_predicate_rhs[predicate_index],
                              &plan->build.predicates[predicate_index], row)) {
           keep = 0;
           break;
@@ -308,11 +334,24 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
         column_of(probe, plan->probe.predicates[index].column, err, errlen);
     if (column == NULL)
       return AIGEN_INVALID;
-    if (column->type != AIGEN_TYPE_F64 &&
-        (plan->probe.predicates[index].value_int < INT32_MIN ||
-         plan->probe.predicates[index].value_int > INT32_MAX))
+    if (plan->probe.predicates[index].right_column != NULL) {
+      const aigen_column *rhs =
+          column_of(probe, plan->probe.predicates[index].right_column, err,
+                    errlen);
+      if (rhs == NULL)
+        return AIGEN_INVALID;
+      if (rhs->type != column->type ||
+          (column->type != AIGEN_TYPE_I32 &&
+           column->type != AIGEN_TYPE_F64))
+        return fail(err, errlen,
+                    "probe predicate columns must share i32 or f64 type");
+      layout->probe_predicate_rhs[layout->probe_predicate_count] = rhs;
+    } else if (column->type != AIGEN_TYPE_F64 &&
+               (plan->probe.predicates[index].value_int < INT32_MIN ||
+                plan->probe.predicates[index].value_int > INT32_MAX)) {
       return fail(err, errlen,
                   "probe predicate threshold does not fit in i32");
+    }
     layout->probe_predicates[layout->probe_predicate_count++] = column;
   }
   for (index = 0; index < plan->carried_count; ++index) {
@@ -407,10 +446,14 @@ static double load_scalar(const aigen_dataset *dataset,
 
 static int predicate_holds(const aigen_dataset *dataset,
                            const aigen_column *column,
+                           const aigen_column *rhs_column,
                            const aigen_predicate *predicate, uint64_t row) {
   const double left = load_scalar(dataset, column, row);
-  const double right = column->type == AIGEN_TYPE_F64 ? predicate->value_f64
-                                                      : (double)predicate->value_int;
+  const double right =
+      rhs_column != NULL ? load_scalar(dataset, rhs_column, row)
+                         : (column->type == AIGEN_TYPE_F64
+                                ? predicate->value_f64
+                                : (double)predicate->value_int);
   switch (predicate->op) {
   case AIGEN_CMP_LE:
     return left <= right;
@@ -457,8 +500,12 @@ static aigen_status resolve_semi_side(const aigen_dataset *inner,
   if ((*key_out)->type != AIGEN_TYPE_I32)
     return fail(err, errlen, "semi join inner key must be i32");
   for (index = 0; index < predicate_count; ++index) {
-    const aigen_column *column =
-        column_of(inner, predicates[index].column, err, errlen);
+    const aigen_column *column;
+    if (predicates[index].right_column != NULL)
+      return fail(err, errlen,
+                  "semi join predicates do not support column-to-column "
+                  "comparisons");
+    column = column_of(inner, predicates[index].column, err, errlen);
     if (column == NULL)
       return AIGEN_INVALID;
     if (column->type != AIGEN_TYPE_F64 &&
@@ -692,7 +739,8 @@ static void semi_fill_resolved(const aigen_dataset *inner,
     size_t index;
     int64_t offset;
     for (index = 0; index < predicate_count; ++index)
-      if (!predicate_holds(inner, &columns[index], &predicates[index], row)) {
+      if (!predicate_holds(inner, &columns[index], NULL, &predicates[index],
+                           row)) {
         keep = 0;
         break;
       }
@@ -766,7 +814,7 @@ aigen_status aigen_join_semi_prepare(const aigen_dataset *inner,
       int keep = 1;
       size_t index;
       for (index = 0; index < predicate_count; ++index)
-        if (!predicate_holds(inner, &columns[index], &predicates[index],
+        if (!predicate_holds(inner, &columns[index], NULL, &predicates[index],
                              row)) {
           keep = 0;
           break;
@@ -918,6 +966,7 @@ aigen_status aigen_join_reference_semi(const aigen_join_plan *plan,
     for (predicate_index = 0; predicate_index < layout.build_predicate_count;
          ++predicate_index)
       if (!predicate_holds(build, layout.build_predicates[predicate_index],
+                           layout.build_predicate_rhs[predicate_index],
                            &plan->build.predicates[predicate_index], row)) {
         keep = 0;
         break;
@@ -993,6 +1042,7 @@ aigen_status aigen_join_reference_semi(const aigen_join_plan *plan,
     for (predicate_index = 0; predicate_index < layout.probe_predicate_count;
          ++predicate_index)
       if (!predicate_holds(probe, layout.probe_predicates[predicate_index],
+                           layout.probe_predicate_rhs[predicate_index],
                            &plan->probe.predicates[predicate_index], row)) {
         keep = 0;
         break;

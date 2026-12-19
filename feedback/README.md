@@ -348,3 +348,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0099](0099-probe-skip-binary-tail.md)            | Binary skip tail: t1 -7-8%, t4 -4-5%; suite 12.07x                        | done     |
 | [0100](0100-match-prefetch.md)                    | Match predicate prefetch (t1 only): -2.4-2.5%; suite 12.21x               | done     |
 | [0101](0101-build-filter-diagnostic.md)           | Skip strip-mine and combined build filter rejected; no source change      | rejected |
+| [0102](0102-q4-coverage.md)                       | Build-filter t4 layout attribution; Q4 coverage added                     | done     |

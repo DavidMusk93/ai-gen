@@ -489,15 +489,123 @@ static int case_reference(void) {
   return 0;
 }
 
+static int case_rhs_predicate(void) {
+  const char *build_path = "build/test_join_rhs_build.aigen";
+  const char *probe_path = "build/test_join_rhs_probe.aigen";
+  const int32_t order_key[3] = {1, 2, 3};
+  const int32_t order_date[3] = {60, 200, 300};
+  const int32_t priority[3] = {49, 50, 49};
+  const int32_t line_key[6] = {1, 1, 2, 3, 3, 9};
+  const int32_t commit_date[6] = {10, 50, 10, 40, 10, 5};
+  const int32_t receipt_date[6] = {20, 40, 20, 30, 30, 10};
+  const int8_t shipmode[6] = {'A', 'B', 'A', 'A', 'B', 'A'};
+  const char *build_names[3] = {"o_orderkey", "o_orderdate", "o_orderpriority"};
+  const aigen_column_type build_types[3] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
+                                            AIGEN_TYPE_I32};
+  const void *build_data[3] = {order_key, order_date, priority};
+  const uint64_t build_bytes[3] = {sizeof order_key, sizeof order_date,
+                                   sizeof priority};
+  const char *probe_names[4] = {"l_orderkey", "l_commitdate", "l_receiptdate",
+                                "l_shipmode"};
+  const aigen_column_type probe_types[4] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
+                                            AIGEN_TYPE_I32, AIGEN_TYPE_I8};
+  const void *probe_data[4] = {line_key, commit_date, receipt_date, shipmode};
+  const uint64_t probe_bytes[4] = {sizeof line_key, sizeof commit_date,
+                                   sizeof receipt_date, sizeof shipmode};
+  aigen_dataset build;
+  aigen_dataset probe;
+  aigen_join_plan plan;
+  aigen_join_layout layout;
+  aigen_join_group *groups;
+  aigen_join_stats stats;
+  char err[512] = {0};
+  uint32_t slot;
+
+  CHECK(write_table(build_path, build_names, build_types, build_data,
+                    build_bytes, 3, 3),
+        "rhs build table written");
+  CHECK(write_table(probe_path, probe_names, probe_types, probe_data,
+                    probe_bytes, 6, 4),
+        "rhs probe table written");
+  CHECK(aigen_dataset_open(build_path, &build, err, sizeof err) == AIGEN_OK,
+        err);
+  CHECK(aigen_dataset_open(probe_path, &probe, err, sizeof err) == AIGEN_OK,
+        err);
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "o_orderkey";
+  plan.build.predicates[0].column = "o_orderdate";
+  plan.build.predicates[0].op = AIGEN_CMP_GE;
+  plan.build.predicates[0].value_int = 100;
+  plan.build.predicates[1].column = "o_orderdate";
+  plan.build.predicates[1].op = AIGEN_CMP_LT;
+  plan.build.predicates[1].value_int = 400;
+  plan.build.predicate_count = 2;
+  plan.probe.key_column = "l_orderkey";
+  plan.probe.predicates[0].column = "l_commitdate";
+  plan.probe.predicates[0].op = AIGEN_CMP_LT;
+  plan.probe.predicates[0].right_column = "l_receiptdate";
+  plan.probe.predicate_count = 1;
+  plan.aggregates[0].kind = AIGEN_AGG_COUNT;
+  plan.aggregate_count = 1;
+  plan.carried_columns[0] = "o_orderpriority";
+  plan.carried_count = 1;
+  plan.table_capacity = 1024;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_OK,
+        err);
+  CHECK(layout.build_predicate_count == 2, "two build predicates resolved");
+  CHECK(layout.probe_predicate_rhs[0] != NULL &&
+            strcmp(layout.probe_predicate_rhs[0]->name, "l_receiptdate") == 0,
+        "probe rhs column resolved");
+  groups = calloc(plan.table_capacity, sizeof *groups);
+  CHECK(groups != NULL, "rhs groups allocated");
+  CHECK(aigen_join_reference(&plan, &build, &probe, groups, &stats, err,
+                             sizeof err) == AIGEN_OK,
+        err);
+  CHECK(stats.groups == 2, "only orders 2 and 3 pass the date range");
+  CHECK(stats.joined_rows == 2, "one qualifying lineitem per surviving order");
+  for (slot = 0; slot < plan.table_capacity; ++slot) {
+    if (groups[slot].key == 2) {
+      CHECK(groups[slot].count == 1, "order 2 qualifies once");
+      CHECK(groups[slot].carried[0] == 50, "order 2 priority");
+    }
+    if (groups[slot].key == 3) {
+      CHECK(groups[slot].count == 1, "order 3 qualifies once");
+      CHECK(groups[slot].carried[0] == 49, "order 3 priority");
+    }
+    CHECK(groups[slot].key != 1, "date-filtered order is absent");
+  }
+  plan.probe.predicates[0].right_column = "l_missing";
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "absent probe rhs column is refused");
+  plan.probe.predicates[0].right_column = "l_shipmode";
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "mismatched probe predicate column types are refused");
+  plan.probe.predicates[0].right_column = NULL;
+  plan.build.predicates[0].right_column = "o_missing";
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "absent build rhs column is refused");
+  free(groups);
+  aigen_dataset_close(&build);
+  aigen_dataset_close(&probe);
+  remove(build_path);
+  remove(probe_path);
+  return 0;
+}
+
 int main(void) {
   int failures = 0;
   printf("ai-gen join gates\n");
   failures += case_reference();
   failures += case_semi_filter();
+  failures += case_rhs_predicate();
   if (failures != 0) {
     printf("ai-gen join gates FAILED: %d case(s)\n", failures);
     return 1;
   }
-  printf("{\"status\":\"passed\",\"cases\":2}\n");
+  printf("{\"status\":\"passed\",\"cases\":3}\n");
   return 0;
 }

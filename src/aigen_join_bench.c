@@ -109,6 +109,60 @@ static aigen_join_plan q3_plan(uint32_t capacity) {
   return plan;
 }
 
+/* TPC-H Q4: orders date quarter range, lineitem commit<receipt predicate,
+ * count qualifying orders per order priority. The outer priority fold is
+ * applied to the build-keyed groups by the harness, just as the SQL groups
+ * the EXISTS-qualified orders. */
+static aigen_join_plan q4_plan(uint32_t capacity) {
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "o_orderkey";
+  plan.build.predicates[0].column = "o_orderdate";
+  plan.build.predicates[0].op = AIGEN_CMP_GE;
+  plan.build.predicates[0].value_int = 8582; /* 1993-07-01 */
+  plan.build.predicates[1].column = "o_orderdate";
+  plan.build.predicates[1].op = AIGEN_CMP_LT;
+  plan.build.predicates[1].value_int = 8674; /* 1993-10-01 */
+  plan.build.predicate_count = 2;
+  plan.probe.key_column = "l_orderkey";
+  plan.probe.predicates[0].column = "l_commitdate";
+  plan.probe.predicates[0].op = AIGEN_CMP_LT;
+  plan.probe.predicates[0].right_column = "l_receiptdate";
+  plan.probe.predicate_count = 1;
+  plan.aggregates[0].kind = AIGEN_AGG_COUNT;
+  plan.aggregate_count = 1;
+  plan.carried_columns[0] = "o_orderpriority";
+  plan.carried_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static void format_q4_answer(const aigen_join_group *groups, size_t capacity,
+                             char *out, size_t outlen) {
+  unsigned long long counts[128] = {0};
+  size_t index;
+  int code;
+  size_t used = 0;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index) {
+    if (groups[index].key == 0 || groups[index].count == 0)
+      continue;
+    code = groups[index].carried[0];
+    if (code >= 0 && code < 128)
+      counts[code] += 1;
+  }
+  for (code = 32; code < 127; ++code) {
+    if (counts[code] == 0)
+      continue;
+    if (out != NULL && outlen > 0 && used + 32 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used, "%c:%llu ", code,
+                               counts[code]);
+  }
+}
+
 /* Declared in include/aigen_join.h: the semi-aware grid variant. */
 int aigen_join_grid_semi(const aigen_join_plan *base_plan,
                          const aigen_join_layout *layout,
@@ -135,6 +189,7 @@ int main(int argc, char **argv) {
   int prefetch_distance = 0;
   const char *customer_path = NULL;
   const char *customer_segment = "BUILDING";
+  const char *query = "q3";
 
   aigen_dataset build;
   aigen_dataset probe;
@@ -174,7 +229,9 @@ int main(int argc, char **argv) {
   int mismatched_groups = 0;
 
   for (int index = 1; index < argc; ++index) {
-    if (strcmp(argv[index], "--capacity") == 0 && index + 1 < argc)
+    if (strcmp(argv[index], "--query") == 0 && index + 1 < argc)
+      query = argv[++index];
+    else if (strcmp(argv[index], "--capacity") == 0 && index + 1 < argc)
       capacity = (uint32_t)strtoul(argv[++index], NULL, 10);
     else if (strcmp(argv[index], "--bloom-bits") == 0 && index + 1 < argc)
       bloom_bits = (uint32_t)strtoul(argv[++index], NULL, 10);
@@ -216,7 +273,16 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--capacity N] [--repeats N] [--customer <customer.aigen>]\n");
+            "[--query q3|q4] [--capacity N] [--repeats N] "
+            "[--customer <customer.aigen>]\n");
+    return 2;
+  }
+  if (strcmp(query, "q3") != 0 && strcmp(query, "q4") != 0) {
+    fprintf(stderr, "unsupported query: %s\n", query);
+    return 2;
+  }
+  if (strcmp(query, "q4") == 0 && customer_path != NULL) {
+    fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
   }
   memset(&customer, 0, sizeof customer);
@@ -227,7 +293,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "dataset: %s\n", err);
     return 1;
   }
-  plan = q3_plan(capacity);
+  plan = strcmp(query, "q4") == 0 ? q4_plan(capacity) : q3_plan(capacity);
   plan.bloom_bits = bloom_bits;
   plan.runtime_filter = runtime_filter_choice == 1 ? 1 : 0;
   plan.prefetch_distance = prefetch_distance;
@@ -266,14 +332,16 @@ int main(int argc, char **argv) {
     plan.semi_filter = 1;
     plan.semi_key_column = "o_custkey";
   }
-  if (cutoff_days >= 0)
-    plan.probe.predicates[0].value_int = cutoff_days;
-  if (build_cutoff_days >= 0 && plan.build.predicate_count > 0)
-    plan.build.predicates[0].value_int = build_cutoff_days;
-  if (build_key_cutoff >= 0 && plan.build.predicate_count > 0) {
-    plan.build.predicates[0].column = "o_orderkey";
-    plan.build.predicates[0].op = AIGEN_CMP_LT;
-    plan.build.predicates[0].value_int = build_key_cutoff;
+  if (strcmp(query, "q3") == 0) {
+    if (cutoff_days >= 0)
+      plan.probe.predicates[0].value_int = cutoff_days;
+    if (build_cutoff_days >= 0 && plan.build.predicate_count > 0)
+      plan.build.predicates[0].value_int = build_cutoff_days;
+    if (build_key_cutoff >= 0 && plan.build.predicate_count > 0) {
+      plan.build.predicates[0].column = "o_orderkey";
+      plan.build.predicates[0].op = AIGEN_CMP_LT;
+      plan.build.predicates[0].value_int = build_key_cutoff;
+    }
   }
   /* Diagnostic hook: measure the build phase with sequential slots to see the
    * ceiling for a build-layout change (radix partitioning). Wrong results, so it is
@@ -462,6 +530,8 @@ int main(int argc, char **argv) {
   }
   memcpy(copy, groups, capacity * sizeof *copy);
   digest = aigen_join_top_digest(copy, capacity, 10, answer, sizeof answer);
+  if (strcmp(query, "q4") == 0)
+    format_q4_answer(groups, capacity, answer, sizeof answer);
   fprintf(stderr, "reference answer: %s\n", answer);
   fprintf(stderr, "reference digest: %016llx\n", (unsigned long long)digest);
   fprintf(stderr, "filter: plan.runtime_filter=%d bloom_bits=%u filtered=%llu\n",
@@ -682,14 +752,22 @@ int main(int argc, char **argv) {
     io.carried = carried;
     if (part_keys != NULL)
       io.build_key = part_keys;
-    for (size_t index = 0; index < layout.build_predicate_count; ++index)
+    for (size_t index = 0; index < layout.build_predicate_count; ++index) {
       io.build_predicate_columns[index] =
           part_predicate != NULL && index == 0
               ? part_predicate
               : aigen_column_bytes(&build, layout.build_predicates[index]);
-    for (size_t index = 0; index < layout.probe_predicate_count; ++index)
+      if (layout.build_predicate_rhs[index] != NULL)
+        io.build_predicate_rhs_columns[index] =
+            aigen_column_bytes(&build, layout.build_predicate_rhs[index]);
+    }
+    for (size_t index = 0; index < layout.probe_predicate_count; ++index) {
       io.probe_predicate_columns[index] =
           aigen_column_bytes(&probe, layout.probe_predicates[index]);
+      if (layout.probe_predicate_rhs[index] != NULL)
+        io.probe_predicate_rhs_columns[index] =
+            aigen_column_bytes(&probe, layout.probe_predicate_rhs[index]);
+    }
     for (size_t index = 0; index < layout.carried_count; ++index)
       io.carried_columns[index] =
           part_carried != NULL
@@ -875,11 +953,17 @@ int main(int argc, char **argv) {
             memcpy(copy_kernel[index].sums,
                    &sums[(size_t)index * aigen_join_sums_stride(&plan)],
                    (size_t)plan.aggregate_count * sizeof(double));
+            memcpy(copy_kernel[index].carried,
+                   &carried[index * AIGEN_JOIN_MAX_CARRIED],
+                   sizeof copy_kernel[index].carried);
           }
         }
         kernel_digest = aigen_join_top_digest(copy_kernel, capacity, 10,
                                               kernel_answer,
                                               sizeof kernel_answer);
+        if (strcmp(query, "q4") == 0)
+          format_q4_answer(copy_kernel, capacity, kernel_answer,
+                           sizeof kernel_answer);
         free(copy_kernel);
       }
     }
@@ -983,7 +1067,7 @@ int main(int argc, char **argv) {
     }
     runtime_filtered = stats.runtime_filtered;
 
-    printf("{\"schema\":1,\"query\":\"q3\",\"build_rows\":%llu,"
+    printf("{\"schema\":1,\"query\":\"%s\",\"build_rows\":%llu,"
            "\"probe_rows\":%llu,\"capacity\":%u,\"groups\":%llu,"
            "\"joined_rows\":%llu,\"reference_median_ns\":%llu,"
            "\"kernel_median_ns\":%llu,\"kernel_best_ns\":%llu,"
@@ -999,6 +1083,8 @@ int main(int argc, char **argv) {
            "\"blocked_bloom\":%d,\"hoist_pointers\":%d,\"block_predicate\":%d,"
            "\"probe_skip_block\":%d,\"probe_skip_binary\":%d,"
            "\"match_prefetch\":%d,\"semi_filter_vec\":%d,"
+           "\"build_mask\":%d,\"build_mask_fast\":%d,\"build_mask_vec\":%d,"
+           "\"skip_mask\":%d,\"match_mask\":%d,\"wide_skip\":%d,"
            "\"sorted_merge\":%d,\"bitmap_filter\":%d,"
            "\"runtime_filter\":%d,\"runtime_filter_policy\":\"%s\","
            "\"runtime_filter_load\":%.4f,\"runtime_filter_reject\":%.4f,"
@@ -1006,6 +1092,7 @@ int main(int argc, char **argv) {
            "\"semi_filter\":%d,\"semi_median_ns\":%llu,"
            "\"total_median_ns\":%llu,\"semi_key_count\":%llu,"
            "\"arm\":\"kernel\"}\n",
+           query,
            (unsigned long long)build.rows, (unsigned long long)probe.rows,
            capacity, (unsigned long long)stats.groups,
            (unsigned long long)stats.joined_rows,
@@ -1029,6 +1116,9 @@ int main(int argc, char **argv) {
            plan.block_predicate ? 1 : 0, plan.probe_skip_block,
            plan.probe_skip_binary ? 1 : 0, plan.match_prefetch ? 1 : 0,
            plan.semi_filter_vec ? 1 : 0,
+           plan.build_mask ? 1 : 0, plan.build_mask_fast ? 1 : 0,
+           plan.build_mask_vec ? 1 : 0, plan.skip_mask ? 1 : 0,
+           plan.match_mask ? 1 : 0, plan.wide_skip ? 1 : 0,
            plan.sorted_merge ? 1 : 0, plan.bitmap_filter ? 1 : 0,
            plan.runtime_filter ? 1 : 0, runtime_filter_policy,
            runtime_filter_load, runtime_filter_reject, runtime_filter_score,

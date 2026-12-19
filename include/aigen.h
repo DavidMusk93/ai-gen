@@ -143,6 +143,9 @@ typedef struct {
   aigen_comparison op;
   int64_t value_int;
   double value_f64;
+  /* Optional same-table right-hand column for a column-to-column comparison.
+   * When set, value_int/value_f64 are ignored. */
+  const char *right_column;
 } aigen_predicate;
 
 /* Code generation strategies. Each is a candidate the auto-bench measures. */
