@@ -122,7 +122,13 @@ geomean 0.087523 (11.43x), eight wins, zero unresolved, worst 0.189340,
 still bounded-specialized-suite with general_sota=false; nine kernel
 candidates (predicate prefetch/cache, key block cache, flush register
 accumulator, flat skip/mask loops, early predicate mask, fused run ctz,
-packed fused fast path) are rejected for margin or t4 regressions.
+packed fused fast path) are rejected for margin or t4 regressions. 0087
+sweeps build/probe selectivity on the blockpass kernel: sparse pass is a
+fixed scan plus ~8 ns/group, high probe pass density drives flush to 10.9 ms
+at SF1, high build cardinality exposes per-group overhead, and Q3 cycles are
+loop-carried latency bound on the merge position chain. Flush register
+accumulation (instructions -3.4%), fused mask algebra (instructions -3.85%)
+and a cached probe-block prototype (+22.6%) are rejected; no source change.
 
 ```text
 ---
@@ -197,3 +203,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0083](0083-vector-build-mask.md)                 | Perf model limit check; vector build mask: -2.0%/-1.8% t1, -3.9%/-3.2% t4 | done     |
 | [0084](0084-block-pass-buffer.md)                 | Block-buffered pass aggregation: -6.6%/-6.1% t1, -5.2%/-5.2% t4           | done     |
 | [0085](0085-dense-output-no-clear.md)             | Dense output no-clear protocol: Q3 t4 7.31->3.49 ms; suite 11.43x         | done     |
+| [0087](0087-shape-sweep-and-latency-model.md)     | Shape sweep and latency model; three candidates rejected                  | done     |
