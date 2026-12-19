@@ -276,6 +276,26 @@ static int case_semi_filter(void) {
   CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
             AIGEN_OK,
         err);
+  plan.probe_skip_block = 8;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_OK,
+        err);
+  plan.probe_skip_block = 1;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "probe skip block rejects a single-row block");
+  plan.probe_skip_block = 8;
+  plan.skip_mask = 1;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "probe skip block excludes skip mask compaction");
+  plan.skip_mask = 0;
+  plan.sorted_merge = 0;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "probe skip block requires sorted merge");
+  plan.sorted_merge = 1;
+  plan.probe_skip_block = 0;
   groups = calloc(plan.table_capacity, sizeof *groups);
   CHECK(groups != NULL, "semi table allocated");
   CHECK(aigen_join_reference_semi(&plan, &build, &probe, &semi, groups, &stats,

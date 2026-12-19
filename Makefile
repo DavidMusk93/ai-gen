@@ -397,6 +397,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0093-semi-mask-straight-line.md \
        feedback/0095-full-q3-mask-matrix.md \
        feedback/0096-semi-fill-sse2-direct-pack.md \
+       feedback/0097-sorted-merge-skip-block.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

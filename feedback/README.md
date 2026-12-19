@@ -211,6 +211,16 @@ buildmaskfast_vec arm as temporary grid candidates; native is 4.44-8.23% slower
 across all four formats (10.592->11.172 ms t1 SF1, 2.684->2.905 ms t4 SF1) and
 is rejected before promotion. Temporary grid entries were reverted; source
 digest and 0093 suite receipts are unchanged.
+0097 explores skip methods, sorted block stride and the match_mask interaction
+in one round: scalar skip beats unroll/SSE/gallop/prefetch/AVX2 methods, and a
+sorted-probe last-key block check with N=8 wins the stride microbench and the
+21-round grids. The block accelerates the scalar skip enough that match_mask
+now wins at four threads too: block8 + match_mask cuts full-Q3 t1 5.10%/6.18%
+and t4 6.70%/7.58%. The refreshed complete-Q3 suite reports Q3 full SF1/SF2
+totals 9.722/19.975 ms t1 and 2.579/5.207 ms t4 against DuckDB 49.930/96.891
+and 20.641/38.352 ms (ratios 0.194712/0.206162 and 0.124953/0.135764),
+geometric mean 0.093351 (10.71x), eight wins, zero unresolved, worst 0.206162,
+`matches_tree: true`, still bounded-specialized-suite with `general_sota=false`.
 
 ```text
 ---
@@ -295,3 +305,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0094](0094-native-target-rejected-full-q3.md)    | Native target rejected for full Q3: 4.4-8.2% slower; no source change     | done     |
 | [0095](0095-full-q3-mask-matrix.md)               | Full-Q3 merge mask matrix: t1 match_mask -3.4%, t4 unmasked; suite 10.30x | done     |
 | [0096](0096-semi-fill-sse2-direct-pack.md)        | SSE2 direct semi bitset packing (SWAR fallback); suite 10.44x             | done     |
+| [0097](0097-sorted-merge-skip-block.md)           | Sorted-merge skip block N=8: t1 -5-6%, t4 -7-8%; suite 10.71x             | done     |

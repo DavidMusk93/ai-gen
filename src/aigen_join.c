@@ -338,6 +338,15 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
     return fail(err, errlen, "match mask requires sorted merge");
   if (plan->skip_mask && !plan->sorted_merge)
     return fail(err, errlen, "skip mask requires sorted merge");
+  if (plan->probe_skip_block < 0 || plan->probe_skip_block == 1 ||
+      plan->probe_skip_block > 64)
+    return fail(err, errlen,
+                "probe skip block must be 0 or between 2 and 64 rows");
+  if (plan->probe_skip_block != 0 && !plan->sorted_merge)
+    return fail(err, errlen, "probe skip block requires sorted merge");
+  if (plan->probe_skip_block != 0 && plan->skip_mask)
+    return fail(err, errlen,
+                "probe skip block excludes skip mask compaction");
   if (plan->native_target && !plan->sorted_merge)
     return fail(err, errlen, "native target requires sorted merge");
   if (plan->wide_skip && !plan->skip_mask)
