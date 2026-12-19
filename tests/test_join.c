@@ -222,7 +222,8 @@ static int case_semi_filter(void) {
   CHECK(aigen_join_semi_prepare(&customer, "c_custkey", &segment, 1, &semi,
                                 err, sizeof err) == AIGEN_OK,
         err);
-  CHECK(semi.key_min == 10 && semi.key_count == 41,
+  CHECK(semi.key_min == 10 && semi.key_count == 41 &&
+            semi.sequential_keys == 0,
         "semi membership covers the qualifying key range");
   CHECK(semi_has_key(&semi, 10) && !semi_has_key(&semi, 20) &&
             semi_has_key(&semi, 30) && !semi_has_key(&semi, 40) &&
@@ -312,6 +313,35 @@ static int case_semi_filter(void) {
                                   &bad_semi, err, sizeof err) == AIGEN_INVALID,
           "semi inner key must be i32");
     aigen_join_semi_release(&bad_semi);
+  }
+  {
+    const char *seq_path = "build/test_join_semi_seq.aigen";
+    const int32_t seq_key[4] = {100, 101, 102, 103};
+    const int8_t seq_segment[4] = {'B', 'A', 'B', 'B'};
+    const char *seq_names[2] = {"c_custkey", "c_mktsegment"};
+    const aigen_column_type seq_types[2] = {AIGEN_TYPE_I32, AIGEN_TYPE_I8};
+    const void *seq_data[2] = {seq_key, seq_segment};
+    const uint64_t seq_bytes[2] = {sizeof seq_key, sizeof seq_segment};
+    aigen_dataset seq;
+    aigen_join_semi seq_semi;
+    CHECK(write_table(seq_path, seq_names, seq_types, seq_data, seq_bytes, 4,
+                      2),
+          "sequential semi table written");
+    CHECK(aigen_dataset_open(seq_path, &seq, err, sizeof err) == AIGEN_OK,
+          err);
+    memset(&seq_semi, 0, sizeof seq_semi);
+    CHECK(aigen_join_semi_prepare(&seq, "c_custkey", &segment, 1, &seq_semi,
+                                  err, sizeof err) == AIGEN_OK,
+          err);
+    CHECK(seq_semi.sequential_keys == 1 && seq_semi.key_min == 100 &&
+              seq_semi.key_count == 4,
+          "sequential key range and flag");
+    CHECK(semi_has_key(&seq_semi, 100) && !semi_has_key(&seq_semi, 101) &&
+              semi_has_key(&seq_semi, 102) && semi_has_key(&seq_semi, 103),
+          "sequential scratch path bits");
+    aigen_join_semi_release(&seq_semi);
+    aigen_dataset_close(&seq);
+    remove(seq_path);
   }
   free(groups);
   aigen_dataset_close(&build);
