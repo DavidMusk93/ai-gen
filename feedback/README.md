@@ -110,7 +110,19 @@ recording order. LLC load misses fall 81,463 to 13,667 (-83.2%), cycles
 -6.58%/-6.10% at t1 and -5.21%/-5.23% at t4, resolving all four plans for
 fused_vec_blockpass. Suite geomean 0.112282 (8.91x), eight wins, zero
 unresolved, worst 0.258189, still bounded-specialized-suite with
-general_sota=false.
+general_sota=false. 0085 attributes the remaining Q3 t4 gap to the timed
+grid/bench capacity-wide single-threaded output clear (48 MB at SF1 t4, about
+half its 7.31 ms sample); dense sorted merge overwrites its written
+`[0, groups_seen)` prefix and never reads prior output, so the kernel now
+stores per-partition groups_seen, exactness garbage-prefills outputs and reads
+the prefix, and dense timed arms skip capacity clear while hash arms keep the
+one-clear protocol. Four grids resolve blockpass with 6.77%-9.92% leads; SF1
+Q3 moves to 13.386/3.493 ms at t1/t4 and SF2 to 27.053/6.989 ms. Suite
+geomean 0.087523 (11.43x), eight wins, zero unresolved, worst 0.189340,
+still bounded-specialized-suite with general_sota=false; nine kernel
+candidates (predicate prefetch/cache, key block cache, flush register
+accumulator, flat skip/mask loops, early predicate mask, fused run ctz,
+packed fused fast path) are rejected for margin or t4 regressions.
 
 ```text
 ---
@@ -184,3 +196,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0082](0082-fused-skip-match.md)                  | Fused skip/match key reuse: t1 -5.6%/-4.5%; t4 below margin               | done     |
 | [0083](0083-vector-build-mask.md)                 | Perf model limit check; vector build mask: -2.0%/-1.8% t1, -3.9%/-3.2% t4 | done     |
 | [0084](0084-block-pass-buffer.md)                 | Block-buffered pass aggregation: -6.6%/-6.1% t1, -5.2%/-5.2% t4           | done     |
+| [0085](0085-dense-output-no-clear.md)             | Dense output no-clear protocol: Q3 t4 7.31->3.49 ms; suite 11.43x         | done     |

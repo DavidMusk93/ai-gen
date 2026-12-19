@@ -199,6 +199,7 @@ static int g_wide_skip_gate = 0;
 static int g_fused_skip_match_gate = 0;
 static int g_build_mask_vec_gate = 0;
 static int g_block_pass_buffer_gate = 0;
+static int g_dense_no_clear_gate = 0;
 static int g_granule_gate = 0;
 
 /* One variant: compile, run every partition, merge the slices, compare with the
@@ -391,21 +392,51 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
           aigen_column_bytes(&probe, layout.probe_columns[index]);
   }
 
+  if (g_dense_no_clear_gate && plan.sorted_merge) {
+    /* Dense output overwrites its written prefix and must not read prior output. */
+    memset(keys, 0x5A, capacity * sizeof *keys);
+    memset(counts, 0x5A, capacity * sizeof *counts);
+    memset(sums, 0x5A, (size_t)capacity * AIGEN_JOIN_MAX_AGGS * sizeof *sums);
+    memset(carried, 0x5A, (size_t)capacity * AIGEN_JOIN_MAX_CARRIED *
+                               sizeof *carried);
+  }
+
   /* Serial on purpose: the gate is about correctness of the partitioning, and a
    * thread schedule would only add nondeterminism. */
   for (partition = 0; partition < partitions; ++partition)
     ((void (*)(aigen_join_io *))entry)(&io[partition]);
 
-  for (index = 0; index < capacity; ++index) {
-    if (keys[index] != 0) {
-      mine[mine_count].key = (int32_t)keys[index];
-      mine[mine_count].count = counts[index];
-      memcpy(mine[mine_count].sums, &sums[index * AIGEN_JOIN_MAX_AGGS],
-             sizeof mine[mine_count].sums);
-      mine_count += 1;
+  if (g_dense_no_clear_gate && plan.sorted_merge) {
+    for (partition = 0; partition < partitions; ++partition) {
+      const size_t groups = (size_t)io[partition].groups_seen;
+      if (groups > per || mine_count + groups > capacity) {
+        mismatches += 1;
+        break;
+      }
+      for (index = 0; index < groups; ++index) {
+        mine[mine_count].key = (int32_t)io[partition].keys[index];
+        mine[mine_count].count = io[partition].counts[index];
+        memcpy(mine[mine_count].sums,
+               &io[partition].sums[index * AIGEN_JOIN_MAX_AGGS],
+               sizeof mine[mine_count].sums);
+        mine_count += 1;
+      }
     }
-    if (reference[index].key != 0)
-      theirs_count += 1;
+    for (index = 0; index < capacity; ++index)
+      if (reference[index].key != 0)
+        theirs_count += 1;
+  } else {
+    for (index = 0; index < capacity; ++index) {
+      if (keys[index] != 0) {
+        mine[mine_count].key = (int32_t)keys[index];
+        mine[mine_count].count = counts[index];
+        memcpy(mine[mine_count].sums, &sums[index * AIGEN_JOIN_MAX_AGGS],
+               sizeof mine[mine_count].sums);
+        mine_count += 1;
+      }
+      if (reference[index].key != 0)
+        theirs_count += 1;
+    }
   }
 
   /* Compare as multisets by key: a partitioned run that overflowed a slice can
@@ -1546,12 +1577,6 @@ int main(void) {
     CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
           err);
     alarm(0);
-    g_block_pass_buffer_gate = 0;
-    g_build_mask_vec_gate = 0;
-    g_fused_skip_match_gate = 0;
-    g_sorted_merge_gate = 0;
-    remove("build/test_join_kernel_build.aigen");
-    remove("build/test_join_kernel_probe.aigen");
     if (!exact) {
       printf("FAIL sorted_merge_parallel4_fused_vec_blockpass: %d groups, kernel differs from reference\n",
              groups);
@@ -1559,7 +1584,26 @@ int main(void) {
     }
     printf("case sorted_merge_parallel4_fused_vec_blockpass: %d groups exact\n",
            groups);
-    printf("{\"status\":\"passed\",\"cases\":21}\n");
+    g_dense_no_clear_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_dense_no_clear_gate = 0;
+    g_block_pass_buffer_gate = 0;
+    g_build_mask_vec_gate = 0;
+    g_fused_skip_match_gate = 0;
+    g_sorted_merge_gate = 0;
+    remove("build/test_join_kernel_build.aigen");
+    remove("build/test_join_kernel_probe.aigen");
+    if (!exact) {
+      printf("FAIL sorted_merge_parallel4_dense_no_clear: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_parallel4_dense_no_clear: %d groups exact\n",
+           groups);
+    printf("{\"status\":\"passed\",\"cases\":22}\n");
     return 0;
   }
   if (getenv("AIGEN_GATE_GRANULE") != NULL) {

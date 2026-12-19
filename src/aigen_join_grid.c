@@ -620,7 +620,25 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     }
   }
 
-  /* Exactness first: run every partition, then merge and compare. */
+  /* Exactness first: run every partition, then merge and compare. Dense sorted
+   * merge overwrites its written prefix and does not read prior output, so fill
+   * the buffers with garbage first to gate that contract. */
+  if (candidate->spec.sorted_merge) {
+    memset(candidate->keys, 0x5A,
+           (size_t)capacity * candidate->tables * sizeof *candidate->keys);
+    if (candidate->spec.compact_counts)
+      memset(candidate->counts32, 0x5A,
+             (size_t)capacity * candidate->tables * sizeof *candidate->counts32);
+    else
+      memset(candidate->counts, 0x5A,
+             (size_t)capacity * candidate->tables * sizeof *candidate->counts);
+    memset(candidate->sums, 0x5A,
+           (size_t)capacity * candidate->tables * candidate->sums_stride *
+               sizeof *candidate->sums);
+    memset(candidate->carried, 0x5A,
+           (size_t)capacity * candidate->tables * AIGEN_JOIN_MAX_CARRIED *
+               sizeof *candidate->carried);
+  }
   run_candidate(candidate);
   {
     aigen_join_group *mine = malloc((size_t)capacity * candidate->tables *
@@ -632,28 +650,57 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     size_t right = 0;
     int mismatches = 0;
     {
-      size_t table;
-      for (table = 0; table < candidate->tables; ++table) {
-        const size_t base = table * (size_t)candidate->per_table_capacity;
-        for (index = 0; index < candidate->per_table_capacity; ++index) {
-          if (candidate->spec.epoch_reset) {
-            if (candidate->epochs[base + index] !=
-                (uint32_t)candidate->epoch)
-              continue;
-          } else if (candidate->keys[base + index] == 0) {
-            continue;
+      if (candidate->spec.sorted_merge) {
+        const uint32_t partitions = candidate->spec.partitions > 0
+                                        ? candidate->spec.partitions
+                                        : 1;
+        uint32_t partition;
+        for (partition = 0; partition < partitions; ++partition) {
+          const aigen_join_io *io = &candidate->io[partition];
+          const size_t groups = (size_t)io->groups_seen;
+          if (groups > (size_t)capacity ||
+              mine_count + groups > (size_t)capacity * candidate->tables) {
+            mismatches += 1;
+            break;
           }
-          mine[mine_count].key = (int32_t)candidate->keys[base + index];
-          mine[mine_count].count = candidate->spec.compact_counts
-              ? candidate->counts32[base + index] : candidate->counts[base + index];
-          memset(mine[mine_count].sums, 0, sizeof mine[mine_count].sums);
-          memcpy(mine[mine_count].sums,
-                 &candidate->sums[(base + index) * candidate->sums_stride],
-                 plan.aggregate_count * sizeof *candidate->sums);
-          memcpy(mine[mine_count].carried,
-                 &candidate->carried[(base + index) * AIGEN_JOIN_MAX_CARRIED],
-                 sizeof mine[mine_count].carried);
-          mine_count += 1;
+          for (index = 0; index < groups; ++index) {
+            mine[mine_count].key = io->keys[index];
+            mine[mine_count].count = candidate->spec.compact_counts
+                ? io->counts32[index] : io->counts[index];
+            memset(mine[mine_count].sums, 0, sizeof mine[mine_count].sums);
+            memcpy(mine[mine_count].sums,
+                   &io->sums[index * candidate->sums_stride],
+                   plan.aggregate_count * sizeof *candidate->sums);
+            memcpy(mine[mine_count].carried,
+                   &io->carried[index * AIGEN_JOIN_MAX_CARRIED],
+                   sizeof mine[mine_count].carried);
+            mine_count += 1;
+          }
+        }
+      } else {
+        size_t table;
+        for (table = 0; table < candidate->tables; ++table) {
+          const size_t base = table * (size_t)candidate->per_table_capacity;
+          for (index = 0; index < candidate->per_table_capacity; ++index) {
+            if (candidate->spec.epoch_reset) {
+              if (candidate->epochs[base + index] !=
+                  (uint32_t)candidate->epoch)
+                continue;
+            } else if (candidate->keys[base + index] == 0) {
+              continue;
+            }
+            mine[mine_count].key = (int32_t)candidate->keys[base + index];
+            mine[mine_count].count = candidate->spec.compact_counts
+                ? candidate->counts32[base + index] : candidate->counts[base + index];
+            memset(mine[mine_count].sums, 0, sizeof mine[mine_count].sums);
+            memcpy(mine[mine_count].sums,
+                   &candidate->sums[(base + index) * candidate->sums_stride],
+                   plan.aggregate_count * sizeof *candidate->sums);
+            memcpy(mine[mine_count].carried,
+                   &candidate->carried[(base + index) * AIGEN_JOIN_MAX_CARRIED],
+                   sizeof mine[mine_count].carried);
+            mine_count += 1;
+          }
         }
       }
       /* Coalesce partial aggregates from private tables: sort by key, then add
@@ -929,16 +976,18 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
         for (partition = 0; partition < partitions; ++partition)
           candidate->io[partition].epoch = candidate->epoch;
       }
-      memset(candidate->keys, 0, (size_t)capacity * sizeof *candidate->keys);
-      if (candidate->spec.compact_counts)
-        memset(candidate->counts32, 0, (size_t)capacity * candidate->tables * sizeof *candidate->counts32);
-      else
-        memset(candidate->counts, 0, (size_t)capacity * candidate->tables * sizeof *candidate->counts);
-      /* Reset with the candidate's own stride: the allocation is
-       * capacity * tables * sums_stride, so a fixed maximum here overruns it. */
-      memset(candidate->sums, 0,
-             (size_t)capacity * candidate->tables * candidate->sums_stride *
-                 sizeof *candidate->sums);
+      if (!candidate->spec.sorted_merge) {
+        memset(candidate->keys, 0, (size_t)capacity * sizeof *candidate->keys);
+        if (candidate->spec.compact_counts)
+          memset(candidate->counts32, 0, (size_t)capacity * candidate->tables * sizeof *candidate->counts32);
+        else
+          memset(candidate->counts, 0, (size_t)capacity * candidate->tables * sizeof *candidate->counts);
+        /* Reset with the candidate's own stride: the allocation is
+         * capacity * tables * sums_stride, so a fixed maximum here overruns it. */
+        memset(candidate->sums, 0,
+               (size_t)capacity * candidate->tables * candidate->sums_stride *
+                   sizeof *candidate->sums);
+      }
       run_candidate(candidate);
       candidate->samples[candidate->sample_count++] = now_ns() - started;
     }
@@ -993,7 +1042,7 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
           (unsigned long long)build->rows);
   fprintf(receipt,
           " \"protocol\":{\"rounds\":%u,\"margin_percent\":%.6g,"
-          "\"clear_protocol\":\"one count-only clear after build and probe barriers\","
+          "\"clear_protocol\":\"hash arms clear once after both barriers; dense sorted merge overwrites groups_seen prefix without capacity clear\","
           "\"max_relative_mad\":0.100,"
           "\"samples_order\":\"chronological\","
           "\"pairing\":\"one visit per candidate per round, forward on even "
