@@ -330,6 +330,7 @@ typedef struct {
   uint8_t *scratch; /* packed-rounding byte staging buffer owned by the set */
   int64_t key_min;
   uint64_t key_count;
+  int sequential_keys; /* inner key column is key_min + row for every row */
 } aigen_join_semi;
 
 aigen_status aigen_join_semi_prepare(const aigen_dataset *inner,

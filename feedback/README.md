@@ -157,6 +157,16 @@ paired A/B 7/7 in all scenarios (-3.05%/-2.65% t1, -8.70%/-7.08% t4, predeclared
 21.313/37.286 ms (ratios 0.245873/0.252025 and 0.160764/0.186238), geometric
 mean 0.104897 (9.53x), eight wins, zero unresolved, worst 0.252025,
 `matches_tree: true`, still bounded-specialized-suite with `general_sota=false`.
+0091 removes the per-row range check from the semi staging scan by deriving the
+dense range from the full inner key domain and writing sequential inner keys
+directly by row index. Paired 11-round A/B wins 11/11 at t1 (-1.61%/-1.45%) and
+10-11/11 at t4 (-4.85%/-5.45%) with the semi phase halved again
+(0.256/0.518 ms -> 0.097/0.199 ms t1). The refreshed complete-Q3 suite reports
+Q3 full SF1/SF2 totals 11.993/24.494 ms t1 and 3.367/6.580 ms t4 against
+DuckDB 49.150/98.514 and 21.231/37.586 ms (ratios 0.244020/0.248632 and
+0.158575/0.175069), geometric mean 0.103301 (9.68x), eight wins, zero
+unresolved, worst 0.248632, `matches_tree: true`, still
+bounded-specialized-suite with `general_sota=false`.
 
 ```text
 ---
@@ -235,3 +245,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0088](0088-full-q3-semi-join.md)                 | Full three-table Q3: dense customer mktsegment semi-join, suite 9.19x     | done     |
 | [0089](0089-full-q3-parallel-grid.md)             | Parallel full Q3 via semi-aware grid; complete-Q3 suite 9.22x             | done     |
 | [0090](0090-semi-fill-scratch-pack.md)            | Branchless byte staging + SWAR semi fill: t4 -7-9%; suite 9.53x           | done     |
+| [0091](0091-semi-fill-sequential-keys.md)         | Full-domain sequential semi staging: t1 -1.5%, t4 -5%; suite 9.68x        | done     |
