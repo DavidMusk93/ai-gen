@@ -309,6 +309,12 @@ static int case_semi_filter(void) {
             AIGEN_INVALID,
         "binary probe skip tail requires a block");
   plan.probe_skip_binary = 0;
+  plan.probe_skip_block = 8;
+  plan.match_prefetch = 1;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "match prefetch requires binary probe skip tail");
+  plan.match_prefetch = 0;
   plan.probe_skip_block = 0;
   plan.build_mask = 1;
   plan.build_mask_fast = 1;

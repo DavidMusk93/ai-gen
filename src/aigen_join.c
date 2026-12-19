@@ -353,6 +353,9 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
     return fail(err, errlen,
                 "binary probe skip tail requires a power-of-two probe skip "
                 "block of at least 2 rows");
+  if (plan->match_prefetch && !plan->probe_skip_binary)
+    return fail(err, errlen,
+                "match prefetch requires binary probe skip tail");
   if (plan->native_target && !plan->sorted_merge)
     return fail(err, errlen, "native target requires sorted merge");
   if (plan->wide_skip && !plan->skip_mask)

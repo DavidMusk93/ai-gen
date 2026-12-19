@@ -241,6 +241,16 @@ t1 and 2.106/4.283 ms t4 against DuckDB 50.448/98.179 and 20.868/37.871 ms
 (ratios 0.149179/0.159155 and 0.100922/0.113085), geometric mean 0.082881
 (12.07x), eight wins, zero unresolved, worst 0.159155, `matches_tree: true`,
 still bounded-specialized-suite with `general_sota=false`.
+0100 explores match latency and skip-to-match handoff in one batch: prefetching
+probe predicate columns at the stopped skip block wins t1 2.40%/2.50% but does
+not pay at t4 (SF1 sub-margin tie, SF2 +1.16%), so only single-thread admission
+enables it; direct binary handoff is rejected (+1.4-11.7% slower) and reverted,
+and the 8-lane vector match remains fastest in the match microbench. The
+refreshed complete-Q3 suite reports Q3 full SF1/SF2 totals 7.354/15.227 ms t1
+and 2.135/4.286 ms t4 against DuckDB 50.970/98.397 and 21.783/37.940 ms
+(ratios 0.144291/0.154747 and 0.098027/0.112974), geometric mean 0.081925
+(12.21x), eight wins, zero unresolved, worst 0.154747, `matches_tree: true`,
+still bounded-specialized-suite with `general_sota=false`.
 
 ```text
 ---
@@ -328,3 +338,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0097](0097-sorted-merge-skip-block.md)           | Sorted-merge skip block N=8: t1 -5-6%, t4 -7-8%; suite 10.71x             | done     |
 | [0098](0098-semi-vector-filter.md)                | SIMD semi mask helper: t1 -15-16%, t4 -13-14%; suite 11.68x               | done     |
 | [0099](0099-probe-skip-binary-tail.md)            | Binary skip tail: t1 -7-8%, t4 -4-5%; suite 12.07x                        | done     |
+| [0100](0100-match-prefetch.md)                    | Match predicate prefetch (t1 only): -2.4-2.5%; suite 12.21x               | done     |

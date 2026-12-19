@@ -481,6 +481,22 @@ static void emit_prefetch(JoinGen *g, LLVMValueRef pointer) {
   LLVMBuildCall2(g->builder, function_type, function, args, 4, "");
 }
 
+/* Warm the probe predicate columns for a probe row that is about to be read. */
+static void emit_predicate_prefetch(JoinGen *g, LLVMValueRef row) {
+  size_t index;
+  for (index = 0; index < g->layout->probe_predicate_count; ++index) {
+    LLVMValueRef base = pointer_slot(
+        g, offsetof(aigen_join_io, probe_predicate_columns), index);
+    size_t element_size =
+        g->layout->probe_predicates[index]->type == AIGEN_TYPE_F64 ? 8 : 4;
+    LLVMValueRef offset =
+        LLVMBuildMul(g->builder, row, c_i64(g, (int64_t)element_size), "");
+    LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+        g->builder, t_i8(g), base, &offset, 1, "");
+    emit_prefetch(g, pointer);
+  }
+}
+
 /* Slot for a key, shared by the chain and the prefetch. */
 static LLVMValueRef emit_slot_for(JoinGen *g, LLVMValueRef key) {
   const uint64_t capacity = (uint64_t)g->plan->table_capacity;
@@ -2137,6 +2153,12 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
           if (probe_binary != NULL) {
             LLVMPositionBuilderAtEnd(b, probe_binary);
             probe_binary_value = probe_block_p;
+            if (g->plan->match_prefetch) {
+              LLVMValueRef last_row = LLVMBuildAdd(
+                  b, probe_block_p, c_i64(g, block - 1), "");
+              emit_predicate_prefetch(g, probe_block_p);
+              emit_predicate_prefetch(g, last_row);
+            }
             {
               int64_t step;
               for (step = block / 2; step >= 1; step /= 2) {
