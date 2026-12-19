@@ -222,9 +222,17 @@ static void preload_io_pointers(JoinGen *g, const aigen_join_plan *plan) {
   for (index = 0; index < g->layout->build_predicate_count; ++index)
     preload_pointer_slot(g, offsetof(aigen_join_io, build_predicate_columns),
                          index);
+  for (index = 0; index < g->layout->build_predicate_count; ++index)
+    if (g->layout->build_predicate_rhs[index] != NULL)
+      preload_pointer_slot(
+          g, offsetof(aigen_join_io, build_predicate_rhs_columns), index);
   for (index = 0; index < g->layout->probe_predicate_count; ++index)
     preload_pointer_slot(g, offsetof(aigen_join_io, probe_predicate_columns),
                          index);
+  for (index = 0; index < g->layout->probe_predicate_count; ++index)
+    if (g->layout->probe_predicate_rhs[index] != NULL)
+      preload_pointer_slot(
+          g, offsetof(aigen_join_io, probe_predicate_rhs_columns), index);
   for (index = 0; index < g->layout->carried_count; ++index)
     preload_pointer_slot(g, offsetof(aigen_join_io, carried_columns), index);
   for (index = 0; index < g->layout->probe_column_count; ++index)
@@ -270,15 +278,26 @@ static void increment_count(JoinGen *g, LLVMValueRef slot) {
 static LLVMValueRef emit_predicates(JoinGen *g, LLVMValueRef row,
                                     const aigen_predicate *predicates,
                                     const aigen_column *const *columns,
+                                    const aigen_column *const *rhs_columns,
                                     size_t count, size_t base_offset) {
   LLVMValueRef result = NULL;
   size_t index;
+  const size_t rhs_base_offset =
+      base_offset == offsetof(aigen_join_io, build_predicate_columns)
+          ? offsetof(aigen_join_io, build_predicate_rhs_columns)
+          : offsetof(aigen_join_io, probe_predicate_rhs_columns);
   for (index = 0; index < count; ++index) {
     LLVMValueRef base = pointer_slot(g, base_offset, index);
+    const aigen_column *rhs =
+        rhs_columns != NULL ? rhs_columns[index] : NULL;
     LLVMValueRef term;
     if (columns[index]->type == AIGEN_TYPE_F64) {
       LLVMValueRef value = column_value(g, base, row, t_f64(g), 8);
-      LLVMValueRef bound = c_f64(g, predicates[index].value_f64);
+      LLVMValueRef bound =
+          rhs != NULL
+              ? column_value(g, pointer_slot(g, rhs_base_offset, index), row,
+                             t_f64(g), 8)
+              : c_f64(g, predicates[index].value_f64);
       switch (predicates[index].op) {
       case AIGEN_CMP_LE:
         term = LLVMBuildFCmp(g->builder, LLVMRealOLE, value, bound, "");
@@ -301,7 +320,17 @@ static LLVMValueRef emit_predicates(JoinGen *g, LLVMValueRef row,
       LLVMValueRef raw = is_i32 ? column_value(g, base, row, t_i32(g), 4)
                                 : column_value(g, base, row, t_i8(g), 1);
       LLVMValueRef value = LLVMBuildSExt(g->builder, raw, t_i64(g), "");
-      LLVMValueRef bound = c_i64(g, predicates[index].value_int);
+      LLVMValueRef bound;
+      if (rhs != NULL) {
+        LLVMValueRef rhs_raw =
+            is_i32 ? column_value(g, pointer_slot(g, rhs_base_offset, index),
+                                  row, t_i32(g), 4)
+                   : column_value(g, pointer_slot(g, rhs_base_offset, index),
+                                  row, t_i8(g), 1);
+        bound = LLVMBuildSExt(g->builder, rhs_raw, t_i64(g), "");
+      } else {
+        bound = c_i64(g, predicates[index].value_int);
+      }
       switch (predicates[index].op) {
       case AIGEN_CMP_LE:
         term = LLVMBuildICmp(g->builder, LLVMIntSLE, value, bound, "");
@@ -820,8 +849,9 @@ static LLVMValueRef emit_build_block_mask(JoinGen *g, LLVMValueRef base,
           LLVMBuildICmp(g->builder, LLVMIntULT, raw, limit, "");
       LLVMValueRef safe =
           LLVMBuildSelect(g->builder, in_range, raw, zero, "");
-      LLVMValueRef keep =
-          emit_predicates(g, safe, predicates, columns, count, base_offset);
+      LLVMValueRef keep = emit_predicates(
+          g, safe, predicates, columns, g->layout->build_predicate_rhs, count,
+          base_offset);
       bit = keep == NULL
                 ? in_range
                 : LLVMBuildAnd(g->builder, in_range, keep, "");
@@ -829,7 +859,8 @@ static LLVMValueRef emit_build_block_mask(JoinGen *g, LLVMValueRef base,
         bit = LLVMBuildAnd(g->builder, bit,
                            emit_semi_row(g, safe, zero), "");
     } else {
-      bit = emit_predicates(g, raw, predicates, columns, count, base_offset);
+      bit = emit_predicates(g, raw, predicates, columns,
+                            g->layout->build_predicate_rhs, count, base_offset);
       if (bit == NULL)
         bit = one;
       if (g->plan->semi_filter)
@@ -983,8 +1014,9 @@ static LLVMValueRef emit_match_block_mask(JoinGen *g, LLVMValueRef base,
           LLVMBuildICmp(g->builder, LLVMIntULT, raw, limit, "");
       LLVMValueRef row =
           LLVMBuildSelect(g->builder, in_range, raw, zero, "");
-      LLVMValueRef pred_bit = emit_predicates(g, row, predicates, columns,
-                                              count, base_offset);
+      LLVMValueRef pred_bit = emit_predicates(
+          g, row, predicates, columns, g->layout->probe_predicate_rhs, count,
+          base_offset);
       if (pred_bit == NULL)
         return NULL;
       pred_mask = LLVMBuildOr(
@@ -1297,7 +1329,7 @@ static int emit_buffered_build(JoinGen *g, LLVMValueRef rows,
   LLVMPositionBuilderAtEnd(b, pred);
   LLVMValueRef keep = emit_predicates(
       g, row, g->plan->build.predicates, g->layout->build_predicates,
-      g->layout->build_predicate_count,
+      g->layout->build_predicate_rhs, g->layout->build_predicate_count,
       offsetof(aigen_join_io, build_predicate_columns));
   if (keep != NULL)
     LLVMBuildCondBr(b, keep, owner, next);
@@ -1813,7 +1845,7 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
               LLVMBuildSelect(b, in_range, raw, zero, "");
           LLVMValueRef keep = emit_predicates(
               g, safe, g->plan->build.predicates,
-              g->layout->build_predicates,
+              g->layout->build_predicates, g->layout->build_predicate_rhs,
               g->layout->build_predicate_count,
               offsetof(aigen_join_io, build_predicate_columns));
           LLVMValueRef bit = keep == NULL
@@ -1849,7 +1881,7 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
           if (g->layout->build_predicate_count > 0)
             keep = emit_predicates(
                 g, safe, g->plan->build.predicates,
-                g->layout->build_predicates,
+                g->layout->build_predicates, g->layout->build_predicate_rhs,
                 g->layout->build_predicate_count,
                 offsetof(aigen_join_io, build_predicate_columns));
           bit = keep == NULL ? in_range
@@ -1969,7 +2001,7 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
     } else {
       LLVMValueRef keep = emit_predicates(
           g, bi, g->plan->build.predicates, g->layout->build_predicates,
-          g->layout->build_predicate_count,
+          g->layout->build_predicate_rhs, g->layout->build_predicate_count,
           offsetof(aigen_join_io, build_predicate_columns));
       if (g->plan->semi_filter) {
         LLVMValueRef semi_keep = emit_semi_row(g, bi, zero);
@@ -2396,6 +2428,7 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
           {
             LLVMValueRef keep = emit_predicates(
                 g, m, g->plan->probe.predicates, g->layout->probe_predicates,
+                g->layout->probe_predicate_rhs,
                 g->layout->probe_predicate_count,
                 offsetof(aigen_join_io, probe_predicate_columns));
             if (keep == NULL)
@@ -2700,7 +2733,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
     {
       LLVMValueRef keep = emit_predicates(
           &g, build_index, plan->build.predicates, layout->build_predicates,
-          layout->build_predicate_count,
+          layout->build_predicate_rhs, layout->build_predicate_count,
           offsetof(aigen_join_io, build_predicate_columns));
       if (keep == NULL)
         LLVMBuildBr(g.builder, build_next);
@@ -2941,7 +2974,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
           LLVMBuildSelect(g.builder, in_range, row, block_base, "");
       LLVMValueRef keep = emit_predicates(
           &g, safe, plan->probe.predicates, layout->probe_predicates,
-          layout->probe_predicate_count,
+          layout->probe_predicate_rhs, layout->probe_predicate_count,
           offsetof(aigen_join_io, probe_predicate_columns));
       LLVMValueRef selected =
           keep == NULL ? in_range
@@ -3192,7 +3225,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
       {
         LLVMValueRef keep = emit_predicates(
             &g, row, plan->probe.predicates, layout->probe_predicates,
-            layout->probe_predicate_count,
+            layout->probe_predicate_rhs, layout->probe_predicate_count,
             offsetof(aigen_join_io, probe_predicate_columns));
         if (keep == NULL)
           return NULL;
@@ -3326,7 +3359,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
   {
     LLVMValueRef keep = emit_predicates(
         &g, probe_index, plan->probe.predicates, layout->probe_predicates,
-        layout->probe_predicate_count,
+        layout->probe_predicate_rhs, layout->probe_predicate_count,
         offsetof(aigen_join_io, probe_predicate_columns));
     if (keep == NULL)
       LLVMBuildBr(g.builder, probe_next);

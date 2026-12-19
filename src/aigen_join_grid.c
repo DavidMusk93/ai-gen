@@ -616,12 +616,20 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
           io->counts = candidate->counts + offset;
         io->carried = candidate->carried + offset * AIGEN_JOIN_MAX_CARRIED;
       }
-      for (index = 0; index < layout->build_predicate_count; ++index)
+      for (index = 0; index < layout->build_predicate_count; ++index) {
         io->build_predicate_columns[index] =
             aigen_column_bytes(build, layout->build_predicates[index]);
-      for (index = 0; index < layout->probe_predicate_count; ++index)
+        if (layout->build_predicate_rhs[index] != NULL)
+          io->build_predicate_rhs_columns[index] =
+              aigen_column_bytes(build, layout->build_predicate_rhs[index]);
+      }
+      for (index = 0; index < layout->probe_predicate_count; ++index) {
         io->probe_predicate_columns[index] =
             aigen_column_bytes(probe, layout->probe_predicates[index]);
+        if (layout->probe_predicate_rhs[index] != NULL)
+          io->probe_predicate_rhs_columns[index] =
+              aigen_column_bytes(probe, layout->probe_predicate_rhs[index]);
+      }
       for (index = 0; index < layout->carried_count; ++index)
         io->carried_columns[index] =
             aigen_column_bytes(build, layout->carried[index]);

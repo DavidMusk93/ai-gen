@@ -230,7 +230,9 @@ typedef struct {
   const int32_t *build_key;
   const int32_t *probe_key;
   const void *build_predicate_columns[AIGEN_MAX_PREDICATES];
+  const void *build_predicate_rhs_columns[AIGEN_MAX_PREDICATES];
   const void *probe_predicate_columns[AIGEN_MAX_PREDICATES];
+  const void *probe_predicate_rhs_columns[AIGEN_MAX_PREDICATES];
   /* Semi-join filter inputs, read only when plan.semi_filter is set. */
   const int32_t *semi_key;
   const uint64_t *semi_bits;
@@ -292,8 +294,10 @@ typedef struct {
   const aigen_column *probe_key;
   const aigen_column *semi_key;
   const aigen_column *build_predicates[AIGEN_MAX_PREDICATES];
+  const aigen_column *build_predicate_rhs[AIGEN_MAX_PREDICATES];
   size_t build_predicate_count;
   const aigen_column *probe_predicates[AIGEN_MAX_PREDICATES];
+  const aigen_column *probe_predicate_rhs[AIGEN_MAX_PREDICATES];
   size_t probe_predicate_count;
   const aigen_column *carried[AIGEN_JOIN_MAX_CARRIED];
   size_t carried_count;

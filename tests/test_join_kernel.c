@@ -101,6 +101,7 @@ static int32_t order_date[ORDERS];
 static int32_t priority[ORDERS];
 static int32_t line_key[ITEMS];
 static int32_t ship_date[ITEMS];
+static int32_t receipt_date[ITEMS];
 static double price[ITEMS];
 static double discount[ITEMS];
 
@@ -112,13 +113,16 @@ static int build_tables(const char *build_path, const char *probe_path) {
   const void *build_data[4] = {order_key, customer_key, order_date, priority};
   const uint64_t build_bytes[4] = {sizeof order_key, sizeof customer_key,
                                    sizeof order_date, sizeof priority};
-  const char *probe_names[4] = {"l_orderkey", "l_shipdate", "l_extendedprice",
-                                "l_discount"};
-  const aigen_column_type probe_types[4] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
-                                            AIGEN_TYPE_F64, AIGEN_TYPE_F64};
-  const void *probe_data[4] = {line_key, ship_date, price, discount};
-  const uint64_t probe_bytes[4] = {sizeof line_key, sizeof ship_date,
-                                   sizeof price, sizeof discount};
+  const char *probe_names[5] = {"l_orderkey", "l_shipdate", "l_extendedprice",
+                                "l_discount", "l_receiptdate"};
+  const aigen_column_type probe_types[5] = {
+      AIGEN_TYPE_I32, AIGEN_TYPE_I32, AIGEN_TYPE_F64, AIGEN_TYPE_F64,
+      AIGEN_TYPE_I32};
+  const void *probe_data[5] = {line_key, ship_date, price, discount,
+                               receipt_date};
+  const uint64_t probe_bytes[5] = {sizeof line_key, sizeof ship_date,
+                                   sizeof price, sizeof discount,
+                                   sizeof receipt_date};
   int index;
   for (index = 0; index < ORDERS; ++index) {
     order_key[index] = index + 1;
@@ -144,13 +148,14 @@ static int build_tables(const char *build_path, const char *probe_path) {
     const int order = index < ORDERS * 4 ? index / 4 : ORDERS - 1;
     line_key[index] = order + 1;
     ship_date[index] = 500 + (index % 7);
+    receipt_date[index] = ship_date[index] + 1;
     price[index] = 10.0 + (double)(index % 5);
     discount[index] = 0.01 * (double)(index % 11);
   }
   return write_table(build_path, build_names, build_types, build_data,
                      build_bytes, ORDERS, 4) &&
          write_table(probe_path, probe_names, probe_types, probe_data,
-                     probe_bytes, ITEMS, 4);
+                     probe_bytes, ITEMS, 5);
 }
 
 static aigen_join_plan plan_for(uint32_t capacity, uint32_t partitions) {
@@ -209,6 +214,7 @@ static int g_probe_skip_block_gate = 0;
 static int g_probe_skip_binary_gate = 0;
 static int g_match_prefetch_gate = 0;
 static int g_semi_filter_vec_gate = 0;
+static int g_rhs_predicate_gate = 0;
 static int g_dense_no_clear_gate = 0;
 static int g_granule_gate = 0;
 static int g_semi_filter_gate = 0;
@@ -262,6 +268,8 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   plan.match_prefetch = g_match_prefetch_gate ? 1 : 0;
   plan.semi_filter_vec = g_semi_filter_vec_gate ? 1 : 0;
   plan.granule_filter = g_granule_gate;
+  if (g_rhs_predicate_gate)
+    plan.probe.predicates[0].right_column = "l_receiptdate";
   aigen_join_semi semi;
   memset(&semi, 0, sizeof semi);
   if (g_semi_filter_gate) {
@@ -412,12 +420,20 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
     io[partition].sums = sums + (size_t)partition * per * AIGEN_JOIN_MAX_AGGS;
     io[partition].counts = counts + (size_t)partition * per;
     io[partition].carried = carried + (size_t)partition * per * AIGEN_JOIN_MAX_CARRIED;
-    for (index = 0; index < layout.build_predicate_count; ++index)
+    for (index = 0; index < layout.build_predicate_count; ++index) {
       io[partition].build_predicate_columns[index] =
           aigen_column_bytes(&build, layout.build_predicates[index]);
-    for (index = 0; index < layout.probe_predicate_count; ++index)
+      if (layout.build_predicate_rhs[index] != NULL)
+        io[partition].build_predicate_rhs_columns[index] =
+            aigen_column_bytes(&build, layout.build_predicate_rhs[index]);
+    }
+    for (index = 0; index < layout.probe_predicate_count; ++index) {
       io[partition].probe_predicate_columns[index] =
           aigen_column_bytes(&probe, layout.probe_predicates[index]);
+      if (layout.probe_predicate_rhs[index] != NULL)
+        io[partition].probe_predicate_rhs_columns[index] =
+            aigen_column_bytes(&probe, layout.probe_predicate_rhs[index]);
+    }
     for (index = 0; index < layout.carried_count; ++index)
       io[partition].carried_columns[index] =
           aigen_column_bytes(&build, layout.carried[index]);
@@ -637,12 +653,20 @@ static int run_private(uint32_t capacity, uint32_t workers, int *exact,
     io.sums = sums + (size_t)worker * capacity * AIGEN_JOIN_MAX_AGGS;
     io.counts = counts + (size_t)worker * capacity;
     io.carried = carried + (size_t)worker * capacity * AIGEN_JOIN_MAX_CARRIED;
-    for (index = 0; index < layout.build_predicate_count; ++index)
+    for (index = 0; index < layout.build_predicate_count; ++index) {
       io.build_predicate_columns[index] =
           aigen_column_bytes(&build, layout.build_predicates[index]);
-    for (index = 0; index < layout.probe_predicate_count; ++index)
+      if (layout.build_predicate_rhs[index] != NULL)
+        io.build_predicate_rhs_columns[index] =
+            aigen_column_bytes(&build, layout.build_predicate_rhs[index]);
+    }
+    for (index = 0; index < layout.probe_predicate_count; ++index) {
       io.probe_predicate_columns[index] =
           aigen_column_bytes(&probe, layout.probe_predicates[index]);
+      if (layout.probe_predicate_rhs[index] != NULL)
+        io.probe_predicate_rhs_columns[index] =
+            aigen_column_bytes(&probe, layout.probe_predicate_rhs[index]);
+    }
     for (index = 0; index < layout.carried_count; ++index)
       io.carried_columns[index] =
           aigen_column_bytes(&build, layout.carried[index]);
@@ -919,12 +943,20 @@ static int run_slots(uint32_t capacity, uint32_t workers, int compact,
         io.counts = counts;
         io.counts32 = counts32;
         io.carried = carried;
-        for (index = 0; index < layout.build_predicate_count; ++index)
+        for (index = 0; index < layout.build_predicate_count; ++index) {
           io.build_predicate_columns[index] =
               aigen_column_bytes(&build, layout.build_predicates[index]);
-        for (index = 0; index < layout.probe_predicate_count; ++index)
+          if (layout.build_predicate_rhs[index] != NULL)
+            io.build_predicate_rhs_columns[index] =
+                aigen_column_bytes(&build, layout.build_predicate_rhs[index]);
+        }
+        for (index = 0; index < layout.probe_predicate_count; ++index) {
           io.probe_predicate_columns[index] =
               aigen_column_bytes(&probe, layout.probe_predicates[index]);
+          if (layout.probe_predicate_rhs[index] != NULL)
+            io.probe_predicate_rhs_columns[index] =
+                aigen_column_bytes(&probe, layout.probe_predicate_rhs[index]);
+        }
         for (index = 0; index < layout.carried_count; ++index)
           io.carried_columns[index] =
               aigen_column_bytes(&build, layout.carried[index]);
@@ -1230,12 +1262,20 @@ static int run_batch_low_hash_diagnostic(uint32_t capacity, int batch,
   io.sums = sums;
   io.counts = counts;
   io.carried = carried;
-  for (index = 0; index < layout.build_predicate_count; ++index)
+  for (index = 0; index < layout.build_predicate_count; ++index) {
     io.build_predicate_columns[index] =
         aigen_column_bytes(&build, layout.build_predicates[index]);
-  for (index = 0; index < layout.probe_predicate_count; ++index)
+    if (layout.build_predicate_rhs[index] != NULL)
+      io.build_predicate_rhs_columns[index] =
+          aigen_column_bytes(&build, layout.build_predicate_rhs[index]);
+  }
+  for (index = 0; index < layout.probe_predicate_count; ++index) {
     io.probe_predicate_columns[index] =
         aigen_column_bytes(&probe, layout.probe_predicates[index]);
+    if (layout.probe_predicate_rhs[index] != NULL)
+      io.probe_predicate_rhs_columns[index] =
+          aigen_column_bytes(&probe, layout.probe_predicate_rhs[index]);
+  }
   for (index = 0; index < layout.carried_count; ++index)
     io.carried_columns[index] = aigen_column_bytes(&build, layout.carried[index]);
   for (index = 0; index < layout.probe_column_count; ++index)
@@ -1824,17 +1864,34 @@ int main(void) {
     g_block_pass_buffer_gate = 0;
     g_build_mask_vec_gate = 0;
     g_fused_skip_match_gate = 0;
+    g_sorted_merge_gate = 1;
+    g_rhs_predicate_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    if (!exact) {
+      printf("FAIL sorted_merge_rhs_predicate: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_rhs_predicate: %d groups exact\n", groups);
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_rhs_predicate_gate = 0;
     g_sorted_merge_gate = 0;
     remove("build/test_join_kernel_build.aigen");
     remove("build/test_join_kernel_probe.aigen");
     if (!exact) {
-      printf("FAIL sorted_merge_parallel4_dense_no_clear: %d groups, kernel differs from reference\n",
+      printf("FAIL sorted_merge_parallel4_rhs_predicate: %d groups, kernel differs from reference\n",
              groups);
       return 1;
     }
-    printf("case sorted_merge_parallel4_dense_no_clear: %d groups exact\n",
+    printf("case sorted_merge_parallel4_rhs_predicate: %d groups exact\n",
            groups);
-    printf("{\"status\":\"passed\",\"cases\":35}\n");
+    printf("{\"status\":\"passed\",\"cases\":37}\n");
     return 0;
   }
   if (getenv("AIGEN_GATE_GRANULE") != NULL) {
