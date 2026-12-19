@@ -178,13 +178,6 @@ static void run_phase(GridCandidate *candidate, uint32_t partitions, int phase) 
 
 static uint64_t now_ns(void);
 
-/* Time one call. Used where the reset itself must be excluded from the number. */
-static uint64_t elapsed(void (*call)(GridCandidate *), GridCandidate *candidate) {
-  const uint64_t started = now_ns();
-  call(candidate);
-  return now_ns() - started;
-}
-
 static void run_pipeline(GridCandidate *candidate) {
   const uint32_t partitions = candidate->spec.partitions > 0
                                   ? candidate->spec.partitions
@@ -337,7 +330,8 @@ static int64_t first_row_above(const aigen_dataset *probe,
 static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
                    const aigen_join_layout *layout, const aigen_dataset *build,
                    const aigen_dataset *probe,
-                   const aigen_join_group *reference, uint32_t capacity,
+                   const aigen_join_group *reference,
+                   const aigen_join_semi *semi, uint32_t capacity,
                    int adaptive_filter, char *err, size_t errlen) {
   aigen_join_plan plan = *base_plan;
   aigen_join_layout active_layout = *layout;
@@ -405,6 +399,12 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     plan.fused_skip_match = candidate->spec.fused_skip_match;
     plan.build_mask_vec = candidate->spec.build_mask_vec;
     plan.block_pass_buffer = candidate->spec.block_pass_buffer;
+    if (plan.semi_filter &&
+        (!plan.sorted_merge || semi == NULL || semi->bits == NULL)) {
+      snprintf(candidate->rejection, sizeof candidate->rejection,
+               "semi filter requires sorted merge and a prepared membership set");
+      return 0;
+    }
     if (plan.sorted_merge) {
       if (aigen_join_validate(&plan, build, probe, &active_layout, err, errlen) !=
           AIGEN_OK) {
@@ -617,6 +617,12 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
       for (index = 0; index < layout->probe_column_count; ++index)
         io->probe_columns[index] =
             aigen_column_bytes(probe, layout->probe_columns[index]);
+      if (plan.semi_filter) {
+        io->semi_key = aigen_column_bytes(build, active_layout.semi_key);
+        io->semi_bits = semi->bits;
+        io->semi_key_min = semi->key_min;
+        io->semi_key_count = semi->key_count;
+      }
     }
   }
 
@@ -779,11 +785,22 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
   return candidate->exact;
 }
 
-int aigen_join_grid(const aigen_join_plan *base_plan,
-                    const aigen_join_layout *layout,
-                    const aigen_dataset *build, const aigen_dataset *probe,
-                    uint32_t capacity, uint32_t rounds,
-                    const char *receipt_path) {
+static int fill_semi_phase(const aigen_join_semi_phase *phase, char *err,
+                           size_t errlen) {
+  if (phase == NULL)
+    return AIGEN_OK;
+  return aigen_join_semi_fill(phase->inner, phase->key_column,
+                              phase->predicates, phase->predicate_count,
+                              phase->semi, err, errlen);
+}
+
+int aigen_join_grid_semi(const aigen_join_plan *base_plan,
+                         const aigen_join_layout *layout,
+                         const aigen_dataset *build,
+                         const aigen_dataset *probe,
+                         const aigen_join_semi_phase *semi_phase,
+                         uint32_t capacity, uint32_t rounds,
+                         const char *receipt_path) {
   static const GridSpec kSpecs[GRID_CANDIDATES] = {
       {"baseline", 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
       {"parallel2", 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -865,7 +882,22 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                                           ? base_plan->probe.predicates[0].value_int
                                           : -1;
   const char *margin_text = getenv("JOIN_GRID_MARGIN");
+  aigen_join_semi *semi = semi_phase != NULL ? semi_phase->semi : NULL;
 
+  if (base_plan->semi_filter &&
+      (semi == NULL || semi->bits == NULL || semi_phase == NULL ||
+       semi_phase->inner == NULL || semi_phase->key_column == NULL ||
+       (semi_phase->predicate_count > 0 && semi_phase->predicates == NULL))) {
+    fprintf(stderr, "semi filter grid requires a prepared semi phase\n");
+    return 1;
+  }
+  if (semi_phase != NULL &&
+      (semi == NULL || semi->bits == NULL || semi_phase->inner == NULL ||
+       semi_phase->key_column == NULL ||
+       (semi_phase->predicate_count > 0 && semi_phase->predicates == NULL))) {
+    fprintf(stderr, "semi phase needs inner dataset, key and predicates\n");
+    return 1;
+  }
   if (margin_text != NULL) {
     char *end = NULL;
     margin = strtod(margin_text, &end);
@@ -886,6 +918,12 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   reference = calloc(capacity, sizeof *reference);
   if (reference == NULL)
     return 1;
+  if (semi_phase != NULL &&
+      fill_semi_phase(semi_phase, err, sizeof err) != AIGEN_OK) {
+    fprintf(stderr, "semi join: %s\n", err);
+    free(reference);
+    return 1;
+  }
   /* The reference runs with partitioning off and the filter off: it is the
    * oracle, not a candidate. */
   {
@@ -893,8 +931,10 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     oracle_plan.runtime_filter = 0;
     oracle_plan.prefetch_distance = 0;
     oracle_plan.partition_count = 1;
-    if (aigen_join_reference(&oracle_plan, build, probe, reference, &stats, err,
-                             sizeof err) != AIGEN_OK) {
+    if (aigen_join_reference_semi(&oracle_plan, build, probe,
+                                  base_plan->semi_filter ? semi : NULL,
+                                  reference, &stats, err, sizeof err) !=
+        AIGEN_OK) {
       fprintf(stderr, "reference: %s\n", err);
       free(reference);
       return 1;
@@ -918,10 +958,10 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     const char *only = getenv("JOIN_GRID_ONLY");
     candidates[index].spec = kSpecs[index];
     if (only != NULL) {
-      char needle[64];
+      char needle[256];
       snprintf(needle, sizeof needle, ",%s,", kSpecs[index].name);
       {
-        char haystack[256];
+        char haystack[2048];
         snprintf(haystack, sizeof haystack, ",%s,", only);
         if (strstr(haystack, needle) == NULL) {
           candidates[index].spec.partitions = 0; /* skipped below */
@@ -931,7 +971,8 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     if (candidates[index].spec.partitions == 0)
       continue;
     if (!prepare(&candidates[index], base_plan, layout, build, probe, reference,
-                 capacity, adaptive_filter, err, sizeof err)) {
+                 base_plan->semi_filter ? semi : NULL, capacity, adaptive_filter,
+                 err, sizeof err)) {
       /* A candidate that fails is reported, not removed: its rejection is part
        * of the round's evidence. */
       if (candidates[index].rejection[0] == '\0')
@@ -950,7 +991,7 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
     for (step = 0; step < GRID_CANDIDATES; ++step) {
       GridCandidate *candidate =
           &candidates[forward ? step : GRID_CANDIDATES - 1 - step];
-      uint64_t started;
+      uint64_t started = 0;
       /* A diagnostic is timed even though its answer is wrong by construction;
        * it is never ranked (eligible is false above). */
       if (candidate->kernel == NULL)
@@ -958,13 +999,24 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
       if (!candidate->exact && !candidate->spec.split_scan &&
           !candidate->spec.depth_one && !candidate->spec.build_seq)
         continue;
+      if (semi_phase != NULL) {
+        started = now_ns();
+        if (fill_semi_phase(semi_phase, err, sizeof err) != AIGEN_OK) {
+          fprintf(stderr, "semi join: %s\n", err);
+          return 1;
+        }
+      }
       if (candidate->spec.fused_clear) {
         /* The timed call includes a single count/clear after both barriers.
          * prepare replayed this same protocol with a pre-clear digest audit. */
-        candidate->samples[candidate->sample_count++] = elapsed(run_candidate, candidate);
+        if (semi_phase == NULL)
+          started = now_ns();
+        run_candidate(candidate);
+        candidate->samples[candidate->sample_count++] = now_ns() - started;
         continue;
       }
-      started = now_ns();
+      if (semi_phase == NULL)
+        started = now_ns();
       if (candidate->spec.epoch_reset) {
         /* The point of the arm: clearing the table costs one increment instead of
          * capacity*stride bytes inside the timed region. */
@@ -1048,8 +1100,11 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
           "\"pairing\":\"one visit per candidate per round, forward on even "
           "rounds and reversed on odd rounds\","
           "\"build_cutoff_days\":%lld,\"probe_cutoff_days\":%lld,"
+          "\"semi_filter\":%s,\"semi_key_count\":%llu,"
           "\"bloom_bits\":%u},\n",
           rounds, margin, build_cutoff_days, probe_cutoff_days,
+          base_plan->semi_filter ? "true" : "false",
+          (unsigned long long)(semi != NULL ? semi->key_count : 0),
           base_plan->bloom_bits);
   fprintf(receipt, " \"candidates\":[\n");
   {
@@ -1070,8 +1125,8 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
             "\"partitions\":%u,\"groups\":%llu,"
             "\"compact_sums\":%d,\"compact_counts\":%d,"
             "\"blocked_bloom\":%d,\"hoist_pointers\":%d,\"block_predicate\":%d,"
-            "\"sorted_merge\":%d,\"two_level\":%d,\"bitmap_filter\":%d,"
-            "\"granule_filter\":%d,"
+            "\"sorted_merge\":%d,\"semi_filter\":%d,\"two_level\":%d,"
+            "\"bitmap_filter\":%d,\"granule_filter\":%d,"
             "\"median_ns\":%llu,\"best_ns\":%llu,\"relative_mad\":%.4f,"
             "\"digest\":\"%016llx\",\"object_bytes\":%llu,"
             "\"compile_cpu_ns\":%llu,\"rejection\":\"%s\","
@@ -1090,6 +1145,7 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
             candidate->spec.hoist_pointers ? 1 : 0,
             candidate->spec.block_predicate ? 1 : 0,
             candidate->spec.sorted_merge ? 1 : 0,
+            base_plan->semi_filter ? 1 : 0,
             candidate->spec.two_level ? 1 : 0,
             candidate->spec.bitmap_filter ? 1 : 0,
             candidate->spec.granule_filter ? 1 : 0,
@@ -1136,4 +1192,13 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
   }
   free(reference);
   return protocol_failed ? 1 : 0;
+}
+
+int aigen_join_grid(const aigen_join_plan *base_plan,
+                    const aigen_join_layout *layout,
+                    const aigen_dataset *build, const aigen_dataset *probe,
+                    uint32_t capacity, uint32_t rounds,
+                    const char *receipt_path) {
+  return aigen_join_grid_semi(base_plan, layout, build, probe, NULL, capacity,
+                              rounds, receipt_path);
 }

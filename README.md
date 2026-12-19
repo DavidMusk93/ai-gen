@@ -39,41 +39,41 @@ flow uses native target specialization, and the join kernel's admitted
 sorted-merge path compiles for the host target with a generic fallback. Q3
 aligns ai-gen workers with DuckDB threads
 (1 or 4). The suite compares three distinct TPC-H query shapes at SF1 and SF2:
-Q1 (multi-aggregate group-by), Q3 (two-table join at single-thread and
-four-thread, plus full three-table customer `mktsegment` semi-join at
-single-thread, per-order aggregation and top-10 answer check) and Q6 (selective
-filter with exact sum/count). Data are AIGFLOW1 compact SoA files exported from
-TPC-H SF1 (6,001,215 lineitem rows) and SF2 (11,997,996 rows); Q3 also uses the
-encoded orders side, and full Q3 adds the encoded customer table and orders
-`o_custkey`. Both engines exclude loading, parsing, compilation, oracle and
-warmup from query timing; DuckDB SQL dispatch/fetch and ai-gen batch
-orchestration are included.
+Q1 (multi-aggregate group-by), Q3 (complete three-table join with the customer
+`mktsegment` semi-join at single-thread and four-thread, per-order aggregation
+and top-10 answer check) and Q6 (selective filter with exact sum/count). Data
+are AIGFLOW1 compact SoA files exported from TPC-H SF1 (6,001,215 lineitem
+rows) and SF2 (11,997,996 rows); Q3 also uses the encoded orders side with
+`o_custkey` and the encoded customer table. Both engines exclude loading,
+parsing, compilation, oracle and warmup from query timing; DuckDB SQL
+dispatch/fetch and ai-gen batch orchestration are included.
 
-| Query   | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                              |
-| ------- | ----- | ------: | ------------: | -----------: | --------------: | ------: | --------------------------------------------------------------------- |
-| Q1      | SF1   | 1       | 5.839 ms      | 247.046 ms   | 0.023636        | 42.3x   | `docs/receipts/tpch-suite-fullq3-2026-12-19/compare-q1-sf1.json`      |
-| Q1      | SF2   | 1       | 11.604 ms     | 488.820 ms   | 0.023739        | 42.1x   | `docs/receipts/tpch-suite-fullq3-2026-12-19/compare-q1-sf2.json`      |
-| Q3      | SF1   | 1       | 13.614 ms     | 71.017 ms    | 0.191702        | 5.22x   | `docs/receipts/tpch-suite-fullq3-2026-12-19/compare-q3-sf1.json`      |
-| Q3      | SF2   | 1       | 27.194 ms     | 154.059 ms   | 0.176517        | 5.67x   | `docs/receipts/tpch-suite-fullq3-2026-12-19/compare-q3-sf2.json`      |
-| Q3      | SF1   | 4       | 3.542 ms      | 32.246 ms    | 0.109855        | 9.10x   | `docs/receipts/tpch-suite-fullq3-2026-12-19/compare-q3-sf1-t4.json`   |
-| Q3      | SF2   | 4       | 7.020 ms      | 57.706 ms    | 0.121644        | 8.22x   | `docs/receipts/tpch-suite-fullq3-2026-12-19/compare-q3-sf2-t4.json`   |
-| Q3 full | SF1   | 1       | 12.451 ms     | 48.835 ms    | 0.254958        | 3.92x   | `docs/receipts/tpch-suite-fullq3-2026-12-19/compare-q3-full-sf1.json` |
-| Q3 full | SF2   | 1       | 25.261 ms     | 96.506 ms    | 0.261755        | 3.82x   | `docs/receipts/tpch-suite-fullq3-2026-12-19/compare-q3-full-sf2.json` |
-| Q6      | SF1   | 1       | 2.707 ms      | 23.780 ms    | 0.113852        | 8.78x   | `docs/receipts/tpch-suite-fullq3-2026-12-19/compare-q6-sf1.json`      |
-| Q6      | SF2   | 1       | 5.592 ms      | 46.125 ms    | 0.121235        | 8.25x   | `docs/receipts/tpch-suite-fullq3-2026-12-19/compare-q6-sf2.json`      |
+| Query   | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                                          |
+| ------- | ----- | ------: | ------------: | -----------: | --------------: | ------: | --------------------------------------------------------------------------------- |
+| Q1      | SF1   | 1       | 5.856 ms      | 251.237 ms   | 0.023309        | 42.9x   | `docs/receipts/tpch-suite-fullq3-complete-2026-12-19/compare-q1-sf1.json`         |
+| Q1      | SF2   | 1       | 11.615 ms     | 490.834 ms   | 0.023663        | 42.3x   | `docs/receipts/tpch-suite-fullq3-complete-2026-12-19/compare-q1-sf2.json`         |
+| Q3 full | SF1   | 1       | 12.497 ms     | 49.854 ms    | 0.250679        | 3.99x   | `docs/receipts/tpch-suite-fullq3-complete-2026-12-19/compare-q3-full-sf1.json`    |
+| Q3 full | SF2   | 1       | 25.558 ms     | 98.234 ms    | 0.260172        | 3.84x   | `docs/receipts/tpch-suite-fullq3-complete-2026-12-19/compare-q3-full-sf2.json`    |
+| Q3 full | SF1   | 4       | 3.809 ms      | 21.609 ms    | 0.176260        | 5.67x   | `docs/receipts/tpch-suite-fullq3-complete-2026-12-19/compare-q3-full-sf1-t4.json` |
+| Q3 full | SF2   | 4       | 7.524 ms      | 38.385 ms    | 0.196021        | 5.10x   | `docs/receipts/tpch-suite-fullq3-complete-2026-12-19/compare-q3-full-sf2-t4.json` |
+| Q6      | SF1   | 1       | 2.934 ms      | 24.063 ms    | 0.121913        | 8.20x   | `docs/receipts/tpch-suite-fullq3-complete-2026-12-19/compare-q6-sf1.json`         |
+| Q6      | SF2   | 1       | 5.927 ms      | 46.829 ms    | 0.126567        | 7.90x   | `docs/receipts/tpch-suite-fullq3-complete-2026-12-19/compare-q6-sf2.json`         |
 
-`scripts/auto_plan.py --suite docs/receipts/tpch-suite-fullq3-2026-12-19/manifest.json`
-validates all ten receipts, finds zero unresolved items and a matching source
-digest, and computes a geometric-mean ratio of 0.108860 (9.19x) with ten wins
-and worst case 0.261755 (Q3 full SF2 single-thread). The original eight-scenario
-two-table subset is 0.087708 (11.40x), unchanged within noise from 0.087523
-(11.43x). The verdict is **bounded-specialized-suite**, not general SOTA: only
-3 of 22 TPC-H queries are represented, Q3 is complete for full three-table
-single-thread but its four-thread arm still omits the customer mktsegment
-semi-join, ai-gen times the join/aggregate kernel and semi-join phase while
+`scripts/auto_plan.py --suite docs/receipts/tpch-suite-fullq3-complete-2026-12-19/manifest.json`
+validates all eight receipts, finds zero unresolved items and a matching source
+digest, and computes a geometric-mean ratio of 0.108480 (9.22x) with eight wins
+and worst case 0.260172 (Q3 full SF2 single-thread). All three represented
+queries are complete (`complete_tpch_queries = [q1, q3, q6]`) with Q3 measured
+as a full three-table join at single-thread and four-thread for both scales;
+the four-thread grid candidate times the semi-join rebuild per visit and
+experiences 3.28x/3.40x scaling over single-thread full Q3. The verdict is still
+**bounded-specialized-suite**, not general SOTA: only 3 of 22 TPC-H queries are
+represented, ai-gen times the semi-join phase plus join/aggregate kernel while
 DuckDB timing includes SQL grouping/order/limit, both arms exclude
 parsing/loading/compilation/oracle/warmup, and the result is one host with
-fixed-schema encoded SoA versus exact in-memory DECIMAL tables.
+fixed-schema encoded SoA versus exact in-memory DECIMAL tables. The earlier
+two-table Q3 optimization receipts remain archived in
+`docs/receipts/tpch-suite-fullq3-2026-12-19/`.
 Q3 single-thread admits sorted merge when validation proves the build key is
 strictly increasing, the probe key is non-decreasing and passing build rows fit
 capacity (feedback 0068); the bench tries `merge_clean` with `build_mask`,
@@ -135,14 +135,16 @@ blocked bloom when the key range fits the filter bits (feedback 0070) and a
 256-row granule filter that is rejected on broad Q3 keys (+10.2%) but wins
 -71.3% on clustered keys (feedback 0071). The multi-table join-order planner
 (feedback 0072) remains an offline cost model with Q3/Q5/Q10 estimates.
-Full three-table Q3 execution now rebuilds an exact dense customer
+Full three-table Q3 execution rebuilds an exact dense customer
 `mktsegment` semi-join membership set per round and tests `orders.o_custkey`
-inside the sorted-merge build mask (feedback 0088); full Q3 totals 12.451 ms at
-SF1 and 25.261 ms at SF2 against DuckDB 48.835/96.506 ms (0.254958/0.261755,
-3.92x/3.82x, exact), while four-thread full Q3 remains future work. The full
-limitations and gate reasons live in
-`docs/receipts/tpch-suite-fullq3-2026-12-19/plan-suite.json`, feedback
-0063-0088.
+inside the sorted-merge build mask (feedback 0088); the semi-aware grid carries
+the timed phase through parallel candidates (feedback 0089). Full Q3 totals
+12.497 ms at SF1 and 25.558 ms at SF2 single-thread against DuckDB
+49.854/98.234 ms (0.250679/0.260172, 3.99x/3.84x, exact) and 3.809/7.524 ms
+four-thread against 21.609/38.385 ms (0.176260/0.196021, 5.67x/5.10x, exact).
+The full limitations and gate reasons live in
+`docs/receipts/tpch-suite-fullq3-complete-2026-12-19/plan-suite.json`, feedback
+0063-0089.
 
 The official 21-round flow grids (`direct,masked,packed,vector`) select
 `vector` at all four flow query/scale combinations. The Q1 ratio improved from
@@ -173,7 +175,7 @@ data properties, and the harness measures candidates before selecting them:
 | join parallel merge  | four-thread Q3 splits sorted merge by build-row key windows with binary-searched probe ranges and disjoint dense table slices; t4 improves -54%/-56%                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 0073                                                                   |
 | join merge cleanup   | single-thread clean admission drops key-zero branch and dead carried zero stores (-2.28%/-1.93%); parallel clean rejected at t4 (+1.3-1.5%)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | 0074                                                                   |
 | join merge mask      | build predicates compact to a branchless 32-row mask; bounds-free lowering wins t1 -6.19%/-5.68%, t4 -1.07%/-2.07%; 8-lane match-run masks win t1 -11.20%/-10.33%, t4 -4.67%/-5.14%; 8-lane skip-run masks win t1 -3.50%/-3.66%, t4 -1.01%/-1.47%; host-native target wins t1 -11.24%/-10.14%, t4 -8.26%/-8.76%; 16-lane skip masks win t1 -5.18%/-4.30%, t4 -1.60%/-2.23%; fused skip/match key reuse wins t1 -5.62%/-4.47%, t4 -0.88%/-0.56% below margin (wide-skip kept); perf-model says local plateau not hardware limit (57.9 cycles/group, 79 instr, IPC 1.36), and native vector build mask wins t1 -2.00%/-1.76%, t4 -3.88%/-3.21% with 4/4 grids resolved; condition shortcuts, predicate-in-skip, next-block prefetch and vector pass rejected; register accumulation sub-margin (-0.55%/-0.91%); block-buffered pass aggregation with prefetch wins -6.58%/-6.10% t1, -5.21%/-5.23% t4 (LLC misses -83.2%); prefetch-pass rejected (+0.50% cycles despite -92.6% LLC misses); probe prefilter rejected (+13.8%); dense output no-clear protocol with per-partition groups_seen and garbage-prefill gate cuts Q3 t4 7.31->3.49 ms SF1 and 14.85->6.99 ms SF2, suite 11.43x; block/predicate key caches and flat/early fused variants rejected at t1/t4 margin; full three-table Q3 adds an exact dense customer mktsegment semi-join phase and membership-filtered build mask, winning 3.92x/3.82x vs DuckDB | 0075, 0076, 0077, 0078, 0079, 0080, 0081, 0082, 0083, 0084, 0085, 0088 |
-| multi-table planning | DPsub-style cost-based join order tool with Q3/Q5/Q10 models; full three-table Q3 single-thread execution now uses an exact dense customer mktsegment semi-join membership set in the sorted-merge build mask (feedback 0088); planner stays offline and four-thread full Q3 is future work                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | 0072, 0088                                                             |
+| multi-table planning | DPsub-style cost-based join order tool with Q3/Q5/Q10 models; full three-table Q3 execution uses an exact dense customer mktsegment semi-join membership set in the sorted-merge build mask (feedback 0088) and now carries the timed semi phase through the parallel grid at four threads (feedback 0089); planner stays offline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | 0072, 0088, 0089                                                       |
 | input allocator      | default `fread_huge`; `mmap_ro` wins load/startup/e2e but loses Q6 query; jparser-style buddy loses on single large input                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | 0060                                                                   |
 
 The first CPU pipeline round moved Q1 `vector` from 6.705 ms to 6.292 ms at SF1
@@ -248,8 +250,8 @@ python3 scripts/compare_flow.py --input .tmp/li_sf1.flow \
   --parquet .tmp/li_sf1.parquet --plan .tmp/flow/plan.json \
   --rounds 11 --core 16 --binary build/release/aigen_flow_bench \
   --out .tmp/flow/compare.json
-python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-fullq3-2026-12-19/manifest.json \
-  --out docs/receipts/tpch-suite-fullq3-2026-12-19/plan-suite.json
+python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-fullq3-complete-2026-12-19/manifest.json \
+  --out docs/receipts/tpch-suite-fullq3-complete-2026-12-19/plan-suite.json
 ```
 
 Dataset format is documented in [docs/flow-pipeline.md](docs/flow-pipeline.md);

@@ -362,6 +362,17 @@ aigen_status aigen_join_reference_semi(const aigen_join_plan *plan,
                                        aigen_join_stats *stats, char *err,
                                        size_t errlen);
 
+/* Timed semi-join phase inputs for the grid: each timed candidate visit
+ * rebuilds the membership bits from `inner` before running its kernel, so a
+ * full-Q3 grid candidate total includes the customer semi-join phase. */
+typedef struct {
+  const aigen_dataset *inner;
+  const char *key_column;
+  const aigen_predicate *predicates;
+  size_t predicate_count;
+  aigen_join_semi *semi;
+} aigen_join_semi_phase;
+
 /* Top-N by sums[0] descending (ties by key ascending): the form a TPC-H Q3
  * answer is compared in. Returns an FNV-1a digest of the selected rows and fills
  * `out` with "<key>:<sum0> " entries when it is large enough. */
@@ -376,6 +387,17 @@ int aigen_join_grid(const aigen_join_plan *base_plan,
                     const aigen_dataset *build, const aigen_dataset *probe,
                     uint32_t capacity, uint32_t rounds,
                     const char *receipt_path);
+
+/* Same grid with an optional timed semi-join membership phase and membership
+ * set; requires a prepared `semi_phase->semi` when `base_plan->semi_filter` is
+ * set and rejects hash-path candidates that cannot carry the filter. */
+int aigen_join_grid_semi(const aigen_join_plan *base_plan,
+                         const aigen_join_layout *layout,
+                         const aigen_dataset *build,
+                         const aigen_dataset *probe,
+                         const aigen_join_semi_phase *semi_phase,
+                         uint32_t capacity, uint32_t rounds,
+                         const char *receipt_path);
 
 #ifdef __cplusplus
 }

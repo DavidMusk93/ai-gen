@@ -139,7 +139,16 @@ SF1/SF2 totals 12.451/25.261 ms against DuckDB 48.835/96.506 ms (ratios
 geometric mean 0.108860 (9.19x), ten wins, zero unresolved, worst 0.261755,
 `matches_tree: true`, still bounded-specialized-suite with `general_sota=false`.
 The original eight two-table scenarios stay at 0.087708 (11.40x) within noise;
-four-thread full Q3 remains future work.
+four-thread full Q3 remains future work. 0089 closes that gap: a semi-aware grid
+entry point carries the timed customer membership rebuild through each parallel
+candidate visit, rejects hash candidates when the filter is set, and enlarges
+the `JOIN_GRID_ONLY` name buffers so long candidate names isolate one engine.
+Full Q3 SF1/SF2 totals are 12.497/25.558 ms at t1 and 3.809/7.524 ms at t4
+against DuckDB 49.854/98.234 and 21.609/38.385 ms (ratios 0.250679/0.260172 and
+0.176260/0.196021, 3.99x/3.84x and 5.67x/5.10x, exact). The complete-Q3
+8-scenario suite reports geometric mean 0.108480 (9.22x), eight wins, zero
+unresolved, worst 0.260172, `matches_tree: true`, complete queries
+`[q1, q3, q6]` of 22, still bounded-specialized-suite with `general_sota=false`.
 
 ```text
 ---
@@ -216,3 +225,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0085](0085-dense-output-no-clear.md)             | Dense output no-clear protocol: Q3 t4 7.31->3.49 ms; suite 11.43x         | done     |
 | [0087](0087-shape-sweep-and-latency-model.md)     | Shape sweep and latency model; three candidates rejected                  | done     |
 | [0088](0088-full-q3-semi-join.md)                 | Full three-table Q3: dense customer mktsegment semi-join, suite 9.19x     | done     |
+| [0089](0089-full-q3-parallel-grid.md)             | Parallel full Q3 via semi-aware grid; complete-Q3 suite 9.22x             | done     |

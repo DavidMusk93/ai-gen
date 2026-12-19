@@ -106,12 +106,14 @@ static aigen_join_plan q3_plan(uint32_t capacity) {
   return plan;
 }
 
-/* Declared in include/aigen_join.h. */
-int aigen_join_grid(const aigen_join_plan *base_plan,
-                    const aigen_join_layout *layout,
-                    const aigen_dataset *build, const aigen_dataset *probe,
-                    uint32_t capacity, uint32_t rounds,
-                    const char *receipt_path);
+/* Declared in include/aigen_join.h: the semi-aware grid variant. */
+int aigen_join_grid_semi(const aigen_join_plan *base_plan,
+                         const aigen_join_layout *layout,
+                         const aigen_dataset *build,
+                         const aigen_dataset *probe,
+                         const aigen_join_semi_phase *semi_phase,
+                         uint32_t capacity, uint32_t rounds,
+                         const char *receipt_path);
 
 int main(int argc, char **argv) {
   const char *build_path = NULL;
@@ -333,14 +335,22 @@ int main(int argc, char **argv) {
   fprintf(stderr, "join: capacity=%u, harness bytes~%zu MB\n", capacity,
           byte_budget(capacity) / (1024 * 1024));
   if (getenv("JOIN_GRID_RECEIPT") != NULL) {
+    aigen_join_semi_phase phase;
+    memset(&phase, 0, sizeof phase);
     if (plan.semi_filter) {
-      fprintf(stderr, "grid receipt does not support the semi-join filter\n");
-      aigen_dataset_close(&build);
-      aigen_dataset_close(&probe);
-      return 2;
+      phase.inner = &customer;
+      phase.key_column = "c_custkey";
+      phase.predicates = &segment_predicate;
+      phase.predicate_count = 1;
+      phase.semi = &semi;
     }
-    int status = aigen_join_grid(&plan, &layout, &build, &probe, capacity, 9,
-                                 getenv("JOIN_GRID_RECEIPT"));
+    int status = aigen_join_grid_semi(
+        &plan, &layout, &build, &probe, plan.semi_filter ? &phase : NULL,
+        capacity, 9, getenv("JOIN_GRID_RECEIPT"));
+    if (have_customer) {
+      aigen_join_semi_release(&semi);
+      aigen_dataset_close(&customer);
+    }
     aigen_dataset_close(&build);
     aigen_dataset_close(&probe);
     return status;
