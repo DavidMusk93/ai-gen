@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export TPC-H lineitem to ai-gen's columnar format and to Parquet.
+"""Export TPC-H lineitem/orders/customer to ai-gen's columnar format and Parquet.
 
 Development tool only: it runs on the operator's machine with DuckDB present and
 is not part of the C build. Both outputs come from one DuckDB table, so the
@@ -7,6 +7,9 @@ kernel and the DuckDB baseline read identical values in identical row order.
 
     python3 scripts/export_tpch.py --scale 0.1 --out .tmp/tpch_sf01.aigen \
         --parquet .tmp/tpch_sf01.parquet
+
+For full three-table TPC-H Q3, export the customer dimensions with
+`--full-orders-out/--full-orders-parquet` and `--customer-out/--customer-parquet`.
 """
 
 import argparse
@@ -124,18 +127,37 @@ ORDERS_COLUMNS = [
     ("o_shippriority", "CAST(o_shippriority AS INTEGER)", 2),
 ]
 
+FULL_ORDERS_COLUMNS = [
+    ("o_orderkey", "CAST(o_orderkey AS INTEGER)", 2),
+    ("o_custkey", "CAST(o_custkey AS INTEGER)", 2),
+    ("o_orderdate", "CAST(o_orderdate - DATE '1970-01-01' AS INTEGER)", 2),
+    ("o_shippriority", "CAST(o_shippriority AS INTEGER)", 2),
+]
 
-def export_orders(con, path, chunk_rows=200000):
-    """The build side of the join: one row per order, in key order."""
-    rows = con.execute("SELECT count(*) FROM orders").fetchone()[0]
+CUSTOMER_COLUMNS = [
+    ("c_custkey", "CAST(c_custkey AS INTEGER)", 2),
+    ("c_mktsegment", "CAST(c_mktsegment AS VARCHAR)", 3),
+]
+
+
+def export_columns(con, path, columns, table, chunk_rows=200000,
+                   cluster=None):
+    """Export one table with a temporary column list."""
+    rows = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
     saved = list(COLUMNS)
-    COLUMNS[:] = ORDERS_COLUMNS
+    COLUMNS[:] = columns
     try:
-        total = export_binary(con, path, rows, chunk_rows, cluster="o_orderkey",
-                              table="orders")
+        total = export_binary(con, path, rows, chunk_rows, cluster=cluster,
+                              table=table)
     finally:
         COLUMNS[:] = saved
     return rows, total
+
+
+def export_orders(con, path, chunk_rows=200000):
+    """The build side of the join: one row per order, in key order."""
+    return export_columns(con, path, ORDERS_COLUMNS, "orders", chunk_rows,
+                          cluster="o_orderkey")
 
 
 def export_parquet(con, path):
@@ -149,20 +171,30 @@ def export_parquet(con, path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scale", default="0.1")
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--out", default=None)
     parser.add_argument("--parquet")
     parser.add_argument("--database", default=":memory:")
     parser.add_argument("--orders-parquet", default=None)
     parser.add_argument("--orders-out", default=None,
                         help="also export the orders table to this path")
+    parser.add_argument("--full-orders-out", default=None,
+                        help="export orders with o_custkey for full TPC-H Q3")
+    parser.add_argument("--full-orders-parquet", default=None,
+                        help="parquet mirror for --full-orders-out")
+    parser.add_argument("--customer-out", default=None,
+                        help="export customer(c_custkey, c_mktsegment)")
+    parser.add_argument("--customer-parquet", default=None,
+                        help="parquet mirror for --customer-out")
     parser.add_argument("--cluster", default=None,
                         help="ORDER BY this column in every column export")
     args = parser.parse_args()
 
     con = duckdb.connect(args.database)
     rows = load_table(con, args.scale)
-    total = export_binary(con, args.out, rows, cluster=args.cluster)
-    message = f"binary: {args.out} rows={rows} bytes={total[1]}"
+    message = ""
+    if args.out:
+        total = export_binary(con, args.out, rows, cluster=args.cluster)
+        message = f"binary: {args.out} rows={rows} bytes={total[1]}"
     if args.orders_parquet:
         con.execute(f"COPY (SELECT CAST(o_orderkey AS INTEGER) AS o_orderkey, "
                     f"CAST(o_orderdate - DATE '1970-01-01' AS INTEGER) AS o_orderdate, "
@@ -173,10 +205,35 @@ def main():
         order_rows, order_total = export_orders(con, args.orders_out)
         message += (f" orders: {args.orders_out} rows={order_rows} "
                     f"bytes={order_total[1]}")
+    if args.full_orders_out:
+        full_rows, full_total = export_columns(
+            con, args.full_orders_out, FULL_ORDERS_COLUMNS, "orders",
+            cluster="o_orderkey")
+        message += (f" full_orders: {args.full_orders_out} rows={full_rows} "
+                    f"bytes={full_total[1]}")
+    if args.full_orders_parquet:
+        con.execute(f"COPY (SELECT CAST(o_orderkey AS INTEGER) AS o_orderkey, "
+                    f"CAST(o_custkey AS INTEGER) AS o_custkey, "
+                    f"CAST(o_orderdate - DATE '1970-01-01' AS INTEGER) AS o_orderdate, "
+                    f"CAST(o_shippriority AS INTEGER) AS o_shippriority "
+                    f"FROM orders) TO '{args.full_orders_parquet}' "
+                    f"(FORMAT PARQUET)")
+        message += f" full_orders_parquet: {args.full_orders_parquet}"
+    if args.customer_out:
+        customer_rows, customer_total = export_columns(
+            con, args.customer_out, CUSTOMER_COLUMNS, "customer")
+        message += (f" customer: {args.customer_out} rows={customer_rows} "
+                    f"bytes={customer_total[1]}")
+    if args.customer_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(c_custkey AS INTEGER) AS c_custkey, "
+            f"CAST(c_mktsegment AS VARCHAR) AS c_mktsegment "
+            f"FROM customer) TO '{args.customer_parquet}' (FORMAT PARQUET)")
+        message += f" customer_parquet: {args.customer_parquet}"
     if args.parquet:
         export_parquet(con, args.parquet)
         message += f" parquet: {args.parquet}"
-    print(message)
+    print(message.strip())
     return 0
 
 

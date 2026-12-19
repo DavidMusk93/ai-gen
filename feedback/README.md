@@ -129,6 +129,17 @@ at SF1, high build cardinality exposes per-group overhead, and Q3 cycles are
 loop-carried latency bound on the merge position chain. Flush register
 accumulation (instructions -3.4%), fused mask algebra (instructions -3.85%)
 and a cached probe-block prototype (+22.6%) are rejected; no source change.
+0088 adds full three-table TPC-H Q3 execution: an exact dense customer
+mktsegment semi-join membership set is rebuilt each round and tested on
+`orders.o_custkey` inside the sorted-merge build mask, while the two-table path
+is unchanged when the filter is off. Corpus export and `compare_q3.py` gain
+`orders.o_custkey`/`customer` support and a full three-table SQL check. Full Q3
+SF1/SF2 totals 12.451/25.261 ms against DuckDB 48.835/96.506 ms (ratios
+0.254958/0.261755, 3.92x/3.82x, exact); the refreshed 10-scenario suite reports
+geometric mean 0.108860 (9.19x), ten wins, zero unresolved, worst 0.261755,
+`matches_tree: true`, still bounded-specialized-suite with `general_sota=false`.
+The original eight two-table scenarios stay at 0.087708 (11.40x) within noise;
+four-thread full Q3 remains future work.
 
 ```text
 ---
@@ -204,3 +215,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0084](0084-block-pass-buffer.md)                 | Block-buffered pass aggregation: -6.6%/-6.1% t1, -5.2%/-5.2% t4           | done     |
 | [0085](0085-dense-output-no-clear.md)             | Dense output no-clear protocol: Q3 t4 7.31->3.49 ms; suite 11.43x         | done     |
 | [0087](0087-shape-sweep-and-latency-model.md)     | Shape sweep and latency model; three candidates rejected                  | done     |
+| [0088](0088-full-q3-semi-join.md)                 | Full three-table Q3: dense customer mktsegment semi-join, suite 9.19x     | done     |

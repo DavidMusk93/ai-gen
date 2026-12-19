@@ -47,6 +47,15 @@ class ComparisonGuards(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare.verify_grid_entry({"exact": True, "median_ns": 10})
 
+    def test_full_q3_query_binds_customer_segment(self):
+        sql, params = compare.query_spec(True, 9203, "BUILDING")
+        self.assertIn("customer", sql)
+        self.assertIn("c_mktsegment", sql)
+        self.assertEqual(params, ["BUILDING", 9203, 9203])
+        sql, params = compare.query_spec(False, 9203, "BUILDING")
+        self.assertNotIn("customer", sql)
+        self.assertEqual(params, [9203, 9203])
+
 
 if __name__ == "__main__":
     unittest.main()

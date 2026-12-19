@@ -139,6 +139,190 @@ static aigen_join_plan plan_for(uint32_t capacity) {
   return plan;
 }
 
+static int make_semi_tables(const char *build_path, const char *probe_path,
+                            const char *customer_path) {
+  const int32_t order_key[4] = {1, 2, 3, 4};
+  const int32_t order_custkey[4] = {10, 20, 30, 40};
+  const int32_t order_date[4] = {100, 200, 300, 400};
+  const int32_t priority[4] = {0, 1, 2, 3};
+  const int32_t line_key[6] = {1, 2, 3, 4, 4, 9};
+  const int32_t ship_date[6] = {500, 600, 700, 800, 900, 1000};
+  const double price[6] = {10.0, 20.0, 30.0, 40.0, 50.0, 60.0};
+  const double discount[6] = {0.1, 0.2, 0.0, 0.5, 0.0, 0.1};
+  const int32_t customer_key[4] = {10, 20, 30, 50};
+  const int8_t customer_segment[4] = {'B', 'A', 'B', 'B'};
+  const double customer_score[4] = {1.5, 2.5, 3.5, 4.5};
+  const char *build_names[4] = {"o_orderkey", "o_custkey", "o_orderdate",
+                                "o_shippriority"};
+  const aigen_column_type build_types[4] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
+                                            AIGEN_TYPE_I32, AIGEN_TYPE_I32};
+  const void *build_data[4] = {order_key, order_custkey, order_date, priority};
+  const uint64_t build_bytes[4] = {sizeof order_key, sizeof order_custkey,
+                                   sizeof order_date, sizeof priority};
+  const char *probe_names[4] = {"l_orderkey", "l_shipdate", "l_extendedprice",
+                                "l_discount"};
+  const aigen_column_type probe_types[4] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
+                                            AIGEN_TYPE_F64, AIGEN_TYPE_F64};
+  const void *probe_data[4] = {line_key, ship_date, price, discount};
+  const uint64_t probe_bytes[4] = {sizeof line_key, sizeof ship_date,
+                                   sizeof price, sizeof discount};
+  const char *customer_names[3] = {"c_custkey", "c_mktsegment", "c_score"};
+  const aigen_column_type customer_types[3] = {AIGEN_TYPE_I32, AIGEN_TYPE_I8,
+                                               AIGEN_TYPE_F64};
+  const void *customer_data[3] = {customer_key, customer_segment,
+                                  customer_score};
+  const uint64_t customer_bytes[3] = {sizeof customer_key,
+                                      sizeof customer_segment,
+                                      sizeof customer_score};
+  return write_table(build_path, build_names, build_types, build_data,
+                     build_bytes, 4, 4) &&
+         write_table(probe_path, probe_names, probe_types, probe_data,
+                     probe_bytes, 6, 4) &&
+         write_table(customer_path, customer_names, customer_types,
+                     customer_data, customer_bytes, 4, 3);
+}
+
+static int semi_has_key(const aigen_join_semi *semi, int32_t key) {
+  const int64_t offset = (int64_t)key - semi->key_min;
+  if (offset < 0 || (uint64_t)offset >= semi->key_count)
+    return 0;
+  return (int)((semi->bits[(uint64_t)offset >> 6] >>
+                ((uint64_t)offset & 63)) &
+               1u);
+}
+
+static int case_semi_filter(void) {
+  const char *build_path = "build/test_join_semi_build.aigen";
+  const char *probe_path = "build/test_join_semi_probe.aigen";
+  const char *customer_path = "build/test_join_semi_customer.aigen";
+  aigen_dataset build;
+  aigen_dataset probe;
+  aigen_dataset customer;
+  aigen_join_plan plan;
+  aigen_join_layout layout;
+  aigen_join_semi semi;
+  aigen_predicate segment = {.column = "c_mktsegment",
+                             .op = AIGEN_CMP_EQ,
+                             .value_int = 'B'};
+  aigen_join_group *groups;
+  aigen_join_stats stats;
+  char err[512] = {0};
+  uint32_t slot;
+
+  CHECK(make_semi_tables(build_path, probe_path, customer_path),
+        "semi synthetic tables written");
+  CHECK(aigen_dataset_open(build_path, &build, err, sizeof err) == AIGEN_OK,
+        err);
+  CHECK(aigen_dataset_open(probe_path, &probe, err, sizeof err) == AIGEN_OK,
+        err);
+  CHECK(aigen_dataset_open(customer_path, &customer, err, sizeof err) ==
+            AIGEN_OK,
+        err);
+  memset(&semi, 0, sizeof semi);
+  CHECK(aigen_join_semi_prepare(&customer, "c_custkey", &segment, 1, &semi,
+                                err, sizeof err) == AIGEN_OK,
+        err);
+  CHECK(semi.key_min == 10 && semi.key_count == 41,
+        "semi membership covers the qualifying key range");
+  CHECK(semi_has_key(&semi, 10) && !semi_has_key(&semi, 20) &&
+            semi_has_key(&semi, 30) && !semi_has_key(&semi, 40) &&
+            semi_has_key(&semi, 50),
+        "semi bits match the i8 segment predicate");
+  CHECK(aigen_join_semi_fill(&customer, "c_custkey", &segment, 1, &semi, err,
+                             sizeof err) == AIGEN_OK,
+        err);
+  {
+    aigen_predicate key_bound = {.column = "c_custkey",
+                                 .op = AIGEN_CMP_LE,
+                                 .value_int = 30};
+    aigen_predicate score_bound = {.column = "c_score",
+                                   .op = AIGEN_CMP_GT,
+                                   .value_f64 = 2.0};
+    aigen_predicate both[2] = {segment, key_bound};
+    aigen_join_semi other;
+    memset(&other, 0, sizeof other);
+    CHECK(aigen_join_semi_prepare(&customer, "c_custkey", &key_bound, 1, &other,
+                                  err, sizeof err) == AIGEN_OK,
+          err);
+    CHECK(semi_has_key(&other, 10) && semi_has_key(&other, 20) &&
+              semi_has_key(&other, 30) && !semi_has_key(&other, 50),
+          "semi bits match the i32 predicate");
+    aigen_join_semi_release(&other);
+    memset(&other, 0, sizeof other);
+    CHECK(aigen_join_semi_prepare(&customer, "c_custkey", &score_bound, 1,
+                                  &other, err, sizeof err) == AIGEN_OK,
+          err);
+    CHECK(!semi_has_key(&other, 10) && semi_has_key(&other, 20) &&
+              semi_has_key(&other, 30) && semi_has_key(&other, 50),
+          "semi bits match the f64 predicate");
+    aigen_join_semi_release(&other);
+    memset(&other, 0, sizeof other);
+    CHECK(aigen_join_semi_prepare(&customer, "c_custkey", both, 2, &other, err,
+                                  sizeof err) == AIGEN_OK,
+          err);
+    CHECK(semi_has_key(&other, 10) && !semi_has_key(&other, 20) &&
+              semi_has_key(&other, 30) && !semi_has_key(&other, 50),
+          "semi bits match conjunctive predicates");
+    aigen_join_semi_release(&other);
+  }
+
+  plan = plan_for(1024);
+  plan.sorted_merge = 1;
+  plan.merge_clean = 1;
+  plan.partition_count = 1;
+  plan.semi_filter = 1;
+  plan.semi_key_column = "o_custkey";
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_OK,
+        err);
+  groups = calloc(plan.table_capacity, sizeof *groups);
+  CHECK(groups != NULL, "semi table allocated");
+  CHECK(aigen_join_reference_semi(&plan, &build, &probe, &semi, groups, &stats,
+                                  err, sizeof err) == AIGEN_OK,
+        err);
+  /* Order 2 is filtered by the customer segment, order 4 by the date bound. */
+  CHECK(stats.groups == 2, "two groups survive the semi and date filters");
+  CHECK(stats.joined_rows == 2, "two line items join surviving orders");
+  for (slot = 0; slot < plan.table_capacity; ++slot) {
+    if (groups[slot].key == 1)
+      CHECK(groups[slot].sums[0] == 9.0, "order 1 revenue");
+    if (groups[slot].key == 3) {
+      CHECK(groups[slot].sums[0] == 30.0, "order 3 revenue");
+      CHECK(groups[slot].carried[0] == 300, "order 3 carried date");
+    }
+    CHECK(groups[slot].key != 2, "semi-filtered order has no group");
+  }
+  CHECK(aigen_join_reference_semi(&plan, &build, &probe, NULL, groups, &stats,
+                                  err, sizeof err) == AIGEN_INVALID,
+        "semi plan refuses a missing membership set");
+  plan.sorted_merge = 0;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "semi filter requires sorted merge");
+  plan.sorted_merge = 1;
+  plan.semi_key_column = "o_missing";
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "semi filter refuses an absent build key column");
+  aigen_join_semi_release(&semi);
+  {
+    aigen_join_semi bad_semi;
+    memset(&bad_semi, 0, sizeof bad_semi);
+    CHECK(aigen_join_semi_prepare(&customer, "c_mktsegment", &segment, 1,
+                                  &bad_semi, err, sizeof err) == AIGEN_INVALID,
+          "semi inner key must be i32");
+    aigen_join_semi_release(&bad_semi);
+  }
+  free(groups);
+  aigen_dataset_close(&build);
+  aigen_dataset_close(&probe);
+  aigen_dataset_close(&customer);
+  remove(build_path);
+  remove(probe_path);
+  remove(customer_path);
+  return 0;
+}
+
 static int case_reference(void) {
   const char *build_path = "build/test_join_build.aigen";
   const char *probe_path = "build/test_join_probe.aigen";
@@ -223,10 +407,11 @@ int main(void) {
   int failures = 0;
   printf("ai-gen join gates\n");
   failures += case_reference();
+  failures += case_semi_filter();
   if (failures != 0) {
     printf("ai-gen join gates FAILED: %d case(s)\n", failures);
     return 1;
   }
-  printf("{\"status\":\"passed\",\"cases\":1}\n");
+  printf("{\"status\":\"passed\",\"cases\":2}\n");
   return 0;
 }

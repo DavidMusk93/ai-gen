@@ -351,6 +351,15 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
       (!plan->fused_skip_match || !plan->build_mask || !plan->build_mask_fast))
     return fail(err, errlen,
                 "block pass buffer requires fused skip match and build mask fast");
+  if (plan->semi_filter) {
+    if (!plan->sorted_merge)
+      return fail(err, errlen, "semi filter requires sorted merge");
+    layout->semi_key = column_of(build, plan->semi_key_column, err, errlen);
+    if (layout->semi_key == NULL)
+      return AIGEN_INVALID;
+    if (layout->semi_key->type != AIGEN_TYPE_I32)
+      return fail(err, errlen, "semi filter key must be an i32 build column");
+  }
   if (plan->sorted_merge)
     return validate_sorted_merge(plan, build, probe, layout, err, errlen);
   return AIGEN_OK;
@@ -389,6 +398,250 @@ static int predicate_holds(const aigen_dataset *dataset,
   return 0;
 }
 
+static int semi_contains(const aigen_join_semi *semi, int32_t key) {
+  int64_t offset;
+  if (semi == NULL || semi->bits == NULL)
+    return 0;
+  offset = (int64_t)key - semi->key_min;
+  if (offset < 0 || (uint64_t)offset >= semi->key_count)
+    return 0;
+  return (int)((semi->bits[(uint64_t)offset >> 6] >>
+                ((uint64_t)offset & 63)) &
+               1u);
+}
+
+static aigen_status resolve_semi_side(const aigen_dataset *inner,
+                                      const char *key_column,
+                                      const aigen_predicate *predicates,
+                                      size_t predicate_count,
+                                      const aigen_column **key_out,
+                                      aigen_column *columns, char *err,
+                                      size_t errlen) {
+  size_t index;
+  if (inner == NULL || key_column == NULL || key_out == NULL)
+    return fail(err, errlen, "semi join requires an inner dataset and key");
+  if (predicate_count > AIGEN_MAX_PREDICATES ||
+      (predicate_count > 0 && predicates == NULL))
+    return fail(err, errlen, "semi join declares too many predicates");
+  *key_out = column_of(inner, key_column, err, errlen);
+  if (*key_out == NULL)
+    return AIGEN_INVALID;
+  if ((*key_out)->type != AIGEN_TYPE_I32)
+    return fail(err, errlen, "semi join inner key must be i32");
+  for (index = 0; index < predicate_count; ++index) {
+    const aigen_column *column =
+        column_of(inner, predicates[index].column, err, errlen);
+    if (column == NULL)
+      return AIGEN_INVALID;
+    if (column->type != AIGEN_TYPE_F64 &&
+        (predicates[index].value_int < INT32_MIN ||
+         predicates[index].value_int > INT32_MAX))
+      return fail(err, errlen,
+                  "semi join predicate threshold does not fit in i32");
+    columns[index] = *column;
+  }
+  return AIGEN_OK;
+}
+
+#define SEMI_STORE(KEY_VALUE)                                                  \
+  do {                                                                         \
+    const int64_t offset_ = (int64_t)(KEY_VALUE) - semi->key_min;              \
+    if (offset_ >= 0 && (uint64_t)offset_ < semi->key_count)                   \
+      semi->bits[(uint64_t)offset_ >> 6] |=                                    \
+          UINT64_C(1) << ((uint64_t)offset_ & 63);                             \
+  } while (0)
+
+#define SEMI_SCAN_INT(CTYPE, VALUES)                                           \
+  do {                                                                         \
+    const CTYPE *values_ = (VALUES);                                           \
+    const int64_t bound_ = pred->value_int;                                    \
+    switch (pred->op) {                                                        \
+    case AIGEN_CMP_LE:                                                         \
+      for (row = 0; row < inner->rows; ++row)                                  \
+        if ((int64_t)values_[row] <= bound_)                                   \
+          SEMI_STORE(keys[row]);                                            \
+      break;                                                                   \
+    case AIGEN_CMP_LT:                                                         \
+      for (row = 0; row < inner->rows; ++row)                                  \
+        if ((int64_t)values_[row] < bound_)                                    \
+          SEMI_STORE(keys[row]);                                            \
+      break;                                                                   \
+    case AIGEN_CMP_GE:                                                         \
+      for (row = 0; row < inner->rows; ++row)                                  \
+        if ((int64_t)values_[row] >= bound_)                                   \
+          SEMI_STORE(keys[row]);                                            \
+      break;                                                                   \
+    case AIGEN_CMP_GT:                                                         \
+      for (row = 0; row < inner->rows; ++row)                                  \
+        if ((int64_t)values_[row] > bound_)                                    \
+          SEMI_STORE(keys[row]);                                            \
+      break;                                                                   \
+    default:                                                                   \
+      for (row = 0; row < inner->rows; ++row)                                  \
+        if ((int64_t)values_[row] == bound_)                                   \
+          SEMI_STORE(keys[row]);                                            \
+      break;                                                                   \
+    }                                                                          \
+  } while (0)
+
+#define SEMI_SCAN_F64(VALUES)                                                  \
+  do {                                                                         \
+    const double *values_ = (VALUES);                                          \
+    const double bound_ = pred->value_f64;                                     \
+    switch (pred->op) {                                                        \
+    case AIGEN_CMP_LE:                                                         \
+      for (row = 0; row < inner->rows; ++row)                                  \
+        if (values_[row] <= bound_)                                            \
+          SEMI_STORE(keys[row]);                                               \
+      break;                                                                   \
+    case AIGEN_CMP_LT:                                                         \
+      for (row = 0; row < inner->rows; ++row)                                  \
+        if (values_[row] < bound_)                                             \
+          SEMI_STORE(keys[row]);                                               \
+      break;                                                                   \
+    case AIGEN_CMP_GE:                                                         \
+      for (row = 0; row < inner->rows; ++row)                                  \
+        if (values_[row] >= bound_)                                            \
+          SEMI_STORE(keys[row]);                                               \
+      break;                                                                   \
+    case AIGEN_CMP_GT:                                                         \
+      for (row = 0; row < inner->rows; ++row)                                  \
+        if (values_[row] > bound_)                                             \
+          SEMI_STORE(keys[row]);                                               \
+      break;                                                                   \
+    default:                                                                   \
+      for (row = 0; row < inner->rows; ++row)                                  \
+        if (values_[row] == bound_)                                            \
+          SEMI_STORE(keys[row]);                                               \
+      break;                                                                   \
+    }                                                                          \
+  } while (0)
+
+static void semi_fill_resolved(const aigen_dataset *inner,
+                               const aigen_column *key,
+                               const aigen_predicate *predicates,
+                               const aigen_column *columns,
+                               size_t predicate_count,
+                               aigen_join_semi *semi) {
+  const int32_t *keys = aigen_column_bytes(inner, key);
+  const size_t words = (size_t)((semi->key_count + 63u) / 64u);
+  uint64_t row;
+  memset(semi->bits, 0, (words == 0 ? 1u : words) * sizeof *semi->bits);
+  if (semi->key_count == 0)
+    return;
+  if (predicate_count == 1) {
+    const aigen_predicate *pred = &predicates[0];
+    const aigen_column *column = &columns[0];
+    if (column->type == AIGEN_TYPE_I8)
+      SEMI_SCAN_INT(int8_t, aigen_column_bytes(inner, column));
+    else if (column->type == AIGEN_TYPE_I32)
+      SEMI_SCAN_INT(int32_t, aigen_column_bytes(inner, column));
+    else
+      SEMI_SCAN_F64(aigen_column_bytes(inner, column));
+    return;
+  }
+  for (row = 0; row < inner->rows; ++row) {
+    int keep = 1;
+    size_t index;
+    int64_t offset;
+    for (index = 0; index < predicate_count; ++index)
+      if (!predicate_holds(inner, &columns[index], &predicates[index], row)) {
+        keep = 0;
+        break;
+      }
+    if (!keep)
+      continue;
+    offset = (int64_t)keys[row] - semi->key_min;
+    if (offset < 0 || (uint64_t)offset >= semi->key_count)
+      continue;
+    semi->bits[(uint64_t)offset >> 6] |=
+        UINT64_C(1) << ((uint64_t)offset & 63);
+  }
+}
+
+#undef SEMI_SCAN_F64
+#undef SEMI_SCAN_INT
+#undef SEMI_STORE
+
+aigen_status aigen_join_semi_prepare(const aigen_dataset *inner,
+                                     const char *key_column,
+                                     const aigen_predicate *predicates,
+                                     size_t predicate_count,
+                                     aigen_join_semi *semi, char *err,
+                                     size_t errlen) {
+  const aigen_column *key = NULL;
+  aigen_column columns[AIGEN_MAX_PREDICATES];
+  const int32_t *keys;
+  int64_t minimum = INT32_MAX;
+  int64_t maximum = INT32_MIN;
+  uint64_t words;
+  uint64_t row;
+  if (semi == NULL)
+    return fail(err, errlen, "semi join output set is required");
+  memset(semi, 0, sizeof *semi);
+  if (resolve_semi_side(inner, key_column, predicates, predicate_count, &key,
+                        columns, err, errlen) != AIGEN_OK)
+    return AIGEN_INVALID;
+  keys = aigen_column_bytes(inner, key);
+  for (row = 0; row < inner->rows; ++row) {
+    int keep = 1;
+    size_t index;
+    for (index = 0; index < predicate_count; ++index)
+      if (!predicate_holds(inner, &columns[index], &predicates[index], row)) {
+        keep = 0;
+        break;
+      }
+    if (!keep)
+      continue;
+    if (keys[row] < minimum)
+      minimum = keys[row];
+    if (keys[row] > maximum)
+      maximum = keys[row];
+  }
+  if (minimum <= maximum) {
+    semi->key_min = minimum;
+    semi->key_count = (uint64_t)(maximum - minimum) + 1u;
+  } else {
+    semi->key_min = 0;
+    semi->key_count = 0;
+  }
+  if (semi->key_count > AIGEN_JOIN_SEMI_MAX_KEYS)
+    return fail(err, errlen,
+                "semi join key range exceeds dense membership bound");
+  words = semi->key_count == 0 ? 1u : (semi->key_count + 63u) / 64u;
+  semi->bits = calloc((size_t)words, sizeof *semi->bits);
+  if (semi->bits == NULL) {
+    memset(semi, 0, sizeof *semi);
+    return fail(err, errlen, "cannot allocate semi join membership set");
+  }
+  semi_fill_resolved(inner, key, predicates, columns, predicate_count, semi);
+  return AIGEN_OK;
+}
+
+aigen_status aigen_join_semi_fill(const aigen_dataset *inner,
+                                  const char *key_column,
+                                  const aigen_predicate *predicates,
+                                  size_t predicate_count,
+                                  aigen_join_semi *semi, char *err,
+                                  size_t errlen) {
+  const aigen_column *key = NULL;
+  aigen_column columns[AIGEN_MAX_PREDICATES];
+  if (semi == NULL || semi->bits == NULL)
+    return fail(err, errlen, "semi join set is not prepared");
+  if (resolve_semi_side(inner, key_column, predicates, predicate_count, &key,
+                        columns, err, errlen) != AIGEN_OK)
+    return AIGEN_INVALID;
+  semi_fill_resolved(inner, key, predicates, columns, predicate_count, semi);
+  return AIGEN_OK;
+}
+
+void aigen_join_semi_release(aigen_join_semi *semi) {
+  if (semi == NULL)
+    return;
+  free(semi->bits);
+  memset(semi, 0, sizeof *semi);
+}
+
 static double evaluate(const aigen_expr *expr, const aigen_join_layout *layout,
                        const aigen_dataset *probe, uint64_t row) {
   size_t index;
@@ -419,12 +672,13 @@ static double evaluate(const aigen_expr *expr, const aigen_join_layout *layout,
   }
 }
 
-aigen_status aigen_join_reference(const aigen_join_plan *plan,
-                                  const aigen_dataset *build,
-                                  const aigen_dataset *probe,
-                                  aigen_join_group *groups,
-                                  aigen_join_stats *stats, char *err,
-                                  size_t errlen) {
+aigen_status aigen_join_reference_semi(const aigen_join_plan *plan,
+                                       const aigen_dataset *build,
+                                       const aigen_dataset *probe,
+                                       const aigen_join_semi *semi,
+                                       aigen_join_group *groups,
+                                       aigen_join_stats *stats, char *err,
+                                       size_t errlen) {
   aigen_join_layout layout;
   const uint32_t capacity = plan != NULL ? plan->table_capacity : 0;
   const uint32_t mask = capacity - 1;
@@ -435,6 +689,7 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
     log2_capacity += 1;
   const int32_t *build_keys;
   const int32_t *probe_keys;
+  const int32_t *semi_keys = NULL;
   size_t slot;
   uint64_t row;
 
@@ -442,6 +697,12 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
     return fail(err, errlen, "groups and stats are required");
   if (aigen_join_validate(plan, build, probe, &layout, err, errlen) != AIGEN_OK)
     return AIGEN_INVALID;
+  if (plan->semi_filter) {
+    if (semi == NULL || semi->bits == NULL)
+      return fail(err, errlen,
+                  "semi filter plan needs a prepared membership set");
+    semi_keys = aigen_column_bytes(build, layout.semi_key);
+  }
   memset(stats, 0, sizeof *stats);
   for (slot = 0; slot < capacity; ++slot) {
     groups[slot].key = 0;
@@ -475,6 +736,8 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
         break;
       }
     if (!keep)
+      continue;
+    if (plan->semi_filter && !semi_contains(semi, semi_keys[row]))
       continue;
     key = (uint32_t)build_keys[row];
     if (partition_mask != 0 && (key & partition_mask) !=
@@ -613,6 +876,16 @@ aigen_status aigen_join_reference(const aigen_join_plan *plan,
       stats->groups += 1;
   free(bloom);
   return AIGEN_OK;
+}
+
+aigen_status aigen_join_reference(const aigen_join_plan *plan,
+                                  const aigen_dataset *build,
+                                  const aigen_dataset *probe,
+                                  aigen_join_group *groups,
+                                  aigen_join_stats *stats, char *err,
+                                  size_t errlen) {
+  return aigen_join_reference_semi(plan, build, probe, NULL, groups, stats,
+                                   err, errlen);
 }
 
 static int compare_groups(const void *left, const void *right) {

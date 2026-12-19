@@ -128,9 +128,12 @@ int main(int argc, char **argv) {
   double runtime_filter_reject = 0.0;
   double runtime_filter_score = 0.0;
   int prefetch_distance = 0;
+  const char *customer_path = NULL;
+  const char *customer_segment = "BUILDING";
 
   aigen_dataset build;
   aigen_dataset probe;
+  aigen_dataset customer;
   aigen_join_plan plan;
   aigen_join_layout layout;
   aigen_join_plan oracle_plan;
@@ -142,6 +145,14 @@ int main(int argc, char **argv) {
   uint64_t digest = 0;
   uint64_t *samples;
   uint64_t *kernel_samples;
+  uint64_t *semi_samples = NULL;
+  uint64_t *total_samples = NULL;
+  uint64_t semi_median_ns = 0;
+  uint64_t total_median_ns = 0;
+  uint64_t semi_key_count = 0;
+  aigen_join_semi semi;
+  aigen_predicate segment_predicate = {0};
+  int have_customer = 0;
   uint64_t phase_build_ns = 0;
   uint64_t phase_probe_ns = 0;
   int run;
@@ -184,6 +195,10 @@ int main(int argc, char **argv) {
     }
     else if (strcmp(argv[index], "--repeats") == 0 && index + 1 < argc)
       repeats = atoi(argv[++index]);
+    else if (strcmp(argv[index], "--customer") == 0 && index + 1 < argc)
+      customer_path = argv[++index];
+    else if (strcmp(argv[index], "--customer-segment") == 0 && index + 1 < argc)
+      customer_segment = argv[++index];
     else if (build_path == NULL)
       build_path = argv[index];
     else if (probe_path == NULL)
@@ -196,9 +211,11 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--capacity N] [--repeats N]\n");
+            "[--capacity N] [--repeats N] [--customer <customer.aigen>]\n");
     return 2;
   }
+  memset(&customer, 0, sizeof customer);
+  memset(&semi, 0, sizeof semi);
 
   if (aigen_dataset_open(build_path, &build, err, sizeof err) != AIGEN_OK ||
       aigen_dataset_open(probe_path, &probe, err, sizeof err) != AIGEN_OK) {
@@ -218,6 +235,31 @@ int main(int argc, char **argv) {
   if (getenv("AIGEN_JOIN_LEGACY_LAYOUT") != NULL) {
     plan.compact_sums = 0;
     plan.compact_counts = 0;
+  }
+  if (customer_path != NULL) {
+    if (customer_segment == NULL || customer_segment[0] == '\0') {
+      fprintf(stderr, "customer segment must be a non-empty string\n");
+      return 2;
+    }
+    if (aigen_dataset_open(customer_path, &customer, err, sizeof err) !=
+        AIGEN_OK) {
+      fprintf(stderr, "customer dataset: %s\n", err);
+      return 1;
+    }
+    have_customer = 1;
+    segment_predicate.column = "c_mktsegment";
+    segment_predicate.op = AIGEN_CMP_EQ;
+    segment_predicate.value_int = (unsigned char)customer_segment[0];
+    if (aigen_join_semi_prepare(&customer, "c_custkey", &segment_predicate, 1,
+                                &semi, err, sizeof err) != AIGEN_OK) {
+      fprintf(stderr, "semi join: %s\n", err);
+      aigen_dataset_close(&customer);
+      aigen_dataset_close(&build);
+      aigen_dataset_close(&probe);
+      return 1;
+    }
+    plan.semi_filter = 1;
+    plan.semi_key_column = "o_custkey";
   }
   if (cutoff_days >= 0)
     plan.probe.predicates[0].value_int = cutoff_days;
@@ -291,6 +333,12 @@ int main(int argc, char **argv) {
   fprintf(stderr, "join: capacity=%u, harness bytes~%zu MB\n", capacity,
           byte_budget(capacity) / (1024 * 1024));
   if (getenv("JOIN_GRID_RECEIPT") != NULL) {
+    if (plan.semi_filter) {
+      fprintf(stderr, "grid receipt does not support the semi-join filter\n");
+      aigen_dataset_close(&build);
+      aigen_dataset_close(&probe);
+      return 2;
+    }
     int status = aigen_join_grid(&plan, &layout, &build, &probe, capacity, 9,
                                  getenv("JOIN_GRID_RECEIPT"));
     aigen_dataset_close(&build);
@@ -302,6 +350,10 @@ int main(int argc, char **argv) {
   copy = calloc(capacity, sizeof *copy);
   samples = calloc((size_t)repeats, sizeof *samples);
   kernel_samples = calloc((size_t)repeats, sizeof *kernel_samples);
+  if (plan.semi_filter) {
+    semi_samples = calloc((size_t)repeats, sizeof *semi_samples);
+    total_samples = calloc((size_t)repeats, sizeof *total_samples);
+  }
   keys = calloc(capacity, sizeof *keys);
   sums = calloc((size_t)capacity * aigen_join_sums_stride(&plan), sizeof *sums);
   if (plan.compact_counts)
@@ -313,7 +365,8 @@ int main(int argc, char **argv) {
   if (groups == NULL || copy == NULL || samples == NULL ||
       kernel_samples == NULL || keys == NULL ||
       sums == NULL || (plan.compact_counts ? counts32 == NULL : counts == NULL) ||
-      carried == NULL || bloom == NULL) {
+      carried == NULL || bloom == NULL ||
+      (plan.semi_filter && (semi_samples == NULL || total_samples == NULL))) {
     fprintf(stderr, "out of memory (capacity %u needs %zu bytes)\n", capacity,
             (size_t)capacity * (sizeof *groups + sizeof *copy));
     return 1;
@@ -323,8 +376,9 @@ int main(int argc, char **argv) {
   oracle_plan = plan;
   oracle_plan.table_capacity = capacity;
   oracle_plan.partition_count = 1;
-  if (aigen_join_reference(&oracle_plan, &build, &probe, groups, &stats, err,
-                           sizeof err) != AIGEN_OK) {
+  if (aigen_join_reference_semi(&oracle_plan, &build, &probe,
+                                plan.semi_filter ? &semi : NULL, groups, &stats,
+                                err, sizeof err) != AIGEN_OK) {
     fprintf(stderr, "reference: %s\n", err);
     return 1;
   }
@@ -371,9 +425,16 @@ int main(int argc, char **argv) {
   /* Reference timing first, so the JSON below reports both arms of the same run. */
   for (run = 0; run < repeats; ++run) {
     const uint64_t start = now_ns();
+    if (plan.semi_filter &&
+        aigen_join_semi_fill(&customer, "c_custkey", &segment_predicate, 1,
+                             &semi, err, sizeof err) != AIGEN_OK) {
+      fprintf(stderr, "semi join: %s\n", err);
+      return 1;
+    }
     memset(groups, 0, capacity * sizeof *groups);
-    aigen_join_reference(&oracle_plan, &build, &probe, groups, &stats, err,
-                         sizeof err);
+    aigen_join_reference_semi(&oracle_plan, &build, &probe,
+                              plan.semi_filter ? &semi : NULL, groups, &stats,
+                              err, sizeof err);
     samples[run] = now_ns() - start;
   }
   qsort(samples, (size_t)repeats, sizeof *samples, cmp_u64);
@@ -591,6 +652,12 @@ int main(int argc, char **argv) {
     for (size_t index = 0; index < layout.probe_column_count; ++index)
       io.probe_columns[index] =
           aigen_column_bytes(&probe, layout.probe_columns[index]);
+    if (plan.semi_filter) {
+      io.semi_key = aigen_column_bytes(&build, layout.semi_key);
+      io.semi_bits = semi.bits;
+      io.semi_key_min = semi.key_min;
+      io.semi_key_count = semi.key_count;
+    }
 
     memset(&config, 0, sizeof config);
     config.max_object_bytes = 4u << 20;
@@ -786,6 +853,34 @@ int main(int argc, char **argv) {
       kernel_samples[run] = now_ns() - start;
     }
     qsort(kernel_samples, (size_t)repeats, sizeof *kernel_samples, cmp_u64);
+    if (plan.semi_filter) {
+      for (run = 0; run < repeats; ++run) {
+        const uint64_t start = now_ns();
+        if (aigen_join_semi_fill(&customer, "c_custkey", &segment_predicate, 1,
+                                 &semi, err, sizeof err) != AIGEN_OK) {
+          fprintf(stderr, "semi join: %s\n", err);
+          return 1;
+        }
+        semi_samples[run] = now_ns() - start;
+      }
+      qsort(semi_samples, (size_t)repeats, sizeof *semi_samples, cmp_u64);
+      semi_median_ns = semi_samples[repeats / 2];
+      for (run = 0; run < repeats; ++run) {
+        const uint64_t start = now_ns();
+        if (aigen_join_semi_fill(&customer, "c_custkey", &segment_predicate, 1,
+                                 &semi, err, sizeof err) != AIGEN_OK) {
+          fprintf(stderr, "semi join: %s\n", err);
+          return 1;
+        }
+        kernel(&io);
+        total_samples[run] = now_ns() - start;
+      }
+      qsort(total_samples, (size_t)repeats, sizeof *total_samples, cmp_u64);
+      total_median_ns = total_samples[repeats / 2];
+      semi_key_count = semi.key_count;
+    } else {
+      total_median_ns = kernel_samples[repeats / 2];
+    }
 
     /* Phase split with the same kernel: one flag per phase decides which loop
      * runs, so build-only and probe-only are the same generated code. Sorted
@@ -860,6 +955,8 @@ int main(int argc, char **argv) {
            "\"runtime_filter\":%d,\"runtime_filter_policy\":\"%s\","
            "\"runtime_filter_load\":%.4f,\"runtime_filter_reject\":%.4f,"
            "\"runtime_filter_score\":%.4f,"
+           "\"semi_filter\":%d,\"semi_median_ns\":%llu,"
+           "\"total_median_ns\":%llu,\"semi_key_count\":%llu,"
            "\"arm\":\"kernel\"}\n",
            (unsigned long long)build.rows, (unsigned long long)probe.rows,
            capacity, (unsigned long long)stats.groups,
@@ -884,11 +981,16 @@ int main(int argc, char **argv) {
            plan.block_predicate ? 1 : 0,
            plan.sorted_merge ? 1 : 0, plan.bitmap_filter ? 1 : 0,
            plan.runtime_filter ? 1 : 0, runtime_filter_policy,
-           runtime_filter_load, runtime_filter_reject, runtime_filter_score);
+           runtime_filter_load, runtime_filter_reject, runtime_filter_score,
+           plan.semi_filter ? 1 : 0,
+           (unsigned long long)semi_median_ns,
+           (unsigned long long)total_median_ns,
+           (unsigned long long)semi_key_count);
     fprintf(stderr,
-            "join kernel: median=%.2f ms object=%llu B compile=%.1f ms "
-            "mismatched_groups=%d\n",
+            "join kernel: median=%.2f ms total=%.2f ms object=%llu B "
+            "compile=%.1f ms mismatched_groups=%d\n",
             (double)kernel_samples[repeats / 2] / 1e6,
+            (double)total_median_ns / 1e6,
             (unsigned long long)ledger.generated_bytes,
             (double)ledger.compile_cpu_ns / 1e6, mismatched_groups);
     jitkit_destroy(engine, NULL, err, sizeof err);
@@ -905,12 +1007,18 @@ int main(int argc, char **argv) {
   free(copy);
   free(samples);
   free(kernel_samples);
+  free(semi_samples);
+  free(total_samples);
   free(keys);
   free(sums);
   free(counts);
   free(counts32);
   free(carried);
   free(bloom);
+  if (have_customer) {
+    aigen_join_semi_release(&semi);
+    aigen_dataset_close(&customer);
+  }
   aigen_dataset_close(&build);
   aigen_dataset_close(&probe);
   return 0;

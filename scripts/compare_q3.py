@@ -44,6 +44,28 @@ ORDER BY revenue DESC, o_orderdate
 LIMIT 10
 """
 
+Q3_FULL_SQL = """
+SELECT l_orderkey,
+       sum(l_extendedprice * (1 - l_discount)) AS revenue,
+       o_orderdate,
+       o_shippriority
+FROM lineitem, orders, customer
+WHERE l_orderkey = o_orderkey
+  AND o_custkey = c_custkey
+  AND c_mktsegment = ?
+  AND o_orderdate < ?
+  AND l_shipdate > ?
+GROUP BY l_orderkey, o_orderdate, o_shippriority
+ORDER BY revenue DESC, o_orderdate
+LIMIT 10
+"""
+
+
+def query_spec(full_q3, cutoff_days, customer_segment):
+    if full_q3:
+        return Q3_FULL_SQL, [customer_segment, cutoff_days, cutoff_days]
+    return Q3_SQL, [cutoff_days, cutoff_days]
+
 
 def candidate_workers(candidate):
     """Slot-range owners for a grid candidate name (the number in the name)."""
@@ -114,14 +136,22 @@ def verify_grid_entry(entry):
         raise ValueError("grid timing requires exact results and verified timed protocol")
 
 
-def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9203):
+def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9203,
+               customer=None, customer_segment="BUILDING"):
     """One measured kernel pass, no internal repeats, so the pairing loop owns the
     repetitions.
 
     A grid candidate (for example `parallel2`) is measured through the grid, which
     is the verified partition harness: the bench itself no longer carries an
-    unverified partitioned arm (feedback/0023).
+    unverified partitioned arm (feedback/0023). Full Q3 uses the single-partition
+    bench with the semi-join membership filter.
     """
+    if candidate is not None and customer is not None:
+        raise ValueError("full Q3 does not support grid candidate timing yet")
+    command = [binary, orders, lineitem, "--capacity", str(capacity),
+               "--cutoff-days", str(cutoff_days)]
+    if customer is not None:
+        command += ["--customer", customer, "--customer-segment", customer_segment]
     if candidate is not None:
         env = dict(os.environ)
         env["JOIN_GRID_ONLY"] = candidate
@@ -129,8 +159,7 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9
         receipt_path = os.path.join(os.path.dirname(binary), "compare-q3-kernel.json")
         env["JOIN_GRID_RECEIPT"] = receipt_path
         output = subprocess.run(
-            [binary, orders, lineitem, "--capacity", str(capacity),
-             "--cutoff-days", str(cutoff_days)],
+            command,
             capture_output=True, text=True, check=False, env=env,
         )
         if output.returncode != 0:
@@ -159,8 +188,7 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9
                         "kernel_answer": entry.get("answer", "")}
         raise SystemExit(f"grid receipt has no candidate {candidate}")
     output = subprocess.run(
-        [binary, orders, lineitem, "--capacity", str(capacity), "--repeats", "1",
-         "--cutoff-days", str(cutoff_days)],
+        command + ["--repeats", "1"],
         capture_output=True, text=True, check=False,
     )
     if output.returncode != 0:
@@ -181,7 +209,8 @@ def median(values):
 
 
 def run_duckdb(orders_parquet, lineitem_parquet, cutoff_days, repeats,
-               threads, memory_limit):
+               threads, memory_limit, customer_parquet=None,
+               customer_segment="BUILDING"):
     con = duckdb.connect(":memory:")
     # Align the engine configuration with our arm before comparing: a parallel
     # default against a single-threaded kernel measures the thread count, not
@@ -197,12 +226,19 @@ def run_duckdb(orders_parquet, lineitem_parquet, cutoff_days, repeats,
         "CREATE TABLE lineitem AS SELECT * FROM read_parquet("
         f"'{lineitem_parquet}')"
     )
-    con.execute(Q3_SQL, [cutoff_days, cutoff_days]).fetchall()
+    if customer_parquet is not None:
+        con.execute(
+            "CREATE TABLE customer AS SELECT * FROM read_parquet("
+            f"'{customer_parquet}')"
+        )
+    sql, params = query_spec(customer_parquet is not None, cutoff_days,
+                             customer_segment)
+    con.execute(sql, params).fetchall()
     samples = []
     rows = None
     for _ in range(repeats):
         start = time.perf_counter_ns()
-        rows = con.execute(Q3_SQL, [cutoff_days, cutoff_days]).fetchall()
+        rows = con.execute(sql, params).fetchall()
         samples.append(time.perf_counter_ns() - start)
     con.close()
     return statistics.median(samples), samples, rows
@@ -215,6 +251,11 @@ def main():
     parser.add_argument("--bench", required=True)
     parser.add_argument("--orders", required=True)
     parser.add_argument("--lineitem", required=True)
+    parser.add_argument("--customer-parquet", default=None,
+                        help="customer parquet for full three-table Q3")
+    parser.add_argument("--customer", default=None,
+                        help="encoded customer table for full three-table Q3")
+    parser.add_argument("--customer-segment", default="BUILDING")
     parser.add_argument("--capacity", type=int, default=262144)
     parser.add_argument("--repeats", type=int, default=7,
                         help="paired rounds: each round runs both arms once")
@@ -233,6 +274,11 @@ def main():
     args = parser.parse_args()
     if not math.isfinite(args.margin) or not 0 < args.margin <= 100:
         parser.error("margin must be a finite percentage in (0,100]")
+    full_q3 = args.customer is not None or args.customer_parquet is not None
+    if bool(args.customer) != bool(args.customer_parquet):
+        parser.error("--customer and --customer-parquet must be provided together")
+    if full_q3 and args.kernel_candidate:
+        parser.error("full Q3 does not support grid candidate timing yet")
     try:
         check_parallelism(args.kernel_candidate, args.threads)
     except ValueError as problem:
@@ -262,7 +308,12 @@ def main():
     con.execute("SET preserve_insertion_order=false")
     con.execute(f"CREATE TABLE orders AS SELECT * FROM read_parquet('{args.orders_parquet}')")
     con.execute(f"CREATE TABLE lineitem AS SELECT * FROM read_parquet('{args.lineitem_parquet}')")
-    con.execute(Q3_SQL, [args.cutoff_days, args.cutoff_days]).fetchall()
+    if full_q3:
+        con.execute(
+            f"CREATE TABLE customer AS SELECT * FROM read_parquet("
+            f"'{args.customer_parquet}')")
+    sql, params = query_spec(full_q3, args.cutoff_days, args.customer_segment)
+    con.execute(sql, params).fetchall()
 
     ours = []
     theirs = []
@@ -273,14 +324,15 @@ def main():
         steps = ["bench", "duckdb"] if forward else ["duckdb", "bench"]
         for step in steps:
             if step == "bench":
-                bench_last = bench_once(args.bench, args.orders, args.lineitem,
-                                        args.capacity,
-                                        args.kernel_candidate, args.cutoff_days)
-                ours.append(bench_last["kernel_median_ns"])
+                bench_last = bench_once(
+                    args.bench, args.orders, args.lineitem, args.capacity,
+                    args.kernel_candidate, args.cutoff_days, args.customer,
+                    args.customer_segment)
+                arm_ns = bench_last.get("total_median_ns",
+                                        bench_last["kernel_median_ns"])
+                ours.append(arm_ns)
             else:
-                elapsed, duck_rows = duckdb_once(con, Q3_SQL,
-                                                 [args.cutoff_days,
-                                                  args.cutoff_days])
+                elapsed, duck_rows = duckdb_once(con, sql, params)
                 theirs.append(elapsed)
         load_samples.append(os.getloadavg()[0])
     after_quiet = quiet_for(cores)
@@ -329,6 +381,7 @@ def main():
         "schema": 1,
         "tool": "compare_q3",
         "query": "q3",
+        "full_q3": full_q3,
         "host": {**host, "load1_samples": load_samples},
         "host_quiet": host_quiet,
         "source_identity": identity,
@@ -344,6 +397,7 @@ def main():
             "cores": cores,
             "capacity": args.capacity,
             "cutoff_days": args.cutoff_days,
+            "customer_segment": args.customer_segment if full_q3 else None,
             "memory_limit": args.memory_limit,
             "preserve_insertion_order": False,
             "llvm": "14",
@@ -354,6 +408,7 @@ def main():
             "hoist_pointers": bench.get("hoist_pointers") == 1,
             "block_predicate": bench.get("block_predicate") == 1,
             "sorted_merge": bench.get("sorted_merge") == 1,
+            "semi_filter": bench.get("semi_filter") == 1,
             "two_level": bench.get("two_level") == 1,
             "bitmap_filter": bench.get("bitmap_filter") == 1,
             "granule_filter": bench.get("granule_filter") == 1,
@@ -380,8 +435,11 @@ def main():
                          "duckdb": stats["duckdb_relative_mad"]},
         "measurement_status": "qualified" if eligible else "unresolved",
         "eligible": eligible,
-        "datasets": {"orders": os.path.basename(args.orders),
-                     "lineitem": os.path.basename(args.lineitem)},
+        "datasets": {
+            "orders": os.path.basename(args.orders),
+            "lineitem": os.path.basename(args.lineitem),
+            **({"customer": os.path.basename(args.customer)} if full_q3 else {}),
+        },
         "aigen": {
             "arm": "kernel",
             "median_ns": ours_ns,
@@ -392,6 +450,10 @@ def main():
             "digest": bench.get("kernel_digest", bench.get("digest")),
             "mismatched_groups": bench.get("mismatched_groups"),
             "object_bytes": bench.get("object_bytes"),
+            **({"semi_median_ns": bench.get("semi_median_ns"),
+                "join_median_ns": bench.get("kernel_median_ns"),
+                "semi_key_count": bench.get("semi_key_count")}
+               if bench.get("semi_filter") == 1 else {}),
         },
         "duckdb": {
             "version": duckdb.__version__,
@@ -407,6 +469,12 @@ def main():
             "both sides exclude file parsing: parquet is loaded into duckdb "
             "tables and our side mmaps its columnar files before timing",
             "our arm includes clearing the hash table each run; so does duckdb",
+            ("our arm is the full three-table Q3: a timed customer mktsegment "
+             "semi-join membership rebuild followed by the sorted-merge "
+             "orders/lineitem kernel; DuckDB executes the same three-table SQL")
+            if full_q3 else
+            "our arm is the two-table orders/lineitem kernel without the "
+            "customer mktsegment semi-join; DuckDB executes the same two-table SQL",
             ("our arm is the grid candidate "
              f"{args.kernel_candidate} with {workers} slot-range owners; duckdb is "
              f"run with threads={args.threads}, so both arms execute with the same "
