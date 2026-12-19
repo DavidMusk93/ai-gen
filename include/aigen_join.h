@@ -327,6 +327,7 @@ typedef struct {
  * is the timed phase. Both require an i32 inner key column. */
 typedef struct {
   uint64_t *bits;
+  uint8_t *scratch; /* packed-rounding byte staging buffer owned by the set */
   int64_t key_min;
   uint64_t key_count;
 } aigen_join_semi;
