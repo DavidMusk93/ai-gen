@@ -154,6 +154,11 @@ typedef struct {
    * against the build key and advance by the trailing less-than count, avoiding
    * the per-group scalar skip loop exit. Requires sorted_merge. */
   int skip_mask;
+  /* Sorted-merge scalar skip block: on sorted probe keys, test the last key of
+   * a block of N rows against the build key and advance N rows when it is
+   * smaller, then finish with the scalar skip. 0 disables the block loop; N
+   * must be at least 2. Requires sorted_merge and excludes skip_mask. */
+  int probe_skip_block;
   /* Native target codegen: compile the generated join kernel for the host CPU
    * and feature set instead of the generic target. Requires sorted_merge. */
   int native_target;
