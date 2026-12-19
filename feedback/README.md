@@ -251,6 +251,14 @@ and 2.135/4.286 ms t4 against DuckDB 50.970/98.397 and 21.783/37.940 ms
 (ratios 0.144291/0.154747 and 0.098027/0.112974), geometric mean 0.081925
 (12.21x), eight wins, zero unresolved, worst 0.154747, `matches_tree: true`,
 still bounded-specialized-suite with `general_sota=false`.
+0101 is a rejected diagnostic round: skip-block branchless strip-mining
+(`u2/u4/u8/u4stop`) is flat to slower than `blk8bin` (+0.8 to +19% microbench),
+and a combined i32 build predicate + semi AVX-512 helper prototype leads t1
+only 0.22%/0.68% (below the 1% margin, compile-CPU tie-break) while regressing
+t4 5.25%/6.39% (inline variant t1 -1.02%, t4 +5.36%). The prototype was
+reverted; source stays at 0100 digest `246635f9…` and the 0100 suite remains
+valid; negative receipts are archived under
+`docs/receipts/join-fullq3-build-filter-diagnostic-2026-12-19/`.
 
 ```text
 ---
@@ -339,3 +347,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0098](0098-semi-vector-filter.md)                | SIMD semi mask helper: t1 -15-16%, t4 -13-14%; suite 11.68x               | done     |
 | [0099](0099-probe-skip-binary-tail.md)            | Binary skip tail: t1 -7-8%, t4 -4-5%; suite 12.07x                        | done     |
 | [0100](0100-match-prefetch.md)                    | Match predicate prefetch (t1 only): -2.4-2.5%; suite 12.21x               | done     |
+| [0101](0101-build-filter-diagnostic.md)           | Skip strip-mine and combined build filter rejected; no source change      | rejected |
