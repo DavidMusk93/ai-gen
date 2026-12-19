@@ -146,8 +146,6 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9
     unverified partitioned arm (feedback/0023). Full Q3 uses the single-partition
     bench with the semi-join membership filter.
     """
-    if candidate is not None and customer is not None:
-        raise ValueError("full Q3 does not support grid candidate timing yet")
     command = [binary, orders, lineitem, "--capacity", str(capacity),
                "--cutoff-days", str(cutoff_days)]
     if customer is not None:
@@ -171,6 +169,7 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9
             if entry["strategy"] == candidate:
                 verify_grid_entry(entry)
                 return {"kernel_median_ns": entry["median_ns"],
+                        "total_median_ns": entry["median_ns"],
                         "mismatched_groups": 0 if entry["exact"] else 1,
                         "groups": None,
                         "runtime_filter": entry.get("runtime_filter", False),
@@ -182,6 +181,11 @@ def bench_once(binary, orders, lineitem, capacity, candidate=None, cutoff_days=9
                         "hoist_pointers": entry.get("hoist_pointers", 0),
                         "block_predicate": entry.get("block_predicate", 0),
                         "sorted_merge": entry.get("sorted_merge", 0),
+                        "semi_filter": entry.get("semi_filter", 0),
+                        "semi_median_ns": None,
+                        "join_median_ns": None,
+                        "semi_key_count": receipt.get("protocol", {}).get(
+                            "semi_key_count", 0),
                         "two_level": entry.get("two_level", 0),
                         "bitmap_filter": entry.get("bitmap_filter", 0),
                         "granule_filter": entry.get("granule_filter", 0),
@@ -277,8 +281,6 @@ def main():
     full_q3 = args.customer is not None or args.customer_parquet is not None
     if bool(args.customer) != bool(args.customer_parquet):
         parser.error("--customer and --customer-parquet must be provided together")
-    if full_q3 and args.kernel_candidate:
-        parser.error("full Q3 does not support grid candidate timing yet")
     try:
         check_parallelism(args.kernel_candidate, args.threads)
     except ValueError as problem:
@@ -451,7 +453,7 @@ def main():
             "mismatched_groups": bench.get("mismatched_groups"),
             "object_bytes": bench.get("object_bytes"),
             **({"semi_median_ns": bench.get("semi_median_ns"),
-                "join_median_ns": bench.get("kernel_median_ns"),
+                "join_median_ns": bench.get("join_median_ns", bench.get("kernel_median_ns")),
                 "semi_key_count": bench.get("semi_key_count")}
                if bench.get("semi_filter") == 1 else {}),
         },
@@ -478,7 +480,8 @@ def main():
             ("our arm is the grid candidate "
              f"{args.kernel_candidate} with {workers} slot-range owners; duckdb is "
              f"run with threads={args.threads}, so both arms execute with the same "
-             "parallelism") if args.kernel_candidate else
+             "parallelism; the grid timed visit includes the customer semi-join "
+             "membership rebuild when full_q3 is set") if args.kernel_candidate else
             "our arm is the generated kernel, single-threaded; duckdb is also "
             "run with threads=1 so both arms execute with the same resources",
             "the kernel arm's exactness is checked against the plan oracle and "
