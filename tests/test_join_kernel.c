@@ -41,6 +41,9 @@ static void publish_runtime_symbols(jitkit_engine *engine, char *err,
                                     size_t errlen) {
   (void)jitkit_add_host_symbol(engine, "memset", (void *)&memset, err, errlen);
   (void)jitkit_add_host_symbol(engine, "memcpy", (void *)&memcpy, err, errlen);
+  (void)jitkit_add_host_symbol(engine, "aigen_semi_filter_mask32",
+                               (void *)&aigen_semi_filter_mask32, err,
+                               errlen);
 }
 
 /* Synthetic tables: `orders` orders and four line items each, with a documented
@@ -203,6 +206,7 @@ static int g_fused_skip_match_gate = 0;
 static int g_build_mask_vec_gate = 0;
 static int g_block_pass_buffer_gate = 0;
 static int g_probe_skip_block_gate = 0;
+static int g_semi_filter_vec_gate = 0;
 static int g_dense_no_clear_gate = 0;
 static int g_granule_gate = 0;
 static int g_semi_filter_gate = 0;
@@ -248,9 +252,11 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   plan.fused_skip_match =
       g_fused_skip_match_gate || g_build_mask_vec_gate ||
       g_block_pass_buffer_gate;
-  plan.build_mask_vec = g_build_mask_vec_gate || g_block_pass_buffer_gate;
+  plan.build_mask_vec = g_build_mask_vec_gate || g_block_pass_buffer_gate ||
+                        g_semi_filter_vec_gate;
   plan.block_pass_buffer = g_block_pass_buffer_gate;
   plan.probe_skip_block = g_probe_skip_block_gate ? 8 : 0;
+  plan.semi_filter_vec = g_semi_filter_vec_gate ? 1 : 0;
   plan.granule_filter = g_granule_gate;
   aigen_join_semi semi;
   memset(&semi, 0, sizeof semi);
@@ -1535,6 +1541,61 @@ int main(void) {
     }
     printf("case sorted_merge_parallel4_matchmask: %d groups exact\n",
            groups);
+    g_match_mask_gate = 1;
+    g_semi_filter_gate = 1;
+    g_semi_filter_vec_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    if (!exact) {
+      printf("FAIL sorted_merge_semi_vec: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_semi_vec: %d groups exact\n", groups);
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_match_mask_gate = 0;
+    g_semi_filter_gate = 0;
+    g_semi_filter_vec_gate = 0;
+    if (!exact) {
+      printf("FAIL sorted_merge_parallel4_semi_vec: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_parallel4_semi_vec: %d groups exact\n", groups);
+    {
+      int32_t keys[32];
+      uint64_t bits[1];
+      uint64_t expected = 0;
+      int lane;
+      bits[0] = UINT64_C(0x5555555555555555);
+      for (lane = 0; lane < 32; ++lane) {
+        keys[lane] = lane - 4;
+        if (lane >= 4 && ((lane - 4) & 1) == 0)
+          expected |= UINT64_C(1) << lane;
+      }
+      keys[0] = 0;
+      expected |= 1;
+      if (aigen_semi_filter_mask32(keys, bits, 0, 32) != expected) {
+        printf("FAIL semi_filter_mask32 exact mask\n");
+        return 1;
+      }
+      keys[0] = 100;
+      if (aigen_semi_filter_mask32(keys, bits, 0, 32) !=
+          (expected & ~UINT64_C(1))) {
+        printf("FAIL semi_filter_mask32 range guard\n");
+        return 1;
+      }
+      if (aigen_semi_filter_mask32(keys, bits, 0, 0) != 0) {
+        printf("FAIL semi_filter_mask32 empty domain\n");
+        return 1;
+      }
+      printf("case semi_filter_mask32: exact\n");
+    }
     g_skip_mask_gate = 1;
     alarm(30);
     CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
@@ -1717,7 +1778,7 @@ int main(void) {
     }
     printf("case sorted_merge_parallel4_dense_no_clear: %d groups exact\n",
            groups);
-    printf("{\"status\":\"passed\",\"cases\":28}\n");
+    printf("{\"status\":\"passed\",\"cases\":31}\n");
     return 0;
   }
   if (getenv("AIGEN_GATE_GRANULE") != NULL) {

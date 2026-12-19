@@ -221,6 +221,17 @@ totals 9.722/19.975 ms t1 and 2.579/5.207 ms t4 against DuckDB 49.930/96.891
 and 20.641/38.352 ms (ratios 0.194712/0.206162 and 0.124953/0.135764),
 geometric mean 0.093351 (10.71x), eight wins, zero unresolved, worst 0.206162,
 `matches_tree: true`, still bounded-specialized-suite with `general_sota=false`.
+0098 explores match-block width and semi membership vectorization in one round:
+match-block width 4/16 loses 1.0-7.2% to width 8 and is reverted; a
+runtime-dispatched AVX-512 gather host helper behind `semi_filter_vec` cuts the
+semi lookup microbench 1.431/2.865 -> 0.544/1.091 ms and full-Q3 grids
+15.27%/15.85% at t1 and 13.45%/14.34% at t4 (all four auto_plan receipts carry
+semivec, scalar fallback exact). The refreshed complete-Q3 suite reports Q3
+full SF1/SF2 totals 8.122/16.806 ms t1 and 2.201/4.473 ms t4 against DuckDB
+49.445/97.315 and 20.595/38.769 ms (ratios 0.164254/0.172702 and
+0.106886/0.115385), geometric mean 0.085628 (11.68x), eight wins, zero
+unresolved, worst 0.172702, `matches_tree: true`, still
+bounded-specialized-suite with `general_sota=false`.
 
 ```text
 ---
@@ -306,3 +317,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0095](0095-full-q3-mask-matrix.md)               | Full-Q3 merge mask matrix: t1 match_mask -3.4%, t4 unmasked; suite 10.30x | done     |
 | [0096](0096-semi-fill-sse2-direct-pack.md)        | SSE2 direct semi bitset packing (SWAR fallback); suite 10.44x             | done     |
 | [0097](0097-sorted-merge-skip-block.md)           | Sorted-merge skip block N=8: t1 -5-6%, t4 -7-8%; suite 10.71x             | done     |
+| [0098](0098-semi-vector-filter.md)                | SIMD semi mask helper: t1 -15-16%, t4 -13-14%; suite 11.68x               | done     |

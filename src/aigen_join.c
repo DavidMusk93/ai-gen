@@ -364,6 +364,12 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
       (!plan->fused_skip_match || !plan->build_mask || !plan->build_mask_fast))
     return fail(err, errlen,
                 "block pass buffer requires fused skip match and build mask fast");
+  if (plan->semi_filter_vec &&
+      (!plan->semi_filter || !plan->sorted_merge || !plan->build_mask ||
+       !plan->build_mask_fast || !plan->build_mask_vec))
+    return fail(err, errlen,
+                "vector semi filter requires sorted merge, semi filter and "
+                "build mask fast/vector");
   if (plan->semi_filter) {
     if (!plan->sorted_merge)
       return fail(err, errlen, "semi filter requires sorted merge");

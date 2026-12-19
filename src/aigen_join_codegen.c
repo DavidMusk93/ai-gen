@@ -36,6 +36,88 @@
 
 #include "aigen_join_codegen.h"
 
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && \
+    !defined(__FILC__)
+#include <immintrin.h>
+#define AIGEN_SEMI_MASK_AVX512 1
+#else
+#define AIGEN_SEMI_MASK_AVX512 0
+#endif
+
+/* Host-side 32-row semi membership mask. The generated kernel calls this once
+ * per full build-mask block; the dense bitset fits in L1 and AVX-512 gathers
+ * eight words per instruction instead of testing 32 lanes serially. */
+static uint64_t semi_filter_mask32_scalar(const int32_t *keys,
+                                          const uint64_t *bits,
+                                          int64_t key_min,
+                                          uint64_t key_count) {
+  uint64_t mask = 0;
+  unsigned lane;
+  if (key_count == 0)
+    return 0;
+  for (lane = 0; lane < 32; ++lane) {
+    int64_t offset = (int64_t)keys[lane] - key_min;
+    uint64_t in_range = (uint64_t)offset < key_count;
+    uint64_t safe = in_range ? (uint64_t)offset : 0;
+    uint64_t member = (bits[safe >> 6] >> (safe & 63)) & 1u;
+    mask |= (in_range & member) << lane;
+  }
+  return mask;
+}
+
+#if AIGEN_SEMI_MASK_AVX512
+__attribute__((noinline, target("avx512f,avx512dq"))) static uint64_t
+semi_filter_mask32_avx512(const int32_t *keys, const uint64_t *bits,
+                          int64_t key_min, uint64_t key_count) {
+  __m512i min_vector;
+  __m512i count_vector;
+  __m512i one_vector;
+  uint64_t mask = 0;
+  unsigned chunk;
+  if (key_count == 0)
+    return 0;
+  min_vector = _mm512_set1_epi64((long long)key_min);
+  count_vector = _mm512_set1_epi64((long long)key_count);
+  one_vector = _mm512_set1_epi64(1);
+  for (chunk = 0; chunk < 4; ++chunk) {
+    __m256i raw =
+        _mm256_loadu_si256((const __m256i *)(keys + (size_t)chunk * 8));
+    __m512i keys64 = _mm512_cvtepi32_epi64(raw);
+    __m512i offset = _mm512_sub_epi64(keys64, min_vector);
+    __mmask8 in_range = _mm512_cmp_epu64_mask(offset, count_vector,
+                                              _MM_CMPINT_LT);
+    __m512i safe = _mm512_maskz_mov_epi64(in_range, offset);
+    __m512i word = _mm512_srli_epi64(safe, 6);
+    __m512i gathered = _mm512_mask_i64gather_epi64(_mm512_setzero_si512(),
+                                                   in_range, word, bits, 8);
+    __m512i shifted = _mm512_srlv_epi64(
+        gathered, _mm512_and_si512(safe, _mm512_set1_epi64(63)));
+    __mmask8 member = _mm512_test_epi64_mask(shifted, one_vector);
+    mask |= (uint64_t)(unsigned char)(member & in_range)
+            << (chunk * 8);
+  }
+  return mask;
+}
+#endif
+
+typedef uint64_t (*aigen_semi_mask32_fn)(const int32_t *, const uint64_t *,
+                                         int64_t, uint64_t);
+static aigen_semi_mask32_fn g_semi_filter_mask32 = semi_filter_mask32_scalar;
+
+#if AIGEN_SEMI_MASK_AVX512
+__attribute__((constructor)) static void semi_filter_mask32_init(void) {
+  __builtin_cpu_init();
+  if (__builtin_cpu_supports("avx512f") &&
+      __builtin_cpu_supports("avx512dq"))
+    g_semi_filter_mask32 = semi_filter_mask32_avx512;
+}
+#endif
+
+uint64_t aigen_semi_filter_mask32(const int32_t *keys, const uint64_t *bits,
+                                  int64_t key_min, uint64_t key_count) {
+  return g_semi_filter_mask32(keys, bits, key_min, key_count);
+}
+
 typedef struct {
   LLVMContextRef context;
   LLVMModuleRef module;
@@ -598,6 +680,36 @@ static LLVMValueRef emit_semi_filter_mask(JoinGen *g, LLVMValueRef mask,
   return LLVMBuildAnd(g->builder, mask, keep_mask, "");
 }
 
+/* Call the runtime-dispatched host helper for a full 32-row block. */
+static LLVMValueRef emit_semi_filter_call(JoinGen *g, LLVMValueRef mask,
+                                          LLVMValueRef base) {
+  LLVMBuilderRef b = g->builder;
+  LLVMTypeRef pointer_type = LLVMPointerType(t_i8(g), 0);
+  LLVMTypeRef params[4] = {pointer_type, pointer_type, t_i64(g), t_i64(g)};
+  LLVMTypeRef function_type =
+      LLVMFunctionType(t_i64(g), params, 4, 0);
+  LLVMValueRef function =
+      LLVMGetNamedFunction(g->module, "aigen_semi_filter_mask32");
+  LLVMValueRef key_base;
+  LLVMValueRef key_pointer;
+  LLVMValueRef bits_base;
+  LLVMValueRef args[4];
+  LLVMValueRef member;
+  if (function == NULL)
+    function = LLVMAddFunction(g->module, "aigen_semi_filter_mask32",
+                               function_type);
+  key_base = pointer_slot(g, offsetof(aigen_join_io, semi_key), 0);
+  key_pointer = LLVMBuildInBoundsGEP2(
+      b, t_i32(g), typed(g, key_base, t_i32(g)), &base, 1, "");
+  bits_base = pointer_slot(g, offsetof(aigen_join_io, semi_bits), 0);
+  args[0] = LLVMBuildBitCast(b, key_pointer, pointer_type, "");
+  args[1] = bits_base;
+  args[2] = load_i64_field(g, offsetof(aigen_join_io, semi_key_min));
+  args[3] = load_i64_field(g, offsetof(aigen_join_io, semi_key_count));
+  member = LLVMBuildCall2(b, function_type, function, args, 4, "semi.mask");
+  return LLVMBuildAnd(b, mask, member, "");
+}
+
 /* Build a 32-row build-predicate mask. Bounded mode clamps out-of-range lanes
  * to row zero and clears their bits; bounds-free mode is used for full blocks
  * where every lane is valid row data. */
@@ -673,9 +785,13 @@ static LLVMValueRef emit_build_block_mask(JoinGen *g, LLVMValueRef base,
         LLVMValueRef combined = LLVMBuildOr(
             g->builder, low,
             LLVMBuildShl(g->builder, high, c_i64(g, 16), ""), "");
-        if (g->plan->semi_filter)
-          combined =
-              emit_semi_filter_mask(g, combined, base, zero, one);
+        if (g->plan->semi_filter) {
+          if (g->plan->semi_filter_vec)
+            combined = emit_semi_filter_call(g, combined, base);
+          else
+            combined =
+                emit_semi_filter_mask(g, combined, base, zero, one);
+        }
         return combined;
       }
     }
