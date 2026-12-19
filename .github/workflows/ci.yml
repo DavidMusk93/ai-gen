@@ -39,6 +39,9 @@ jobs:
           make -C ../jitkit LLVM_ROOT=/usr/lib/llvm-14 build/libjitkit.a
           make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit test-lane
 
+      - name: Parquet vertical slice tools
+        run: make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit test-parquet-tools
+
       - name: The policy must pick what the receipts measured
         run: |
           make LLVM_ROOT=/usr/lib/llvm-14 JITKIT_DIR=../jitkit build/test_join_policy

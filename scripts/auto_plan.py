@@ -34,7 +34,7 @@ MARGIN = 3.0
 NEXT_ROUNDS = 15
 TPCH_QUERY_COUNT = 22
 SUITE_TOOLS = {"compare_flow_q1", "compare_flow_q6", "compare_q6", "compare_q3",
-               "compare_q4"}
+               "compare_q4", "compare_parquet_q6"}
 UNIMPLEMENTED = {
     "local_partial_vec4": "the block-local stage accumulates scalar; combining "
                           "it with the vector accumulator is the only candidate "
@@ -88,9 +88,9 @@ def _receipt_checks(receipt):
                            "Q4 answer was not checked against DuckDB")
         if receipt.get("measurement_status") != "qualified":
             reasons.append(f"{tool} measurement_status is not qualified")
-    elif tool.startswith("compare_flow_") or tool == "compare_q6":
+    elif tool.startswith("compare_flow_") or tool == "compare_q6" or tool == "compare_parquet_q6":
         if threads != 1:
-            reasons.append("flow/Q6 comparison is not single-thread")
+            reasons.append("flow/Q6/Parquet comparison is not single-thread")
         if protocol.get("live_lanes") != 1:
             reasons.append("comparison live_lanes is not one")
     exact = (receipt.get("answer_checked_against_duckdb") is True

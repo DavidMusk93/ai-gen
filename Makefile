@@ -24,10 +24,10 @@ INC    := -Iinclude -I$(JITKIT_DIR)/include -isystem $(LLVM_ROOT)/include
 LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
           $(JITKIT_DIR)/build/libjitkit.a
 
-.PHONY: all check-env test verify test-filc test-asan release-q6 release-flow test-q6-tools test-flow-tools test-suite-tools corpus generate compare \
+.PHONY: all check-env test verify test-filc test-asan release-q6 release-flow release-parquet test-q6-tools test-flow-tools test-parquet-tools test-suite-tools corpus generate compare \
         autobench autoplan lint-public lint-docs hooks clean
 
-all: build/aigen_bench build/aigen_join_bench build/aigen_q6_bench build/aigen_flow_bench
+all: build/aigen_bench build/aigen_join_bench build/aigen_q6_bench build/aigen_flow_bench build/aigen_parquet_bench
 
 check-env:
 	@test -n "$(LLVM_ROOT)" || { echo "set LLVM_ROOT=<llvm 14 with llvm-c headers>"; exit 2; }
@@ -101,6 +101,24 @@ release-flow: check-env
 	@mkdir -p build/release
 	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
 	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_flow_bench.c $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/release/aigen_flow_bench
+
+PARQUET_CORE = src/aigen_parquet.c
+PARQUET_LANE = src/aigen_parquet_lane.c src/aigen_parquet_codegen.c
+PARQUET_HEADERS = $(wildcard include/aigen_parquet*.h)
+
+build/test_parquet: tests/test_parquet.c tests/parquet_fixture.h $(PARQUET_CORE) $(PARQUET_HEADERS) | build
+	$(CC) $(CFLAGS) -Iinclude tests/test_parquet.c $(PARQUET_CORE) -o $@
+
+build/test_parquet_kernel: tests/test_parquet_kernel.c tests/parquet_fixture.h $(PARQUET_CORE) $(PARQUET_LANE) $(FLOW_CORE) $(FLOW_LANE) $(PARQUET_HEADERS) $(FLOW_HEADERS) | build
+	$(CC) $(CFLAGS) $(INC) tests/test_parquet_kernel.c $(PARQUET_CORE) $(PARQUET_LANE) $(FLOW_CORE) $(FLOW_LANE) $(LD) -o $@
+
+build/aigen_parquet_bench: src/aigen_parquet_bench.c $(PARQUET_CORE) $(PARQUET_LANE) $(FLOW_CORE) $(FLOW_LANE) $(PARQUET_HEADERS) $(FLOW_HEADERS) | build
+	$(CC) $(CFLAGS) $(INC) src/aigen_parquet_bench.c $(PARQUET_CORE) $(PARQUET_LANE) $(FLOW_CORE) $(FLOW_LANE) $(LD) -o $@
+
+release-parquet: check-env
+	@mkdir -p build/release
+	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
+	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_parquet_bench.c $(PARQUET_CORE) $(PARQUET_LANE) $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/release/aigen_parquet_bench
 
 build/aigen_join.o: src/aigen_join.c include/aigen_join.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
@@ -186,12 +204,13 @@ verify:
 
 # `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
 # Anything that links the lane is built by `make check-env` targets instead.
-test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc
+test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc build/test_parquet
 	./build/test_plan
 	./build/test_join
 	./build/test_q6
 	./build/test_flow
 	./build/test_flow_alloc
+	./build/test_parquet
 
 # Optional comparison tooling requires the operator's DuckDB Python environment.
 .PHONY: test-compare-q3
@@ -207,6 +226,9 @@ test-flow-tools:
 	$(PYTHON) tests/test_flow_tools.py
 	$(PYTHON) tests/test_auto_plan.py
 
+test-parquet-tools: build/aigen_parquet_bench
+	$(PYTHON) tests/test_parquet_tools.py
+
 test-suite-tools:
 	$(PYTHON) tests/test_compare_q3.py
 	$(PYTHON) tests/test_auto_plan.py
@@ -214,9 +236,11 @@ test-suite-tools:
 
 test-lane: check-env test build/aigen_bench build/aigen_autobench \
            build/aigen_join_bench build/test_join_kernel build/test_join_policy \
-           build/aigen_q6_bench build/test_q6_kernel build/aigen_flow_bench build/test_flow_kernel
+           build/aigen_q6_bench build/test_q6_kernel build/aigen_flow_bench build/test_flow_kernel \
+           build/aigen_parquet_bench build/test_parquet_kernel
 	./build/test_flow_kernel
 	./build/test_q6_kernel
+	./build/test_parquet_kernel
 	./build/test_join_policy
 	./build/test_join_kernel
 	@# The order-preserving slot must be exact too: it changes where every key lives.
@@ -254,6 +278,9 @@ test-filc:
 	@command -v $(FILCC) >/dev/null 2>&1 || { echo "filcc not found (set FILCC)"; exit 2; }
 	@mkdir -p build/filc
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  tests/test_parquet.c $(PARQUET_CORE) -o build/filc/test_parquet
+	./build/filc/test_parquet
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
 	  tests/test_flow.c $(FLOW_CORE) -o build/filc/test_flow
 	./build/filc/test_flow
 	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
@@ -281,6 +308,12 @@ test-filc:
 
 test-asan: check-env
 	@mkdir -p build/asan
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L -Iinclude tests/test_parquet.c $(PARQUET_CORE) -o build/asan/test_parquet
+	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_parquet
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_parquet_kernel.c $(PARQUET_CORE) $(PARQUET_LANE) $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/asan/test_parquet_kernel
+	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_parquet_kernel
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_flow_kernel.c $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/asan/test_flow_kernel
 	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_flow_kernel
@@ -401,6 +434,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0098-semi-vector-filter.md \
        feedback/0099-probe-skip-binary-tail.md \
        feedback/0100-match-prefetch.md \
+       feedback/0103-parquet-jit-vertical-slice.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
@@ -477,7 +511,7 @@ release-q6: check-env
 	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_q6_bench.c src/aigen_q6.c \
 	  src/aigen_q6_codegen.c src/aigen_q6_lane.c $(LD) -o build/release/aigen_q6_bench
 
-release: check-env release-q6 release-flow
+release: check-env release-q6 release-flow release-parquet
 	@command -v $(ZIG) >/dev/null 2>&1 || { echo "zig not found (set ZIG)"; exit 2; }
 	@mkdir -p build/release
 	$(ZIG) cc -O3 -std=c11 -DNDEBUG -ffile-prefix-map=$(CURDIR)=. \

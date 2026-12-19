@@ -182,7 +182,7 @@ class SuiteContract(unittest.TestCase):
             value["exact_integer_sums_counts"] = True
         elif tool == "compare_flow_q6":
             value["exact_integer_sum_count"] = True
-        elif tool == "compare_q6":
+        elif tool == "compare_q6" or tool == "compare_parquet_q6":
             value["exact"] = True
         elif tool == "compare_q3":
             value["answer_checked_against_duckdb"] = True
@@ -228,6 +228,27 @@ class SuiteContract(unittest.TestCase):
             "q6-sf1": self.receipt("compare_flow_q6", "q6", 0.12),
             "q6-sf2": self.receipt("compare_flow_q6", "q6", 0.12),
         }
+
+    def test_parquet_q6_receipt_is_accepted_and_bounded(self):
+        receipts = self.base_receipts()
+        receipts["pq6-sf1"] = self.receipt("compare_parquet_q6", "q6", 0.80)
+        result, plan = self.run_suite(receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = next(item for item in plan["scenarios"] if item["id"] == "pq6-sf1")
+        self.assertTrue(row["ok"])
+        self.assertEqual(row["tool"], "compare_parquet_q6")
+        self.assertEqual(plan["sota"]["claim"], "bounded-specialized-suite")
+        self.assertFalse(plan["sota"]["general_sota"])
+
+    def test_parquet_q6_multi_thread_receipt_is_rejected(self):
+        receipts = self.base_receipts()
+        receipts["pq6-sf2"] = self.receipt(
+            "compare_parquet_q6", "q6", 0.80,
+            protocol={"order": "alternating paired", "threads": 2,
+                      "live_lanes": 1, "rounds": 11})
+        result, plan = self.run_suite(receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(item["scenario"] == "pq6-sf2" for item in plan["unresolved"]))
 
     def test_suite_reports_bounded_coverage_not_general_sota(self):
         result, plan = self.run_suite(self.base_receipts())
