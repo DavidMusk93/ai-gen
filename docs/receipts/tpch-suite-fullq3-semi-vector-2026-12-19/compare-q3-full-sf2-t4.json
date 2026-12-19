@@ -1,0 +1,360 @@
+{
+  "schema": 1,
+  "tool": "compare_q3",
+  "query": "q3",
+  "full_q3": true,
+  "host": {
+    "hostname": "benchmark-host",
+    "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "smt_siblings": [
+      16,
+      17,
+      18,
+      19,
+      80,
+      81,
+      82,
+      83
+    ],
+    "kernel": "5.15.152.bsk.15-amd64",
+    "load1_samples": [
+      7.32861328125,
+      7.185546875,
+      7.185546875,
+      7.185546875,
+      7.17041015625,
+      7.17041015625,
+      7.17041015625,
+      7.17041015625,
+      7.17041015625,
+      6.99658203125,
+      6.99658203125,
+      6.99658203125
+    ]
+  },
+  "host_quiet": {
+    "before": {
+      "quiet": true,
+      "cores": {
+        "16": {
+          "idle_fraction": {
+            "cpu": 0.9691164972634871,
+            "cpu16": 1.0,
+            "cpu80": 1.0
+          },
+          "minimum_idle": 0.95,
+          "quiet": true,
+          "loadavg": "7.46 7.46 6.87 5/7703 2631814"
+        },
+        "17": {
+          "idle_fraction": {
+            "cpu": 0.9722004698512138,
+            "cpu17": 1.0,
+            "cpu81": 1.0
+          },
+          "minimum_idle": 0.95,
+          "quiet": true,
+          "loadavg": "7.46 7.46 6.87 6/7703 2631814"
+        },
+        "18": {
+          "idle_fraction": {
+            "cpu": 0.961252446183953,
+            "cpu18": 1.0,
+            "cpu82": 1.0
+          },
+          "minimum_idle": 0.95,
+          "quiet": true,
+          "loadavg": "7.19 7.40 6.86 7/7703 2631815"
+        },
+        "19": {
+          "idle_fraction": {
+            "cpu": 0.9549725920125294,
+            "cpu19": 1.0,
+            "cpu83": 0.9523809523809523
+          },
+          "minimum_idle": 0.95,
+          "quiet": true,
+          "loadavg": "7.19 7.40 6.86 5/7703 2631815"
+        }
+      }
+    },
+    "after": {
+      "quiet": true,
+      "cores": {
+        "16": {
+          "idle_fraction": {
+            "cpu": 0.958203125,
+            "cpu16": 1.0,
+            "cpu80": 1.0
+          },
+          "minimum_idle": 0.95,
+          "quiet": true,
+          "loadavg": "7.00 7.36 6.85 6/7958 2632537"
+        },
+        "17": {
+          "idle_fraction": {
+            "cpu": 0.9644114196323818,
+            "cpu17": 1.0,
+            "cpu81": 1.0
+          },
+          "minimum_idle": 0.95,
+          "quiet": true,
+          "loadavg": "7.00 7.36 6.85 6/7958 2632537"
+        },
+        "18": {
+          "idle_fraction": {
+            "cpu": 0.9651799687010955,
+            "cpu18": 1.0,
+            "cpu82": 1.0
+          },
+          "minimum_idle": 0.95,
+          "quiet": true,
+          "loadavg": "7.00 7.36 6.85 2/7958 2632537"
+        },
+        "19": {
+          "idle_fraction": {
+            "cpu": 0.965962441314554,
+            "cpu19": 1.0,
+            "cpu83": 1.0
+          },
+          "minimum_idle": 0.95,
+          "quiet": true,
+          "loadavg": "7.00 7.36 6.85 6/7958 2632537"
+        }
+      }
+    },
+    "verified": true
+  },
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "repo_digest": "0532ccabeb09fbe74cef5d23d8060d6b967362bb80446ab6245f9714ba34ce80",
+    "files_sha256": {
+      "Makefile": "3ab94961637e206fe9917746665aae362dc350768dd6736aadc465f5a164c334",
+      "include/aigen.h": "7f031e1bf7ed66e36718dcc5f876e28f1f5a9b53c9b6227cec69aab78b23d876",
+      "include/aigen_codegen.h": "00c0eec61ccd5f3393f9b3f3d700a3180c45f6348b33db69817f0c6f8c39d1ff",
+      "include/aigen_flow.h": "65c1f54b144944e8071c95bd97bc2797de2a16d4371112bdcf16ce4f64a1e581",
+      "include/aigen_flow_alloc.h": "807762f1b671a818a99f91284c21c51cf56f1ea5aedfce87217c3e15222862c2",
+      "include/aigen_flow_codegen.h": "4917896878e4f4028c060928991c6af3ed8f2559cb653fdc73b8ce60feabecdc",
+      "include/aigen_flow_lane.h": "19b3835e5d6c5acb4c7fd5f4e13e8cda981e8dc66ee5c8c4257b6ce56cf123cb",
+      "include/aigen_join.h": "898d150cdfb753de950b56330ebe1a24f91c1c448ce9293d002c6d4678d1586f",
+      "include/aigen_join_codegen.h": "22f9fc91b03007cc51941034155a92c3d019f0dd02ce6003cdb6ea79f3e2344c",
+      "include/aigen_join_policy.h": "0c7bb5999954c766db0409dac36514b5da612117a58bb40f3b64aa4bd9ea43de",
+      "include/aigen_kernel.h": "fae0a898e2347ac70cbaeaefe1e36b0493626dc7783e1c9f4381f7f69ad307e1",
+      "include/aigen_plans.h": "274ef0aeb29784dc570426cd3f7a4f938b576df36e3c54849ac4b6673b4ef7f9",
+      "include/aigen_q6.h": "b5ab7bf06011dc9883940e533569c2ad0365a40efec5db50bc20a47b8e5dc982",
+      "include/aigen_q6_codegen.h": "c859409136684aa7f6d9469d940c502b03dae99297160632abae56f9abf10dde",
+      "include/aigen_q6_lane.h": "d021e60dec33ba34c576032e9b1f855be3946521468d195920b3eff61dccb8bc",
+      "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
+      "scripts/auto_plan.py": "622c9ecf682707d7dc31d3ab2488ec4a9d4e6200eb36d93669c41ed1e069bd1e",
+      "scripts/bench_flow.py": "2c2b3283a4d49bd7e58fcdcde55289a098c35672a11306d66b98469e83418366",
+      "scripts/bench_flow_alloc.py": "af463b89469d8437dad918671d6daeb0fceeee6074466db2f2d6810c0306eecb",
+      "scripts/bench_q6.py": "9f1500d80660dd87c7ac85f26fa1bcecfbefcfdc78084e5696b951cba28def62",
+      "scripts/check-public-tree.py": "7f94c7b6922ca35e4c07fa771914cc976ea4bada5d326031dbc470ea65da3890",
+      "scripts/check_policy.py": "9555429d4139afc3a62a6018a56bb2486cc4661d0dd0e5fab2f355e6199971fb",
+      "scripts/compare_duckdb.py": "613faf1106a3952ed8bc3a3400afecefac9b1e070e42bcb7d9b07f0af378a5f9",
+      "scripts/compare_flow.py": "445cef735e7d46a763b78816281e262c7b051bc5288a19c4e409612026bd0457",
+      "scripts/compare_q3.py": "6b5718d8ba7072f37799329577e85708650717d1e8b154ce888fa79930102ab0",
+      "scripts/compare_q6.py": "6fd260fe0f73daee1553081359fe4632685e6fb59282fb87d1863e17f437d88c",
+      "scripts/export_flow.py": "66c2f872cd07d80091c32572141e019e0aa7cbbae32df9b8831b2b1e83291bdd",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/export_tpch.py": "2698c1487f59e79346ec7e39a1349e4232d4a8a15868ffd1a168059e54450a99",
+      "scripts/flow_protocol.py": "65e37be26ceede65c64db0b1ae6ee86fd3d8cf54dbc2f148dfb455749539cf9d",
+      "scripts/formal_join.py": "924ef69f740194c2e030002aca7566ead94e5b79785140a0a12a4228bdf39c2a",
+      "scripts/join_order.py": "7b562bff7d406d25eed97403de67ff06dcae04dfb7dba3ce9f5d7158ce3ea709",
+      "scripts/q6_protocol.py": "3ec7109c6a95200c8fff89f0cc8f1880e087c1f784c13733b9f931bd533c44f9",
+      "scripts/source_identity.py": "d856207ecb8497788f2af58c723d01c6683be8f65d11de47203e7d0a9f2752ce",
+      "src/aigen_autobench.c": "7b0a6a1a95333c08892c165446ad3c9653ba7e22360e0f50ef0347d8561fb36b",
+      "src/aigen_bench.c": "dc21170e33057e8d4564d97547691e1cbb16e5dee17589252143cbe344ec7b79",
+      "src/aigen_codegen.c": "9bd6b00447a406b4d08cc4b60a295e077795eecda21c2c4b40fda2b7c047d572",
+      "src/aigen_data.c": "7b07b85307769ec50bac97ff1d71c4505537d7453637f74aa889fdd3a44dfee2",
+      "src/aigen_flow_alloc.c": "6584c7adab8acc68472837f870d19065f5e0adaf1b51f4a7c8d12a61100a5d22",
+      "src/aigen_flow_bench.c": "dfbf95cdc2ba21692dd6fec7b678ca471542c94e5bb2fa9e18e3f3e7819b8b88",
+      "src/aigen_flow_codegen.c": "5667a5ca3d100214cd00129c175cdbd9e6f4a92131467dafd4abc8dfbc585021",
+      "src/aigen_flow_data.c": "7469ee752f34e6b6b0aff125519c051c05afe167bc3390ad480b66389aa33f4e",
+      "src/aigen_flow_lane.c": "c3fa780412619921dd5f073c4f5ce1722535c8a181cd4755bf88b71752a0e6ab",
+      "src/aigen_flow_plan.c": "f81cfd6d82ddef43ca7d6959652a2c42f48b9860279c14e5eff1ee6fc514f0cb",
+      "src/aigen_join.c": "c9def0629b74cd6341e654e0f9cfd75fa4ad1b37fa52c1908158b04c39d94c18",
+      "src/aigen_join_bench.c": "fa5b8b6f5ff942266497ffb6d05c6b87f16402ad86a7c142d6eebd1b0fae5065",
+      "src/aigen_join_codegen.c": "ddd6bae9806f790279d40f9f03c51af788640e50de105bf982fa5d39920c2f16",
+      "src/aigen_join_grid.c": "d99553e1846e5f984cf56a930ca67bbaf3118847443704e04ce9686701eb52b7",
+      "src/aigen_join_policy.c": "77e7fd93301c761d8f991886afec6df02bdcd99a010f766176387f4de5320008",
+      "src/aigen_plan.c": "03ac76f754503d84293e730428156f1129a55429f76cb69fabb5c0e5c36ce7e2",
+      "src/aigen_plans.c": "ed680a63a0db4e6a03e69760aff154287beb714806fd38696ef49873c70abbcd",
+      "src/aigen_q6.c": "95655ab90d71f72f9784f5667edd953e711ed7230ee0394b7659379812fa6e6e",
+      "src/aigen_q6_bench.c": "a0373f55f78293431e214c19e8a7892760a66ec3df2c39bcbbbb6830fa04e231",
+      "src/aigen_q6_codegen.c": "eddbb4718d260782e184ba447e7e5e70ebce038e9070e05d1314e36ce9f64ba5",
+      "src/aigen_q6_lane.c": "f9addf673ce3049b985b69832c0ae2f837f658daf4045dfc2e2339aab89f5b36",
+      "tests/test_auto_plan.py": "e4b49212be1991bb84c4f050debbb578e5d7c5d15396722623acca1be6366952",
+      "tests/test_compare_q3.py": "18dcd2b3a60b4ddb827f54904548b9a44126466a8c2fd777e9078fd1f1d12b96",
+      "tests/test_flow.c": "f1a03ebd591f3d429a372c62cb791bd02b1e4cd3dec6c293eb67c9afe5548c4a",
+      "tests/test_flow_alloc.c": "6a8efa3d73156c02ac1b2ba8ceaeeea0932d54d3703c4485793b0d352a619221",
+      "tests/test_flow_kernel.c": "8c2919cb37d9b9fb79da23414e742267bb15fc9488c6330eef4437b8a6a9929b",
+      "tests/test_flow_tools.py": "222c0540a36a0aa1c55ecde82216d9ee3a33bccc5404ca29774cb963bc374c58",
+      "tests/test_join.c": "6270987edfd05d2b157ab651857094d426a9ce77635471024acb1300902c68dc",
+      "tests/test_join_kernel.c": "e45a747e6e2befc3dd9b1cd17398554276ab2f244124fa35d60bab89a6ea6b12",
+      "tests/test_join_order.py": "529984a6a5c29e877c33be01309c406f92464d462d253a7526218fc5f31d8b5d",
+      "tests/test_join_policy.c": "6c259631fea67b395d3536b27e23473a8aa15f565054e1cc577a1cabb5f31075",
+      "tests/test_plan.c": "e6bda8e6e7c1e50926dfd2c90055b1a06a1ece5ce1e5e25ab2f294a6ce17d010",
+      "tests/test_q6.c": "1acf10b4bbcc2959f9048de468924ede8e877af3ea6775475bfd97267966c8bf",
+      "tests/test_q6_kernel.c": "8afd4ac60e3c6c4d11de057b13c082628bf4583d0f34577328af01f4b8e98ce6",
+      "tests/test_q6_tools.py": "a1427e2a9e273a8b5fc1155cc2624a8c679671f679c4ed68f7104da21f301b9c"
+    }
+  },
+  "binary_sha256": "183344b98503ad886445f1fb9410b00e64a7c2ac602ace63614fe613d9fa690b",
+  "lane_sha256": "5fdbe9611194dae6bce12f8a26c286430a1dda64e38f061d97504f0242dd692c",
+  "engine_config": {
+    "duckdb_version": "2.0.1",
+    "aigen_binary_sha256": "183344b98503ad886445f1fb9410b00e64a7c2ac602ace63614fe613d9fa690b",
+    "kernel_candidate": "sorted_merge_parallel4_buildmaskfast_vec_matchmask_blk8_semivec_c32_hoist",
+    "aigen_workers": 4,
+    "duckdb_threads": 4,
+    "core": 16,
+    "cores": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "capacity": 4194304,
+    "cutoff_days": 9203,
+    "customer_segment": "BUILDING",
+    "memory_limit": "1GB",
+    "preserve_insertion_order": false,
+    "llvm": "14",
+    "opt_level": 3,
+    "compact_sums": true,
+    "compact_counts": true,
+    "blocked_bloom": false,
+    "hoist_pointers": true,
+    "block_predicate": false,
+    "probe_skip_block": 8,
+    "semi_filter_vec": true,
+    "sorted_merge": true,
+    "semi_filter": true,
+    "two_level": false,
+    "bitmap_filter": false,
+    "granule_filter": false,
+    "layout_policy": "dynamic-compact",
+    "runtime_filter": false,
+    "runtime_filter_policy": "grid-candidate",
+    "runtime_filter_load": null,
+    "runtime_filter_reject": null,
+    "runtime_filter_score": null
+  },
+  "protocol": {
+    "paired_rounds": 11,
+    "grid_visits_per_arm": 1,
+    "max_relative_mad": 0.1,
+    "margin_percent": 1.0,
+    "timed_protocol_verified": true,
+    "order": "alternating paired",
+    "pairing": "forward on even rounds, reversed on odd",
+    "threads": 4,
+    "live_lanes": 4,
+    "cores": [
+      16,
+      17,
+      18,
+      19
+    ],
+    "load_compile_oracle_warmup_timed": false,
+    "quiet_minimum_idle": 0.95
+  },
+  "paired": {
+    "ratios": [
+      0.1127617297601337,
+      0.09503000398066291,
+      0.11538467887780361,
+      0.11924358253736732,
+      0.11403119287696856,
+      0.11871438750697998,
+      0.12405349387147782,
+      0.11437595187396621,
+      0.11773600310467676,
+      0.11689466490901086,
+      0.11484202606016647
+    ],
+    "median_ratio": 0.11538467887780361,
+    "aigen_wins": 11,
+    "aigen_relative_mad": 0.002767310725693091,
+    "duckdb_relative_mad": 0.020369890599966817
+  },
+  "median_ns": {
+    "aigen": 4473296,
+    "duckdb": 38768544
+  },
+  "relative_mad": {
+    "aigen": 0.002767310725693091,
+    "duckdb": 0.020369890599966817
+  },
+  "measurement_status": "qualified",
+  "eligible": true,
+  "datasets": {
+    "orders": "ordc_sf2.aigen",
+    "lineitem": "li_sf2j.aigen",
+    "customer": "cust_sf2.aigen"
+  },
+  "aigen": {
+    "arm": "kernel",
+    "median_ns": 4473296,
+    "samples_ns": [
+      4853093,
+      4464234,
+      4473296,
+      4449953,
+      4474319,
+      4466687,
+      4596683,
+      4485675,
+      4471476,
+      4460070,
+      4526351
+    ],
+    "reference_median_ns": null,
+    "groups": null,
+    "joined_rows": null,
+    "digest": null,
+    "mismatched_groups": 0,
+    "object_bytes": null,
+    "semi_median_ns": null,
+    "join_median_ns": null,
+    "semi_key_count": 300000
+  },
+  "duckdb": {
+    "version": "2.0.1",
+    "median_ns": 38768544,
+    "samples_ns": [
+      43038476,
+      46977100,
+      38768544,
+      37318176,
+      39237676,
+      37625490,
+      37054039,
+      39218690,
+      37978833,
+      38154607,
+      39413716
+    ],
+    "threads": 4,
+    "memory_limit": "1GB"
+  },
+  "aigen_over_duckdb": 0.11538467887780361,
+  "mismatches": [],
+  "answer_checked_against_duckdb": true,
+  "boundary": [
+    "both sides exclude file parsing: parquet is loaded into duckdb tables and our side mmaps its columnar files before timing",
+    "our arm includes clearing the hash table each run; so does duckdb",
+    "our arm is the full three-table Q3: a timed customer mktsegment semi-join membership rebuild followed by the sorted-merge orders/lineitem kernel; DuckDB executes the same three-table SQL",
+    "our arm is the grid candidate sorted_merge_parallel4_buildmaskfast_vec_matchmask_blk8_semivec_c32_hoist with 4 slot-range owners; duckdb is run with threads=4, so both arms execute with the same parallelism; the grid timed visit includes the customer semi-join membership rebuild when full_q3 is set",
+    "the kernel arm's exactness is checked against the plan oracle and the top-10 answer is compared against DuckDB for both the single-partition arm and exact grid candidate arms"
+  ]
+}

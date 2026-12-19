@@ -296,6 +296,22 @@ static int case_semi_filter(void) {
         "probe skip block requires sorted merge");
   plan.sorted_merge = 1;
   plan.probe_skip_block = 0;
+  plan.build_mask = 1;
+  plan.build_mask_fast = 1;
+  plan.build_mask_vec = 1;
+  plan.semi_filter_vec = 1;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_OK,
+        err);
+  plan.build_mask_vec = 0;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "vector semi filter requires vector build mask");
+  plan.build_mask_vec = 1;
+  plan.semi_filter_vec = 0;
+  plan.build_mask = 0;
+  plan.build_mask_fast = 0;
+  plan.build_mask_vec = 0;
   groups = calloc(plan.table_capacity, sizeof *groups);
   CHECK(groups != NULL, "semi table allocated");
   CHECK(aigen_join_reference_semi(&plan, &build, &probe, &semi, groups, &stats,

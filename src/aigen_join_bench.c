@@ -24,6 +24,9 @@ static void publish_runtime_symbols(jitkit_engine *engine, char *err,
                                     size_t errlen) {
   (void)jitkit_add_host_symbol(engine, "memset", (void *)&memset, err, errlen);
   (void)jitkit_add_host_symbol(engine, "memcpy", (void *)&memcpy, err, errlen);
+  (void)jitkit_add_host_symbol(engine, "aigen_semi_filter_mask32",
+                               (void *)&aigen_semi_filter_mask32, err,
+                               errlen);
 }
 
 static uint64_t now_ns(void) {
@@ -307,9 +310,12 @@ int main(int argc, char **argv) {
        * single-thread admission enables it; skip_mask variants lose badly.
        * The sorted-merge skip block (feedback 0097) tests the last key of an
        * 8-row block on the sorted probe before the scalar skip, cutting 5-6%
-       * at one thread and making match_mask pay at four threads too. Keep the
-       * two-table promotion untouched. */
+       * at one thread and making match_mask pay at four threads too. The
+       * runtime-dispatched SIMD semi membership helper (feedback 0098) then
+       * cuts full Q3 another 13-16% by gathering the dense bitset 8 words at a
+       * time; keep the two-table promotion untouched. */
       ordered.build_mask_vec = ordered.build_mask;
+      ordered.semi_filter_vec = 1;
       ordered.match_mask = 1;
       ordered.skip_mask = 0;
       ordered.probe_skip_block = 8;
@@ -985,7 +991,7 @@ int main(int argc, char **argv) {
            "\"radix_order_ns\":%llu,\"partition_ns\":%llu,"
            "\"compact_sums\":%d,\"compact_counts\":%d,"
            "\"blocked_bloom\":%d,\"hoist_pointers\":%d,\"block_predicate\":%d,"
-           "\"probe_skip_block\":%d,"
+           "\"probe_skip_block\":%d,\"semi_filter_vec\":%d,"
            "\"sorted_merge\":%d,\"bitmap_filter\":%d,"
            "\"runtime_filter\":%d,\"runtime_filter_policy\":\"%s\","
            "\"runtime_filter_load\":%.4f,\"runtime_filter_reject\":%.4f,"
@@ -1014,6 +1020,7 @@ int main(int argc, char **argv) {
            plan.compact_sums ? 1 : 0, plan.compact_counts ? 1 : 0,
            plan.blocked_bloom ? 1 : 0, plan.hoist_pointers ? 1 : 0,
            plan.block_predicate ? 1 : 0, plan.probe_skip_block,
+           plan.semi_filter_vec ? 1 : 0,
            plan.sorted_merge ? 1 : 0, plan.bitmap_filter ? 1 : 0,
            plan.runtime_filter ? 1 : 0, runtime_filter_policy,
            runtime_filter_load, runtime_filter_reject, runtime_filter_score,

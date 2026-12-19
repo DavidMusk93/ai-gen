@@ -173,6 +173,10 @@ typedef struct {
    * scalar builder's auto-vectorized reduction. Requires sorted merge and
    * build_mask_fast. */
   int build_mask_vec;
+  /* Use the runtime-dispatched SIMD semi membership helper for full 32-row
+   * build mask blocks instead of straight-line per-lane bitset tests. Requires
+   * semi_filter, sorted merge, build_mask, build_mask_fast and build_mask_vec. */
+  int semi_filter_vec;
   /* Buffer fused fast-path pass groups per 32-row build block, prefetch their
    * aggregate columns, and aggregate at block end. Requires fused_skip_match,
    * build_mask and build_mask_fast. */
