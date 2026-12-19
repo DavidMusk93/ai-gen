@@ -50,14 +50,14 @@ static void test_fused_and_eager(void) {
                                     AIGEN_PARQUET_STRATEGY_FUSED_DICT, &prep,
                                     error, sizeof error));
   aigen_parquet_lane lane;
-  if (!aigen_parquet_lane_prepare(&lane, 1, error, sizeof error)) {
+  if (!aigen_parquet_lane_prepare(&lane, prep, 1, error, sizeof error)) {
     fprintf(stderr, "parquet lane prepare: %s\n", error);
     exit(1);
   }
   for (unsigned i = 0; i < 2; ++i) {
     aigen_parquet_result result = {0, 0};
-    PCHECK(aigen_parquet_scan_fused(prep, lane.scan, &result, error,
-                                    sizeof error));
+    PCHECK(aigen_parquet_scan_fused_narrow(prep, lane.scan, &lane.decode,
+                                           &result, error, sizeof error));
     PCHECK(result.sum == 201045 && result.count == 5);
   }
   PCHECK(aigen_parquet_lane_release(&lane, error, sizeof error));
@@ -111,8 +111,72 @@ static void test_fused_and_eager(void) {
   unlink(path);
 }
 
+static void test_wide_dictionary_and_tail(void) {
+  char path[512];
+  tmp_path(path, sizeof path);
+  uint32_t rows = 300;
+  int32_t *ship = malloc(rows * sizeof *ship);
+  double *qty = malloc(rows * sizeof *qty);
+  double *price = malloc(rows * sizeof *price);
+  double *disc = malloc(rows * sizeof *disc);
+  PCHECK(ship && qty && price && disc);
+  uint64_t expect_sum = 0, expect_count = 0;
+  for (uint32_t i = 0; i < rows; ++i) {
+    ship[i] = 8700 + (int32_t)((i * 7) % 360);
+    qty[i] = (double)(i % 50 + 1);
+    disc[i] = (double)(i % 11) / 100.0;
+    price[i] = (double)(i + 1);
+    if (ship[i] >= 8766 && ship[i] < 9131 && qty[i] < 24.0 &&
+        disc[i] >= 0.05 && disc[i] <= 0.07) {
+      expect_sum += (uint64_t)(price[i] * 100.0 + 0.5) *
+                    (uint64_t)(disc[i] * 100.0 + 0.5);
+      expect_count++;
+    }
+  }
+  fixture_spec spec;
+  memset(&spec, 0, sizeof spec);
+  spec.rows = rows;
+  spec.codec = 1;
+  spec.dict_ship = 1;
+  spec.dict_qty = 1;
+  spec.dict_price = 0;
+  spec.dict_disc = 1;
+  spec.ship = ship;
+  spec.qty = qty;
+  spec.price = price;
+  spec.disc = disc;
+  fixture_write_parquet(path, &spec);
+  char error[512];
+  aigen_parquet *pq = NULL;
+  PCHECK(aigen_parquet_open(path, &pq, error, sizeof error));
+  aigen_parquet_q6_plan plan = aigen_parquet_q6_plan_default();
+  aigen_parquet_prepared *prep = NULL;
+  PCHECK(aigen_parquet_prepare_read(pq, &plan,
+                                    AIGEN_PARQUET_STRATEGY_FUSED_DICT, &prep,
+                                    error, sizeof error));
+  uint32_t index_bytes[3] = {0};
+  uint64_t width_masks[3] = {0};
+  aigen_parquet_prepared_decode_info(prep, index_bytes, width_masks);
+  PCHECK(index_bytes[0] == 2 && (width_masks[0] & (UINT64_C(1) << 9)));
+  aigen_parquet_lane lane;
+  PCHECK(aigen_parquet_lane_prepare(&lane, prep, 1, error, sizeof error));
+  aigen_parquet_result result = {0, 0};
+  PCHECK(aigen_parquet_scan_fused_narrow(prep, lane.scan, &lane.decode,
+                                         &result, error, sizeof error));
+  PCHECK(result.sum == expect_sum && result.count == expect_count);
+  PCHECK(aigen_parquet_lane_release(&lane, error, sizeof error));
+  aigen_parquet_prepared_close(prep);
+  aigen_parquet_close(pq);
+  free(ship);
+  free(qty);
+  free(price);
+  free(disc);
+  unlink(path);
+}
+
 int main(void) {
   test_fused_and_eager();
+  test_wide_dictionary_and_tail();
   puts("parquet kernel tests passed");
   return 0;
 }

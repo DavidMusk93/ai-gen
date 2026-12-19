@@ -119,6 +119,11 @@ class ParquetTools(unittest.TestCase):
                     [str(output)]).fetchone()
                 connection.close()
                 self.assertEqual((int(row[0] * 10000), row[1]), (201045, 5))
+                read_result, read_lines = run_bench(output, "auto")
+                self.assertEqual(read_result.returncode, 0, read_result.stderr)
+                self.assertEqual(read_lines[0]["result"],
+                                 {"revenue_atoms": 201045, "count": 5})
+                self.assertTrue(read_lines[1]["exact"])
 
     def test_write_grid_and_duckdb_comparison(self):
         with tempfile.TemporaryDirectory() as directory:

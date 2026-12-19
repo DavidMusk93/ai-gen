@@ -114,98 +114,134 @@ static int wb_ifield(pwrite_buf *b, int *last, int fid, int64_t v, char *error,
 /* ------------------------------------------------------------------------- */
 /* Snappy raw block compressor with a small hash table and copy1/copy2 tags.  */
 
-static int snappy_emit_literal(pwrite_buf *out, const unsigned char *src,
-                               size_t len, char *error, size_t cap) {
-  size_t pos = 0;
-  while (pos < len) {
-    size_t take = len - pos;
-    if (take > 60)
-      take = 60;
-    if (!wb_byte(out, (unsigned char)((take - 1) << 2), error, cap))
-      return 0;
-    if (!wb_bytes(out, src + pos, take, error, cap))
-      return 0;
-    pos += take;
+static unsigned char *snappy_emit_literal_raw(unsigned char *op,
+                                              const unsigned char *src,
+                                              size_t len) {
+  if (!len)
+    return op;
+  if (len <= 60) {
+    *op++ = (unsigned char)((len - 1) << 2);
+  } else if (len <= 256) {
+    *op++ = (unsigned char)(60u << 2);
+    *op++ = (unsigned char)(len - 1);
+  } else if (len <= 65536) {
+    *op++ = (unsigned char)(61u << 2);
+    *op++ = (unsigned char)((len - 1) & 0xffu);
+    *op++ = (unsigned char)(((len - 1) >> 8) & 0xffu);
+  } else {
+    *op++ = (unsigned char)(63u << 2);
+    uint32_t v = (uint32_t)(len - 1);
+    *op++ = (unsigned char)(v & 0xffu);
+    *op++ = (unsigned char)((v >> 8) & 0xffu);
+    *op++ = (unsigned char)((v >> 16) & 0xffu);
+    *op++ = (unsigned char)((v >> 24) & 0xffu);
   }
-  return 1;
+  memcpy(op, src, len);
+  return op + len;
+}
+
+static size_t snappy_match_len(const unsigned char *a,
+                               const unsigned char *b, size_t max_len) {
+  size_t match = 4;
+  while (match + 8 <= max_len) {
+    uint64_t x, y;
+    memcpy(&x, a + match, 8);
+    memcpy(&y, b + match, 8);
+    uint64_t diff = x ^ y;
+    if (diff) {
+      match += (size_t)(__builtin_ctzll(diff) >> 3);
+      return match;
+    }
+    match += 8;
+  }
+  while (match < max_len && a[match] == b[match])
+    match++;
+  return match;
 }
 
 static int snappy_compress(const unsigned char *src, size_t len,
                            unsigned char **out_ptr, size_t *out_len,
                            char *error, size_t cap) {
-  pwrite_buf out = {0};
-  if (!wb_varint(&out, len, error, cap))
-    goto fail;
+  if (len > SIZE_MAX - len / 6 - 64) {
+    snprintf(error, cap, "parquet write: snappy input too large");
+    return 0;
+  }
+  size_t capacity = len + len / 6 + 64;
+  unsigned char *out = malloc(capacity);
+  if (!out) {
+    snprintf(error, cap, "parquet write: snappy output allocation failed");
+    return 0;
+  }
+  unsigned char *op = out;
+  size_t v = len;
+  while (v >= 0x80) {
+    *op++ = (unsigned char)((v & 0x7fu) | 0x80u);
+    v >>= 7;
+  }
+  *op++ = (unsigned char)v;
   if (!len) {
-    *out_ptr = out.data;
-    *out_len = out.len;
+    *out_ptr = out;
+    *out_len = (size_t)(op - out);
     return 1;
   }
-  int32_t *table = malloc((1u << 14) * sizeof *table);
+  uint16_t *table = malloc((1u << 14) * sizeof *table);
   if (!table) {
+    free(out);
     snprintf(error, cap, "parquet write: snappy table allocation failed");
-    goto fail;
+    return 0;
   }
-  memset(table, 0xff, (1u << 14) * sizeof *table);
-  size_t i = 0, lit_start = 0;
-  while (i + 4 <= len) {
-    uint32_t current;
-    memcpy(&current, src + i, sizeof current);
-    uint32_t hash = (current * 2654435761u) >> 18;
-    int32_t candidate = table[hash];
-    table[hash] = (int32_t)i;
-    if (candidate >= 0 && (size_t)candidate < i &&
-        i - (size_t)candidate <= 65535u) {
-      uint32_t previous;
-      memcpy(&previous, src + (size_t)candidate, sizeof previous);
-      if (previous == current) {
-        size_t offset = i - (size_t)candidate;
-        size_t max_len = len - i;
-        if (max_len > 64)
-          max_len = 64;
-        size_t match = 4;
-        while (match < max_len &&
-               src[(size_t)candidate + match] == src[i + match])
-          match++;
-        if (i > lit_start &&
-            !snappy_emit_literal(&out, src + lit_start, i - lit_start, error,
-                                 cap))
-          goto fail_table;
-        if (offset < 2048 && match <= 11) {
-          unsigned char tag =
-              (unsigned char)((((offset >> 8) & 7u) << 5) |
-                              (((match - 4) & 7u) << 2) | 1u);
-          if (!wb_byte(&out, tag, error, cap) ||
-              !wb_byte(&out, (unsigned char)(offset & 0xffu), error, cap))
-            goto fail_table;
-        } else {
-          unsigned char tag =
-              (unsigned char)((((match - 1) & 63u) << 2) | 2u);
-          unsigned char copy[2] = {(unsigned char)(offset & 0xffu),
-                                   (unsigned char)((offset >> 8) & 0xffu)};
-          if (!wb_byte(&out, tag, error, cap) ||
-              !wb_bytes(&out, copy, 2, error, cap))
-            goto fail_table;
+  const size_t block = 65535u;
+  for (size_t frag = 0; frag < len; frag += block) {
+    size_t frag_len = len - frag < block ? len - frag : block;
+    const unsigned char *base = src + frag;
+    const unsigned char *ip = base;
+    const unsigned char *ient = base + frag_len;
+    const unsigned char *lit = ip;
+    uint32_t skip = 32;
+    memset(table, 0, (1u << 14) * sizeof *table);
+    while (ip + 4 <= ient) {
+      uint32_t current;
+      memcpy(&current, ip, sizeof current);
+      uint32_t hash = (current * 2654435761u) >> 18;
+      uint16_t candidate_word = table[hash];
+      uint16_t pos_word = (uint16_t)((ip - base) + 1);
+      table[hash] = pos_word;
+      if (candidate_word) {
+        const unsigned char *candidate = base + (candidate_word - 1);
+        uint32_t previous;
+        memcpy(&previous, candidate, sizeof previous);
+        if (previous == current) {
+          size_t offset = (size_t)(ip - candidate);
+          size_t max_len = (size_t)(ient - ip);
+          if (max_len > 64)
+            max_len = 64;
+          size_t match = snappy_match_len(candidate, ip, max_len);
+          if (ip > lit)
+            op = snappy_emit_literal_raw(op, lit, (size_t)(ip - lit));
+          if (offset < 2048 && match <= 11) {
+            *op++ = (unsigned char)((((offset >> 8) & 7u) << 5) |
+                                    (((match - 4) & 7u) << 2) | 1u);
+            *op++ = (unsigned char)(offset & 0xffu);
+          } else {
+            *op++ = (unsigned char)((((match - 1) & 63u) << 2) | 2u);
+            *op++ = (unsigned char)(offset & 0xffu);
+            *op++ = (unsigned char)((offset >> 8) & 0xffu);
+          }
+          ip += match;
+          lit = ip;
+          skip = 32;
+          continue;
         }
-        i += match;
-        lit_start = i;
-        continue;
       }
+      ip += skip++ >> 5;
     }
-    i++;
+    if (lit < ient)
+      op = snappy_emit_literal_raw(op, lit, (size_t)(ient - lit));
   }
-  if (lit_start < len &&
-      !snappy_emit_literal(&out, src + lit_start, len - lit_start, error, cap))
-    goto fail_table;
   free(table);
-  *out_ptr = out.data;
-  *out_len = out.len;
+  *out_ptr = out;
+  *out_len = (size_t)(op - out);
   return 1;
-fail_table:
-  free(table);
-fail:
-  free(out.data);
-  return 0;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -238,6 +274,38 @@ typedef struct {
   uint32_t key;
   int32_t index;
 } dict_slot;
+
+static int dictionary_build_range(const uint32_t *keys, uint32_t rows,
+                                  uint32_t domain, uint32_t *unique,
+                                  uint32_t *unique_count, uint32_t *indices,
+                                  char *error, size_t cap) {
+  int32_t *map = malloc((size_t)domain * sizeof *map);
+  if (!map) {
+    snprintf(error, cap, "parquet write: dictionary map allocation failed");
+    return 0;
+  }
+  memset(map, 0xff, (size_t)domain * sizeof *map);
+  uint32_t count = 0;
+  for (uint32_t r = 0; r < rows; ++r) {
+    uint32_t key = keys[r];
+    if (key >= domain) {
+      snprintf(error, cap, "parquet write: key outside bounded domain");
+      free(map);
+      return 0;
+    }
+    int32_t index = map[key];
+    if (index < 0) {
+      index = (int32_t)count;
+      map[key] = index;
+      unique[count] = key;
+      count++;
+    }
+    indices[r] = (uint32_t)index;
+  }
+  free(map);
+  *unique_count = count;
+  return 1;
+}
 
 static int dictionary_build(const uint32_t *keys, uint32_t rows,
                             uint32_t *unique, uint32_t *unique_count,
@@ -438,8 +506,17 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
       snprintf(error, cap, "parquet write: dictionary buffers failed");
       goto done;
     }
-    if (!dictionary_build(keys, rows, unique, &unique_count, indices, error,
-                          cap))
+    int built;
+    if (column == 0)
+      built = dictionary_build_range(keys, rows, 65536, unique, &unique_count,
+                                     indices, error, cap);
+    else if (column == 1 || column == 3)
+      built = dictionary_build_range(keys, rows, 256, unique, &unique_count,
+                                     indices, error, cap);
+    else
+      built = dictionary_build(keys, rows, unique, &unique_count, indices,
+                               error, cap);
+    if (!built)
       goto done;
     if (unique_count < 2)
       use_dict = 0;
@@ -737,21 +814,24 @@ int aigen_parquet_write_q6(const aigen_parquet_write_spec *spec,
         remaining < row_group_rows ? (uint32_t)remaining : row_group_rows;
     group_rows[g] = rows;
     for (unsigned column = 0; column < 4; ++column) {
-      for (uint32_t r = 0; r < rows; ++r) {
-        uint64_t row = start + r;
-        if (column == 0)
-          keys[r] = spec->shipdate[row];
-        else if (column == 1)
-          keys[r] = spec->quantity[row];
-        else if (column == 2)
-          keys[r] = spec->price[row];
-        else
-          keys[r] = spec->discount[row];
+      const uint32_t *column_keys = keys;
+      if (column == 2) {
+        column_keys = spec->price + start;
+      } else {
+        for (uint32_t r = 0; r < rows; ++r) {
+          uint64_t row = start + r;
+          if (column == 0)
+            keys[r] = spec->shipdate[row];
+          else if (column == 1)
+            keys[r] = spec->quantity[row];
+          else
+            keys[r] = spec->discount[row];
+        }
       }
       parquet_write_chunk *chunk = &chunks[(size_t)g * 4 + column];
       int use_dict = (spec->dictionary_mask & (1u << column)) != 0;
-      if (!write_chunk(file, &pos, column, keys, rows, use_dict, spec->codec,
-                       chunk, &payload, &pages, error, cap))
+      if (!write_chunk(file, &pos, column, column_keys, rows, use_dict,
+                       spec->codec, chunk, &payload, &pages, error, cap))
         goto done;
       if (chunk->has_dict)
         dictionary_chunks++;
