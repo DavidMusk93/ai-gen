@@ -402,6 +402,46 @@ static LLVMValueRef emit_expression(JoinGen *g, const aigen_expr *expr,
   return NULL;
 }
 
+/* Apply an optional equality/comparison gate on a carried build column:
+ * return value when gate holds, otherwise 0.0, so the caller stays branchless. */
+static LLVMValueRef emit_gate_value(JoinGen *g, const aigen_aggregate *aggregate,
+                                    size_t aggregate_index, LLVMValueRef value,
+                                    LLVMValueRef slot) {
+  int gate = g->layout->aggregate_gate_carried[aggregate_index];
+  if (gate < 0)
+    return value;
+  LLVMBuilderRef b = g->builder;
+  LLVMValueRef carried_base = typed(
+      g, pointer_slot(g, offsetof(aigen_join_io, carried), 0), t_i32(g));
+  LLVMValueRef linear = LLVMBuildAdd(
+      b, LLVMBuildMul(b, slot, c_i64(g, AIGEN_JOIN_MAX_CARRIED), ""),
+      c_i64(g, gate), "");
+  LLVMValueRef pointer =
+      LLVMBuildInBoundsGEP2(b, t_i32(g), carried_base, &linear, 1, "");
+  LLVMValueRef raw = LLVMBuildLoad2(b, t_i32(g), pointer, "gate.carried");
+  LLVMValueRef value_i64 = LLVMBuildSExt(b, raw, t_i64(g), "");
+  LLVMValueRef bound = c_i64(g, aggregate->gate_value);
+  LLVMValueRef cmp;
+  switch (aggregate->gate_op) {
+  case AIGEN_CMP_LE:
+    cmp = LLVMBuildICmp(b, LLVMIntSLE, value_i64, bound, "gate.cmp");
+    break;
+  case AIGEN_CMP_LT:
+    cmp = LLVMBuildICmp(b, LLVMIntSLT, value_i64, bound, "gate.cmp");
+    break;
+  case AIGEN_CMP_GE:
+    cmp = LLVMBuildICmp(b, LLVMIntSGE, value_i64, bound, "gate.cmp");
+    break;
+  case AIGEN_CMP_GT:
+    cmp = LLVMBuildICmp(b, LLVMIntSGT, value_i64, bound, "gate.cmp");
+    break;
+  default:
+    cmp = LLVMBuildICmp(b, LLVMIntEQ, value_i64, bound, "gate.cmp");
+    break;
+  }
+  return LLVMBuildSelect(b, cmp, value, c_f64(g, 0.0), "gate.value");
+}
+
 /* Accumulate one probe row into the dense group at `out`. */
 static int emit_aggregate_row(JoinGen *g, LLVMValueRef row, LLVMValueRef out,
                               LLVMValueRef stride_value) {
@@ -420,6 +460,7 @@ static int emit_aggregate_row(JoinGen *g, LLVMValueRef row, LLVMValueRef out,
     value = emit_expression(g, aggregate->value, row);
     if (value == NULL)
       return 0;
+    value = emit_gate_value(g, aggregate, aggregate_index, value, out);
     linear = LLVMBuildAdd(
         b, LLVMBuildMul(b, out, stride_value, ""),
         c_i64(g, (int64_t)aggregate_index), "");
@@ -3091,6 +3132,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
           value = emit_expression(&g, aggregate->value, row_index);
           if (value == NULL)
             return NULL;
+          value = emit_gate_value(&g, aggregate, aggregate_index, value, slot);
           linear = LLVMBuildAdd(
               g.builder,
               LLVMBuildMul(g.builder, slot,
@@ -3255,6 +3297,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
           value = emit_expression(&g, aggregate->value, row);
           if (value == NULL)
             return NULL;
+          value = emit_gate_value(&g, aggregate, aggregate_index, value, slot);
           linear = LLVMBuildAdd(
               g.builder,
               LLVMBuildMul(g.builder, slot, c_i64(&g, (int64_t)aigen_join_sums_stride(g.plan)), ""),
@@ -3462,6 +3505,7 @@ LLVMModuleRef aigen_join_codegen_build(const aigen_join_plan *plan,
         value = emit_expression(&g, aggregate->value, probe_index);
         if (value == NULL)
           return NULL;
+        value = emit_gate_value(&g, aggregate, aggregate_index, value, slot);
         linear = LLVMBuildAdd(
             g.builder,
             LLVMBuildMul(g.builder, slot,

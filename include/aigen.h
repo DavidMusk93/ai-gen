@@ -88,6 +88,14 @@ void aigen_block_bounds_free(aigen_block_bounds *bounds);
 /* ---------------------------------------------------------------- the plan */
 
 typedef enum {
+  AIGEN_CMP_LE = 1,
+  AIGEN_CMP_LT = 2,
+  AIGEN_CMP_GE = 3,
+  AIGEN_CMP_GT = 4,
+  AIGEN_CMP_EQ = 5
+} aigen_comparison;
+
+typedef enum {
   AIGEN_AGG_SUM = 1,
   AIGEN_AGG_COUNT = 2,
   AIGEN_AGG_AVG = 3
@@ -115,6 +123,12 @@ typedef struct aigen_expr {
 typedef struct {
   aigen_aggregate_kind kind;
   const aigen_expr *value; /* ignored for AIGEN_AGG_COUNT */
+  /* Optional conditional gate on a build carried i32 column: the aggregate
+   * value is added only when carried[gate_column] <gate_op> gate_value.
+   * Supported for AIGEN_AGG_SUM with carried_count > 0. */
+  const char *gate_column;
+  aigen_comparison gate_op;
+  int64_t gate_value;
 } aigen_aggregate;
 
 /* A group key is an i8 column plus the byte values it may take. The position of
@@ -126,14 +140,6 @@ typedef struct {
   const char *values;
   size_t value_count;
 } aigen_group_key;
-
-typedef enum {
-  AIGEN_CMP_LE = 1,
-  AIGEN_CMP_LT = 2,
-  AIGEN_CMP_GE = 3,
-  AIGEN_CMP_GT = 4,
-  AIGEN_CMP_EQ = 5
-} aigen_comparison;
 
 /* One predicate on one column. Integer columns compare against `value_int`,
  * f64 columns against `value_f64`; keeping both explicit means a plan cannot

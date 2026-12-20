@@ -363,11 +363,34 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
       return fail(err, errlen, "carried build columns must be i32");
     layout->carried[layout->carried_count++] = column;
   }
+  for (index = 0; index < AIGEN_JOIN_MAX_AGGS; ++index)
+    layout->aggregate_gate_carried[index] = -1;
+  layout->aggregate_gate_count = 0;
   for (index = 0; index < plan->aggregate_count; ++index) {
     const aigen_aggregate *aggregate = &plan->aggregates[index];
     if (aggregate->kind != AIGEN_AGG_SUM && aggregate->kind != AIGEN_AGG_COUNT &&
         aggregate->kind != AIGEN_AGG_AVG)
       return fail(err, errlen, "unknown join aggregate kind");
+    if (aggregate->gate_column != NULL) {
+      size_t carried_index;
+      if (aggregate->kind != AIGEN_AGG_SUM)
+        return fail(err, errlen,
+                    "carried aggregate gate supports SUM only");
+      if (aggregate->gate_op < AIGEN_CMP_LE ||
+          aggregate->gate_op > AIGEN_CMP_EQ)
+        return fail(err, errlen, "invalid aggregate gate comparison");
+      for (carried_index = 0; carried_index < layout->carried_count;
+           ++carried_index) {
+        if (strcmp(plan->carried_columns[carried_index],
+                   aggregate->gate_column) == 0)
+          break;
+      }
+      if (carried_index == layout->carried_count)
+        return fail(err, errlen,
+                    "aggregate gate column must be a carried build column");
+      layout->aggregate_gate_carried[index] = (int)carried_index;
+      layout->aggregate_gate_count += 1;
+    }
     if (aggregate->kind == AIGEN_AGG_COUNT)
       continue;
     if (walk_expr(aggregate->value, probe, layout, 0, err, errlen) != AIGEN_OK)
@@ -442,6 +465,22 @@ static double load_scalar(const aigen_dataset *dataset,
   if (column->type == AIGEN_TYPE_I32)
     return (double)((const int32_t *)bytes)[row];
   return (double)((const int8_t *)bytes)[row];
+}
+
+static int gate_holds(int32_t carried, aigen_comparison op, int64_t gate) {
+  switch (op) {
+  case AIGEN_CMP_LE:
+    return (int64_t)carried <= gate;
+  case AIGEN_CMP_LT:
+    return (int64_t)carried < gate;
+  case AIGEN_CMP_GE:
+    return (int64_t)carried >= gate;
+  case AIGEN_CMP_GT:
+    return (int64_t)carried > gate;
+  case AIGEN_CMP_EQ:
+    return (int64_t)carried == gate;
+  }
+  return 0;
 }
 
 static int predicate_holds(const aigen_dataset *dataset,
@@ -1103,6 +1142,11 @@ aigen_status aigen_join_reference_semi(const aigen_join_plan *plan,
          ++aggregate_index) {
       const aigen_aggregate *aggregate = &plan->aggregates[aggregate_index];
       if (aggregate->kind == AIGEN_AGG_COUNT)
+        continue;
+      int gate = layout.aggregate_gate_carried[aggregate_index];
+      if (gate >= 0 &&
+          !gate_holds(groups[slot].carried[gate], aggregate->gate_op,
+                      aggregate->gate_value))
         continue;
       groups[slot].sums[aggregate_index] +=
           evaluate(aggregate->value, &layout, probe, row);
