@@ -56,6 +56,18 @@ int aigen_parquet_write_lane_prepare(aigen_parquet_write_lane *lane, int native,
       JITKIT_OK)
     goto fail;
   lane->encoders.plain_d100 = (aigen_parquet_plain_fn)entry;
+  if (jitkit_lookup(lane->engine, "parquet_plain_u8_d1", &entry, error, cap) !=
+      JITKIT_OK)
+    goto fail;
+  lane->encoders.plain_u8_d1 = (aigen_parquet_plain_u8_fn)entry;
+  if (jitkit_lookup(lane->engine, "parquet_plain_u8_d100", &entry, error,
+                    cap) != JITKIT_OK)
+    goto fail;
+  lane->encoders.plain_u8_d100 = (aigen_parquet_plain_u8_fn)entry;
+  if (jitkit_lookup(lane->engine, "parquet_plain_u16_i32", &entry, error,
+                    cap) != JITKIT_OK)
+    goto fail;
+  lane->encoders.plain_u16_i32 = (aigen_parquet_plain_u16_fn)entry;
   for (unsigned width = 1; width <= 32; ++width) {
     char name[48];
     snprintf(name, sizeof name, "parquet_pack_w%u", width);

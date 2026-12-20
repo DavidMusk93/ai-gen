@@ -467,6 +467,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0105-parquet-jit-decode-io.md \
        feedback/0106-parquet-decode-plans-io.md \
        feedback/0107-parquet-write-jit-lane.md \
+       feedback/0108-parquet-typed-encode.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
