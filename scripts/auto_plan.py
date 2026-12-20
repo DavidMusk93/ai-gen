@@ -34,7 +34,7 @@ MARGIN = 3.0
 NEXT_ROUNDS = 15
 TPCH_QUERY_COUNT = 22
 SUITE_TOOLS = {"compare_flow_q1", "compare_flow_q6", "compare_q6", "compare_q3",
-               "compare_q4", "compare_parquet_q6"}
+               "compare_q4", "compare_q14", "compare_parquet_q6"}
 UNIMPLEMENTED = {
     "local_partial_vec4": "the block-local stage accumulates scalar; combining "
                           "it with the vector accumulator is the only candidate "
@@ -78,14 +78,16 @@ def _receipt_checks(receipt):
     if protocol.get("order") != "alternating paired" or \
             not isinstance(threads, int) or isinstance(threads, bool) or threads < 1:
         reasons.append("comparison protocol is not alternating-paired with a valid thread count")
-    if tool in ("compare_q3", "compare_q4"):
+    if tool in ("compare_q3", "compare_q4", "compare_q14"):
         engine = receipt.get("engine_config") or {}
         if engine.get("duckdb_threads") != threads or engine.get("aigen_workers") != threads:
             reasons.append(f"{tool} ai-gen workers and DuckDB threads are not aligned")
         if receipt.get("answer_checked_against_duckdb") is not True:
             reasons.append("Q3 top-10 answer was not checked against DuckDB"
                            if tool == "compare_q3" else
-                           "Q4 answer was not checked against DuckDB")
+                           ("Q4 answer was not checked against DuckDB"
+                            if tool == "compare_q4" else
+                            "Q14 answer was not checked against DuckDB"))
         if receipt.get("measurement_status") != "qualified":
             reasons.append(f"{tool} measurement_status is not qualified")
     elif tool.startswith("compare_flow_") or tool == "compare_q6" or tool == "compare_parquet_q6":
@@ -94,7 +96,7 @@ def _receipt_checks(receipt):
         if protocol.get("live_lanes") != 1:
             reasons.append("comparison live_lanes is not one")
     exact = (receipt.get("answer_checked_against_duckdb") is True
-             if tool in ("compare_q3", "compare_q4") else
+             if tool in ("compare_q3", "compare_q4", "compare_q14") else
              receipt.get("exact") is True or
              receipt.get("exact_integer_sums_counts") is True or
              receipt.get("exact_integer_sum_count") is True)
@@ -184,7 +186,7 @@ def run_suite(args):
             "eligible": receipt.get("eligible") is True,
             "quiet": (receipt.get("host_quiet") or {}).get("verified") is True,
             "exact": (receipt.get("answer_checked_against_duckdb") is True
-                      if receipt.get("tool") in ("compare_q3", "compare_q4") else
+                      if receipt.get("tool") in ("compare_q3", "compare_q4", "compare_q14") else
                       receipt.get("exact") is True or
                       receipt.get("exact_integer_sums_counts") is True or
                       receipt.get("exact_integer_sum_count") is True),

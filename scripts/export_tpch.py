@@ -10,6 +10,8 @@ kernel and the DuckDB baseline read identical values in identical row order.
 
 For full three-table TPC-H Q3, export the customer dimensions with
 `--full-orders-out/--full-orders-parquet` and `--customer-out/--customer-parquet`.
+Q4/Q14 dimension and probe exports are selected with their own flags; clustered
+exports use `ORDER BY key, rowid` so multi-column exports preserve row alignment.
 """
 
 import argparse
@@ -97,7 +99,7 @@ def export_binary(con, path, rows, chunk_rows=200000, cluster=None,
             # A clustered layout is a data decision, not a query decision: the
             # engine that ships per-block bounds expects the rows to arrive in
             # an order where those bounds are worth having.
-            order = f" ORDER BY {cluster}" if cluster else ""
+            order = f" ORDER BY {cluster}, rowid" if cluster else ""
             cursor = con.execute(f"SELECT {expr} FROM {table}{order}")
             written = 0
             out.seek(offsets[index])
@@ -149,6 +151,20 @@ Q4_LINEITEM_COLUMNS = [
     ("l_orderkey", "CAST(l_orderkey AS INTEGER)", 2),
     ("l_commitdate", "CAST(l_commitdate - DATE '1970-01-01' AS INTEGER)", 2),
     ("l_receiptdate", "CAST(l_receiptdate - DATE '1970-01-01' AS INTEGER)", 2),
+]
+
+Q14_PART_COLUMNS = [
+    ("p_partkey", "CAST(p_partkey AS INTEGER)", 2),
+    ("p_promo", "CAST(ASCII(substr(p_type, 1, 1)) AS INTEGER)", 2),
+]
+
+# Revenue atoms: extendedprice cents * discount percent complement (100-pct)
+# equals extendedprice * (1-discount) scaled by 10000, exact in f64.
+Q14_LINEITEM_COLUMNS = [
+    ("l_partkey", "CAST(l_partkey AS INTEGER)", 2),
+    ("l_shipdate", "CAST(l_shipdate - DATE '1970-01-01' AS INTEGER)", 2),
+    ("l_extendedprice", "CAST(ROUND(l_extendedprice * 100) AS DOUBLE)", 1),
+    ("l_discount", "CAST(ROUND(l_discount * 100) AS DOUBLE)", 1),
 ]
 
 
@@ -205,6 +221,14 @@ def main():
                         help="export lineitem(orderkey, commitdate, receiptdate) for TPC-H Q4")
     parser.add_argument("--q4-lineitem-parquet", default=None,
                         help="parquet mirror for --q4-lineitem-out")
+    parser.add_argument("--q14-part-out", default=None,
+                        help="export part(partkey, type prefix) for TPC-H Q14")
+    parser.add_argument("--q14-part-parquet", default=None,
+                        help="parquet mirror for --q14-part-out")
+    parser.add_argument("--q14-lineitem-out", default=None,
+                        help="export lineitem(partkey, shipdate, price cents, discount percent) for TPC-H Q14")
+    parser.add_argument("--q14-lineitem-parquet", default=None,
+                        help="parquet mirror for --q14-lineitem-out")
     parser.add_argument("--cluster", default=None,
                         help="ORDER BY this column in every column export")
     args = parser.parse_args()
@@ -276,6 +300,32 @@ def main():
             f"CAST(l_receiptdate - DATE '1970-01-01' AS INTEGER) AS l_receiptdate "
             f"FROM lineitem) TO '{args.q4_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q4_lineitem_parquet: {args.q4_lineitem_parquet}"
+    if args.q14_part_out:
+        q14_rows, q14_total = export_columns(
+            con, args.q14_part_out, Q14_PART_COLUMNS, "part",
+            cluster="p_partkey")
+        message += (f" q14_part: {args.q14_part_out} rows={q14_rows} "
+                    f"bytes={q14_total[1]}")
+    if args.q14_part_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(p_partkey AS INTEGER) AS p_partkey, "
+            f"CAST(p_type AS VARCHAR) AS p_type FROM part) TO "
+            f"'{args.q14_part_parquet}' (FORMAT PARQUET)")
+        message += f" q14_part_parquet: {args.q14_part_parquet}"
+    if args.q14_lineitem_out:
+        q14_rows, q14_total = export_columns(
+            con, args.q14_lineitem_out, Q14_LINEITEM_COLUMNS, "lineitem",
+            cluster="l_partkey")
+        message += (f" q14_lineitem: {args.q14_lineitem_out} rows={q14_rows} "
+                    f"bytes={q14_total[1]}")
+    if args.q14_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_partkey AS INTEGER) AS l_partkey, "
+            f"CAST(l_shipdate - DATE '1970-01-01' AS INTEGER) AS l_shipdate, "
+            f"CAST(l_extendedprice AS DOUBLE) AS l_extendedprice, "
+            f"CAST(l_discount AS DOUBLE) AS l_discount "
+            f"FROM lineitem) TO '{args.q14_lineitem_parquet}' (FORMAT PARQUET)")
+        message += f" q14_lineitem_parquet: {args.q14_lineitem_parquet}"
     if args.parquet:
         export_parquet(con, args.parquet)
         message += f" parquet: {args.parquet}"

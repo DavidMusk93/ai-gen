@@ -224,7 +224,7 @@ class SuiteContract(unittest.TestCase):
         elif tool == "compare_q3":
             value["answer_checked_against_duckdb"] = True
             value["measurement_status"] = "qualified"
-        elif tool == "compare_q4":
+        elif tool in ("compare_q4", "compare_q14"):
             value["answer_checked_against_duckdb"] = True
             value["measurement_status"] = "qualified"
         value.update(overrides)
@@ -320,6 +320,27 @@ class SuiteContract(unittest.TestCase):
         result, plan = self.run_suite(receipts)
         self.assertFalse(plan["sota"]["within_declared_suite"])
         self.assertTrue(any("Q4 answer" in item["reason"]
+                            for item in plan["unresolved"]))
+
+    def test_suite_accepts_compare_q14_and_checks_its_answer(self):
+        receipts = self.base_receipts()
+        receipts["q14-sf1"] = self.receipt("compare_q14", "q14", 0.55)
+        result, plan = self.run_suite(receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(plan["sota"]["within_declared_suite"])
+        self.assertEqual(plan["summary"]["distinct_queries"],
+                         ["q1", "q14", "q3", "q6"])
+        row = next(item for item in plan["scenarios"] if item["id"] == "q14-sf1")
+        self.assertTrue(row["ok"])
+        self.assertTrue(row["exact"])
+        self.assertEqual(row["tool"], "compare_q14")
+
+        receipts = self.base_receipts()
+        receipts["q14-sf1"] = self.receipt(
+            "compare_q14", "q14", 0.55, answer_checked_against_duckdb=False)
+        result, plan = self.run_suite(receipts)
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+        self.assertTrue(any("Q14 answer" in item["reason"]
                             for item in plan["unresolved"]))
 
     def test_suite_allows_aligned_multithread_but_rejects_mismatch(self):
