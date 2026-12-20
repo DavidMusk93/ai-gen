@@ -98,25 +98,51 @@ static LLVMValueRef pq_trunc_index(ParquetGenerator *g, LLVMValueRef value,
   return LLVMBuildTrunc(g->b, value, out_t, "index");
 }
 
+static void emit_index_store(ParquetGenerator *g, LLVMValueRef out_base,
+                             LLVMTypeRef out_t, unsigned out_bytes,
+                             LLVMValueRef row, LLVMValueRef value, int mapped,
+                             LLVMValueRef map_param, const char *name) {
+  if (mapped) {
+    LLVMTypeRef i8 = LLVMInt8TypeInContext(g->c);
+    LLVMValueRef mapped_ptr =
+        pq_indexed(g, map_param, i8, value, "map.ptr");
+    LLVMValueRef mapped_value = pq_load(g, i8, mapped_ptr, 1, "map.val");
+    LLVMValueRef dest = pq_indexed(g, out_base, i8, row, name);
+    pq_store(g, mapped_value, dest, 1);
+    return;
+  }
+  LLVMValueRef dest = pq_indexed(g, out_base, out_t, row, name);
+  pq_store(g, pq_trunc_index(g, value, out_bytes), dest, out_bytes);
+}
+
 static void emit_decode_function(ParquetGenerator *g, unsigned column,
-                                 unsigned width, unsigned out_bytes,
+                                 unsigned width, unsigned out_bytes, int mapped,
                                  char *error, size_t cap) {
   char name[64];
-  snprintf(name, sizeof name, "parquet_decode_c%u_w%u", column, width);
+  if (mapped)
+    snprintf(name, sizeof name, "parquet_decode_c%u_w%u_map", column, width);
+  else
+    snprintf(name, sizeof name, "parquet_decode_c%u_w%u", column, width);
   LLVMTypeRef i8 = LLVMInt8TypeInContext(g->c);
   LLVMTypeRef i8p = LLVMPointerType(i8, 0);
   LLVMTypeRef i64 = LLVMInt64TypeInContext(g->c);
   LLVMTypeRef out_t =
-      out_bytes == 1 ? LLVMInt8TypeInContext(g->c)
-                     : (out_bytes == 2 ? LLVMInt16TypeInContext(g->c)
-                                       : LLVMInt32TypeInContext(g->c));
+      mapped ? LLVMInt8TypeInContext(g->c)
+             : (out_bytes == 1 ? LLVMInt8TypeInContext(g->c)
+                               : (out_bytes == 2
+                                      ? LLVMInt16TypeInContext(g->c)
+                                      : LLVMInt32TypeInContext(g->c)));
   LLVMTypeRef out_ptr = LLVMPointerType(out_t, 0);
-  LLVMTypeRef ft = LLVMFunctionType(LLVMVoidTypeInContext(g->c),
-                                    (LLVMTypeRef[]){i8p, i64, i8p}, 3, 0);
+  LLVMTypeRef ft =
+      mapped ? LLVMFunctionType(LLVMVoidTypeInContext(g->c),
+                                (LLVMTypeRef[]){i8p, i64, i8p, i8p}, 4, 0)
+             : LLVMFunctionType(LLVMVoidTypeInContext(g->c),
+                                (LLVMTypeRef[]){i8p, i64, i8p}, 3, 0);
   LLVMValueRef f = LLVMAddFunction(g->m, name, ft);
   LLVMValueRef stream = LLVMGetParam(f, 0);
   LLVMValueRef rows = LLVMGetParam(f, 1);
   LLVMValueRef out_param = LLVMGetParam(f, 2);
+  LLVMValueRef map_param = mapped ? LLVMGetParam(f, 3) : NULL;
 
   LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(g->c, f, "entry");
   LLVMBasicBlockRef loop = LLVMAppendBasicBlockInContext(g->c, f, "run");
@@ -221,8 +247,8 @@ static void emit_decode_function(ParquetGenerator *g, unsigned column,
     LLVMValueRef value = pq_extract_lane(g, lo, hi, width, lane);
     LLVMValueRef row =
         LLVMBuildAdd(g->b, group_row, pq_int(g, 64, lane), "");
-    LLVMValueRef dest = pq_indexed(g, out_base, out_t, row, "out");
-    pq_store(g, pq_trunc_index(g, value, out_bytes), dest, out_bytes);
+    emit_index_store(g, out_base, out_t, out_bytes, row, value, mapped,
+                     map_param, "out");
   }
   LLVMValueRef group_next = LLVMBuildAdd(g->b, group, one, "");
   LLVMValueRef more_groups =
@@ -254,9 +280,8 @@ static void emit_decode_function(ParquetGenerator *g, unsigned column,
       g->b, produced, LLVMBuildMul(g->b, full, pq_int(g, 64, 8), ""), "");
   LLVMValueRef tail_row =
       LLVMBuildAdd(g->b, tail_row_base, tail_index, "");
-  LLVMValueRef tail_dest =
-      pq_indexed(g, out_base, out_t, tail_row, "tail.out");
-  pq_store(g, pq_trunc_index(g, tail_value, out_bytes), tail_dest, out_bytes);
+  emit_index_store(g, out_base, out_t, out_bytes, tail_row, tail_value, mapped,
+                   map_param, "tail.out");
   LLVMValueRef tail_next = LLVMBuildAdd(g->b, tail_index, one, "");
   LLVMValueRef more_tail =
       LLVMBuildICmp(g->b, LLVMIntULT, tail_next, rem, "");
@@ -290,9 +315,8 @@ static void emit_decode_function(ParquetGenerator *g, unsigned column,
   LLVMValueRef rle_i = LLVMBuildPhi(g->b, i64, "rle.index");
   LLVMAddIncoming(rle_i, &zero, &rle, 1);
   LLVMValueRef rle_row = LLVMBuildAdd(g->b, produced, rle_i, "");
-  LLVMValueRef rle_dest =
-      pq_indexed(g, out_base, out_t, rle_row, "rle.out");
-  pq_store(g, pq_trunc_index(g, rle_value, out_bytes), rle_dest, out_bytes);
+  emit_index_store(g, out_base, out_t, out_bytes, rle_row, rle_value, mapped,
+                   map_param, "rle.out");
   LLVMValueRef rle_next = LLVMBuildAdd(g->b, rle_i, one, "");
   LLVMValueRef more_rle =
       LLVMBuildICmp(g->b, LLVMIntULT, rle_next, rle_count, "");
@@ -468,6 +492,109 @@ static void emit_narrow_scan(ParquetGenerator *g, const uint32_t index_bytes[3])
   LLVMBuildRetVoid(g->b);
 }
 
+
+static void emit_feature_scan(ParquetGenerator *g) {
+  LLVMTypeRef i8 = LLVMInt8TypeInContext(g->c);
+  LLVMTypeRef i8p = LLVMPointerType(i8, 0);
+  LLVMTypeRef i64 = LLVMInt64TypeInContext(g->c);
+  LLVMTypeRef dbl = LLVMDoubleTypeInContext(g->c);
+  LLVMTypeRef ft = LLVMFunctionType(LLVMVoidTypeInContext(g->c),
+                                    (LLVMTypeRef[]){i8p, i8p}, 2, 0);
+  LLVMValueRef f = LLVMAddFunction(g->m, "parquet_q6_scan_features", ft);
+  LLVMValueRef batch = LLVMGetParam(f, 0);
+  LLVMValueRef result = LLVMGetParam(f, 1);
+  LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(g->c, f, "entry");
+  LLVMBasicBlockRef loop = LLVMAppendBasicBlockInContext(g->c, f, "row");
+  LLVMBasicBlockRef pass =
+      LLVMAppendBasicBlockInContext(g->c, f, "accumulate");
+  LLVMBasicBlockRef next = LLVMAppendBasicBlockInContext(g->c, f, "next");
+  LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(g->c, f, "done");
+  LLVMValueRef zero64 = pq_int(g, 64, 0);
+  LLVMPositionBuilderAtEnd(g->b, entry);
+  LLVMValueRef rows =
+      pq_load_field(g, batch, offsetof(aigen_parquet_q6_feature_batch, rows),
+                    i64);
+  LLVMValueRef ship_feature = pq_load_pointer(
+      g, batch, offsetof(aigen_parquet_q6_feature_batch, ship_feature), i8);
+  LLVMValueRef qty_feature = pq_load_pointer(
+      g, batch, offsetof(aigen_parquet_q6_feature_batch, qty_feature), i8);
+  LLVMValueRef disc_feature = pq_load_pointer(
+      g, batch, offsetof(aigen_parquet_q6_feature_batch, disc_feature), i8);
+  LLVMValueRef price =
+      pq_load_pointer(g, batch, offsetof(aigen_parquet_q6_feature_batch, price),
+                      dbl);
+  LLVMValueRef initial_sum =
+      pq_load_field(g, result, offsetof(aigen_parquet_result, sum), i64);
+  LLVMValueRef initial_count =
+      pq_load_field(g, result, offsetof(aigen_parquet_result, count), i64);
+  LLVMBuildCondBr(g->b, LLVMBuildICmp(g->b, LLVMIntEQ, rows, zero64, ""), done,
+                  loop);
+
+  LLVMPositionBuilderAtEnd(g->b, loop);
+  LLVMValueRef index = LLVMBuildPhi(g->b, i64, "row.index");
+  LLVMValueRef sum = LLVMBuildPhi(g->b, i64, "row.sum");
+  LLVMValueRef count = LLVMBuildPhi(g->b, i64, "row.count");
+  LLVMAddIncoming(index, &zero64, &entry, 1);
+  LLVMAddIncoming(sum, &initial_sum, &entry, 1);
+  LLVMAddIncoming(count, &initial_count, &entry, 1);
+  LLVMValueRef ship_pass =
+      pq_load(g, i8, pq_indexed(g, ship_feature, i8, index, "ship.ptr"), 1,
+              "ship.feature");
+  LLVMValueRef qty_pass =
+      pq_load(g, i8, pq_indexed(g, qty_feature, i8, index, "qty.ptr"), 1,
+              "qty.feature");
+  LLVMValueRef disc_value =
+      pq_load(g, i8, pq_indexed(g, disc_feature, i8, index, "disc.ptr"), 1,
+              "disc.feature");
+  LLVMValueRef eligible = LLVMBuildAnd(
+      g->b, LLVMBuildAnd(g->b, ship_pass, qty_pass, ""), disc_value, "");
+  LLVMBuildCondBr(
+      g->b, LLVMBuildICmp(g->b, LLVMIntNE, eligible, pq_int(g, 8, 0), ""),
+      pass, next);
+
+  LLVMPositionBuilderAtEnd(g->b, pass);
+  LLVMValueRef price_value = pq_load(
+      g, dbl, pq_indexed(g, price, dbl, index, "price.ptr"), 8, "price");
+  LLVMValueRef scaled = LLVMBuildFAdd(
+      g->b,
+      LLVMBuildFMul(g->b, price_value, LLVMConstReal(dbl, 100.0), ""),
+      LLVMConstReal(dbl, 0.5), "");
+  LLVMValueRef cents = LLVMBuildFPToSI(g->b, scaled, i64, "price.cents");
+  LLVMValueRef weight = LLVMBuildZExt(g->b, disc_value, i64, "");
+  LLVMValueRef atom = LLVMBuildMul(g->b, cents, weight, "");
+  LLVMValueRef pass_sum = LLVMBuildAdd(g->b, sum, atom, "");
+  LLVMValueRef pass_count = LLVMBuildAdd(g->b, count, pq_int(g, 64, 1), "");
+  LLVMBuildBr(g->b, next);
+
+  LLVMPositionBuilderAtEnd(g->b, next);
+  LLVMValueRef next_sum = LLVMBuildPhi(g->b, i64, "next.sum");
+  LLVMValueRef next_count = LLVMBuildPhi(g->b, i64, "next.count");
+  LLVMAddIncoming(next_sum, &sum, &loop, 1);
+  LLVMAddIncoming(next_sum, &pass_sum, &pass, 1);
+  LLVMAddIncoming(next_count, &count, &loop, 1);
+  LLVMAddIncoming(next_count, &pass_count, &pass, 1);
+  LLVMValueRef next_index = LLVMBuildAdd(g->b, index, pq_int(g, 64, 1), "");
+  LLVMBuildCondBr(
+      g->b, LLVMBuildICmp(g->b, LLVMIntULT, next_index, rows, ""), loop, done);
+  LLVMAddIncoming(index, &next_index, &next, 1);
+  LLVMAddIncoming(sum, &next_sum, &next, 1);
+  LLVMAddIncoming(count, &next_count, &next, 1);
+
+  LLVMPositionBuilderAtEnd(g->b, done);
+  LLVMValueRef final_sum = LLVMBuildPhi(g->b, i64, "final.sum");
+  LLVMValueRef final_count = LLVMBuildPhi(g->b, i64, "final.count");
+  LLVMAddIncoming(final_sum, &initial_sum, &entry, 1);
+  LLVMAddIncoming(final_sum, &next_sum, &next, 1);
+  LLVMAddIncoming(final_count, &initial_count, &entry, 1);
+  LLVMAddIncoming(final_count, &next_count, &next, 1);
+  pq_store(g, final_sum,
+           pq_field_ptr(g, result, offsetof(aigen_parquet_result, sum), i64), 8);
+  pq_store(g, final_count,
+           pq_field_ptr(g, result, offsetof(aigen_parquet_result, count), i64),
+           8);
+  LLVMBuildRetVoid(g->b);
+}
+
 LLVMModuleRef aigen_parquet_codegen(LLVMContextRef context,
                                     const uint32_t index_bytes[3],
                                     const uint64_t width_masks[3],
@@ -480,10 +607,15 @@ LLVMModuleRef aigen_parquet_codegen(LLVMContextRef context,
   g.m = LLVMModuleCreateWithNameInContext("parquet_q6", context);
   for (unsigned column = 0; column < 3; ++column) {
     for (unsigned width = 1; width <= 16; ++width)
-      if (width_masks[column] & (UINT64_C(1) << width))
-        emit_decode_function(&g, column, width, index_bytes[column], error, cap);
+      if (width_masks[column] & (UINT64_C(1) << width)) {
+        emit_decode_function(&g, column, width, index_bytes[column], 0, error,
+                             cap);
+        emit_decode_function(&g, column, width, index_bytes[column], 1, error,
+                             cap);
+      }
   }
   emit_narrow_scan(&g, index_bytes);
+  emit_feature_scan(&g);
   LLVMDisposeBuilder(g.b);
   return g.m;
 }

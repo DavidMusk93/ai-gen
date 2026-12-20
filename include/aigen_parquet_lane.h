@@ -7,7 +7,9 @@
 typedef struct {
   jitkit_engine *engine;
   aigen_parquet_q6_narrow_fn scan;
+  aigen_parquet_q6_feature_fn scan_features;
   aigen_parquet_decode_table decode;
+  aigen_parquet_decode_map_table decode_map;
   jitkit_target_info target;
   jitkit_ledger ledger;
 } aigen_parquet_lane;

@@ -12,7 +12,9 @@ int aigen_parquet_lane_release(aigen_parquet_lane *lane, char *error,
   jitkit_status status = jitkit_destroy(lane->engine, &final, error, cap);
   lane->engine = NULL;
   lane->scan = NULL;
+  lane->scan_features = NULL;
   memset(&lane->decode, 0, sizeof lane->decode);
+  memset(&lane->decode_map, 0, sizeof lane->decode_map);
   return status == JITKIT_OK && !final.mapping_live && !final.mapping_bytes;
 }
 
@@ -58,6 +60,10 @@ int aigen_parquet_lane_prepare(aigen_parquet_lane *lane,
       JITKIT_OK)
     goto fail;
   lane->scan = (aigen_parquet_q6_narrow_fn)entry;
+  if (jitkit_lookup(lane->engine, "parquet_q6_scan_features", &entry, error,
+                    cap) != JITKIT_OK)
+    goto fail;
+  lane->scan_features = (aigen_parquet_q6_feature_fn)entry;
   for (unsigned column = 0; column < 3; ++column)
     for (unsigned width = 1; width <= 16; ++width) {
       if (!(width_masks[column] & (UINT64_C(1) << width)))
@@ -69,6 +75,11 @@ int aigen_parquet_lane_prepare(aigen_parquet_lane *lane,
           JITKIT_OK)
         goto fail;
       lane->decode.column[column][width] = (aigen_parquet_decode_fn)decode;
+      snprintf(name, sizeof name, "parquet_decode_c%u_w%u_map", column, width);
+      if (jitkit_lookup(lane->engine, name, &decode, error, cap) != JITKIT_OK)
+        goto fail;
+      lane->decode_map.column[column][width] =
+          (aigen_parquet_decode_map_fn)decode;
     }
   jitkit_target_read(lane->engine, &lane->target);
   jitkit_ledger_read(lane->engine, &lane->ledger);

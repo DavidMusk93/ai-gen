@@ -355,3 +355,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0106](0106-parquet-decode-plans-io.md)           | Compiled decode plans, per-column writer codec and skip-profile budget     | done     |
 | [0107](0107-parquet-write-jit-lane.md)            | Native JIT write encode lane, scalar fallback and generated-IR methodology | done     |
 | [0108](0108-parquet-typed-encode.md)              | Typed direct-source dictionary/plain path, typed JIT plain kernels         | done     |
+| [0109](0109-parquet-feature-decode.md)            | Mapped predicate decoders, feature-only JIT scan and rejected variants     | done     |
