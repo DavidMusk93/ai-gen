@@ -49,7 +49,8 @@ static void roundtrip(const char *path, uint32_t row_group_rows,
                       uint32_t codec, uint32_t dictionary_mask,
                       uint32_t expect_pages, uint32_t expect_dict_chunks) {
   aigen_parquet_write_spec spec = {path, 12, ship, qty, disc, price,
-                                   row_group_rows, dictionary_mask, codec};
+                                   row_group_rows, dictionary_mask, codec, 0, 0,
+                                   0};
   aigen_parquet_write_stats stats;
   char error[256] = "";
   PCHECK(aigen_parquet_write_q6(&spec, &stats, error, sizeof error));
@@ -116,7 +117,7 @@ int main(void) {
                                    AIGEN_PARQUET_WRITE_SHIP |
                                        AIGEN_PARQUET_WRITE_QTY |
                                        AIGEN_PARQUET_WRITE_DISC,
-                                   1};
+                                   1, 0, 0, 0};
   aigen_parquet_write_features features;
   char error[256] = "";
   PCHECK(aigen_parquet_probe_write(&spec, &features, error, sizeof error));
@@ -127,9 +128,36 @@ int main(void) {
   PCHECK(features.recommended_dictionary_mask ==
          (AIGEN_PARQUET_WRITE_SHIP | AIGEN_PARQUET_WRITE_QTY |
           AIGEN_PARQUET_WRITE_DISC));
+  PCHECK(features.recommended_snappy_mask == AIGEN_PARQUET_WRITE_PRICE);
   roundtrip(path, 6, 1, features.recommended_dictionary_mask, 14, 6);
   roundtrip(path, 5, 0, features.recommended_dictionary_mask, 21, 9);
   roundtrip(path, 12, 1, 0, 4, 0);
+  spec.codec_policy = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
+  spec.snappy_mask = features.recommended_snappy_mask;
+  aigen_parquet_write_stats mixed_stats;
+  PCHECK(aigen_parquet_write_q6(&spec, &mixed_stats, error, sizeof error));
+  PCHECK(mixed_stats.codec_policy ==
+             AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN &&
+         mixed_stats.snappy_mask == AIGEN_PARQUET_WRITE_PRICE);
+  aigen_parquet *mixed = NULL;
+  PCHECK(aigen_parquet_open(path, &mixed, error, sizeof error));
+  aigen_parquet_features mixed_features;
+  PCHECK(aigen_parquet_probe(mixed, &mixed_features, error, sizeof error));
+  PCHECK(mixed_features.recommended == AIGEN_PARQUET_STRATEGY_FUSED_DICT);
+  aigen_parquet_q6_plan mixed_plan = aigen_parquet_q6_plan_default();
+  aigen_parquet_prepared *mixed_prep = NULL;
+  PCHECK(aigen_parquet_prepare_read(mixed, &mixed_plan,
+                                    mixed_features.recommended, &mixed_prep,
+                                    error, sizeof error));
+  uint16_t ms[12] = {0};
+  uint8_t mq[12] = {0}, md[12] = {0};
+  uint32_t mp[12] = {0};
+  PCHECK(aigen_parquet_decode_compact(mixed_prep, ms, mq, md, mp, error,
+                                      sizeof error));
+  PCHECK(!memcmp(ms, ship, sizeof ms) && !memcmp(mq, qty, sizeof mq) &&
+         !memcmp(md, disc, sizeof md) && !memcmp(mp, price, sizeof mp));
+  aigen_parquet_prepared_close(mixed_prep);
+  aigen_parquet_close(mixed);
   spec.rows = 0;
   aigen_parquet_write_stats stats;
   PCHECK(!aigen_parquet_write_q6(&spec, &stats, error, sizeof error));

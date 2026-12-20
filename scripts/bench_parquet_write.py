@@ -14,7 +14,9 @@ from q6_protocol import identity as q6_identity, quiet
 from source_identity import repository_identity
 
 ROOT = Path(__file__).resolve().parents[1]
-STRATEGIES = ("plain_snappy", "adaptive_snappy", "adaptive_raw")
+STRATEGIES = ("plain_snappy", "adaptive_snappy", "adaptive_raw",
+              "adaptive_mixed", "adaptive_mixed_fast",
+              "adaptive_mixed_turbo", "adaptive_mixed_max")
 
 
 def write_identity(binary, input_file, core):
@@ -33,7 +35,7 @@ def write_identity(binary, input_file, core):
     value["engine_config"].update({
         "input_schema": "AIGFLOW1 compact Q6 columns",
         "output_schema": "Parquet V1 flat required Q6 columns",
-        "target": "scalar C writer",
+        "target": "feature-mixed scalar C writer with compiled decode plans on read",
         "io_scope": "buffered page writes and close included in timed path",
         "row_group_rows": 131072,
     })

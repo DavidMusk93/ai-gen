@@ -135,6 +135,9 @@ int aigen_parquet_scan_fused(aigen_parquet_prepared *prep,
 void aigen_parquet_prepared_decode_info(const aigen_parquet_prepared *prep,
                                         uint32_t index_bytes[3],
                                         uint64_t width_masks[3]);
+void aigen_parquet_prepared_plan_info(const aigen_parquet_prepared *prep,
+                                      uint64_t *plans, uint64_t *ops,
+                                      uint64_t *bytes);
 int aigen_parquet_scan_fused_narrow(
     aigen_parquet_prepared *prep, aigen_parquet_q6_narrow_fn kernel,
     const aigen_parquet_decode_table *decode, aigen_parquet_result *result,

@@ -11,6 +11,9 @@
 #define AIGEN_PARQUET_WRITE_QTY   (1u << 1)
 #define AIGEN_PARQUET_WRITE_PRICE (1u << 2)
 #define AIGEN_PARQUET_WRITE_DISC  (1u << 3)
+#define AIGEN_PARQUET_WRITE_CODEC_POLICY_UNIFORM 0u
+#define AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN 1u
+#define AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT 32u
 
 typedef struct {
   const char *path;
@@ -22,6 +25,9 @@ typedef struct {
   uint32_t row_group_rows;
   uint32_t dictionary_mask;
   uint32_t codec;
+  uint32_t codec_policy;
+  uint32_t snappy_mask;
+  uint32_t snappy_skip;
 } aigen_parquet_write_spec;
 
 typedef struct {
@@ -31,6 +37,9 @@ typedef struct {
   uint32_t dictionary_chunks;
   uint32_t pages;
   uint32_t codec;
+  uint32_t codec_policy;
+  uint32_t snappy_mask;
+  uint32_t snappy_skip;
 } aigen_parquet_write_stats;
 
 typedef struct {
@@ -41,6 +50,7 @@ typedef struct {
   uint32_t price_sample_unique;
   uint32_t recommended_dictionary_mask;
   char reason[192];
+  uint32_t recommended_snappy_mask;
 } aigen_parquet_write_features;
 
 int aigen_parquet_probe_write(const aigen_parquet_write_spec *spec,

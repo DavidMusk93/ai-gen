@@ -40,7 +40,7 @@ def identity(binary, input_file, source_parquet, core):
     value["engine_config"].update({
         "input_schema": "AIGFLOW1 compact Q6 columns",
         "output_schema": "Parquet V1 flat required Q6 columns",
-        "target": "scalar C writer",
+        "target": "feature-mixed scalar C writer",
         "io_scope": "timed path includes encode, compression and buffered write/close",
         "row_group_rows": 131072,
     })
@@ -207,7 +207,7 @@ FROM read_parquet(?)""", [str(source_parquet)])
             "threads": 1,
             "live_lanes": 1,
             "load_compile_oracle_warmup_timed": False,
-            "scope": "ai-gen timed path writes from preloaded compact columns and includes dictionary build, page encoding, Snappy compression and buffered file write/close; DuckDB COPY times in-memory table scan, Parquet encode/compress and file write; process startup, input load, feature probe, warmup and read-back verification are excluded",
+            "scope": "ai-gen timed path writes from preloaded compact columns and includes dictionary build, per-column codec policy, page encoding, Snappy compression and buffered file write/close; DuckDB COPY times in-memory table scan, Parquet encode/compress and file write; process startup, input load, feature probe, warmup and read-back verification are excluded",
         },
         "exact": True,
         "revenue_atoms": oracle_atoms,
@@ -227,6 +227,7 @@ FROM read_parquet(?)""", [str(source_parquet)])
         "eligible": eligible,
         "aigen_ready": {key: aigen[key] for key in
                         ("requested", "strategy", "codec", "dictionary_mask",
+                         "codec_policy", "snappy_mask", "snappy_skip",
                          "row_group_rows", "features", "input_load_ns",
                          "probe_ns", "startup_wall_ns")},
         "aigen_region_perf": perf,

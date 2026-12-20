@@ -141,6 +141,8 @@ int main(int argc, char **argv) {
     goto fail;
   }
   uint64_t prepare_ns = now() - prepare_start;
+  uint64_t plan_count = 0, plan_ops = 0, plan_bytes = 0;
+  aigen_parquet_prepared_plan_info(prep, &plan_count, &plan_ops, &plan_bytes);
   int ok = 1;
   for (unsigned i = 0; i < 2; ++i) {
     aigen_parquet_result actual = {0, 0};
@@ -198,15 +200,17 @@ int main(int argc, char **argv) {
   print_features(&features);
   printf(",\"input_load_ns\":%" PRIu64 ",\"oracle_ns\":%" PRIu64
          ",\"prepare_wall_ns\":%" PRIu64 ",\"startup_wall_ns\":%" PRIu64
+         ",\"decode_plans\":%" PRIu64 ",\"plan_ops\":%" PRIu64
+         ",\"plan_bytes\":%" PRIu64
          ",\"compile_cpu_ns\":%" PRIu64 ",\"object_bytes\":%" PRIu64
          ",\"object_hash\":\"%016" PRIx64
          "\",\"target\":{\"cpu\":\"%s\",\"triple\":\"%s\","
          "\"features\":\"%s\"},\"result\":{\"revenue_atoms\":%" PRIu64
          ",\"count\":%" PRIu64 "}}",
-         input_load_ns, oracle_ns, prepare_ns, now() - startup,
-         ledger->compile_cpu_ns, ledger->generated_bytes,
-         ledger->generated_hash, target->cpu, target->triple,
-         target->features, expected.sum, expected.count);
+         input_load_ns, oracle_ns, prepare_ns, now() - startup, plan_count,
+         plan_ops, plan_bytes, ledger->compile_cpu_ns, ledger->generated_bytes,
+         ledger->generated_hash, target->cpu, target->triple, target->features,
+         expected.sum, expected.count);
   puts("");
   fflush(stdout);
   aigen_region_perf perf;

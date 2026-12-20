@@ -17,28 +17,60 @@ static uint64_t now(void) {
 }
 
 static int parse_strategy(const char *name, uint32_t *mask_out, uint32_t *codec,
-                          int *adaptive) {
+                          uint32_t *policy_out, uint32_t *snappy_mask_out,
+                          uint32_t *snappy_skip_out, int *adaptive) {
+  *mask_out = 0;
+  *snappy_mask_out = 0;
+  *snappy_skip_out = AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT;
   if (!strcmp(name, "plain_snappy")) {
-    *mask_out = 0;
     *codec = 1;
+    *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_UNIFORM;
     *adaptive = 0;
     return 1;
   }
   if (!strcmp(name, "adaptive_snappy")) {
-    *mask_out = 0;
     *codec = 1;
+    *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_UNIFORM;
     *adaptive = 1;
     return 1;
   }
   if (!strcmp(name, "adaptive_raw")) {
-    *mask_out = 0;
     *codec = 0;
+    *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_UNIFORM;
+    *adaptive = 1;
+    return 1;
+  }
+  if (!strcmp(name, "adaptive_mixed")) {
+    *codec = 1;
+    *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
+    *adaptive = 1;
+    return 1;
+  }
+  if (!strcmp(name, "adaptive_mixed_fast")) {
+    *codec = 1;
+    *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
+    *snappy_skip_out = 64;
+    *adaptive = 1;
+    return 1;
+  }
+  if (!strcmp(name, "adaptive_mixed_turbo")) {
+    *codec = 1;
+    *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
+    *snappy_skip_out = 96;
+    *adaptive = 1;
+    return 1;
+  }
+  if (!strcmp(name, "adaptive_mixed_max")) {
+    *codec = 1;
+    *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
+    *snappy_skip_out = 128;
     *adaptive = 1;
     return 1;
   }
   if (!strcmp(name, "auto")) {
-    *mask_out = 0;
     *codec = 1;
+    *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
+    *snappy_skip_out = 96;
     *adaptive = 1;
     return 1;
   }
@@ -106,19 +138,22 @@ static int verify_written(const char *path, uint64_t expected_bytes,
 }
 
 int main(int argc, char **argv) {
-  uint32_t mask_arg = 0, codec = 0;
+  uint32_t mask_arg = 0, codec = 0, policy = 0, snappy_mask = 0, snappy_skip = 0;
   int adaptive = 0;
-  if (argc < 4 || argc > 5 || !parse_strategy(argv[3], &mask_arg, &codec,
-                                              &adaptive) ||
+  if (argc < 4 || argc > 5 ||
+      !parse_strategy(argv[3], &mask_arg, &codec, &policy, &snappy_mask,
+                      &snappy_skip, &adaptive) ||
       (argc == 5 && strcmp(argv[4], "serve"))) {
     fprintf(stderr,
             "usage: aigen_parquet_write_bench input.flow out.parquet "
-            "plain_snappy|adaptive_snappy|adaptive_raw|auto [serve]\n");
+            "plain_snappy|adaptive_snappy|adaptive_raw|adaptive_mixed|"
+            "adaptive_mixed_fast|adaptive_mixed_turbo|adaptive_mixed_max|"
+            "auto [serve]\n");
     return 2;
   }
   int serve = argc == 5;
   const char *strategy_name =
-      !strcmp(argv[3], "auto") ? "adaptive_snappy" : argv[3];
+      !strcmp(argv[3], "auto") ? "adaptive_mixed_turbo" : argv[3];
   uint64_t startup = now();
   char error[512] = "";
   aigen_flow_data data;
@@ -138,7 +173,8 @@ int main(int argc, char **argv) {
     return 1;
   }
   aigen_parquet_write_spec spec = {argv[2], rows, ship, qty, disc, price,
-                                   131072u, mask_arg, codec};
+                                   131072u, mask_arg, codec, policy,
+                                   snappy_mask, snappy_skip};
   uint64_t probe_start = now();
   aigen_parquet_write_features features;
   if (!aigen_parquet_probe_write(&spec, &features, error, sizeof error)) {
@@ -150,6 +186,10 @@ int main(int argc, char **argv) {
   if (adaptive) {
     spec.dictionary_mask = features.recommended_dictionary_mask;
     mask_arg = spec.dictionary_mask;
+    if (spec.codec_policy == AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN) {
+      spec.snappy_mask = features.recommended_snappy_mask;
+      snappy_mask = spec.snappy_mask;
+    }
   }
   uint64_t oracle_count = 0;
   uint64_t oracle_sum = q6_oracle(ship, qty, disc, price, rows, &oracle_count);
@@ -178,20 +218,24 @@ int main(int argc, char **argv) {
     goto finish;
   printf("{\"ready\":true,\"exact\":true,\"rows\":%" PRIu64
          ",\"query\":\"q6_write\",\"requested\":\"%s\","
-         "\"strategy\":\"%s\",\"codec\":%u,\"dictionary_mask\":%u,"
+         "\"strategy\":\"%s\",\"codec\":%u,\"codec_policy\":%u,"
+         "\"snappy_mask\":%u,\"snappy_skip\":%u,\"dictionary_mask\":%u,"
          "\"row_group_rows\":%u,\"features\":{\"ship_unique\":%u,"
          "\"qty_unique\":%u,\"disc_unique\":%u,\"price_sample_rows\":%u,"
          "\"price_sample_unique\":%u,\"recommended_dictionary_mask\":%u,"
+         "\"recommended_snappy_mask\":%u,"
          "\"reason\":\"%s\"},\"input_load_ns\":%" PRIu64
          ",\"probe_ns\":%" PRIu64 ",\"startup_wall_ns\":%" PRIu64
          ",\"result\":{\"revenue_atoms\":%" PRIu64 ",\"count\":%" PRIu64
          "}}",
-         rows, argv[3], strategy_name, spec.codec, spec.dictionary_mask,
+         rows, argv[3], strategy_name, spec.codec, spec.codec_policy,
+         spec.snappy_mask, spec.snappy_skip, spec.dictionary_mask,
          spec.row_group_rows, features.ship_unique, features.qty_unique,
-         features.disc_unique, features.price_sample_rows,
-         features.price_sample_unique,
-         features.recommended_dictionary_mask, features.reason,
-         input_load_ns, probe_ns, now() - startup, oracle_sum, oracle_count);
+         features.disc_unique,
+         features.price_sample_rows, features.price_sample_unique,
+         features.recommended_dictionary_mask,
+         features.recommended_snappy_mask, features.reason, input_load_ns,
+         probe_ns, now() - startup, oracle_sum, oracle_count);
   puts("");
   fflush(stdout);
   aigen_region_perf perf;
@@ -223,11 +267,13 @@ int main(int argc, char **argv) {
     printf("{\"elapsed_ns\":%" PRIu64 ",\"exact\":true,\"bytes\":%" PRIu64
            ",\"payload_bytes\":%" PRIu64 ",\"row_groups\":%u,"
            "\"dictionary_chunks\":%u,\"pages\":%u,\"codec\":%u,"
+           "\"codec_policy\":%u,\"snappy_mask\":%u,\"snappy_skip\":%u,"
            "\"bytes_per_row\":%.6f,\"throughput_bytes_per_s\":%.1f,"
            "\"revenue_atoms\":%" PRIu64 ",\"count\":%" PRIu64
            ",\"perf\":",
            elapsed, stats.bytes, stats.payload_bytes, stats.row_groups,
            stats.dictionary_chunks, stats.pages, stats.codec,
+           stats.codec_policy, stats.snappy_mask, stats.snappy_skip,
            (double)stats.bytes / (double)rows,
            (double)stats.bytes / seconds, oracle_sum, oracle_count);
     aigen_region_perf_print(&perf);

@@ -38,7 +38,7 @@ def parquet_identity(binary, parquet, core):
     }
     value["engine_config"].update({
         "input_schema": "Parquet V1 flat required; Snappy/plain/dictionary pages",
-        "target": "native",
+        "target": "native with prepare-compiled decode plans",
         "batch_rows": "parquet row group",
         "strict_exact_integer_atoms": True,
     })
@@ -179,7 +179,7 @@ def main():
             "threads": 1,
             "live_lanes": 1,
             "load_compile_oracle_warmup_timed": False,
-            "scope": "ai-gen timed path includes Snappy decompression, RLE dictionary index decode and JIT filter/aggregate over preloaded Parquet bytes; DuckDB read_parquet SQL includes scan/decode/filter/aggregate; process startup, ai-gen compile/oracle/warmup and DuckDB connection setup/warmup are excluded",
+            "scope": "ai-gen timed path executes prepare-compiled Snappy page plans over compressed literal bytes, materializes all output bytes, decodes dictionary indices with generated LLVM decoders and runs the JIT filter/aggregate; DuckDB read_parquet SQL includes scan/decode/filter/aggregate; process startup, ai-gen compile/oracle/warmup and DuckDB connection setup/warmup are excluded",
         },
         "exact": True,
         "revenue_atoms": oracle_atoms,
@@ -196,7 +196,9 @@ def main():
             "aigen": {key: aigen[key] for key in
                       ("requested", "strategy", "recommended", "reason",
                        "object_hash", "object_bytes", "compile_cpu_ns", "target",
-                       "input_load_ns", "oracle_ns", "prepare_wall_ns", "startup_wall_ns")},
+                       "input_load_ns", "oracle_ns", "prepare_wall_ns",
+                       "startup_wall_ns", "decode_plans", "plan_ops",
+                       "plan_bytes")},
             "eager": {key: eager[key] for key in
                       ("requested", "strategy", "recommended", "reason",
                        "object_hash", "object_bytes", "compile_cpu_ns", "target",

@@ -1,0 +1,273 @@
+{
+  "host": {
+    "hostname": "benchmark-host",
+    "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      28
+    ],
+    "smt_siblings": [
+      28,
+      92
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "engine_config": {
+    "threads": 1,
+    "affinity": [
+      28
+    ],
+    "batch_rows": 2048,
+    "llvm": "14",
+    "opt_level": 3,
+    "exact_integer_atoms": true,
+    "input_schema": "AIGFLOW1 compact Q6 columns",
+    "output_schema": "Parquet V1 flat required Q6 columns",
+    "target": "feature-mixed scalar C writer",
+    "io_scope": "timed path includes encode, compression and buffered write/close",
+    "row_group_rows": 131072
+  },
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "repo_digest": "f263717888ef02b617af3dd6547c5de586a5baca6c3731f77f00120f10f695da",
+    "files_sha256": {
+      "Makefile": "67a1b92aeebaa7f68f01f384248b49a9473543e5e569d581d580af484baae318",
+      "include/aigen_flow.h": "65c1f54b144944e8071c95bd97bc2797de2a16d4371112bdcf16ce4f64a1e581",
+      "include/aigen_parquet.h": "76abc625bdd073fc711d4b2422694f73ac557264ef3607ee99a9e5b58df5e410",
+      "include/aigen_parquet_codegen.h": "8700d4e28beeca83dfedbac24e3d74925c62cc92f57738bfb4ee19f018429866",
+      "include/aigen_parquet_lane.h": "34c0a0d4e3cd39ec011bf50bc68b6dd3e0b7598251be9f6fa89664a4f8f2dea5",
+      "include/aigen_parquet_plan.h": "182bca7d93cb141363be6da4524b0422c50ff8607d53ba4de674a6b208fc02ad",
+      "include/aigen_parquet_write.h": "604f6b985fd606f6fa6e4587555ddb6c7c90296c1a62411805c557edb60c0ec2",
+      "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
+      "scripts/auto_plan.py": "a67446aa649aa14d4b0ff6a733178d69ec98a4bb4a96f6967ecf4938bce158de",
+      "scripts/bench_parquet_write.py": "0b4850bb236084e0103f4c21aad3e1b79e5b99a9f927e00b3e0390a449519e45",
+      "scripts/compare_parquet_q6.py": "f7b2ccb991ff205b2609e3f9e95b373275dcecfadfe6bdaaefea958ffce693fd",
+      "scripts/compare_parquet_write.py": "764f35a6b7940daf8fde1d3bfe912e2f1d5d5cd2ac40090f3fe3245818577fe8",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/q6_protocol.py": "3ec7109c6a95200c8fff89f0cc8f1880e087c1f784c13733b9f931bd533c44f9",
+      "src/aigen_parquet.c": "aaeb79befe21c932e4a4fd055a0df8bdbe8ce1ce35b72731d8a6f7b796aa17c6",
+      "src/aigen_parquet_bench.c": "cf6b87838ad26baf52ace50603591bfdd3d8abecb8bc35a7319fbb1d118d586c",
+      "src/aigen_parquet_codegen.c": "1c5ce73b7e9c62bb58b0d5d94a3e78ad652db24fe5af5c7bd1ea86afb8765afb",
+      "src/aigen_parquet_lane.c": "c083600d97f27c28141f2b10bec02def4724c9f701b043f75bc66a81e5dc8d18",
+      "src/aigen_parquet_plan.c": "0192c09a55839e9b97330ab65168c163e2700fccf34d3a46e65b346832e26034",
+      "src/aigen_parquet_write.c": "b00fbc3ef33927dcd34b7a2f7cbff1b873d294d96ab6f316c8ae1f7470dc8674",
+      "src/aigen_parquet_write_bench.c": "4231e39885579234a195d04d0077756a3807b595eed7087b769942fc5f6d3b3f"
+    }
+  },
+  "binary_sha256": "882fe6fd7815149f7c346be124201437f536c54bdccaef51b7eca1a09ea1cb37",
+  "lane_sha256": "5fdbe9611194dae6bce12f8a26c286430a1dda64e38f061d97504f0242dd692c",
+  "data_sha256": "8b12c1d75578488776e52fe751623d45d24e40cae8bd02f8daeffda5760412c6",
+  "source_parquet": "li_sf1.parquet",
+  "source_parquet_sha256": "c7cecc67239e57c3af0328897a3bde23b0df11d51a6c29095c42c87d29721dfb",
+  "tool": "compare_parquet_write",
+  "duckdb_version": "2.0.1",
+  "query": "SELECT SUM(CAST(l_extendedprice AS DECIMAL(15,2)) * CAST(l_discount AS DECIMAL(4,2))), COUNT(*)\nFROM read_parquet(?)\nWHERE CAST(l_shipdate AS INTEGER) >= 8766 AND CAST(l_shipdate AS INTEGER) < 9131\nAND CAST(l_quantity AS INTEGER) < 24\nAND CAST(l_discount AS DECIMAL(4,2)) >= 0.05 AND CAST(l_discount AS DECIMAL(4,2)) <= 0.07",
+  "strategy": "adaptive_mixed_turbo",
+  "requested_strategy": "auto",
+  "features": {
+    "ship_unique": 2526,
+    "qty_unique": 50,
+    "disc_unique": 11,
+    "price_sample_rows": 65536,
+    "price_sample_unique": 62983,
+    "recommended_dictionary_mask": 11,
+    "recommended_snappy_mask": 4,
+    "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+  },
+  "dictionary_mask": 11,
+  "codec": 1,
+  "row_group_rows": 131072,
+  "protocol": {
+    "rounds": 11,
+    "order": "alternating paired",
+    "threads": 1,
+    "live_lanes": 1,
+    "load_compile_oracle_warmup_timed": false,
+    "scope": "ai-gen timed path writes from preloaded compact columns and includes dictionary build, per-column codec policy, page encoding, Snappy compression and buffered file write/close; DuckDB COPY times in-memory table scan, Parquet encode/compress and file write; process startup, input load, feature probe, warmup and read-back verification are excluded"
+  },
+  "exact": true,
+  "revenue_atoms": 1231410782283,
+  "count": 114160,
+  "samples_ns": {
+    "aigen": [
+      156455704,
+      160469161,
+      156408076,
+      156139535,
+      156860530,
+      155637848,
+      155474836,
+      158381616,
+      157409480,
+      157871119,
+      158061724
+    ],
+    "duckdb": [
+      440017788,
+      444089087,
+      444264988,
+      433964868,
+      436033593,
+      440604235,
+      434224570,
+      451594649,
+      445261184,
+      449000432,
+      447680320
+    ]
+  },
+  "median_ns": {
+    "aigen": 156860530,
+    "duckdb": 444089087
+  },
+  "relative_mad": {
+    "aigen": 0.006442595852506682,
+    "duckdb": 0.009167752865766774
+  },
+  "aigen_over_duckdb": 0.3532186099407572,
+  "aigen_bytes": 53301130,
+  "duckdb_bytes": 51860307,
+  "aigen_over_duckdb_bytes": 1.0277827703565272,
+  "aigen_payload_bytes": 65000140,
+  "aigen_bytes_per_row": 8.881723,
+  "aigen_throughput_bytes_per_s": 339799502.1437197,
+  "duckdb_throughput_bytes_per_s": 116779061.94528937,
+  "host_quiet": {
+    "before": {
+      "idle_fraction": {
+        "cpu": 0.95707656612529,
+        "cpu28": 0.9523809523809523,
+        "cpu92": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "6.24 6.99 7.34 6/8034 392940"
+    },
+    "after": {
+      "idle_fraction": {
+        "cpu": 0.9617037905431809,
+        "cpu28": 1.0,
+        "cpu92": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "6.22 6.92 7.31 4/7977 393599"
+    },
+    "verified": true
+  },
+  "eligible": true,
+  "aigen_ready": {
+    "requested": "auto",
+    "strategy": "adaptive_mixed_turbo",
+    "codec": 1,
+    "dictionary_mask": 11,
+    "codec_policy": 1,
+    "snappy_mask": 4,
+    "snappy_skip": 96,
+    "row_group_rows": 131072,
+    "features": {
+      "ship_unique": 2526,
+      "qty_unique": 50,
+      "disc_unique": 11,
+      "price_sample_rows": 65536,
+      "price_sample_unique": 62983,
+      "recommended_dictionary_mask": 11,
+      "recommended_snappy_mask": 4,
+      "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+    },
+    "input_load_ns": 71682427,
+    "probe_ns": 10798295,
+    "startup_wall_ns": 1016403209
+  },
+  "aigen_region_perf": [
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 366531154,
+      "instructions": 1545435924,
+      "time_enabled": 156435365,
+      "time_running": 156435365
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 371200045,
+      "instructions": 1545435928,
+      "time_enabled": 158089838,
+      "time_running": 158089838
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 366717236,
+      "instructions": 1545435920,
+      "time_enabled": 156362328,
+      "time_running": 156362328
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 366392974,
+      "instructions": 1545435924,
+      "time_enabled": 156057208,
+      "time_running": 156057208
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 366208035,
+      "instructions": 1545435928,
+      "time_enabled": 154454900,
+      "time_running": 154454900
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 366957037,
+      "instructions": 1545435923,
+      "time_enabled": 155513399,
+      "time_running": 155513399
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 368152507,
+      "instructions": 1545435925,
+      "time_enabled": 155433138,
+      "time_running": 155433138
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 368382025,
+      "instructions": 1545435923,
+      "time_enabled": 155974852,
+      "time_running": 155974852
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 368091295,
+      "instructions": 1545435921,
+      "time_enabled": 155886404,
+      "time_running": 155886404
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 367843918,
+      "instructions": 1545435922,
+      "time_enabled": 155470957,
+      "time_running": 155470957
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 368614271,
+      "instructions": 1545435923,
+      "time_enabled": 155674354,
+      "time_running": 155674354
+    }
+  ],
+  "scope": "plan-driven Parquet write vertical slice; output is externally read back by DuckDB with exact Q6 atoms/count"
+}

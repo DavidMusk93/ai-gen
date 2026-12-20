@@ -352,3 +352,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0103](0103-parquet-jit-vertical-slice.md)        | Parquet V1 reader + fused dictionary Q6 JIT vertical slice                | done     |
 | [0104](0104-parquet-write-io.md)                  | Parquet write slice, Snappy writer, IO byte budget and DuckDB readback    | done     |
 | [0105](0105-parquet-jit-decode-io.md)             | JIT width-specialized read decode, fast Snappy and writer compressor      | done     |
+| [0106](0106-parquet-decode-plans-io.md)           | Compiled decode plans, per-column writer codec and skip-profile budget    | done     |

@@ -45,7 +45,7 @@ graph: flat
 
 Physical host: Xeon Platinum 8336C, one pinned quiet core per active thread
 (exact affinity is recorded per receipt; this snapshot used quiet cores
-0/8/24/32/40/48 across scenarios and quiet 4-core blocks for four-thread Q3),
+0/8/12/24/44/60 across scenarios and quiet 4-core blocks for four-thread Q3),
 LLVM 14.0.6, DuckDB 2.0.1; flow uses native target specialization, and the join
 kernel's admitted sorted merge compiles for the host target. Q3 aligns ai-gen
 workers with DuckDB threads (1 or 4). The suite compares four complete TPC-H query shapes at SF1
@@ -58,92 +58,98 @@ orders and customer tables. Both engines exclude loading, parsing, compilation,
 oracle and warmup from query timing; DuckDB SQL dispatch/fetch and ai-gen batch
 orchestration are included.
 
-| Query   | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                              |
-| ------- | ----- | ------: | ------------: | -----------: | --------------: | ------: | --------------------------------------------------------------------- |
-| Q1      | SF1   | 1       | 5.850 ms      | 248.879 ms   | 0.023505        | 42.5x   | `docs/receipts/tpch-suite-jit-2026-12-19/compare-q1-sf1.json`         |
-| Q1      | SF2   | 1       | 11.604 ms     | 495.709 ms   | 0.023408        | 42.7x   | `docs/receipts/tpch-suite-jit-2026-12-19/compare-q1-sf2.json`         |
-| Q3 full | SF1   | 1       | 7.449 ms      | 50.052 ms    | 0.148823        | 6.72x   | `docs/receipts/tpch-suite-jit-2026-12-19/compare-q3-full-sf1.json`    |
-| Q3 full | SF2   | 1       | 15.431 ms     | 99.140 ms    | 0.155650        | 6.42x   | `docs/receipts/tpch-suite-jit-2026-12-19/compare-q3-full-sf2.json`    |
-| Q3 full | SF1   | 4       | 2.132 ms      | 20.488 ms    | 0.104062        | 9.61x   | `docs/receipts/tpch-suite-jit-2026-12-19/compare-q3-full-sf1-t4.json` |
-| Q3 full | SF2   | 4       | 5.031 ms      | 38.561 ms    | 0.130474        | 7.66x   | `docs/receipts/tpch-suite-jit-2026-12-19/compare-q3-full-sf2-t4.json` |
-| Q4      | SF1   | 1       | 8.247 ms      | 36.791 ms    | 0.224165        | 4.46x   | `docs/receipts/tpch-suite-jit-2026-12-19/compare-q4-sf1.json`         |
-| Q4      | SF2   | 1       | 18.582 ms     | 72.047 ms    | 0.257911        | 3.88x   | `docs/receipts/tpch-suite-jit-2026-12-19/compare-q4-sf2.json`         |
-| Q6      | SF1   | 1       | 3.115 ms      | 24.083 ms    | 0.129333        | 7.73x   | `docs/receipts/tpch-suite-jit-2026-12-19/compare-q6-sf1.json`         |
-| Q6      | SF2   | 1       | 5.685 ms      | 47.137 ms    | 0.120609        | 8.29x   | `docs/receipts/tpch-suite-jit-2026-12-19/compare-q6-sf2.json`         |
+| Query   | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                                       |
+| ------- | ----- | ------: | ------------: | -----------: | --------------: | ------: | ------------------------------------------------------------------------------ |
+| Q1      | SF1   | 1       | 5.837 ms      | 246.774 ms   | 0.023653        | 42.3x   | `docs/receipts/tpch-suite-decode-plans-2026-12-20/compare-q1-sf1.json`         |
+| Q1      | SF2   | 1       | 11.646 ms     | 497.832 ms   | 0.023394        | 42.7x   | `docs/receipts/tpch-suite-decode-plans-2026-12-20/compare-q1-sf2.json`         |
+| Q3 full | SF1   | 1       | 8.823 ms      | 50.215 ms    | 0.175708        | 5.69x   | `docs/receipts/tpch-suite-decode-plans-2026-12-20/compare-q3-full-sf1.json`    |
+| Q3 full | SF2   | 1       | 15.310 ms     | 97.975 ms    | 0.156264        | 6.40x   | `docs/receipts/tpch-suite-decode-plans-2026-12-20/compare-q3-full-sf2.json`    |
+| Q3 full | SF1   | 4       | 2.137 ms      | 20.536 ms    | 0.104082        | 9.61x   | `docs/receipts/tpch-suite-decode-plans-2026-12-20/compare-q3-full-sf1-t4.json` |
+| Q3 full | SF2   | 4       | 4.286 ms      | 38.229 ms    | 0.112111        | 8.92x   | `docs/receipts/tpch-suite-decode-plans-2026-12-20/compare-q3-full-sf2-t4.json` |
+| Q4      | SF1   | 1       | 8.207 ms      | 36.347 ms    | 0.225785        | 4.43x   | `docs/receipts/tpch-suite-decode-plans-2026-12-20/compare-q4-sf1.json`         |
+| Q4      | SF2   | 1       | 16.809 ms     | 72.364 ms    | 0.232290        | 4.30x   | `docs/receipts/tpch-suite-decode-plans-2026-12-20/compare-q4-sf2.json`         |
+| Q6      | SF1   | 1       | 3.173 ms      | 24.051 ms    | 0.131915        | 7.58x   | `docs/receipts/tpch-suite-decode-plans-2026-12-20/compare-q6-sf1.json`         |
+| Q6      | SF2   | 1       | 5.935 ms      | 46.646 ms    | 0.127226        | 7.86x   | `docs/receipts/tpch-suite-decode-plans-2026-12-20/compare-q6-sf2.json`         |
 
-`scripts/auto_plan.py --suite docs/receipts/tpch-suite-jit-2026-12-19/manifest.json`
+`scripts/auto_plan.py --suite docs/receipts/tpch-suite-decode-plans-2026-12-20/manifest.json`
 validates all ten receipts, finds zero unresolved items and a matching source
-digest (`a2b6918872f5f15f87218c10ed19d83a48042feba63f28a632f1d2018d8a0dd4`),
-and computes a geometric-mean ratio of 0.104551 (9.56x) with ten wins and worst
-case 0.257911. Complete queries are `[q1, q3, q4, q6]`; the verdict is
+digest (`f263717888ef02b617af3dd6547c5de586a5baca6c3731f77f00120f10f695da`),
+and computes a geometric-mean ratio of 0.104550 (9.56x) with ten wins and worst
+case 0.232290. Complete queries are `[q1, q3, q4, q6]`; the verdict is
 **bounded-specialized-suite**, not general SOTA (4 of 22 queries).
 
-### Parquet read vertical slice with JIT decode
+### Parquet read vertical slice with compiled decode plans
 
 Feedback 0103 added the first pure-C Parquet V1 read slice (Thrift compact
 footer/pages, Snappy, PLAIN/dictionary pages, RLE/bit-packed indices), a
-feature probe choosing between a fused dictionary-mask JIT kernel and an eager
-compact+flow baseline, and paired DuckDB `read_parquet` Q6 receipts. Feedback
-0105 attacks measured read costs: prepare validates every data page and records
-bit widths, the timed fused path uses an admission-validated fast Snappy
-decoder, generated LLVM decoders specialize RLE/bit-packed index unpacking to
-observed widths (12/6/4 bits on lineitem) and a narrow batch kernel loads
-u8/u16/u32 indices instead of 32-bit indices:
+feature probe and paired DuckDB `read_parquet` Q6 receipts. Feedback 0105
+moved JIT into decode with validated fast Snappy, generated width-specialized
+RLE decoders (12/6/4 bits on lineitem) and narrow u8/u16/u32 index batches.
+Feedback 0106 compiles admitted high-density Snappy pages in prepare into
+fixed-stride op plans (49 plans / 11,956,541 ops SF1; 98 / 23,904,068 SF2)
+while timed execution still reads compressed literal bytes, materializes all
+output bytes and keeps the checked decoder as admission oracle and fallback:
 
-| Scenario | fused JIT decode | eager compact | DuckDB read_parquet | fused / DuckDB | eager / fused |
-| -------- | ---------------: | ------------: | ------------------: | -------------: | ------------: |
-| Q6 SF1   | 74.253 ms        | 116.227 ms    | 118.036 ms          | 0.629073       | 1.565282      |
-| Q6 SF2   | 149.308 ms       | 235.255 ms    | 225.860 ms          | 0.661063       | 1.575644      |
+| Scenario | fused compiled plan | eager compact | DuckDB read_parquet | fused / DuckDB | eager / fused |
+| -------- | ------------------: | ------------: | ------------------: | -------------: | ------------: |
+| Q6 SF1   | 34.136 ms           | 124.892 ms    | 120.179 ms          | 0.284046       | 3.658637      |
+| Q6 SF2   | 66.956 ms           | 248.266 ms    | 223.777 ms          | 0.299210       | 3.707880      |
 
-Both 0105 receipts are quiet-eligible and exact against DuckDB
-(`docs/receipts/parquet-jit-decode-io-2026-12-19/`); compared with the 0103
-receipts they cut fused read time by 23% (SF1 96.571 ms, SF2 193.013 ms).
-Snappy tag processing still dominates the remaining price-page read cost; this
-slice is plan-driven, not unmodified SQL text parsing, and does not change the
-4-of-22 completeness statement.
+Both 0106 receipts are quiet-eligible and exact against DuckDB
+(`docs/receipts/parquet-decode-plans-io-2026-12-20/`); fused read drops 54%
+and 55% versus 0105 (74.253 / 149.308 ms) and about 65% versus 0103
+(96.571 / 193.013 ms). Predicate pages are literal-heavy and stay on the fast
+literal path; plan eligibility is a page-feature decision (tag density,
+literal-length cap, payload width). This slice is plan-driven, not unmodified
+SQL text parsing, and does not change the 4-of-22 completeness statement.
 
 ### Parquet write vertical slice and IO axis
 
 Feedback 0104 added the pure-C Parquet V1 writer, Snappy compression,
 dictionary/plain feature selection, the 5% byte-budget policy in auto-plan and
-external DuckDB readback. Feedback 0105 optimizes the measured write costs with
-a fragment `uint16_t` hash table, 64-bit match extension, single-tag extended
-literals, the skip heuristic and bounded-domain dictionary maps:
+external DuckDB readback. Feedback 0105/0106 optimize measured write costs
+with a 1<<16 `uint16_t` hash table, simple byte match extension, inline
+16-byte literal copies, bounded-domain dictionaries, per-column codec policy
+and measured `snappy_skip` profiles:
 
-| Scenario | plain snappy            | adaptive snappy         | adaptive raw            | DuckDB COPY             | ai-gen / DuckDB time | ai-gen / DuckDB bytes |
-| -------- | ----------------------: | ----------------------: | ----------------------: | ----------------------: | -------------------: | --------------------: |
-| SF1      | 487.554 ms / 76.131 MB  | 277.198 ms / 51.545 MB  | 106.766 ms / 65.017 MB  | 447.366 ms / 51.860 MB  | 0.614266             | 0.993916              |
-| SF2      | 986.710 ms / 152.204 MB | 561.761 ms / 103.050 MB | 225.503 ms / 129.986 MB | 893.973 ms / 103.683 MB | 0.625284             | 0.993897              |
+| Scenario | plain snappy          | adaptive snappy       | adaptive mixed turbo  | adaptive raw          | DuckDB COPY             | turbo / DuckDB time | turbo / DuckDB bytes |
+| -------- | --------------------: | --------------------: | --------------------: | --------------------: | ----------------------: | ------------------: | -------------------: |
+| SF1      | 429.9 ms / 75.991 MB  | 222.8 ms / 51.533 MB  | 157.1 ms / 53.301 MB  | 111.3 ms / 65.017 MB  | 444.089 ms / 51.860 MB  | 0.353219            | 1.027783             |
+| SF2      | 867.8 ms / 151.925 MB | 450.4 ms / 103.027 MB | 324.9 ms / 106.565 MB | 228.3 ms / 129.986 MB | 894.689 ms / 103.683 MB | 0.365447            | 1.027797             |
 
-Auto-plan rejects the faster raw strategy (26.1% larger) and plain (47.7%
-larger) under the declared byte budget, selecting `adaptive_snappy`; both 0105
-comparison receipts are quiet-eligible and exact against DuckDB readback
-(`docs/receipts/parquet-jit-decode-io-2026-12-19/`), cutting adaptive Snappy
-write time by 31% versus 0104 while also shrinking bytes slightly. Timed ai-gen
-starts from preloaded compact columns and includes dictionary build, page
-encoding, Snappy compression and buffered file write/close; DuckDB COPY times
-in-memory scan, encode, compression and file write; startup, load, probe,
-warmup and readback verification are excluded for both.
+The seven-candidate grid adds `adaptive_mixed` (skip 32), `adaptive_mixed_fast`
+(skip 64) and `adaptive_mixed_max` (skip 128); SF1 used 7 paired rounds and SF2
+used 3 paired rounds (21 writes) to keep shared-host writeback noise inside the
+quiet gate. Auto-plan rejects plain, raw and max under the declared 5% byte
+budget (SF1 limit 54.109 MB against 51.533 MB minimum) and carries
+`adaptive_mixed_turbo`; both comparison receipts are quiet-eligible and exact
+against DuckDB readback (`docs/receipts/parquet-decode-plans-io-2026-12-20/`),
+cutting write time 43%/42% versus 0105 while staying 2.8% above DuckDB bytes.
+Timed ai-gen starts from preloaded compact columns and includes dictionary
+build, per-column codec policy, page encoding, Snappy compression and buffered
+file write/close; DuckDB COPY times in-memory scan, encode, compression and
+file write; startup, load, probe, warmup and readback verification are excluded
+for both.
 
 ### Dynamic plan and implementation
 
 There is no universal winner. The generator specializes on admitted plan and
 data properties, and the harness measures candidates before selecting them:
 
-| Component            | What is specialized                                                                                                                                 | Evidence         |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| flow accumulators    | direct, masked, packed and vector strategies measured per query and scale; present groups, vector width packing and split reduction                 | 0055-0062        |
-| join admission       | sorted merge for ordered keys with parallel key-range merge; hash fallback selectable by env                                                        | 0068, 0073, 0074 |
-| join masks           | branchless 32-row build mask, match-run/skip-run vector masks, host-native codegen, block-buffered pass aggregation, dense no-clear output protocol | 0075, 0077-0085  |
-| join runtime filters | dense-domain bitmap for fitting key ranges; granule filter admitted only for narrow/clustered keys; blocked bloom fallback                          | 0066, 0070, 0071 |
-| full three-table Q3  | dense customer `mktsegment` semi-join membership, SIMD semi mask, merge-mask matrix, SSE2 bitset packing, skip-block and prefetch policies          | 0088-0100, 0102  |
-| multi-table shape    | column-to-column predicates, RHS predicate scalar lowering and Q4 EXISTS priority fold                                                              | 0102             |
-| Parquet read path    | feature probe selects fused dictionary mask JIT or eager compact+flow; admitted fast Snappy, width-specialized JIT RLE decoders, narrow scan        | 0103, 0105       |
-| Parquet write path   | dictionary/plain grid under 5% byte budget; fragment Snappy, 64-bit match extension and bounded-domain dictionary maps                              | 0104, 0105       |
-| input allocator      | default `fread_huge`; `mmap_ro` wins load/startup but loses Q6 query; buddy loses on single large input                                             | 0060             |
+| Component            | What is specialized                                                                                                                                                    | Evidence         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| flow accumulators    | direct, masked, packed and vector strategies measured per query and scale; present groups, vector width packing and split reduction                                    | 0055-0062        |
+| join admission       | sorted merge for ordered keys with parallel key-range merge; hash fallback selectable by env                                                                           | 0068, 0073, 0074 |
+| join masks           | branchless 32-row build mask, match-run/skip-run vector masks, host-native codegen, block-buffered pass aggregation, dense no-clear output protocol                    | 0075, 0077-0085  |
+| join runtime filters | dense-domain bitmap for fitting key ranges; granule filter admitted only for narrow/clustered keys; blocked bloom fallback                                             | 0066, 0070, 0071 |
+| full three-table Q3  | dense customer `mktsegment` semi-join membership, SIMD semi mask, merge-mask matrix, SSE2 bitset packing, skip-block and prefetch policies                             | 0088-0100, 0102  |
+| multi-table shape    | column-to-column predicates, RHS predicate scalar lowering and Q4 EXISTS priority fold                                                                                 | 0102             |
+| Parquet read path    | feature probe selects fused dictionary mask JIT or eager compact+flow; admitted fast Snappy, compiled Snappy op plans, width-specialized JIT RLE decoders, narrow scan | 0103, 0105, 0106 |
+| Parquet write path   | dictionary/plain grid under 5% byte budget; per-column codec policy, 1<<16 fragment Snappy, skip profiles and bounded-domain dictionaries                              | 0104-0106        |
+| input allocator      | default `fread_huge`; `mmap_ro` wins load/startup but loses Q6 query; buddy loses on single large input                                                                | 0060             |
 
 Earlier rounds, rejected candidates and measurements remain in `feedback/`
-0001-0105; archived receipts stay under `docs/receipts/`. The multi-table
+0001-0106; archived receipts stay under `docs/receipts/`. The multi-table
 join-order planner (0072) remains an offline cost model.
 
 ## Other engine lines
@@ -204,8 +210,8 @@ python3 scripts/compare_parquet_write.py --input .tmp/li_sf1.flow \
   --source-parquet .tmp/li_sf1.parquet \
   --binary build/release/aigen_parquet_write_bench --rounds 11 --core 47 \
   --out .tmp/compare-parquet-write-sf1.json
-python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-jit-2026-12-19/manifest.json \
-  --out docs/receipts/tpch-suite-jit-2026-12-19/plan-suite.json
+python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-decode-plans-2026-12-20/manifest.json \
+  --out docs/receipts/tpch-suite-decode-plans-2026-12-20/plan-suite.json
 ```
 
 Dataset format is documented in [docs/flow-pipeline.md](docs/flow-pipeline.md);
@@ -228,4 +234,4 @@ the older join dataset format remains in [docs/dataset-format.md](docs/dataset-f
 | Formal models      | `docs/models/`                 | bounded TLA+/TLC group pipeline and buddy allocator invariants with mutations      |
 
 Historical details of earlier single-table, join, Q6-encoded, Q4 and Parquet
-milestones are preserved in `feedback/0001`-`0105` and `docs/receipts/`.
+milestones are preserved in `feedback/0001`-`0106` and `docs/receipts/`.

@@ -114,9 +114,36 @@ static int wb_ifield(pwrite_buf *b, int *last, int fid, int64_t v, char *error,
 /* ------------------------------------------------------------------------- */
 /* Snappy raw block compressor with a small hash table and copy1/copy2 tags.  */
 
+static unsigned char *snappy_copy_bytes(unsigned char *dst,
+                                        const unsigned char *src, size_t len,
+                                        const unsigned char *input_end) {
+  size_t pos = 0;
+  while (len - pos >= 16) {
+    uint64_t first, second;
+    memcpy(&first, src + pos, 8);
+    memcpy(&second, src + pos + 8, 8);
+    memcpy(dst + pos, &first, 8);
+    memcpy(dst + pos + 8, &second, 8);
+    pos += 16;
+  }
+  if (pos < len) {
+    if (src + len + 16 <= input_end && len - pos <= 16) {
+      uint64_t first, second;
+      memcpy(&first, src + pos, 8);
+      memcpy(&second, src + pos + 8, 8);
+      memcpy(dst + pos, &first, 8);
+      memcpy(dst + pos + 8, &second, 8);
+    } else {
+      memcpy(dst + pos, src + pos, len - pos);
+    }
+  }
+  return dst + len;
+}
+
 static unsigned char *snappy_emit_literal_raw(unsigned char *op,
                                               const unsigned char *src,
-                                              size_t len) {
+                                              size_t len,
+                                              const unsigned char *input_end) {
   if (!len)
     return op;
   if (len <= 60) {
@@ -136,32 +163,20 @@ static unsigned char *snappy_emit_literal_raw(unsigned char *op,
     *op++ = (unsigned char)((v >> 16) & 0xffu);
     *op++ = (unsigned char)((v >> 24) & 0xffu);
   }
-  memcpy(op, src, len);
-  return op + len;
+  return snappy_copy_bytes(op, src, len, input_end);
 }
 
 static size_t snappy_match_len(const unsigned char *a,
                                const unsigned char *b, size_t max_len) {
   size_t match = 4;
-  while (match + 8 <= max_len) {
-    uint64_t x, y;
-    memcpy(&x, a + match, 8);
-    memcpy(&y, b + match, 8);
-    uint64_t diff = x ^ y;
-    if (diff) {
-      match += (size_t)(__builtin_ctzll(diff) >> 3);
-      return match;
-    }
-    match += 8;
-  }
   while (match < max_len && a[match] == b[match])
     match++;
   return match;
 }
 
 static int snappy_compress(const unsigned char *src, size_t len,
-                           unsigned char **out_ptr, size_t *out_len,
-                           char *error, size_t cap) {
+                           uint32_t skip_start, unsigned char **out_ptr,
+                           size_t *out_len, char *error, size_t cap) {
   if (len > SIZE_MAX - len / 6 - 64) {
     snprintf(error, cap, "parquet write: snappy input too large");
     return 0;
@@ -184,12 +199,15 @@ static int snappy_compress(const unsigned char *src, size_t len,
     *out_len = (size_t)(op - out);
     return 1;
   }
-  uint16_t *table = malloc((1u << 14) * sizeof *table);
+  uint16_t *table = malloc((1u << 16) * sizeof *table);
   if (!table) {
     free(out);
     snprintf(error, cap, "parquet write: snappy table allocation failed");
     return 0;
   }
+  uint32_t skip_reset =
+      skip_start >= AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT ? skip_start
+                                                            : 32u;
   const size_t block = 65535u;
   for (size_t frag = 0; frag < len; frag += block) {
     size_t frag_len = len - frag < block ? len - frag : block;
@@ -197,12 +215,12 @@ static int snappy_compress(const unsigned char *src, size_t len,
     const unsigned char *ip = base;
     const unsigned char *ient = base + frag_len;
     const unsigned char *lit = ip;
-    uint32_t skip = 32;
-    memset(table, 0, (1u << 14) * sizeof *table);
+    uint32_t skip = skip_reset;
+    memset(table, 0, (1u << 16) * sizeof *table);
     while (ip + 4 <= ient) {
       uint32_t current;
       memcpy(&current, ip, sizeof current);
-      uint32_t hash = (current * 2654435761u) >> 18;
+      uint32_t hash = (current * 2654435761u) >> 16;
       uint16_t candidate_word = table[hash];
       uint16_t pos_word = (uint16_t)((ip - base) + 1);
       table[hash] = pos_word;
@@ -217,7 +235,7 @@ static int snappy_compress(const unsigned char *src, size_t len,
             max_len = 64;
           size_t match = snappy_match_len(candidate, ip, max_len);
           if (ip > lit)
-            op = snappy_emit_literal_raw(op, lit, (size_t)(ip - lit));
+            op = snappy_emit_literal_raw(op, lit, (size_t)(ip - lit), src + len);
           if (offset < 2048 && match <= 11) {
             *op++ = (unsigned char)((((offset >> 8) & 7u) << 5) |
                                     (((match - 4) & 7u) << 2) | 1u);
@@ -229,14 +247,14 @@ static int snappy_compress(const unsigned char *src, size_t len,
           }
           ip += match;
           lit = ip;
-          skip = 32;
+          skip = skip_reset;
           continue;
         }
       }
       ip += skip++ >> 5;
     }
     if (lit < ient)
-      op = snappy_emit_literal_raw(op, lit, (size_t)(ient - lit));
+      op = snappy_emit_literal_raw(op, lit, (size_t)(ient - lit), src + len);
   }
   free(table);
   *out_ptr = out;
@@ -453,16 +471,17 @@ static int page_header(pwrite_buf *out, unsigned type, uint32_t uncompressed,
 }
 
 static int compress_body(const unsigned char *raw, size_t raw_len,
-                         uint32_t codec, unsigned char **owned,
-                         const unsigned char **body, size_t *body_len,
-                         char *error, size_t cap) {
+                         uint32_t codec, uint32_t snappy_skip,
+                         unsigned char **owned, const unsigned char **body,
+                         size_t *body_len, char *error, size_t cap) {
   *owned = NULL;
   if (codec == 0) {
     *body = raw;
     *body_len = raw_len;
     return 1;
   }
-  if (!snappy_compress(raw, raw_len, owned, body_len, error, cap)) {
+  if (!snappy_compress(raw, raw_len, snappy_skip, owned, body_len, error,
+                       cap)) {
     *owned = NULL;
     return 0;
   }
@@ -486,8 +505,8 @@ static int write_full_page(FILE *file, uint64_t *pos, pwrite_buf *header,
 
 static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
                        const uint32_t *keys, uint32_t rows, int use_dict,
-                       uint32_t codec, parquet_write_chunk *chunk,
-                       uint64_t *payload,
+                       uint32_t codec, uint32_t snappy_skip,
+                       parquet_write_chunk *chunk, uint64_t *payload,
                        uint32_t *pages, char *error, size_t cap) {
   static const char *const names[4] = {"l_shipdate", "l_quantity",
                                        "l_extendedprice", "l_discount"};
@@ -537,8 +556,8 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
     unsigned char *owned = NULL;
     const unsigned char *body = NULL;
     size_t body_len = 0;
-    if (!compress_body(dict_raw.data, dict_raw.len, codec, &owned, &body,
-                       &body_len, error, cap))
+    if (!compress_body(dict_raw.data, dict_raw.len, codec, snappy_skip, &owned,
+                       &body, &body_len, error, cap))
       goto done;
     pwrite_buf header = {0};
     if (!page_header(&header, 2, (uint32_t)dict_raw.len, (uint32_t)body_len,
@@ -565,8 +584,8 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
     unsigned char *owned = NULL;
     const unsigned char *body = NULL;
     size_t body_len = 0;
-    if (!compress_body(data_raw.data, data_raw.len, codec, &owned, &body,
-                       &body_len, error, cap))
+    if (!compress_body(data_raw.data, data_raw.len, codec, snappy_skip, &owned,
+                       &body, &body_len, error, cap))
       goto done;
     pwrite_buf header = {0};
     if (!page_header(&header, 0, (uint32_t)data_raw.len, (uint32_t)body_len,
@@ -691,10 +710,13 @@ int aigen_parquet_probe_write(const aigen_parquet_write_spec *spec,
       (uint64_t)out->price_sample_unique * 2 <= out->price_sample_rows)
     mask |= AIGEN_PARQUET_WRITE_PRICE;
   out->recommended_dictionary_mask = mask;
+  out->recommended_snappy_mask = (~mask) & 0xfu;
   snprintf(out->reason, sizeof out->reason,
-           "unique ship/qty/disc %u/%u/%u; price sample %u/%u; dict mask 0x%x",
+           "unique ship/qty/disc %u/%u/%u; price sample %u/%u; dict mask 0x%x; "
+           "snappy mask 0x%x",
            out->ship_unique, out->qty_unique, out->disc_unique,
-           out->price_sample_unique, out->price_sample_rows, mask);
+           out->price_sample_unique, out->price_sample_rows, mask,
+           out->recommended_snappy_mask);
   return 1;
 }
 
@@ -762,7 +784,10 @@ int aigen_parquet_write_q6(const aigen_parquet_write_spec *spec,
                            size_t cap) {
   if (!spec || !spec->path || !stats || !spec->rows || !spec->shipdate ||
       !spec->quantity || !spec->discount || !spec->price ||
-      (spec->codec != 0 && spec->codec != 1)) {
+      (spec->codec != 0 && spec->codec != 1) ||
+      spec->codec_policy > AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN ||
+      (spec->codec_policy == AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN &&
+       (spec->snappy_mask & ~0xfu))) {
     snprintf(error, cap, "parquet write: invalid write arguments");
     return 0;
   }
@@ -830,8 +855,16 @@ int aigen_parquet_write_q6(const aigen_parquet_write_spec *spec,
       }
       parquet_write_chunk *chunk = &chunks[(size_t)g * 4 + column];
       int use_dict = (spec->dictionary_mask & (1u << column)) != 0;
+      uint32_t column_codec = spec->codec;
+      if (spec->codec_policy == AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN)
+        column_codec = (spec->snappy_mask & (1u << column)) ? 1u : 0u;
+      uint32_t snappy_skip =
+          spec->snappy_skip >= AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT
+              ? spec->snappy_skip
+              : AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT;
       if (!write_chunk(file, &pos, column, column_keys, rows, use_dict,
-                       spec->codec, chunk, &payload, &pages, error, cap))
+                       column_codec, snappy_skip, chunk, &payload, &pages,
+                       error, cap))
         goto done;
       if (chunk->has_dict)
         dictionary_chunks++;
@@ -907,6 +940,12 @@ int aigen_parquet_write_q6(const aigen_parquet_write_spec *spec,
   stats->dictionary_chunks = dictionary_chunks;
   stats->pages = pages;
   stats->codec = spec->codec;
+  stats->codec_policy = spec->codec_policy;
+  stats->snappy_mask = spec->snappy_mask;
+  stats->snappy_skip =
+      spec->snappy_skip >= AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT
+          ? spec->snappy_skip
+          : AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT;
   goto done_no_close;
 footer_fail:
   free(footer.data);
