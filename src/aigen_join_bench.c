@@ -547,13 +547,27 @@ int main(int argc, char **argv) {
       ordered.build_mask_vec = ordered.build_mask;
       if (low_build_selectivity) {
         /* Low build selectivity: stopped skip blocks with a branchless binary
-         * tail and predicate prefetch beat the fused skip/match mask path. */
+         * tail and predicate prefetch beat the fused skip/match mask path.
+         * Scalar-only probe predicates prefer a 16-row block compiled for the
+         * host target; RHS column predicates prefer block 32 and generic code. */
+        const char *block_env = getenv("AIGEN_SKIP_BLOCK_N");
+        int has_rhs_predicate = 0;
+        size_t predicate_index;
+        for (predicate_index = 0;
+             predicate_index < layout.probe_predicate_count; ++predicate_index)
+          if (layout.probe_predicate_rhs[predicate_index] != NULL)
+            has_rhs_predicate = 1;
         ordered.match_mask = 1;
         ordered.skip_mask = 0;
-        ordered.probe_skip_block = 8;
+        ordered.probe_skip_block =
+            block_env != NULL ? atoi(block_env)
+                              : (has_rhs_predicate ? 32 : 16);
         ordered.probe_skip_binary = 1;
-        ordered.match_prefetch = 1;
-        ordered.native_target = 0;
+        ordered.match_prefetch = getenv("AIGEN_NO_PREFETCH") == NULL ? 1 : 0;
+        ordered.native_target =
+            has_rhs_predicate
+                ? (getenv("AIGEN_SKIP_NATIVE") != NULL ? 1 : 0)
+                : (getenv("AIGEN_SKIP_NATIVE") != NULL ? 0 : 1);
         ordered.wide_skip = 0;
         ordered.fused_skip_match = 0;
         ordered.block_pass_buffer = 0;

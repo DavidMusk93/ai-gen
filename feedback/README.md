@@ -360,3 +360,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0111](0111-join-gated-aggregate.md)              | Carried-gate SUM aggregates, Q14 single-pass one probe scan                | done     |
 | [0112](0112-q14-join-elimination.md)              | Q14 hybrid flow total + promo join via PK/FK join elimination              | done     |
 | [0113](0113-join-selectivity-strategy.md)         | Build-selectivity driven sparse/dense sorted-merge strategy                | done     |
+| [0114](0114-sparse-skip-tuning.md)                | RHS-aware sparse skip block width and native target selection              | done     |
