@@ -16,7 +16,8 @@ from source_identity import repository_identity
 ROOT = Path(__file__).resolve().parents[1]
 STRATEGIES = ("plain_snappy", "adaptive_snappy", "adaptive_raw",
               "adaptive_mixed", "adaptive_mixed_fast",
-              "adaptive_mixed_turbo", "adaptive_mixed_max")
+              "adaptive_mixed_turbo", "adaptive_mixed_max",
+              "adaptive_mixed_turbo_scalar")
 
 
 def write_identity(binary, input_file, core):
@@ -35,7 +36,7 @@ def write_identity(binary, input_file, core):
     value["engine_config"].update({
         "input_schema": "AIGFLOW1 compact Q6 columns",
         "output_schema": "Parquet V1 flat required Q6 columns",
-        "target": "feature-mixed scalar C writer with compiled decode plans on read",
+        "target": "feature-mixed writer with native JIT encode lane and C fallback",
         "io_scope": "buffered page writes and close included in timed path",
         "row_group_rows": 131072,
     })
@@ -191,7 +192,7 @@ def main():
                            "strategies": strategies, "live_lanes": 1,
                            "core": args.core, "variable": "write encoding and codec",
                            "load_compile_oracle_warmup_timed": False,
-                           "perf_scope": "timed writer includes dictionary build, page encoding, Snappy compression and buffered file write/close; read-back verification happens after the timer"})
+                           "perf_scope": "timed writer includes dictionary build, width-specialized native or scalar page encoding, Snappy compression and buffered file write/close; JIT compile/probe/load and read-back verification happen outside the timer"})
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(value, indent=2) + "\n")
     print(json.dumps({"quiet": host_quiet["verified"], "candidates": [

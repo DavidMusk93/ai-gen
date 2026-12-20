@@ -121,17 +121,21 @@ release-parquet: check-env
 	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_parquet_bench.c $(PARQUET_CORE) $(PARQUET_LANE) $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/release/aigen_parquet_bench
 
 PARQUET_WRITE = src/aigen_parquet_write.c
+PARQUET_WRITE_LANE = src/aigen_parquet_write_lane.c src/aigen_parquet_write_codegen.c
 
 build/test_parquet_write: tests/test_parquet_write.c $(PARQUET_CORE) $(PARQUET_WRITE) $(PARQUET_HEADERS) | build
 	$(CC) $(CFLAGS) -Iinclude tests/test_parquet_write.c $(PARQUET_CORE) $(PARQUET_WRITE) -o $@
 
-build/aigen_parquet_write_bench: src/aigen_parquet_write_bench.c $(PARQUET_CORE) $(PARQUET_WRITE) $(PARQUET_HEADERS) src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c include/aigen_region_perf.h | build
-	$(CC) $(CFLAGS) -Iinclude src/aigen_parquet_write_bench.c $(PARQUET_CORE) $(PARQUET_WRITE) src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c -o $@
+build/test_parquet_write_kernel: tests/test_parquet_write_kernel.c $(PARQUET_CORE) $(PARQUET_WRITE) $(PARQUET_WRITE_LANE) $(PARQUET_HEADERS) | build
+	$(CC) $(CFLAGS) $(INC) tests/test_parquet_write_kernel.c $(PARQUET_CORE) $(PARQUET_WRITE) $(PARQUET_WRITE_LANE) $(LD) -o $@
+
+build/aigen_parquet_write_bench: src/aigen_parquet_write_bench.c $(PARQUET_CORE) $(PARQUET_WRITE) $(PARQUET_WRITE_LANE) $(PARQUET_HEADERS) src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c include/aigen_region_perf.h | build
+	$(CC) $(CFLAGS) $(INC) src/aigen_parquet_write_bench.c $(PARQUET_CORE) $(PARQUET_WRITE) $(PARQUET_WRITE_LANE) src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c $(LD) -o $@
 
 release-parquet-write: check-env
 	@mkdir -p build/release
 	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
-	  -ffile-prefix-map=$(CURDIR)=. -Iinclude src/aigen_parquet_write_bench.c $(PARQUET_CORE) $(PARQUET_WRITE) src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c -o build/release/aigen_parquet_write_bench
+	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_parquet_write_bench.c $(PARQUET_CORE) $(PARQUET_WRITE) $(PARQUET_WRITE_LANE) src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c $(LD) -o build/release/aigen_parquet_write_bench
 
 build/aigen_join.o: src/aigen_join.c include/aigen_join.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
@@ -251,10 +255,11 @@ test-suite-tools:
 test-lane: check-env test build/aigen_bench build/aigen_autobench \
            build/aigen_join_bench build/test_join_kernel build/test_join_policy \
            build/aigen_q6_bench build/test_q6_kernel build/aigen_flow_bench build/test_flow_kernel \
-           build/aigen_parquet_bench build/test_parquet_kernel
+           build/aigen_parquet_bench build/test_parquet_kernel build/test_parquet_write_kernel
 	./build/test_flow_kernel
 	./build/test_q6_kernel
 	./build/test_parquet_kernel
+	./build/test_parquet_write_kernel
 	./build/test_join_policy
 	./build/test_join_kernel
 	@# The order-preserving slot must be exact too: it changes where every key lives.
@@ -334,6 +339,9 @@ test-asan: check-env
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_parquet_kernel.c $(PARQUET_CORE) $(PARQUET_LANE) $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/asan/test_parquet_kernel
 	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_parquet_kernel
+	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
+	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_parquet_write_kernel.c $(PARQUET_CORE) $(PARQUET_WRITE) $(PARQUET_WRITE_LANE) $(LD) -o build/asan/test_parquet_write_kernel
+	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_parquet_write_kernel
 	$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer \
 	  -D_POSIX_C_SOURCE=200809L $(INC) tests/test_flow_kernel.c $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/asan/test_flow_kernel
 	ASAN_OPTIONS=detect_leaks=0 ./build/asan/test_flow_kernel
@@ -458,6 +466,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0104-parquet-write-io.md \
        feedback/0105-parquet-jit-decode-io.md \
        feedback/0106-parquet-decode-plans-io.md \
+       feedback/0107-parquet-write-jit-lane.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
