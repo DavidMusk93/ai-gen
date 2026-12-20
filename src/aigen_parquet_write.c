@@ -292,24 +292,18 @@ typedef struct {
   int32_t index;
 } dict_slot;
 
-static int dictionary_build_range(const uint32_t *keys, uint32_t rows,
-                                  uint32_t domain, uint32_t *unique,
-                                  uint32_t *unique_count, uint32_t *indices,
-                                  char *error, size_t cap) {
-  int32_t *map = malloc((size_t)domain * sizeof *map);
+static int dictionary_build_u16(const uint16_t *keys, uint32_t rows,
+                                uint32_t *unique, uint32_t *unique_count,
+                                uint32_t *indices, char *error, size_t cap) {
+  int32_t *map = malloc(65536u * sizeof *map);
   if (!map) {
     snprintf(error, cap, "parquet write: dictionary map allocation failed");
     return 0;
   }
-  memset(map, 0xff, (size_t)domain * sizeof *map);
+  memset(map, 0xff, 65536u * sizeof *map);
   uint32_t count = 0;
   for (uint32_t r = 0; r < rows; ++r) {
     uint32_t key = keys[r];
-    if (key >= domain) {
-      snprintf(error, cap, "parquet write: key outside bounded domain");
-      free(map);
-      return 0;
-    }
     int32_t index = map[key];
     if (index < 0) {
       index = (int32_t)count;
@@ -320,6 +314,30 @@ static int dictionary_build_range(const uint32_t *keys, uint32_t rows,
     indices[r] = (uint32_t)index;
   }
   free(map);
+  *unique_count = count;
+  return 1;
+}
+
+static int dictionary_build_u8(const uint8_t *keys, uint32_t rows,
+                               uint32_t *unique, uint32_t *unique_count,
+                               uint32_t *indices, char *error, size_t cap) {
+  int32_t map[256];
+  for (unsigned i = 0; i < 256; ++i)
+    map[i] = -1;
+  uint32_t count = 0;
+  for (uint32_t r = 0; r < rows; ++r) {
+    uint32_t key = keys[r];
+    int32_t index = map[key];
+    if (index < 0) {
+      index = (int32_t)count;
+      map[key] = index;
+      unique[count] = key;
+      count++;
+    }
+    indices[r] = (uint32_t)index;
+  }
+  (void)error;
+  (void)cap;
   *unique_count = count;
   return 1;
 }
@@ -366,8 +384,17 @@ static int dictionary_build(const uint32_t *keys, uint32_t rows,
   return 1;
 }
 
-static int encode_plain_body(unsigned column, const uint32_t *keys,
-                             uint32_t rows, pwrite_buf *body,
+static uint32_t source_key(const void *keys, unsigned key_bytes, uint32_t row) {
+  if (key_bytes == 1)
+    return ((const uint8_t *)keys)[row];
+  if (key_bytes == 2)
+    return ((const uint16_t *)keys)[row];
+  return ((const uint32_t *)keys)[row];
+}
+
+static int encode_plain_body(unsigned column, const void *keys,
+                             unsigned key_bytes, uint32_t rows,
+                             pwrite_buf *body,
                              const aigen_parquet_write_encoders *encoders,
                              int *jit_used, char *error, size_t cap) {
   size_t width = column == 0 ? 4 : 8;
@@ -376,25 +403,39 @@ static int encode_plain_body(unsigned column, const uint32_t *keys,
     return 0;
   unsigned char *dst = body->data + body->len;
   if (column == 0) {
-    for (uint32_t r = 0; r < rows; ++r) {
-      int32_t v = (int32_t)keys[r];
-      memcpy(dst + (size_t)r * 4, &v, 4);
+    if (key_bytes == 2 && encoders && encoders->plain_u16_i32) {
+      encoders->plain_u16_i32(dst, keys, rows);
+      *jit_used = 1;
+    } else {
+      for (uint32_t r = 0; r < rows; ++r) {
+        int32_t v = (int32_t)source_key(keys, key_bytes, r);
+        memcpy(dst + (size_t)r * 4, &v, 4);
+      }
     }
-  } else if (column == 1 && encoders && encoders->plain_d1) {
+  } else if (column == 1 && key_bytes == 4 && encoders &&
+             encoders->plain_d1) {
     encoders->plain_d1(dst, keys, rows);
     *jit_used = 1;
-  } else if ((column == 2 || column == 3) && encoders &&
+  } else if (column == 1 && key_bytes == 1 && encoders &&
+             encoders->plain_u8_d1) {
+    encoders->plain_u8_d1(dst, keys, rows);
+    *jit_used = 1;
+  } else if ((column == 2 || column == 3) && key_bytes == 4 && encoders &&
              encoders->plain_d100) {
     encoders->plain_d100(dst, keys, rows);
     *jit_used = 1;
+  } else if (column == 3 && key_bytes == 1 && encoders &&
+             encoders->plain_u8_d100) {
+    encoders->plain_u8_d100(dst, keys, rows);
+    *jit_used = 1;
   } else if (column == 1) {
     for (uint32_t r = 0; r < rows; ++r) {
-      double v = (double)keys[r];
+      double v = (double)source_key(keys, key_bytes, r);
       memcpy(dst + (size_t)r * 8, &v, 8);
     }
   } else {
     for (uint32_t r = 0; r < rows; ++r) {
-      double v = (double)keys[r] / 100.0;
+      double v = (double)source_key(keys, key_bytes, r) / 100.0;
       memcpy(dst + (size_t)r * 8, &v, 8);
     }
   }
@@ -520,8 +561,8 @@ static int write_full_page(FILE *file, uint64_t *pos, pwrite_buf *header,
 }
 
 static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
-                       const uint32_t *keys, uint32_t rows, int use_dict,
-                       uint32_t codec, uint32_t snappy_skip,
+                       const void *keys, unsigned key_bytes, uint32_t rows,
+                       int use_dict, uint32_t codec, uint32_t snappy_skip,
                        const aigen_parquet_write_encoders *encoders,
                        uint32_t *jit_pack_chunks, uint32_t *jit_plain_chunks,
                        parquet_write_chunk *chunk, uint64_t *payload,
@@ -544,12 +585,12 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
       goto done;
     }
     int built;
-    if (column == 0)
-      built = dictionary_build_range(keys, rows, 65536, unique, &unique_count,
-                                     indices, error, cap);
-    else if (column == 1 || column == 3)
-      built = dictionary_build_range(keys, rows, 256, unique, &unique_count,
-                                     indices, error, cap);
+    if (column == 0 && key_bytes == 2)
+      built = dictionary_build_u16(keys, rows, unique, &unique_count, indices,
+                                   error, cap);
+    else if ((column == 1 || column == 3) && key_bytes == 1)
+      built = dictionary_build_u8(keys, rows, unique, &unique_count, indices,
+                                  error, cap);
     else
       built = dictionary_build(keys, rows, unique, &unique_count, indices,
                                error, cap);
@@ -571,8 +612,8 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
     chunk->dict_values = unique_count;
     chunk->has_dict = 1;
   } else {
-    if (!encode_plain_body(column, keys, rows, &data_raw, encoders, &jit_used,
-                           error, cap))
+    if (!encode_plain_body(column, keys, key_bytes, rows, &data_raw, encoders,
+                           &jit_used, error, cap))
       goto done;
     if (jit_used)
       (*jit_plain_chunks)++;
@@ -833,12 +874,10 @@ int aigen_parquet_write_q6_encoders(
   parquet_write_chunk *chunks =
       calloc((size_t)group_count * 4, sizeof *chunks);
   uint32_t *group_rows = calloc(group_count, sizeof *group_rows);
-  uint32_t *keys = malloc((size_t)row_group_rows * sizeof *keys);
-  if (!chunks || !group_rows || !keys) {
+  if (!chunks || !group_rows) {
     snprintf(error, cap, "parquet write: allocation failed");
     free(chunks);
     free(group_rows);
-    free(keys);
     return 0;
   }
   FILE *file = fopen(spec->path, "wb");
@@ -846,7 +885,6 @@ int aigen_parquet_write_q6_encoders(
     snprintf(error, cap, "parquet write: cannot open output");
     free(chunks);
     free(group_rows);
-    free(keys);
     return 0;
   }
   char *io_buffer = malloc(1u << 20);
@@ -867,19 +905,20 @@ int aigen_parquet_write_q6_encoders(
         remaining < row_group_rows ? (uint32_t)remaining : row_group_rows;
     group_rows[g] = rows;
     for (unsigned column = 0; column < 4; ++column) {
-      const uint32_t *column_keys = keys;
-      if (column == 2) {
+      const void *column_keys;
+      unsigned key_bytes;
+      if (column == 0) {
+        column_keys = spec->shipdate + start;
+        key_bytes = 2;
+      } else if (column == 1) {
+        column_keys = spec->quantity + start;
+        key_bytes = 1;
+      } else if (column == 2) {
         column_keys = spec->price + start;
+        key_bytes = 4;
       } else {
-        for (uint32_t r = 0; r < rows; ++r) {
-          uint64_t row = start + r;
-          if (column == 0)
-            keys[r] = spec->shipdate[row];
-          else if (column == 1)
-            keys[r] = spec->quantity[row];
-          else
-            keys[r] = spec->discount[row];
-        }
+        column_keys = spec->discount + start;
+        key_bytes = 1;
       }
       parquet_write_chunk *chunk = &chunks[(size_t)g * 4 + column];
       int use_dict = (spec->dictionary_mask & (1u << column)) != 0;
@@ -890,9 +929,10 @@ int aigen_parquet_write_q6_encoders(
           spec->snappy_skip >= AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT
               ? spec->snappy_skip
               : AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT;
-      if (!write_chunk(file, &pos, column, column_keys, rows, use_dict,
-                       column_codec, snappy_skip, encoders, &jit_pack_chunks,
-                       &jit_plain_chunks, chunk, &payload, &pages, error, cap))
+      if (!write_chunk(file, &pos, column, column_keys, key_bytes, rows,
+                       use_dict, column_codec, snappy_skip, encoders,
+                       &jit_pack_chunks, &jit_plain_chunks, chunk, &payload,
+                       &pages, error, cap))
         goto done;
       if (chunk->has_dict)
         dictionary_chunks++;
@@ -986,7 +1026,6 @@ done_no_close:
   free(io_buffer);
   free(chunks);
   free(group_rows);
-  free(keys);
   return ok;
 }
 

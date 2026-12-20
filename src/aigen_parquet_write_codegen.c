@@ -37,8 +37,8 @@ static void wg_store(write_generator *g, LLVMValueRef value,
   LLVMSetAlignment(store, align);
 }
 
-static void emit_plain(write_generator *g, const char *name, int scale100,
-                       char *error, size_t cap) {
+static void emit_plain_u32(write_generator *g, const char *name, int scale100,
+                           char *error, size_t cap) {
   (void)error;
   (void)cap;
   LLVMTypeRef i8 = LLVMInt8TypeInContext(g->c);
@@ -77,6 +77,103 @@ static void emit_plain(write_generator *g, const char *name, int scale100,
   LLVMValueRef next = LLVMBuildAdd(g->b, i, wg_int(g, 64, 1), "");
   LLVMValueRef next_keyp = wg_byte_ptr(g, keyp, wg_int(g, 64, 4));
   LLVMValueRef next_dstp = wg_byte_ptr(g, dstp, wg_int(g, 64, 8));
+  LLVMBuildCondBr(g->b, LLVMBuildICmp(g->b, LLVMIntULT, next, rows, ""), loop,
+                  done);
+  LLVMAddIncoming(i, &next, &body, 1);
+  LLVMAddIncoming(keyp, &next_keyp, &body, 1);
+  LLVMAddIncoming(dstp, &next_dstp, &body, 1);
+  LLVMPositionBuilderAtEnd(g->b, done);
+  LLVMBuildRetVoid(g->b);
+}
+
+static void emit_plain_u8(write_generator *g, const char *name, int scale100,
+                          char *error, size_t cap) {
+  (void)error;
+  (void)cap;
+  LLVMTypeRef i8 = LLVMInt8TypeInContext(g->c);
+  LLVMTypeRef i8p = LLVMPointerType(i8, 0);
+  LLVMTypeRef i32 = LLVMInt32TypeInContext(g->c);
+  LLVMTypeRef i64 = LLVMInt64TypeInContext(g->c);
+  LLVMTypeRef dbl = LLVMDoubleTypeInContext(g->c);
+  LLVMTypeRef ft = LLVMFunctionType(LLVMVoidTypeInContext(g->c),
+                                    (LLVMTypeRef[]){i8p, i8p, i64}, 3, 0);
+  LLVMValueRef f = LLVMAddFunction(g->m, name, ft);
+  LLVMValueRef dst = LLVMGetParam(f, 0);
+  LLVMValueRef keys = LLVMGetParam(f, 1);
+  LLVMValueRef rows = LLVMGetParam(f, 2);
+  LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(g->c, f, "entry");
+  LLVMBasicBlockRef loop = LLVMAppendBasicBlockInContext(g->c, f, "row");
+  LLVMBasicBlockRef body = LLVMAppendBasicBlockInContext(g->c, f, "convert");
+  LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(g->c, f, "done");
+  LLVMPositionBuilderAtEnd(g->b, entry);
+  LLVMBuildBr(g->b, loop);
+  LLVMPositionBuilderAtEnd(g->b, loop);
+  LLVMValueRef i = LLVMBuildPhi(g->b, i64, "i");
+  LLVMValueRef keyp = LLVMBuildPhi(g->b, i8p, "keyp");
+  LLVMValueRef dstp = LLVMBuildPhi(g->b, i8p, "dstp");
+  LLVMValueRef zero = wg_int(g, 64, 0);
+  LLVMAddIncoming(i, &zero, &entry, 1);
+  LLVMAddIncoming(keyp, &keys, &entry, 1);
+  LLVMAddIncoming(dstp, &dst, &entry, 1);
+  LLVMBuildCondBr(g->b, LLVMBuildICmp(g->b, LLVMIntULT, i, rows, ""), body,
+                  done);
+  LLVMPositionBuilderAtEnd(g->b, body);
+  LLVMValueRef raw = wg_load(g, i8, keyp, 1, "key");
+  LLVMValueRef wide = LLVMBuildZExt(g->b, raw, i32, "");
+  LLVMValueRef value = LLVMBuildUIToFP(g->b, wide, dbl, "double");
+  if (scale100)
+    value = LLVMBuildFDiv(g->b, value, LLVMConstReal(dbl, 100.0), "");
+  wg_store(g, value, dstp, 1);
+  LLVMValueRef next = LLVMBuildAdd(g->b, i, wg_int(g, 64, 1), "");
+  LLVMValueRef next_keyp = wg_byte_ptr(g, keyp, wg_int(g, 64, 1));
+  LLVMValueRef next_dstp = wg_byte_ptr(g, dstp, wg_int(g, 64, 8));
+  LLVMBuildCondBr(g->b, LLVMBuildICmp(g->b, LLVMIntULT, next, rows, ""), loop,
+                  done);
+  LLVMAddIncoming(i, &next, &body, 1);
+  LLVMAddIncoming(keyp, &next_keyp, &body, 1);
+  LLVMAddIncoming(dstp, &next_dstp, &body, 1);
+  LLVMPositionBuilderAtEnd(g->b, done);
+  LLVMBuildRetVoid(g->b);
+}
+
+static void emit_plain_u16_i32(write_generator *g, const char *name,
+                               char *error, size_t cap) {
+  (void)error;
+  (void)cap;
+  LLVMTypeRef i8 = LLVMInt8TypeInContext(g->c);
+  LLVMTypeRef i16 = LLVMInt16TypeInContext(g->c);
+  LLVMTypeRef i32 = LLVMInt32TypeInContext(g->c);
+  LLVMTypeRef i64 = LLVMInt64TypeInContext(g->c);
+  LLVMTypeRef i8p = LLVMPointerType(i8, 0);
+  LLVMTypeRef ft = LLVMFunctionType(LLVMVoidTypeInContext(g->c),
+                                    (LLVMTypeRef[]){i8p, i8p, i64}, 3, 0);
+  LLVMValueRef f = LLVMAddFunction(g->m, name, ft);
+  LLVMValueRef dst = LLVMGetParam(f, 0);
+  LLVMValueRef keys = LLVMGetParam(f, 1);
+  LLVMValueRef rows = LLVMGetParam(f, 2);
+  LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(g->c, f, "entry");
+  LLVMBasicBlockRef loop = LLVMAppendBasicBlockInContext(g->c, f, "row");
+  LLVMBasicBlockRef body = LLVMAppendBasicBlockInContext(g->c, f, "convert");
+  LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(g->c, f, "done");
+  LLVMPositionBuilderAtEnd(g->b, entry);
+  LLVMBuildBr(g->b, loop);
+  LLVMPositionBuilderAtEnd(g->b, loop);
+  LLVMValueRef i = LLVMBuildPhi(g->b, i64, "i");
+  LLVMValueRef keyp = LLVMBuildPhi(g->b, i8p, "keyp");
+  LLVMValueRef dstp = LLVMBuildPhi(g->b, i8p, "dstp");
+  LLVMValueRef zero = wg_int(g, 64, 0);
+  LLVMAddIncoming(i, &zero, &entry, 1);
+  LLVMAddIncoming(keyp, &keys, &entry, 1);
+  LLVMAddIncoming(dstp, &dst, &entry, 1);
+  LLVMBuildCondBr(g->b, LLVMBuildICmp(g->b, LLVMIntULT, i, rows, ""), body,
+                  done);
+  LLVMPositionBuilderAtEnd(g->b, body);
+  LLVMValueRef raw = wg_load(g, i16, keyp, 1, "key");
+  LLVMValueRef wide = LLVMBuildZExt(g->b, raw, i32, "");
+  wg_store(g, wide, dstp, 1);
+  LLVMValueRef next = LLVMBuildAdd(g->b, i, wg_int(g, 64, 1), "");
+  LLVMValueRef next_keyp = wg_byte_ptr(g, keyp, wg_int(g, 64, 2));
+  LLVMValueRef next_dstp = wg_byte_ptr(g, dstp, wg_int(g, 64, 4));
   LLVMBuildCondBr(g->b, LLVMBuildICmp(g->b, LLVMIntULT, next, rows, ""), loop,
                   done);
   LLVMAddIncoming(i, &next, &body, 1);
@@ -168,8 +265,11 @@ LLVMModuleRef aigen_parquet_write_codegen(LLVMContextRef context, char *error,
     return NULL;
   }
   g.m = LLVMModuleCreateWithNameInContext("parquet_write", context);
-  emit_plain(&g, "parquet_plain_d1", 0, error, cap);
-  emit_plain(&g, "parquet_plain_d100", 1, error, cap);
+  emit_plain_u32(&g, "parquet_plain_d1", 0, error, cap);
+  emit_plain_u32(&g, "parquet_plain_d100", 1, error, cap);
+  emit_plain_u8(&g, "parquet_plain_u8_d1", 0, error, cap);
+  emit_plain_u8(&g, "parquet_plain_u8_d100", 1, error, cap);
+  emit_plain_u16_i32(&g, "parquet_plain_u16_i32", error, cap);
   for (unsigned width = 1; width <= 32; ++width)
     emit_pack(&g, width, error, cap);
   LLVMDisposeBuilder(g.b);

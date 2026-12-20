@@ -34,6 +34,10 @@ typedef void (*aigen_parquet_pack_fn)(unsigned char *dst,
                                       const uint32_t *indices, uint64_t rows);
 typedef void (*aigen_parquet_plain_fn)(unsigned char *dst, const uint32_t *keys,
                                        uint64_t rows);
+typedef void (*aigen_parquet_plain_u8_fn)(unsigned char *dst,
+                                          const uint8_t *keys, uint64_t rows);
+typedef void (*aigen_parquet_plain_u16_fn)(unsigned char *dst,
+                                           const uint16_t *keys, uint64_t rows);
 
 /* Optional native encoder implementation supplied by a JIT lane; NULL fields
  * fall back to the scalar C paths. */
@@ -41,6 +45,9 @@ typedef struct {
   aigen_parquet_pack_fn pack[33];
   aigen_parquet_plain_fn plain_d1;
   aigen_parquet_plain_fn plain_d100;
+  aigen_parquet_plain_u8_fn plain_u8_d1;
+  aigen_parquet_plain_u8_fn plain_u8_d100;
+  aigen_parquet_plain_u16_fn plain_u16_i32;
 } aigen_parquet_write_encoders;
 
 typedef struct {

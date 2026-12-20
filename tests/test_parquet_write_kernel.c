@@ -70,7 +70,8 @@ int main(void) {
   PCHECK(aigen_parquet_write_lane_prepare(&lane, 1, error, sizeof error));
   PCHECK(lane.encoders.pack[4] && lane.encoders.pack[6] &&
          lane.encoders.pack[12] && lane.encoders.plain_d1 &&
-         lane.encoders.plain_d100);
+         lane.encoders.plain_d100 && lane.encoders.plain_u8_d1 &&
+         lane.encoders.plain_u8_d100 && lane.encoders.plain_u16_i32);
   PCHECK(lane.ledger.generated_bytes > 0 && lane.ledger.generated_hash != 0);
 
   aigen_parquet_write_spec spec = {
@@ -105,7 +106,7 @@ int main(void) {
   spec.path = jit_path;
   PCHECK(aigen_parquet_write_q6_encoders(&spec, &lane.encoders, &stats_jit,
                                          error, sizeof error));
-  PCHECK(stats_jit.jit_pack_chunks == 0 && stats_jit.jit_plain_chunks == 6);
+  PCHECK(stats_jit.jit_pack_chunks == 0 && stats_jit.jit_plain_chunks == 8);
   PCHECK(stats_jit.bytes == stats_scalar.bytes);
   PCHECK(files_equal(scalar_path, jit_path));
   PCHECK(aigen_parquet_write_lane_release(&lane, error, sizeof error));
