@@ -107,6 +107,29 @@ typedef struct {
   aigen_parquet_decode_fn column[3][33];
 } aigen_parquet_decode_table;
 
+typedef void (*aigen_parquet_decode_map_fn)(const unsigned char *stream,
+                                            uint32_t rows, unsigned char *out,
+                                            const uint8_t *map);
+typedef struct {
+  aigen_parquet_decode_map_fn column[3][33];
+} aigen_parquet_decode_map_table;
+
+typedef struct {
+  uint64_t rows;
+  const uint8_t *ship_feature;
+  const uint8_t *qty_feature;
+  const uint8_t *disc_feature;
+  const double *price;
+} aigen_parquet_q6_feature_batch;
+
+typedef void (*aigen_parquet_q6_feature_fn)(
+    const aigen_parquet_q6_feature_batch *batch, aigen_parquet_result *result);
+
+typedef struct {
+  aigen_parquet_q6_feature_fn scan;
+  const aigen_parquet_decode_map_table *decode_map;
+} aigen_parquet_q6_feature_kernels;
+
 typedef struct aigen_parquet_prepared aigen_parquet_prepared;
 
 int aigen_parquet_open(const char *path, aigen_parquet **out, char *error,
@@ -142,5 +165,9 @@ int aigen_parquet_scan_fused_narrow(
     aigen_parquet_prepared *prep, aigen_parquet_q6_narrow_fn kernel,
     const aigen_parquet_decode_table *decode, aigen_parquet_result *result,
     char *error, size_t cap);
+int aigen_parquet_scan_fused_features(
+    aigen_parquet_prepared *prep,
+    const aigen_parquet_q6_feature_kernels *kernels,
+    aigen_parquet_result *result, char *error, size_t cap);
 
 #endif

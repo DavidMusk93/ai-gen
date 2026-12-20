@@ -54,10 +54,18 @@ static void test_fused_and_eager(void) {
     fprintf(stderr, "parquet lane prepare: %s\n", error);
     exit(1);
   }
+  PCHECK(lane.scan_features);
+  aigen_parquet_q6_feature_kernels feature_kernels = {
+      lane.scan_features, &lane.decode_map};
   for (unsigned i = 0; i < 2; ++i) {
     aigen_parquet_result result = {0, 0};
     PCHECK(aigen_parquet_scan_fused_narrow(prep, lane.scan, &lane.decode,
                                            &result, error, sizeof error));
+    PCHECK(result.sum == 201045 && result.count == 5);
+    result.sum = 0;
+    result.count = 0;
+    PCHECK(aigen_parquet_scan_fused_features(prep, &feature_kernels, &result,
+                                             error, sizeof error));
     PCHECK(result.sum == 201045 && result.count == 5);
   }
   PCHECK(aigen_parquet_lane_release(&lane, error, sizeof error));
@@ -160,10 +168,19 @@ static void test_wide_dictionary_and_tail(void) {
   PCHECK(index_bytes[0] == 2 && (width_masks[0] & (UINT64_C(1) << 9)));
   aigen_parquet_lane lane;
   PCHECK(aigen_parquet_lane_prepare(&lane, prep, 1, error, sizeof error));
+  aigen_parquet_q6_feature_kernels feature_kernels = {
+      lane.scan_features, &lane.decode_map};
   aigen_parquet_result result = {0, 0};
   PCHECK(aigen_parquet_scan_fused_narrow(prep, lane.scan, &lane.decode,
                                          &result, error, sizeof error));
   PCHECK(result.sum == expect_sum && result.count == expect_count);
+  for (unsigned i = 0; i < 2; ++i) {
+    result.sum = 0;
+    result.count = 0;
+    PCHECK(aigen_parquet_scan_fused_features(prep, &feature_kernels, &result,
+                                             error, sizeof error));
+    PCHECK(result.sum == expect_sum && result.count == expect_count);
+  }
   PCHECK(aigen_parquet_lane_release(&lane, error, sizeof error));
   aigen_parquet_prepared_close(prep);
   aigen_parquet_close(pq);

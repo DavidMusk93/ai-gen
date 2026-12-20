@@ -1482,6 +1482,7 @@ typedef struct {
   uint8_t *qty_mask;
   uint8_t *disc_mask;
   uint8_t *disc_weight;
+  uint8_t *disc_feature;
 } parquet_prep_col;
 
 typedef struct {
@@ -1500,6 +1501,7 @@ struct aigen_parquet_prepared {
   size_t max_uncompressed;
   unsigned char *scratch;
   uint32_t *idx[3];
+  uint8_t *feature[3];
   uint32_t index_bytes[3];
   uint64_t width_masks[3];
 };
@@ -1520,13 +1522,16 @@ void aigen_parquet_prepared_close(aigen_parquet_prepared *prep) {
         free(col->qty_mask);
         free(col->disc_mask);
         free(col->disc_weight);
+        free(col->disc_feature);
       }
     }
   }
   free(prep->rg);
   free(prep->scratch);
-  for (unsigned i = 0; i < 3; ++i)
+  for (unsigned i = 0; i < 3; ++i) {
     free(prep->idx[i]);
+    free(prep->feature[i]);
+  }
   free(prep);
 }
 
@@ -1598,7 +1603,9 @@ static int prepare_column_dict(aigen_parquet_prepared *prep,
     col->disc_dict = xcalloc(n, sizeof *col->disc_dict);
     col->disc_mask = xcalloc(n, 1);
     col->disc_weight = xcalloc(n, 1);
-    if (!col->disc_dict || !col->disc_mask || !col->disc_weight) {
+    col->disc_feature = xcalloc(n, 1);
+    if (!col->disc_dict || !col->disc_mask || !col->disc_weight ||
+        !col->disc_feature) {
       snprintf(error, cap, "parquet: dictionary allocation failed");
       return 0;
     }
@@ -1622,7 +1629,7 @@ static int prepare_column_dict(aigen_parquet_prepared *prep,
       col->ship_dict[i] = (uint16_t)value;
       int pass = value >= prep->plan.ship_lo &&
                  value < prep->plan.ship_hi;
-      col->ship_mask[i] = (uint8_t)pass;
+      col->ship_mask[i] = pass ? 0xffu : 0u;
       any |= pass;
     } else {
       double raw;
@@ -1634,7 +1641,7 @@ static int prepare_column_dict(aigen_parquet_prepared *prep,
         }
         col->qty_dict[i] = (uint8_t)value;
         int pass = value < prep->plan.quantity_lt;
-        col->qty_mask[i] = (uint8_t)pass;
+        col->qty_mask[i] = pass ? 0xffu : 0u;
         any |= pass;
       } else if (k == 2) {
         if (!compact_double(raw, 100.0, 100, &value)) {
@@ -1646,6 +1653,7 @@ static int prepare_column_dict(aigen_parquet_prepared *prep,
         int pass = value >= prep->plan.discount_lo &&
                    value <= prep->plan.discount_hi;
         col->disc_mask[i] = (uint8_t)pass;
+        col->disc_feature[i] = pass ? (uint8_t)value : 0u;
         any |= pass;
       } else if (!compact_double(raw, 100.0, UINT32_MAX, &value)) {
         snprintf(error, cap, "parquet: price outside compact domain");
@@ -1771,6 +1779,13 @@ int aigen_parquet_prepare_read(const aigen_parquet *pq,
     if (!prep->idx[i]) {
       snprintf(error, cap, "parquet: index allocation failed");
       goto fail;
+    }
+    if (strategy == AIGEN_PARQUET_STRATEGY_FUSED_DICT) {
+      prep->feature[i] = calloc(prep->max_rows, 1);
+      if (!prep->feature[i]) {
+        snprintf(error, cap, "parquet: feature allocation failed");
+        goto fail;
+      }
     }
   }
   uint64_t max_price = 0;
@@ -2035,6 +2050,78 @@ void aigen_parquet_prepared_plan_info(const aigen_parquet_prepared *prep,
     *ops = op_count;
   if (bytes)
     *bytes = op_count * 4;
+}
+
+
+int aigen_parquet_scan_fused_features(
+    aigen_parquet_prepared *prep,
+    const aigen_parquet_q6_feature_kernels *kernels,
+    aigen_parquet_result *result, char *error, size_t cap) {
+  if (!prep || !kernels || !kernels->scan || !kernels->decode_map ||
+      !result) {
+    snprintf(error, cap, "parquet: invalid feature scan arguments");
+    return 0;
+  }
+  if (prep->strategy != AIGEN_PARQUET_STRATEGY_FUSED_DICT) {
+    snprintf(error, cap, "parquet: prepared plan is not fused");
+    return 0;
+  }
+  aigen_parquet_result total = {0, 0};
+  for (uint32_t g = 0; g < prep->row_groups; ++g) {
+    parquet_prep_rg *prg = &prep->rg[g];
+    if (prg->skip)
+      continue;
+    for (unsigned k = 0; k < 3; ++k) {
+      parquet_prep_col *col = &prg->col[k];
+      if (!decompress_data_fast(col, prep->scratch)) {
+        snprintf(error, cap, "parquet: validated page decode failed");
+        return 0;
+      }
+      const uint8_t *map =
+          k == 0 ? col->ship_mask
+                 : (k == 1 ? col->qty_mask : col->disc_feature);
+      if (!map || !prep->feature[k]) {
+        snprintf(error, cap, "parquet: missing feature map");
+        return 0;
+      }
+      uint32_t width = col->bit_width;
+      if (width == 0) {
+        memset(prep->feature[k], map[0], (size_t)prg->rows);
+      } else if (width <= 16 && kernels->decode_map->column[k][width]) {
+        kernels->decode_map->column[k][width](
+            prep->scratch, (uint32_t)prg->rows, prep->feature[k], map);
+      } else if (width > 16 && prep->index_bytes[k] == 4) {
+        if (!rle_decode_indices(prep->scratch, col->data_uncompressed,
+                                (uint32_t)col->rows, col->dict_values,
+                                prep->idx[k], error, cap))
+          return 0;
+        for (uint64_t i = 0; i < prg->rows; ++i)
+          prep->feature[k][i] = map[prep->idx[k][i]];
+      } else {
+        snprintf(error, cap, "parquet: missing mapped decode for width %u",
+                 width);
+        return 0;
+      }
+    }
+    parquet_prep_col *price = &prg->col[3];
+    if (price->encoding != AIGEN_PARQUET_ENCODING_PLAIN) {
+      snprintf(error, cap, "parquet: fused narrow scan needs plain price");
+      return 0;
+    }
+    if (!decompress_data_fast(price, prep->scratch)) {
+      snprintf(error, cap, "parquet: validated price decode failed");
+      return 0;
+    }
+    aigen_parquet_q6_feature_batch batch;
+    batch.rows = prg->rows;
+    batch.ship_feature = prep->feature[0];
+    batch.qty_feature = prep->feature[1];
+    batch.disc_feature = prep->feature[2];
+    batch.price = (const double *)(const void *)prep->scratch;
+    kernels->scan(&batch, &total);
+  }
+  *result = total;
+  return 1;
 }
 
 int aigen_parquet_scan_fused_narrow(

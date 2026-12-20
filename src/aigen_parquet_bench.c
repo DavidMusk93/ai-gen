@@ -143,6 +143,8 @@ int main(int argc, char **argv) {
   uint64_t prepare_ns = now() - prepare_start;
   uint64_t plan_count = 0, plan_ops = 0, plan_bytes = 0;
   aigen_parquet_prepared_plan_info(prep, &plan_count, &plan_ops, &plan_bytes);
+  aigen_parquet_q6_feature_kernels pq_kernels = {
+      pq_lane.scan_features, &pq_lane.decode_map};
   int ok = 1;
   for (unsigned i = 0; i < 2; ++i) {
     aigen_parquet_result actual = {0, 0};
@@ -157,9 +159,8 @@ int main(int argc, char **argv) {
           aigen_flow_run(&data, flow_lane.aggregate, flow_lane.finalize);
       actual.sum = value.sum[0][0];
       actual.count = value.sum[0][1];
-    } else if (!aigen_parquet_scan_fused_narrow(prep, pq_lane.scan,
-                                                &pq_lane.decode, &actual,
-                                                error, sizeof error)) {
+    } else if (!aigen_parquet_scan_fused_features(prep, &pq_kernels, &actual,
+                                                  error, sizeof error)) {
       fprintf(stderr, "%s\n", error);
       ok = 0;
       break;
@@ -239,9 +240,8 @@ int main(int argc, char **argv) {
           aigen_flow_run(&data, flow_lane.aggregate, flow_lane.finalize);
       actual.sum = value.sum[0][0];
       actual.count = value.sum[0][1];
-    } else if (!aigen_parquet_scan_fused_narrow(prep, pq_lane.scan,
-                                                &pq_lane.decode, &actual,
-                                                error, sizeof error)) {
+    } else if (!aigen_parquet_scan_fused_features(prep, &pq_kernels, &actual,
+                                                  error, sizeof error)) {
       fprintf(stderr, "%s\n", error);
       ok = 0;
       break;
