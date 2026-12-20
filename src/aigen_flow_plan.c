@@ -142,6 +142,24 @@ aigen_flow_plan aigen_flow_q6(void) {
   return p;
 }
 
+aigen_flow_plan aigen_flow_q14(void) {
+  aigen_flow_plan p = {0};
+  p.nodes = 6;
+  p.sums = 1;
+  p.groups = 1;
+  p.predicates = 2;
+  p.node[0] = (aigen_flow_node){FLOW_COLUMN, 0, 0, 0}; /* shipdate */
+  p.node[1] = (aigen_flow_node){FLOW_COLUMN, 2, 0, 0}; /* discount */
+  p.node[2] = (aigen_flow_node){FLOW_COLUMN, 3, 0, 0}; /* price_cents */
+  p.node[3] = (aigen_flow_node){FLOW_CONST, 0, 0, 100};
+  p.node[4] = (aigen_flow_node){FLOW_SUB, 3, 1, 0};
+  p.node[5] = (aigen_flow_node){FLOW_MUL, 2, 4, 0};
+  p.sum[0] = 5;
+  p.predicate[0] = (aigen_flow_pred){0, FLOW_GE, 9374};
+  p.predicate[1] = (aigen_flow_pred){0, FLOW_LT, 9404};
+  return p;
+}
+
 static int selected(const aigen_flow_plan *p, const uint64_t *v) {
   for (unsigned i = 0; i < p->predicates; ++i) {
     aigen_flow_pred q = p->predicate[i];

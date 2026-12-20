@@ -70,8 +70,9 @@ def quiet_for(cores):
             "cores": per_core}
 
 
-def bench_once(binary, part, lineitem, capacity):
+def bench_once(binary, part, lineitem, capacity, promo=False):
     command = [binary, part, lineitem, "--query", "q14",
+               "--promo", "1" if promo else "0",
                "--capacity", str(capacity), "--repeats", "1"]
     output = subprocess.run(command, capture_output=True, text=True, check=False)
     if output.returncode != 0:
@@ -83,18 +84,37 @@ def bench_once(binary, part, lineitem, capacity):
     return json.loads(lines[-1])
 
 
+def flow_once(binary, flow_path):
+    command = [binary, flow_path, "q14", "vector"]
+    output = subprocess.run(command, capture_output=True, text=True, check=False)
+    if output.returncode != 0:
+        sys.stderr.write(output.stderr)
+        raise SystemExit(f"aigen_flow_bench exited {output.returncode}")
+    ready = None
+    run = None
+    for line in output.stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        item = json.loads(line)
+        if item.get("ready"):
+            ready = item
+        elif "elapsed_ns" in item:
+            run = item
+    if ready is None or run is None:
+        raise SystemExit("aigen_flow_bench produced incomplete JSON output")
+    return ready, run
+
+
 def duckdb_once(con, sql, params):
     start = time.perf_counter_ns()
     rows = con.execute(sql, params).fetchall()
     return time.perf_counter_ns() - start, rows
 
 
-def parse_atoms(text):
-    parts = (text or "").strip().split(":")
-    if len(parts) != 2:
-        return None
+def parse_int(text):
     try:
-        return int(parts[0]), int(parts[1])
+        return int((text or "").strip())
     except ValueError:
         return None
 
@@ -104,6 +124,8 @@ def main():
     parser.add_argument("--part-parquet", required=True)
     parser.add_argument("--lineitem-parquet", required=True)
     parser.add_argument("--bench", default="./build/aigen_join_bench")
+    parser.add_argument("--flow-bench", required=True)
+    parser.add_argument("--flow", required=True)
     parser.add_argument("--part", required=True)
     parser.add_argument("--lineitem", required=True)
     parser.add_argument("--capacity", type=int, default=1 << 20)
@@ -144,33 +166,62 @@ def main():
     expected_total = int(Decimal(str(oracle[1])) * 10000)
     if expected_total <= 0:
         raise SystemExit("Q14 total revenue is not positive")
+    # Join-elimination admission: part is unique on p_partkey and every lineitem
+    # partkey exists in part, so the inner join preserves total-revenue rows.
+    unique_parts = con.execute(
+        "SELECT count(*), count(DISTINCT p_partkey) FROM q14_part").fetchone()
+    unmatched = con.execute(
+        "SELECT count(*) FROM q14_lineitem l LEFT JOIN q14_part p "
+        "ON l.l_partkey = p.p_partkey "
+        "WHERE l.l_shipdate >= ? AND l.l_shipdate < ? AND p.p_partkey IS NULL",
+        Q14_PARAMS).fetchone()[0]
+    pk_fk_admitted = (unique_parts[0] == unique_parts[1] and unmatched == 0)
 
     ours = []
     theirs = []
     duck_rows = None
-    bench_single = None
     problems = []
     answer_checked = True
+    if not pk_fk_admitted:
+        problems.append("Q14 join-elimination PK/FK admission failed")
+        answer_checked = False
+    flow_ready = None
+    bench_single = None
+    flow_total_ns = []
+    join_promo_ns = []
     for round_index in range(args.repeats):
         forward = round_index % 2 == 0
         steps = ["bench", "duckdb"] if forward else ["duckdb", "bench"]
         for step in steps:
             if step == "bench":
+                flow_ready, flow_run = flow_once(args.flow_bench, args.flow)
+                flows = flow_run.get("sums")
+                flow_total = None
+                if flow_run.get("exact") and flows and flows[0]:
+                    flow_total = int(flows[0][0])
                 bench_single = bench_once(args.bench, args.part, args.lineitem,
-                                          args.capacity)
+                                          args.capacity, promo=True)
                 if bench_single.get("query") != "q14":
                     problems.append(
                         f"bench query {bench_single.get('query')!r} is not q14")
                     answer_checked = False
                 if bench_single.get("mismatched_groups"):
                     problems.append("kernel groups do not match the plan reference")
-                got = parse_atoms(bench_single.get("kernel_answer"))
-                if got != (expected_total, expected_promo):
+                promo_got = parse_int(bench_single.get("kernel_answer"))
+                if flow_total != expected_total:
                     problems.append(
-                        f"revenue atoms total:promo: ours {got} vs duckdb "
-                        f"{(expected_total, expected_promo)}")
+                        f"flow total revenue atoms: ours {flow_total} vs "
+                        f"duckdb {expected_total}")
                     answer_checked = False
-                ours.append(bench_single["kernel_median_ns"])
+                if promo_got != expected_promo:
+                    problems.append(
+                        f"join promo revenue atoms: ours {promo_got} vs "
+                        f"duckdb {expected_promo}")
+                    answer_checked = False
+                flow_total_ns.append(flow_run["elapsed_ns"])
+                join_promo_ns.append(bench_single["kernel_median_ns"])
+                ours.append(flow_run["elapsed_ns"] +
+                            bench_single["kernel_median_ns"])
             else:
                 elapsed, duck_rows = duckdb_once(con, Q14_SQL, Q14_PARAMS)
                 theirs.append(elapsed)
@@ -194,6 +245,7 @@ def main():
     lane_path = Path(__file__).resolve().parents[2] / "jitkit/build/libjitkit.a"
     identity = repository_identity()
     bench_config = bench_single or {}
+    flow_config = flow_ready or {}
     report = {
         "schema": 1,
         "tool": "compare_q14",
@@ -212,7 +264,10 @@ def main():
             "cores": cores,
             "capacity": args.capacity,
             "date_bounds_days": Q14_PARAMS,
-            "passes": ["single-gated"],
+            "passes": ["flow-total", "promo-join"],
+            "join_elimination_pk_fk": pk_fk_admitted,
+            "flow_strategy": "vector",
+            "flow_object_bytes": flow_config.get("object_bytes"),
             "memory_limit": args.memory_limit,
             "preserve_insertion_order": False,
             "llvm": "14",
@@ -257,8 +312,12 @@ def main():
             "mismatched_groups": bench_config.get("mismatched_groups", 0),
             "object_bytes": bench_config.get("object_bytes"),
             "passes": {
-                "single-gated": {"median_ns": bench_config.get("kernel_median_ns"),
-                                 "answer": bench_config.get("kernel_answer")},
+                "flow-total": {"median_ns": median(flow_total_ns),
+                               "samples_ns": flow_total_ns,
+                               "answer": str(expected_total)},
+                "promo-join": {"median_ns": median(join_promo_ns),
+                               "samples_ns": join_promo_ns,
+                               "answer": bench_config.get("kernel_answer")},
             },
         },
         "duckdb": {
@@ -277,7 +336,7 @@ def main():
         "boundary": [
             "both sides exclude file parsing: parquet is loaded into duckdb tables and our side loads its columnar files before timing",
             "part and lineitem inputs are sorted by partkey so the admitted sorted-merge join applies to both passes",
-            "ai-gen runs one sorted-merge kernel carrying p_promo and gating the promo SUM on the carried build prefix, computing total and promo revenue atoms in one probe scan; DuckDB executes one SQL query",
+            "ai-gen applies admitted PK/FK join elimination for total revenue (flow scan on lineitem) and runs one PROMO-filtered sorted-merge join pass for promo revenue, summing both timed kernels; DuckDB executes one SQL query",
             "revenue atoms are extendedprice cents times discount complement percent (scale 10000), exact in integer/f64 range; both engine sums and the final percentage match DuckDB exact DECIMAL arithmetic",
         ],
     }

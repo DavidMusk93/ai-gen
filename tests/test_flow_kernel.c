@@ -331,6 +331,30 @@ int main(void) {
     CHECK(aigen_flow_release(&lane, error, sizeof error));
   }
   fixture_close(&d);
+  /* Q14 total-revenue flow plan: price_cents * (100-discount) over one month. */
+  {
+    aigen_flow_data qd = fixture(10);
+    for (uint64_t row = 0; row < qd.rows; ++row) {
+      ((uint16_t *)qd.column[0])[row] = 9374;
+      ((uint8_t *)qd.column[2])[row] = 5;
+      ((uint32_t *)qd.column[3])[row] = 100;
+    }
+    aigen_flow_plan qp = aigen_flow_q14();
+    CHECK(aigen_flow_measure(&qd, error, sizeof error));
+    CHECK(aigen_flow_admit(&qp, &qd, error, sizeof error));
+    aigen_flow_result qo = aigen_flow_reference(&qd, &qp);
+    CHECK(qo.sum[0][0] == 10ull * 100ull * 95ull);
+    for (unsigned s = 0; s <= FLOW_VECTOR_SINGLEPACK; ++s) {
+      aigen_flow_lane qlane;
+      CHECK(aigen_flow_prepare(&qlane, &qp, &qd, (aigen_flow_strategy)s, 0,
+                               error, sizeof error));
+      aigen_flow_result qa =
+          aigen_flow_run(&qd, qlane.aggregate, qlane.finalize);
+      CHECK(!memcmp(&qa, &qo, sizeof qa));
+      CHECK(aigen_flow_release(&qlane, error, sizeof error));
+    }
+    fixture_close(&qd);
+  }
   randomized_plans();
   puts("flow JIT: Q1/Q6 and custom DAG exact; generic/native all accumulator "
        "implementations; 2049/4097 tail and LLVM group-stride/packed-lane/"
