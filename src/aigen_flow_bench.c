@@ -54,10 +54,10 @@ static int parse_strategy(const char *name, aigen_flow_strategy *out) {
 int main(int argc, char **argv) {
   aigen_flow_strategy strategy = FLOW_VECTOR;
   if (argc < 4 || argc > 6 ||
-      (strcmp(argv[2], "q1") && strcmp(argv[2], "q6")) ||
+      (strcmp(argv[2], "q1") && strcmp(argv[2], "q6") && strcmp(argv[2], "q14")) ||
       !parse_strategy(argv[3], &strategy)) {
     fprintf(stderr,
-            "usage: aigen_flow_bench input q1|q6 "
+            "usage: aigen_flow_bench input q1|q6|q14 "
             "direct|masked|packed|vector|vector_base|vector_pack|"
             "vector_mask8|vector_unroll|vector_mul32|vector_singlepack "
             "[allocator] [serve]\n");
@@ -89,7 +89,9 @@ int main(int argc, char **argv) {
   }
   uint64_t load_ns = now() - start;
   aigen_flow_plan p =
-      !strcmp(argv[2], "q1") ? aigen_flow_q1() : aigen_flow_q6();
+      !strcmp(argv[2], "q1")
+          ? aigen_flow_q1()
+          : (!strcmp(argv[2], "q6") ? aigen_flow_q6() : aigen_flow_q14());
   if (!aigen_flow_admit(&p, &d, error, sizeof error)) {
     fprintf(stderr, "%s\n", error);
     aigen_flow_close(&d);

@@ -104,6 +104,7 @@ int aigen_flow_admit(const aigen_flow_plan *, const aigen_flow_data *, char *,
                      size_t);
 aigen_flow_plan aigen_flow_q1(void);
 aigen_flow_plan aigen_flow_q6(void);
+aigen_flow_plan aigen_flow_q14(void);
 aigen_flow_result aigen_flow_reference(const aigen_flow_data *,
                                        const aigen_flow_plan *);
 /* Requires the same immutable admitted data/plan used to prepare the lane. */

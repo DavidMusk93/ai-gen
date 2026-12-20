@@ -471,6 +471,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0109-parquet-feature-decode.md \
        feedback/0110-tpch-q14-coverage.md \
        feedback/0111-join-gated-aggregate.md \
+       feedback/0112-q14-join-elimination.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
