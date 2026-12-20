@@ -533,15 +533,40 @@ int main(int argc, char **argv) {
       ordered.fused_skip_match = 0;
       ordered.block_pass_buffer = 0;
     } else {
+      uint64_t passing_build = build.rows;
+      int low_build_selectivity = 0;
+      aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err);
+      if (aigen_join_count_build_passing(&plan, &build, &layout,
+                                         &passing_build) == AIGEN_OK &&
+          build.rows != 0 && passing_build * 2 <= build.rows)
+        low_build_selectivity = 1;
+      if (getenv("AIGEN_JOIN_FUSED") != NULL)
+        low_build_selectivity = 0;
+      if (getenv("AIGEN_SKIP_BLOCK") != NULL)
+        low_build_selectivity = 1;
       ordered.build_mask_vec = ordered.build_mask;
-      ordered.match_mask = 1;
-      ordered.skip_mask = 1;
-      ordered.native_target = 1;
-      ordered.wide_skip = 1;
-      ordered.fused_skip_match = 1;
-      ordered.block_pass_buffer =
-          ordered.fused_skip_match && ordered.build_mask &&
-          ordered.build_mask_fast;
+      if (low_build_selectivity) {
+        /* Low build selectivity: stopped skip blocks with a branchless binary
+         * tail and predicate prefetch beat the fused skip/match mask path. */
+        ordered.match_mask = 1;
+        ordered.skip_mask = 0;
+        ordered.probe_skip_block = 8;
+        ordered.probe_skip_binary = 1;
+        ordered.match_prefetch = 1;
+        ordered.native_target = 0;
+        ordered.wide_skip = 0;
+        ordered.fused_skip_match = 0;
+        ordered.block_pass_buffer = 0;
+      } else {
+        ordered.match_mask = 1;
+        ordered.skip_mask = 1;
+        ordered.native_target = 1;
+        ordered.wide_skip = 1;
+        ordered.fused_skip_match = 1;
+        ordered.block_pass_buffer =
+            ordered.fused_skip_match && ordered.build_mask &&
+            ordered.build_mask_fast;
+      }
     }
     if (aigen_join_validate(&ordered, &build, &probe, &layout, err,
                             sizeof err) != AIGEN_OK) {
