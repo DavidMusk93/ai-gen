@@ -301,6 +301,9 @@ typedef struct {
   size_t probe_predicate_count;
   const aigen_column *carried[AIGEN_JOIN_MAX_CARRIED];
   size_t carried_count;
+  /* Index into carried[] for each aggregate gate, or -1 when ungated. */
+  int aggregate_gate_carried[AIGEN_JOIN_MAX_AGGS];
+  int aggregate_gate_count;
   const aigen_column *probe_columns[AIGEN_MAX_COLUMNS];
   size_t probe_column_count;
   int64_t build_key_min;

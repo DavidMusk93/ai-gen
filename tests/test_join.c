@@ -465,6 +465,43 @@ static int case_reference(void) {
   CHECK(strstr(answer, "3:54.000000") != NULL,
         "the top row is the highest revenue order");
 
+  /* Carried-column gate: order 3 (carried date 300) accumulates the gated sum,
+   * orders 1 and 2 keep zero in that slot. */
+  memset(groups, 0, plan.table_capacity * sizeof *groups);
+  plan = plan_for(1024);
+  plan.aggregates[2].kind = AIGEN_AGG_SUM;
+  plan.aggregates[2].value = plan.aggregates[0].value;
+  plan.aggregates[2].gate_column = "o_orderdate";
+  plan.aggregates[2].gate_op = AIGEN_CMP_EQ;
+  plan.aggregates[2].gate_value = 300;
+  plan.aggregate_count = 3;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_OK,
+        err);
+  CHECK(layout.aggregate_gate_count == 1 &&
+            layout.aggregate_gate_carried[2] == 0,
+        "gate resolves to carried column 0");
+  CHECK(aigen_join_reference(&plan, &build, &probe, groups, &stats, err,
+                             sizeof err) == AIGEN_OK,
+        err);
+  for (slot = 0; slot < plan.table_capacity; ++slot) {
+    if (groups[slot].key == 1 || groups[slot].key == 2)
+      CHECK(groups[slot].sums[2] == 0.0, "ungated groups skip gated sum");
+    if (groups[slot].key == 3)
+      CHECK(groups[slot].sums[2] == 54.0, "gated group accumulates sum");
+  }
+  plan.aggregates[2].gate_column = "missing_carried";
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
+            AIGEN_OK,
+        "missing carried gate column is refused");
+  plan = plan_for(1024);
+  plan.aggregates[1].gate_column = "o_orderdate";
+  plan.aggregates[1].gate_op = AIGEN_CMP_EQ;
+  plan.aggregates[1].gate_value = 300;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) !=
+            AIGEN_OK,
+        "gated COUNT aggregate is refused");
+
   /* Refusals. */
   plan = plan_for(1000);
   CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==

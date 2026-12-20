@@ -70,9 +70,8 @@ def quiet_for(cores):
             "cores": per_core}
 
 
-def bench_once(binary, part, lineitem, capacity, promo):
+def bench_once(binary, part, lineitem, capacity):
     command = [binary, part, lineitem, "--query", "q14",
-               "--promo", "1" if promo else "0",
                "--capacity", str(capacity), "--repeats", "1"]
     output = subprocess.run(command, capture_output=True, text=True, check=False)
     if output.returncode != 0:
@@ -91,8 +90,11 @@ def duckdb_once(con, sql, params):
 
 
 def parse_atoms(text):
+    parts = (text or "").strip().split(":")
+    if len(parts) != 2:
+        return None
     try:
-        return int((text or "").strip())
+        return int(parts[0]), int(parts[1])
     except ValueError:
         return None
 
@@ -146,8 +148,7 @@ def main():
     ours = []
     theirs = []
     duck_rows = None
-    bench_total = None
-    bench_promo = None
+    bench_single = None
     problems = []
     answer_checked = True
     for round_index in range(args.repeats):
@@ -155,24 +156,21 @@ def main():
         steps = ["bench", "duckdb"] if forward else ["duckdb", "bench"]
         for step in steps:
             if step == "bench":
-                bench_total = bench_once(args.bench, args.part, args.lineitem,
-                                         args.capacity, False)
-                bench_promo = bench_once(args.bench, args.part, args.lineitem,
-                                         args.capacity, True)
-                for label, arm, expected in (
-                        ("total", bench_total, expected_total),
-                        ("promo", bench_promo, expected_promo)):
-                    if arm.get("query") != "q14":
-                        problems.append(f"bench query {arm.get('query')!r} is not q14")
-                        answer_checked = False
-                    if arm.get("mismatched_groups"):
-                        problems.append("kernel groups do not match the plan reference")
-                    got = parse_atoms(arm.get("kernel_answer"))
-                    if got != expected:
-                        problems.append(f"{label} revenue atoms: ours {got} vs duckdb {expected}")
-                        answer_checked = False
-                ours.append(bench_total["kernel_median_ns"] +
-                            bench_promo["kernel_median_ns"])
+                bench_single = bench_once(args.bench, args.part, args.lineitem,
+                                          args.capacity)
+                if bench_single.get("query") != "q14":
+                    problems.append(
+                        f"bench query {bench_single.get('query')!r} is not q14")
+                    answer_checked = False
+                if bench_single.get("mismatched_groups"):
+                    problems.append("kernel groups do not match the plan reference")
+                got = parse_atoms(bench_single.get("kernel_answer"))
+                if got != (expected_total, expected_promo):
+                    problems.append(
+                        f"revenue atoms total:promo: ours {got} vs duckdb "
+                        f"{(expected_total, expected_promo)}")
+                    answer_checked = False
+                ours.append(bench_single["kernel_median_ns"])
             else:
                 elapsed, duck_rows = duckdb_once(con, Q14_SQL, Q14_PARAMS)
                 theirs.append(elapsed)
@@ -195,8 +193,7 @@ def main():
     binary_sha256 = sha_file(Path(args.bench))
     lane_path = Path(__file__).resolve().parents[2] / "jitkit/build/libjitkit.a"
     identity = repository_identity()
-    total_config = bench_total or {}
-    promo_config = bench_promo or {}
+    bench_config = bench_single or {}
     report = {
         "schema": 1,
         "tool": "compare_q14",
@@ -215,16 +212,16 @@ def main():
             "cores": cores,
             "capacity": args.capacity,
             "date_bounds_days": Q14_PARAMS,
-            "passes": ["total", "promo"],
+            "passes": ["single-gated"],
             "memory_limit": args.memory_limit,
             "preserve_insertion_order": False,
             "llvm": "14",
             "opt_level": 3,
-            "compact_sums": total_config.get("compact_sums") == 1,
-            "compact_counts": total_config.get("compact_counts") == 1,
-            "sorted_merge": total_config.get("sorted_merge") == 1,
-            "skip_mask": total_config.get("skip_mask", 0),
-            "match_mask": total_config.get("match_mask", 0),
+            "compact_sums": bench_config.get("compact_sums") == 1,
+            "compact_counts": bench_config.get("compact_counts") == 1,
+            "sorted_merge": bench_config.get("sorted_merge") == 1,
+            "skip_mask": bench_config.get("skip_mask", 0),
+            "match_mask": bench_config.get("match_mask", 0),
             "layout_policy": "dynamic-compact",
         },
         "protocol": {"paired_rounds": args.repeats,
@@ -255,18 +252,13 @@ def main():
             "arm": "kernel",
             "median_ns": ours_ns,
             "samples_ns": ours,
-            "reference_median_ns": (total_config.get("reference_median_ns", 0) +
-                                    promo_config.get("reference_median_ns", 0)),
-            "groups": (total_config.get("groups", 0) +
-                       promo_config.get("groups", 0)),
-            "mismatched_groups": (total_config.get("mismatched_groups", 0) +
-                                  promo_config.get("mismatched_groups", 0)),
-            "object_bytes": total_config.get("object_bytes"),
+            "reference_median_ns": bench_config.get("reference_median_ns", 0),
+            "groups": bench_config.get("groups", 0),
+            "mismatched_groups": bench_config.get("mismatched_groups", 0),
+            "object_bytes": bench_config.get("object_bytes"),
             "passes": {
-                "total": {"median_ns": total_config.get("kernel_median_ns"),
-                          "answer": total_config.get("kernel_answer")},
-                "promo": {"median_ns": promo_config.get("kernel_median_ns"),
-                          "answer": promo_config.get("kernel_answer")},
+                "single-gated": {"median_ns": bench_config.get("kernel_median_ns"),
+                                 "answer": bench_config.get("kernel_answer")},
             },
         },
         "duckdb": {
@@ -285,7 +277,7 @@ def main():
         "boundary": [
             "both sides exclude file parsing: parquet is loaded into duckdb tables and our side loads its columnar files before timing",
             "part and lineitem inputs are sorted by partkey so the admitted sorted-merge join applies to both passes",
-            "ai-gen runs two sorted-merge kernels (all parts for total revenue, PROMO build filter for promo revenue) inside one comparison visit, summing their kernel times; DuckDB executes one SQL query",
+            "ai-gen runs one sorted-merge kernel carrying p_promo and gating the promo SUM on the carried build prefix, computing total and promo revenue atoms in one probe scan; DuckDB executes one SQL query",
             "revenue atoms are extendedprice cents times discount complement percent (scale 10000), exact in integer/f64 range; both engine sums and the final percentage match DuckDB exact DECIMAL arithmetic",
         ],
     }
