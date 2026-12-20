@@ -1,5 +1,6 @@
 #include "parquet_fixture.h"
 #include "aigen_parquet.h"
+#include "aigen_parquet_plan.h"
 #include <unistd.h>
 
 static void tmp_path(char *path, size_t cap) {
@@ -206,11 +207,76 @@ static void test_malformed(void) {
   unlink(path);
 }
 
+static void test_decode_plan_snappy(void) {
+  unsigned char expected[2048 + 32];
+  for (size_t i = 0; i < 2048; ++i)
+    expected[i] = (unsigned char)((i % 8) * 17u + 3u);
+  memset(expected + 2048, 0, 32);
+  unsigned char src[8192 + 32];
+  memset(src, 0, sizeof src);
+  size_t n = 0;
+  size_t v = 2048;
+  while (v >= 0x80) {
+    src[n++] = (unsigned char)((v & 0x7fu) | 0x80u);
+    v >>= 7;
+  }
+  src[n++] = (unsigned char)v;
+  size_t pos = 0, tag_index = 0;
+  while (pos < 2048) {
+    size_t take = 2048 - pos < 6 ? 2048 - pos : 6;
+    int literal = pos < 48 || tag_index % 4 == 0 || take < 4;
+    if (literal) {
+      src[n++] = (unsigned char)((take - 1) << 2);
+      memcpy(src + n, expected + pos, take);
+      n += take;
+    } else if (tag_index % 2 == 0) {
+      src[n++] = (unsigned char)(1u | (((take - 4) & 7u) << 2));
+      src[n++] = 8;
+    } else {
+      src[n++] = (unsigned char)((((take - 1) & 63u) << 2) | 2u);
+      src[n++] = 8;
+      src[n++] = 0;
+    }
+    pos += take;
+    tag_index++;
+  }
+  aigen_parquet_decode_plan plan;
+  char error[256] = "";
+  PCHECK(aigen_parquet_plan_build_snappy(src, n, 2048, &plan, error,
+                                         sizeof error) == 1);
+  PCHECK(plan.kind == AIGEN_PARQUET_PLAN_SNAPPY_OPS);
+  PCHECK(plan.count >= 2048 / 8 && plan.dst_len == 2048);
+  unsigned char dst[2048 + 32];
+  memset(dst, 0, sizeof dst);
+  PCHECK(aigen_parquet_plan_run(&plan, src, dst));
+  PCHECK(!memcmp(dst, expected, 2048));
+  aigen_parquet_plan_free(&plan);
+  PCHECK(plan.kind == AIGEN_PARQUET_PLAN_NONE && !plan.ops);
+
+  unsigned char sparse[256 + 32];
+  memset(sparse, 0, sizeof sparse);
+  size_t m = 0;
+  v = 96;
+  sparse[m++] = (unsigned char)v;
+  sparse[m++] = (unsigned char)(60u << 2);
+  sparse[m++] = 95;
+  memset(sparse + m, 7, 96);
+  m += 96;
+  memset(sparse + m, 0, 32);
+  PCHECK(aigen_parquet_plan_build_snappy(sparse, 99, 96, &plan, error,
+                                         sizeof error) == 0);
+  PCHECK(plan.kind == AIGEN_PARQUET_PLAN_NONE);
+  sparse[0] = 10;
+  PCHECK(aigen_parquet_plan_build_snappy(sparse, 99, 96, &plan, error,
+                                         sizeof error) == -1);
+}
+
 int main(void) {
   test_mixed_dict_fused();
   test_plain_eager();
   test_dict_price_eager();
   test_malformed();
+  test_decode_plan_snappy();
   puts("parquet tests passed");
   return 0;
 }

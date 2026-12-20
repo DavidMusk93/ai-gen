@@ -1,4 +1,5 @@
 #include "aigen_parquet.h"
+#include "aigen_parquet_plan.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -1472,6 +1473,7 @@ typedef struct {
   const unsigned char *data_body;
   uint32_t data_body_len;
   uint32_t data_uncompressed;
+  aigen_parquet_decode_plan plan;
   uint16_t *ship_dict;
   uint8_t *qty_dict;
   uint8_t *disc_dict;
@@ -1509,6 +1511,7 @@ void aigen_parquet_prepared_close(aigen_parquet_prepared *prep) {
     for (uint32_t g = 0; g < prep->row_groups; ++g) {
       for (unsigned k = 0; k < 4; ++k) {
         parquet_prep_col *col = &prep->rg[g].col[k];
+        aigen_parquet_plan_free(&col->plan);
         free(col->ship_dict);
         free(col->qty_dict);
         free(col->disc_dict);
@@ -1822,6 +1825,14 @@ int aigen_parquet_prepare_read(const aigen_parquet *pq,
                                 (uint32_t)col->rows, col->dict_values,
                                 prep->idx[0], error, cap))
           goto fail;
+        if (strategy == AIGEN_PARQUET_STRATEGY_FUSED_DICT &&
+            chunk->codec == AIGEN_PARQUET_CODEC_SNAPPY) {
+          int planned = aigen_parquet_plan_build_snappy(
+              col->data_body, col->data_body_len, col->data_uncompressed,
+              &col->plan, error, cap);
+          if (planned < 0)
+            goto fail;
+        }
         if (k < 3) {
           if (col->dict_values > max_dict[k])
             max_dict[k] = col->dict_values;
@@ -1833,6 +1844,14 @@ int aigen_parquet_prepare_read(const aigen_parquet *pq,
           goto fail;
         if (!validate_plain_values(prep, k, col, &max_price, error, cap))
           goto fail;
+        if (strategy == AIGEN_PARQUET_STRATEGY_FUSED_DICT && k == 3 &&
+            chunk->codec == AIGEN_PARQUET_CODEC_SNAPPY) {
+          int planned = aigen_parquet_plan_build_snappy(
+              col->data_body, col->data_body_len, col->data_uncompressed,
+              &col->plan, error, cap);
+          if (planned < 0)
+            goto fail;
+        }
       }
     }
     if (strategy == AIGEN_PARQUET_STRATEGY_FUSED_DICT) {
@@ -1979,6 +1998,8 @@ static int decompress_data_fast(const parquet_prep_col *col,
     memcpy(scratch, col->data_body, col->data_uncompressed);
     return 1;
   }
+  if (col->plan.kind != AIGEN_PARQUET_PLAN_NONE)
+    return aigen_parquet_plan_run(&col->plan, col->data_body, scratch);
   if (col->codec == AIGEN_PARQUET_CODEC_SNAPPY)
     return snappy_decompress_fast(col->data_body, col->data_body_len, scratch,
                                   col->data_uncompressed);
@@ -1992,6 +2013,28 @@ void aigen_parquet_prepared_decode_info(const aigen_parquet_prepared *prep,
     index_bytes[k] = prep ? prep->index_bytes[k] : 4;
     width_masks[k] = prep ? prep->width_masks[k] : 0;
   }
+}
+
+void aigen_parquet_prepared_plan_info(const aigen_parquet_prepared *prep,
+                                      uint64_t *plans, uint64_t *ops,
+                                      uint64_t *bytes) {
+  uint64_t plan_count = 0, op_count = 0;
+  if (prep) {
+    for (uint32_t g = 0; g < prep->row_groups; ++g)
+      for (unsigned k = 0; k < 4; ++k) {
+        const aigen_parquet_decode_plan *plan = &prep->rg[g].col[k].plan;
+        if (plan->kind != AIGEN_PARQUET_PLAN_NONE) {
+          plan_count++;
+          op_count += plan->count;
+        }
+      }
+  }
+  if (plans)
+    *plans = plan_count;
+  if (ops)
+    *ops = op_count;
+  if (bytes)
+    *bytes = op_count * 4;
 }
 
 int aigen_parquet_scan_fused_narrow(

@@ -95,7 +95,8 @@ class ParquetTools(unittest.TestCase):
             }
             pq.write_table(pa.table({name: data[name] for name in NAMES}), source)
             export_flow(source, flow)
-            for strategy in ("adaptive_snappy", "adaptive_raw", "auto"):
+            for strategy in ("adaptive_snappy", "adaptive_mixed",
+                             "adaptive_mixed_turbo", "adaptive_raw", "auto"):
                 result = subprocess.run(
                     [str(WRITE_BINARY), str(flow), str(output), strategy],
                     capture_output=True, text=True)
@@ -148,7 +149,7 @@ class ParquetTools(unittest.TestCase):
             receipt = json.loads(grid.read_text())
             self.assertEqual(receipt["tool"], "aigen_parquet_write_grid")
             self.assertEqual(receipt["protocol"]["byte_budget_percent"], 5.0)
-            self.assertEqual(len(receipt["candidates"]), 3)
+            self.assertEqual(len(receipt["candidates"]), 7)
             for candidate in receipt["candidates"]:
                 self.assertTrue(candidate["exact"])
                 self.assertGreater(candidate["bytes"], 0)
@@ -163,7 +164,7 @@ class ParquetTools(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             receipt = json.loads(compare.read_text())
             self.assertEqual(receipt["tool"], "compare_parquet_write")
-            self.assertEqual(receipt["strategy"], "adaptive_snappy")
+            self.assertEqual(receipt["strategy"], "adaptive_mixed_turbo")
             self.assertTrue(receipt["exact"])
             self.assertEqual((receipt["revenue_atoms"], receipt["count"]), (201045, 5))
             self.assertEqual(set(receipt["median_ns"]), {"aigen", "duckdb"})

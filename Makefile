@@ -102,7 +102,7 @@ release-flow: check-env
 	$(ZIG) cc -O3 -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
 	  -ffile-prefix-map=$(CURDIR)=. $(INC) src/aigen_flow_bench.c $(FLOW_CORE) $(FLOW_LANE) $(LD) -o build/release/aigen_flow_bench
 
-PARQUET_CORE = src/aigen_parquet.c
+PARQUET_CORE = src/aigen_parquet.c src/aigen_parquet_plan.c
 PARQUET_LANE = src/aigen_parquet_lane.c src/aigen_parquet_codegen.c
 PARQUET_HEADERS = $(wildcard include/aigen_parquet*.h)
 
@@ -457,6 +457,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0103-parquet-jit-vertical-slice.md \
        feedback/0104-parquet-write-io.md \
        feedback/0105-parquet-jit-decode-io.md \
+       feedback/0106-parquet-decode-plans-io.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
