@@ -2,6 +2,7 @@
 #include "aigen_flow.h"
 #include "aigen_parquet.h"
 #include "aigen_parquet_write.h"
+#include "aigen_parquet_write_lane.h"
 #include "aigen_region_perf.h"
 #include <inttypes.h>
 #include <stdio.h>
@@ -18,10 +19,12 @@ static uint64_t now(void) {
 
 static int parse_strategy(const char *name, uint32_t *mask_out, uint32_t *codec,
                           uint32_t *policy_out, uint32_t *snappy_mask_out,
-                          uint32_t *snappy_skip_out, int *adaptive) {
+                          uint32_t *snappy_skip_out, int *adaptive,
+                          int *use_lane_out) {
   *mask_out = 0;
   *snappy_mask_out = 0;
   *snappy_skip_out = AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT;
+  *use_lane_out = 1;
   if (!strcmp(name, "plain_snappy")) {
     *codec = 1;
     *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_UNIFORM;
@@ -65,6 +68,14 @@ static int parse_strategy(const char *name, uint32_t *mask_out, uint32_t *codec,
     *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
     *snappy_skip_out = 128;
     *adaptive = 1;
+    return 1;
+  }
+  if (!strcmp(name, "adaptive_mixed_turbo_scalar")) {
+    *codec = 1;
+    *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
+    *snappy_skip_out = 96;
+    *adaptive = 1;
+    *use_lane_out = 0;
     return 1;
   }
   if (!strcmp(name, "auto")) {
@@ -139,16 +150,16 @@ static int verify_written(const char *path, uint64_t expected_bytes,
 
 int main(int argc, char **argv) {
   uint32_t mask_arg = 0, codec = 0, policy = 0, snappy_mask = 0, snappy_skip = 0;
-  int adaptive = 0;
+  int adaptive = 0, use_lane = 1;
   if (argc < 4 || argc > 5 ||
       !parse_strategy(argv[3], &mask_arg, &codec, &policy, &snappy_mask,
-                      &snappy_skip, &adaptive) ||
+                      &snappy_skip, &adaptive, &use_lane) ||
       (argc == 5 && strcmp(argv[4], "serve"))) {
     fprintf(stderr,
             "usage: aigen_parquet_write_bench input.flow out.parquet "
             "plain_snappy|adaptive_snappy|adaptive_raw|adaptive_mixed|"
             "adaptive_mixed_fast|adaptive_mixed_turbo|adaptive_mixed_max|"
-            "auto [serve]\n");
+            "adaptive_mixed_turbo_scalar|auto [serve]\n");
     return 2;
   }
   int serve = argc == 5;
@@ -191,6 +202,17 @@ int main(int argc, char **argv) {
       snappy_mask = spec.snappy_mask;
     }
   }
+  aigen_parquet_write_lane lane = {0};
+  uint64_t compile_ns = 0;
+  if (use_lane) {
+    uint64_t compile_start = now();
+    if (!aigen_parquet_write_lane_prepare(&lane, 1, error, sizeof error)) {
+      fprintf(stderr, "%s\n", error);
+      aigen_flow_close(&data);
+      return 1;
+    }
+    compile_ns = now() - compile_start;
+  }
   uint64_t oracle_count = 0;
   uint64_t oracle_sum = q6_oracle(ship, qty, disc, price, rows, &oracle_count);
   uint16_t *out_ship = calloc((size_t)rows, sizeof *out_ship);
@@ -204,8 +226,15 @@ int main(int argc, char **argv) {
   }
   int ok = 1;
   aigen_parquet_write_stats stats;
+  int jit_active = use_lane && lane.engine != NULL;
   for (unsigned i = 0; i < 2; ++i) {
-    if (!aigen_parquet_write_q6(&spec, &stats, error, sizeof error) ||
+    int wrote = jit_active
+                    ? aigen_parquet_write_q6_encoders(&spec, &lane.encoders,
+                                                      &stats, error,
+                                                      sizeof error)
+                    : aigen_parquet_write_q6(&spec, &stats, error,
+                                             sizeof error);
+    if (!wrote ||
         !verify_written(argv[2], stats.bytes, ship, qty, disc, price, rows,
                         oracle_sum, oracle_count, out_ship, out_qty, out_disc,
                         out_price, error, sizeof error)) {
@@ -216,26 +245,40 @@ int main(int argc, char **argv) {
   }
   if (!ok)
     goto finish;
+  const char *target_cpu = jit_active ? lane.target.cpu : "";
+  const char *target_triple = jit_active ? lane.target.triple : "";
+  const char *target_features = jit_active ? lane.target.features : "";
+  uint64_t compile_cpu_ns = jit_active ? lane.ledger.compile_cpu_ns : 0;
+  uint64_t object_bytes = jit_active ? lane.ledger.generated_bytes : 0;
+  uint64_t object_hash = jit_active ? lane.ledger.generated_hash : 0;
   printf("{\"ready\":true,\"exact\":true,\"rows\":%" PRIu64
          ",\"query\":\"q6_write\",\"requested\":\"%s\","
-         "\"strategy\":\"%s\",\"codec\":%u,\"codec_policy\":%u,"
+         "\"strategy\":\"%s\",\"use_jit\":%s,"
+         "\"codec\":%u,\"codec_policy\":%u,"
          "\"snappy_mask\":%u,\"snappy_skip\":%u,\"dictionary_mask\":%u,"
          "\"row_group_rows\":%u,\"features\":{\"ship_unique\":%u,"
          "\"qty_unique\":%u,\"disc_unique\":%u,\"price_sample_rows\":%u,"
          "\"price_sample_unique\":%u,\"recommended_dictionary_mask\":%u,"
          "\"recommended_snappy_mask\":%u,"
-         "\"reason\":\"%s\"},\"input_load_ns\":%" PRIu64
+         "\"reason\":\"%s\"},\"compile_wall_ns\":%" PRIu64
+         ",\"compile_cpu_ns\":%" PRIu64 ",\"object_bytes\":%" PRIu64
+         ",\"object_hash\":\"%016" PRIx64 "\","
+         "\"target\":{\"cpu\":\"%s\",\"triple\":\"%s\",\"features\":\"%s\"},"
+         "\"input_load_ns\":%" PRIu64
          ",\"probe_ns\":%" PRIu64 ",\"startup_wall_ns\":%" PRIu64
          ",\"result\":{\"revenue_atoms\":%" PRIu64 ",\"count\":%" PRIu64
          "}}",
-         rows, argv[3], strategy_name, spec.codec, spec.codec_policy,
+         rows, argv[3], strategy_name, jit_active ? "true" : "false",
+         spec.codec, spec.codec_policy,
          spec.snappy_mask, spec.snappy_skip, spec.dictionary_mask,
          spec.row_group_rows, features.ship_unique, features.qty_unique,
          features.disc_unique,
          features.price_sample_rows, features.price_sample_unique,
          features.recommended_dictionary_mask,
-         features.recommended_snappy_mask, features.reason, input_load_ns,
-         probe_ns, now() - startup, oracle_sum, oracle_count);
+         features.recommended_snappy_mask, features.reason, compile_ns,
+         compile_cpu_ns, object_bytes, object_hash, target_cpu, target_triple,
+         target_features, input_load_ns, probe_ns, now() - startup, oracle_sum,
+         oracle_count);
   puts("");
   fflush(stdout);
   aigen_region_perf perf;
@@ -252,7 +295,12 @@ int main(int argc, char **argv) {
     }
     aigen_region_perf_begin(&perf);
     uint64_t run_start = now();
-    int wrote = aigen_parquet_write_q6(&spec, &stats, error, sizeof error);
+    int wrote = jit_active
+                    ? aigen_parquet_write_q6_encoders(&spec, &lane.encoders,
+                                                      &stats, error,
+                                                      sizeof error)
+                    : aigen_parquet_write_q6(&spec, &stats, error,
+                                             sizeof error);
     uint64_t elapsed = now() - run_start;
     aigen_region_perf_end(&perf);
     if (!wrote ||
@@ -268,12 +316,14 @@ int main(int argc, char **argv) {
            ",\"payload_bytes\":%" PRIu64 ",\"row_groups\":%u,"
            "\"dictionary_chunks\":%u,\"pages\":%u,\"codec\":%u,"
            "\"codec_policy\":%u,\"snappy_mask\":%u,\"snappy_skip\":%u,"
+           "\"jit_pack_chunks\":%u,\"jit_plain_chunks\":%u,"
            "\"bytes_per_row\":%.6f,\"throughput_bytes_per_s\":%.1f,"
            "\"revenue_atoms\":%" PRIu64 ",\"count\":%" PRIu64
            ",\"perf\":",
            elapsed, stats.bytes, stats.payload_bytes, stats.row_groups,
            stats.dictionary_chunks, stats.pages, stats.codec,
            stats.codec_policy, stats.snappy_mask, stats.snappy_skip,
+           stats.jit_pack_chunks, stats.jit_plain_chunks,
            (double)stats.bytes / (double)rows,
            (double)stats.bytes / seconds, oracle_sum, oracle_count);
     aigen_region_perf_print(&perf);
@@ -282,6 +332,11 @@ int main(int argc, char **argv) {
   } while (serve);
   aigen_region_perf_close(&perf);
 finish:
+  if (use_lane && lane.engine &&
+      !aigen_parquet_write_lane_release(&lane, error, sizeof error)) {
+    fprintf(stderr, "%s\n", error);
+    ok = 0;
+  }
   free(out_ship);
   free(out_qty);
   free(out_disc);

@@ -1,0 +1,2158 @@
+{
+  "host": {
+    "hostname": "benchmark-host",
+    "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      48
+    ],
+    "smt_siblings": [
+      48,
+      112
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "engine_config": {
+    "threads": 1,
+    "affinity": [
+      48
+    ],
+    "batch_rows": 2048,
+    "llvm": "14",
+    "opt_level": 3,
+    "exact_integer_atoms": true,
+    "input_schema": "AIGFLOW1 compact Q6 columns",
+    "output_schema": "Parquet V1 flat required Q6 columns",
+    "target": "feature-mixed writer with native JIT encode lane and C fallback",
+    "io_scope": "buffered page writes and close included in timed path",
+    "row_group_rows": 131072
+  },
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "repo_digest": "063e234755217efd60b073b53b83847498036371ed822b6ecf0aea9c0bf786c0",
+    "files_sha256": {
+      "Makefile": "2be8c7d438acafe25b9b8c4ce85cfbbb83d2cf3eda7aefabae0bd31d0e930205",
+      "include/aigen_flow.h": "65c1f54b144944e8071c95bd97bc2797de2a16d4371112bdcf16ce4f64a1e581",
+      "include/aigen_parquet.h": "76abc625bdd073fc711d4b2422694f73ac557264ef3607ee99a9e5b58df5e410",
+      "include/aigen_parquet_codegen.h": "8700d4e28beeca83dfedbac24e3d74925c62cc92f57738bfb4ee19f018429866",
+      "include/aigen_parquet_lane.h": "34c0a0d4e3cd39ec011bf50bc68b6dd3e0b7598251be9f6fa89664a4f8f2dea5",
+      "include/aigen_parquet_plan.h": "182bca7d93cb141363be6da4524b0422c50ff8607d53ba4de674a6b208fc02ad",
+      "include/aigen_parquet_write.h": "cede019eb672f93006266917a26fecea6a268cb300c52952191f644448d77db5",
+      "include/aigen_parquet_write_codegen.h": "2ea772e7c41445ddd397ac4ff157dc00ccb06733d07ffa7b5b8aa8da44e39954",
+      "include/aigen_parquet_write_lane.h": "928b2cc4422e22bcb99c211fa59a29bb8bc7d3c76b6e4c64c34f0951ebbfc8c2",
+      "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
+      "scripts/auto_plan.py": "a67446aa649aa14d4b0ff6a733178d69ec98a4bb4a96f6967ecf4938bce158de",
+      "scripts/bench_parquet_write.py": "78fe4706ad199f6c82169f83932415c3c30eaf327fd4fc41a1ca2d4992c68397",
+      "scripts/compare_parquet_q6.py": "f7b2ccb991ff205b2609e3f9e95b373275dcecfadfe6bdaaefea958ffce693fd",
+      "scripts/compare_parquet_write.py": "54d82d028aed81a516d20a59656f53dfca1c4713e9da1dbad8695396f9d11746",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/q6_protocol.py": "3ec7109c6a95200c8fff89f0cc8f1880e087c1f784c13733b9f931bd533c44f9",
+      "src/aigen_parquet.c": "aaeb79befe21c932e4a4fd055a0df8bdbe8ce1ce35b72731d8a6f7b796aa17c6",
+      "src/aigen_parquet_bench.c": "cf6b87838ad26baf52ace50603591bfdd3d8abecb8bc35a7319fbb1d118d586c",
+      "src/aigen_parquet_codegen.c": "1c5ce73b7e9c62bb58b0d5d94a3e78ad652db24fe5af5c7bd1ea86afb8765afb",
+      "src/aigen_parquet_lane.c": "c083600d97f27c28141f2b10bec02def4724c9f701b043f75bc66a81e5dc8d18",
+      "src/aigen_parquet_plan.c": "0192c09a55839e9b97330ab65168c163e2700fccf34d3a46e65b346832e26034",
+      "src/aigen_parquet_write.c": "ab6b74d19c3e496765bd1d878d15a8138e2bf465192ecb797c5879f536d354f8",
+      "src/aigen_parquet_write_bench.c": "2f10568d60ee4b55f4df7f9f08cfd2c8daa588eaecd9fe79c9f0820050ea2455",
+      "src/aigen_parquet_write_codegen.c": "b246e3aed5342e1e3a89ed05307f78cb551db3b0ad2e7918e4642394c22d4f1a",
+      "src/aigen_parquet_write_lane.c": "da9a9b0b2a13d79961e48c4e23f04e88ee6ad48dc3c3038be874656ca8574b1d"
+    }
+  },
+  "binary_sha256": "610259b60b093c804b695d51feff5f7826488828397c5088f57350ee700cd294",
+  "lane_sha256": "5fdbe9611194dae6bce12f8a26c286430a1dda64e38f061d97504f0242dd692c",
+  "data_sha256": "8b12c1d75578488776e52fe751623d45d24e40cae8bd02f8daeffda5760412c6",
+  "tool": "aigen_parquet_write_grid",
+  "rows": {
+    "ship_unique": 2526,
+    "qty_unique": 50,
+    "disc_unique": 11,
+    "price_sample_rows": 65536,
+    "price_sample_unique": 62983,
+    "recommended_dictionary_mask": 11,
+    "recommended_snappy_mask": 4,
+    "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+  },
+  "input_rows": 6001215,
+  "host_quiet": {
+    "before": {
+      "idle_fraction": {
+        "cpu": 0.955859375,
+        "cpu48": 1.0,
+        "cpu112": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "8.64 8.63 7.85 4/7708 664149"
+    },
+    "after": {
+      "idle_fraction": {
+        "cpu": 0.957421875,
+        "cpu48": 1.0,
+        "cpu112": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "8.07 8.47 7.83 8/7714 665461"
+    },
+    "verified": true
+  },
+  "result": {
+    "revenue_atoms": 1231410782283,
+    "count": 114160
+  },
+  "features": {
+    "features": {
+      "ship_unique": 2526,
+      "qty_unique": 50,
+      "disc_unique": 11,
+      "price_sample_rows": 65536,
+      "price_sample_unique": 62983,
+      "recommended_dictionary_mask": 11,
+      "recommended_snappy_mask": 4,
+      "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+    },
+    "dictionary_mask": 0,
+    "codec": 1,
+    "row_group_rows": 131072
+  },
+  "candidates": [
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "plain_snappy",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 425612286,
+      "relative_mad": 0.0010951986475315235,
+      "samples_ns": [
+        426078416,
+        425612286,
+        424790148
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 75990940,
+      "bytes_per_row": 12.662592,
+      "payload_bytes": 168034020,
+      "row_groups": 46,
+      "dictionary_chunks": 0,
+      "pages": 184,
+      "codec": 1,
+      "throughput_bytes_per_s": 178349658.5,
+      "median_bytes": 75990940,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "plain_snappy",
+            "strategy": "plain_snappy",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "dictionary_mask": 0,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313580203,
+            "compile_cpu_ns": 309331184,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67257154,
+            "probe_ns": 9107266,
+            "startup_wall_ns": 2243272203,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 426078416,
+            "exact": true,
+            "bytes": 75990940,
+            "payload_bytes": 168034020,
+            "row_groups": 46,
+            "dictionary_chunks": 0,
+            "pages": 184,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 0,
+            "jit_plain_chunks": 138,
+            "bytes_per_row": 12.662592,
+            "throughput_bytes_per_s": 178349658.5,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1103705573,
+              "instructions": 2287308383,
+              "time_enabled": 418960914,
+              "time_running": 418960914
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "plain_snappy",
+            "strategy": "plain_snappy",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "dictionary_mask": 0,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 312738760,
+            "compile_cpu_ns": 308496268,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67148570,
+            "probe_ns": 9151833,
+            "startup_wall_ns": 2261891373,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 425612286,
+            "exact": true,
+            "bytes": 75990940,
+            "payload_bytes": 168034020,
+            "row_groups": 46,
+            "dictionary_chunks": 0,
+            "pages": 184,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 0,
+            "jit_plain_chunks": 138,
+            "bytes_per_row": 12.662592,
+            "throughput_bytes_per_s": 178544986.8,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1103506028,
+              "instructions": 2287309847,
+              "time_enabled": 418552702,
+              "time_running": 418552702
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "plain_snappy",
+            "strategy": "plain_snappy",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "dictionary_mask": 0,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 314186201,
+            "compile_cpu_ns": 309984294,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 66356788,
+            "probe_ns": 9126791,
+            "startup_wall_ns": 2257383404,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 424790148,
+            "exact": true,
+            "bytes": 75990940,
+            "payload_bytes": 168034020,
+            "row_groups": 46,
+            "dictionary_chunks": 0,
+            "pages": 184,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 0,
+            "jit_plain_chunks": 138,
+            "bytes_per_row": 12.662592,
+            "throughput_bytes_per_s": 178890542.4,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 1100950088,
+              "instructions": 2287309577,
+              "time_enabled": 417686786,
+              "time_running": 417686786
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "adaptive_snappy",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 207240615,
+      "relative_mad": 0.005066120847016402,
+      "samples_ns": [
+        206190709,
+        207240615,
+        209776520
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 51532715,
+      "bytes_per_row": 8.587047,
+      "payload_bytes": 65000140,
+      "row_groups": 46,
+      "dictionary_chunks": 138,
+      "pages": 322,
+      "codec": 1,
+      "throughput_bytes_per_s": 249927434.9,
+      "median_bytes": 51532715,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_snappy",
+            "strategy": "adaptive_snappy",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313205870,
+            "compile_cpu_ns": 309007271,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67510942,
+            "probe_ns": 9121628,
+            "startup_wall_ns": 1567952600,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 206190709,
+            "exact": true,
+            "bytes": 51532715,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.587047,
+            "throughput_bytes_per_s": 249927434.9,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 509650233,
+              "instructions": 1241566486,
+              "time_enabled": 206153581,
+              "time_running": 206153581
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_snappy",
+            "strategy": "adaptive_snappy",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313900456,
+            "compile_cpu_ns": 309615268,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67531485,
+            "probe_ns": 9110076,
+            "startup_wall_ns": 1576477465,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 207240615,
+            "exact": true,
+            "bytes": 51532715,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.587047,
+            "throughput_bytes_per_s": 248661272.3,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 513679442,
+              "instructions": 1241578260,
+              "time_enabled": 207179974,
+              "time_running": 207179974
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_snappy",
+            "strategy": "adaptive_snappy",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313373346,
+            "compile_cpu_ns": 309138776,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67133236,
+            "probe_ns": 9098647,
+            "startup_wall_ns": 1575198421,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 209776520,
+            "exact": true,
+            "bytes": 51532715,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.587047,
+            "throughput_bytes_per_s": 245655305.0,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 513918447,
+              "instructions": 1241558737,
+              "time_enabled": 207387115,
+              "time_running": 207387115
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "adaptive_raw",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 93803213,
+      "relative_mad": 0.004902550619454794,
+      "samples_ns": [
+        98816506,
+        93803213,
+        93343338
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 65016892,
+      "bytes_per_row": 10.833955,
+      "payload_bytes": 65000140,
+      "row_groups": 46,
+      "dictionary_chunks": 138,
+      "pages": 322,
+      "codec": 0,
+      "throughput_bytes_per_s": 657955787.3,
+      "median_bytes": 65016892,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_raw",
+            "strategy": "adaptive_raw",
+            "use_jit": true,
+            "codec": 0,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313071913,
+            "compile_cpu_ns": 308822952,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 66989552,
+            "probe_ns": 9119228,
+            "startup_wall_ns": 948160107,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 98816506,
+            "exact": true,
+            "bytes": 65016892,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 0,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 10.833955,
+            "throughput_bytes_per_s": 657955787.3,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 154987205,
+              "instructions": 484274452,
+              "time_enabled": 94083719,
+              "time_running": 94083719
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_raw",
+            "strategy": "adaptive_raw",
+            "use_jit": true,
+            "codec": 0,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 314057499,
+            "compile_cpu_ns": 309652949,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 66845099,
+            "probe_ns": 9298550,
+            "startup_wall_ns": 955998402,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 93803213,
+            "exact": true,
+            "bytes": 65016892,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 0,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 10.833955,
+            "throughput_bytes_per_s": 693120096.0,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 155796809,
+              "instructions": 484288109,
+              "time_enabled": 93752244,
+              "time_running": 93752244
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_raw",
+            "strategy": "adaptive_raw",
+            "use_jit": true,
+            "codec": 0,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 312897152,
+            "compile_cpu_ns": 308580499,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67446366,
+            "probe_ns": 9173392,
+            "startup_wall_ns": 954711247,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 93343338,
+            "exact": true,
+            "bytes": 65016892,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 0,
+            "codec_policy": 0,
+            "snappy_mask": 0,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 10.833955,
+            "throughput_bytes_per_s": 696534893.6,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 154767751,
+              "instructions": 484303498,
+              "time_enabled": 93288440,
+              "time_running": 93288440
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "adaptive_mixed",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 201192248,
+      "relative_mad": 0.005551168154351554,
+      "samples_ns": [
+        201192248,
+        203280705,
+        200075396
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 51547860,
+      "bytes_per_row": 8.589571,
+      "payload_bytes": 65000140,
+      "row_groups": 46,
+      "dictionary_chunks": 138,
+      "pages": 322,
+      "codec": 1,
+      "throughput_bytes_per_s": 256211959.0,
+      "median_bytes": 51547860,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed",
+            "strategy": "adaptive_mixed",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 32,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313063056,
+            "compile_cpu_ns": 308838882,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 66499421,
+            "probe_ns": 9091310,
+            "startup_wall_ns": 1558325399,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 201192248,
+            "exact": true,
+            "bytes": 51547860,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.589571,
+            "throughput_bytes_per_s": 256211959.0,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 496598863,
+              "instructions": 1227438299,
+              "time_enabled": 201172796,
+              "time_running": 201172796
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed",
+            "strategy": "adaptive_mixed",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 32,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313321618,
+            "compile_cpu_ns": 309081941,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67128553,
+            "probe_ns": 9221359,
+            "startup_wall_ns": 1561700971,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 203280705,
+            "exact": true,
+            "bytes": 51547860,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.589571,
+            "throughput_bytes_per_s": 253579699.1,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 495505737,
+              "instructions": 1227437424,
+              "time_enabled": 200934820,
+              "time_running": 200934820
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed",
+            "strategy": "adaptive_mixed",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 32,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 315157008,
+            "compile_cpu_ns": 310828282,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67366962,
+            "probe_ns": 9233474,
+            "startup_wall_ns": 1562269992,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 200075396,
+            "exact": true,
+            "bytes": 51547860,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 32,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.589571,
+            "throughput_bytes_per_s": 257642174.1,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 493359745,
+              "instructions": 1227412142,
+              "time_enabled": 200025034,
+              "time_running": 200025034
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "adaptive_mixed_fast",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 176529948,
+      "relative_mad": 0.0008252650706043373,
+      "samples_ns": [
+        176384264,
+        176529948,
+        177412955
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 53311069,
+      "bytes_per_row": 8.883379,
+      "payload_bytes": 65000140,
+      "row_groups": 46,
+      "dictionary_chunks": 138,
+      "pages": 322,
+      "codec": 1,
+      "throughput_bytes_per_s": 302243906.5,
+      "median_bytes": 53311069,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_fast",
+            "strategy": "adaptive_mixed_fast",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 64,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313147341,
+            "compile_cpu_ns": 308938246,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 66359190,
+            "probe_ns": 9147413,
+            "startup_wall_ns": 1508897432,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 176384264,
+            "exact": true,
+            "bytes": 53311069,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 64,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.883379,
+            "throughput_bytes_per_s": 302243906.5,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 418297954,
+              "instructions": 1118186351,
+              "time_enabled": 176358894,
+              "time_running": 176358894
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_fast",
+            "strategy": "adaptive_mixed_fast",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 64,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 317094995,
+            "compile_cpu_ns": 312858223,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67201185,
+            "probe_ns": 9210596,
+            "startup_wall_ns": 1521457388,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 176529948,
+            "exact": true,
+            "bytes": 53311069,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 64,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.883379,
+            "throughput_bytes_per_s": 301994475.2,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 419393233,
+              "instructions": 1118190623,
+              "time_enabled": 176506387,
+              "time_running": 176506387
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_fast",
+            "strategy": "adaptive_mixed_fast",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 64,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313947566,
+            "compile_cpu_ns": 309661890,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 66913922,
+            "probe_ns": 9180065,
+            "startup_wall_ns": 1522967018,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 177412955,
+            "exact": true,
+            "bytes": 53311069,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 64,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.883379,
+            "throughput_bytes_per_s": 300491410.0,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 420496014,
+              "instructions": 1118214775,
+              "time_enabled": 177389481,
+              "time_running": 177389481
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "adaptive_mixed_turbo",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 144063065,
+      "relative_mad": 0.0032435031144172864,
+      "samples_ns": [
+        141247366,
+        144063065,
+        144530334
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 53301130,
+      "bytes_per_row": 8.881723,
+      "payload_bytes": 65000140,
+      "row_groups": 46,
+      "dictionary_chunks": 138,
+      "pages": 322,
+      "codec": 1,
+      "throughput_bytes_per_s": 377360169.7,
+      "median_bytes": 53301130,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_turbo",
+            "strategy": "adaptive_mixed_turbo",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 316668848,
+            "compile_cpu_ns": 312421271,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67169850,
+            "probe_ns": 9236743,
+            "startup_wall_ns": 1286030776,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 141247366,
+            "exact": true,
+            "bytes": 53301130,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.881723,
+            "throughput_bytes_per_s": 377360169.7,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 314180860,
+              "instructions": 1099025694,
+              "time_enabled": 141160816,
+              "time_running": 141160816
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_turbo",
+            "strategy": "adaptive_mixed_turbo",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313369068,
+            "compile_cpu_ns": 309103436,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 66841282,
+            "probe_ns": 9169924,
+            "startup_wall_ns": 1296649861,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 144063065,
+            "exact": true,
+            "bytes": 53301130,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.881723,
+            "throughput_bytes_per_s": 369984700.8,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 314171501,
+              "instructions": 1098997166,
+              "time_enabled": 141706074,
+              "time_running": 141706074
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_turbo",
+            "strategy": "adaptive_mixed_turbo",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313898412,
+            "compile_cpu_ns": 309661676,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 66603192,
+            "probe_ns": 9140736,
+            "startup_wall_ns": 1295503635,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 144530334,
+            "exact": true,
+            "bytes": 53301130,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 8.881723,
+            "throughput_bytes_per_s": 368788534.0,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 314809671,
+              "instructions": 1099005269,
+              "time_enabled": 142135687,
+              "time_running": 142135687
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "adaptive_mixed_max",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 171878096,
+      "relative_mad": 0.005812113487689554,
+      "samples_ns": [
+        172877071,
+        171878096,
+        167686586
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 61683975,
+      "bytes_per_row": 10.278581,
+      "payload_bytes": 65000140,
+      "row_groups": 46,
+      "dictionary_chunks": 138,
+      "pages": 322,
+      "codec": 1,
+      "throughput_bytes_per_s": 356808306.9,
+      "median_bytes": 61683975,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_max",
+            "strategy": "adaptive_mixed_max",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 128,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 314310521,
+            "compile_cpu_ns": 309998336,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 66851636,
+            "probe_ns": 9186715,
+            "startup_wall_ns": 1477941098,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 172877071,
+            "exact": true,
+            "bytes": 61683975,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 128,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 10.278581,
+            "throughput_bytes_per_s": 356808306.9,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 377149956,
+              "instructions": 998093747,
+              "time_enabled": 168145697,
+              "time_running": 168145697
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_max",
+            "strategy": "adaptive_mixed_max",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 128,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 313238890,
+            "compile_cpu_ns": 309034836,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 67269869,
+            "probe_ns": 9113495,
+            "startup_wall_ns": 1492281900,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 171878096,
+            "exact": true,
+            "bytes": 61683975,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 128,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 10.278581,
+            "throughput_bytes_per_s": 358882117.2,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 376764513,
+              "instructions": 998100390,
+              "time_enabled": 167136716,
+              "time_running": 167136716
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_max",
+            "strategy": "adaptive_mixed_max",
+            "use_jit": true,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 128,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 314246403,
+            "compile_cpu_ns": 309978782,
+            "object_bytes": 27304,
+            "object_hash": "93b785573b0e069f",
+            "target": {
+              "cpu": "icelake-server",
+              "triple": "x86_64-pc-linux-gnu",
+              "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+            },
+            "input_load_ns": 66783362,
+            "probe_ns": 9155700,
+            "startup_wall_ns": 1492713751,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 167686586,
+            "exact": true,
+            "bytes": 61683975,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 128,
+            "jit_pack_chunks": 138,
+            "jit_plain_chunks": 46,
+            "bytes_per_row": 10.278581,
+            "throughput_bytes_per_s": 367852769.1,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 378075096,
+              "instructions": 998129286,
+              "time_enabled": 167655112,
+              "time_running": 167655112
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    },
+    {
+      "plan": "q6_parquet_write",
+      "strategy": "adaptive_mixed_turbo_scalar",
+      "opt_level": 3,
+      "prepared": true,
+      "exact": true,
+      "timed_protocol_verified": true,
+      "destroy_mapping_growth": 0,
+      "eligible": true,
+      "median_ns": 158153635,
+      "relative_mad": 0.0033441027137947224,
+      "samples_ns": [
+        158682517,
+        156723347,
+        158153635
+      ],
+      "compile_cpu_ns": 0,
+      "object_bytes": 0,
+      "bytes": 53301130,
+      "bytes_per_row": 8.881723,
+      "payload_bytes": 65000140,
+      "row_groups": 46,
+      "dictionary_chunks": 138,
+      "pages": 322,
+      "codec": 1,
+      "throughput_bytes_per_s": 335897936.4,
+      "median_bytes": 53301130,
+      "visits": [
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_turbo_scalar",
+            "strategy": "adaptive_mixed_turbo_scalar",
+            "use_jit": false,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 0,
+            "compile_cpu_ns": 0,
+            "object_bytes": 0,
+            "object_hash": "0000000000000000",
+            "target": {
+              "cpu": "",
+              "triple": "",
+              "features": ""
+            },
+            "input_load_ns": 65912624,
+            "probe_ns": 9081764,
+            "startup_wall_ns": 1003106231,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 158682517,
+            "exact": true,
+            "bytes": 53301130,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "jit_pack_chunks": 0,
+            "jit_plain_chunks": 0,
+            "bytes_per_row": 8.881723,
+            "throughput_bytes_per_s": 335897936.4,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 369961280,
+              "instructions": 1481397868,
+              "time_enabled": 156320426,
+              "time_running": 156320426
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_turbo_scalar",
+            "strategy": "adaptive_mixed_turbo_scalar",
+            "use_jit": false,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 0,
+            "compile_cpu_ns": 0,
+            "object_bytes": 0,
+            "object_hash": "0000000000000000",
+            "target": {
+              "cpu": "",
+              "triple": "",
+              "features": ""
+            },
+            "input_load_ns": 67478418,
+            "probe_ns": 9114693,
+            "startup_wall_ns": 1013378521,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 156723347,
+            "exact": true,
+            "bytes": 53301130,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "jit_pack_chunks": 0,
+            "jit_plain_chunks": 0,
+            "bytes_per_row": 8.881723,
+            "throughput_bytes_per_s": 340096935.3,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 370059032,
+              "instructions": 1481397863,
+              "time_enabled": 156673169,
+              "time_running": 156673169
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        },
+        {
+          "ready": {
+            "ready": true,
+            "exact": true,
+            "rows": 6001215,
+            "query": "q6_write",
+            "requested": "adaptive_mixed_turbo_scalar",
+            "strategy": "adaptive_mixed_turbo_scalar",
+            "use_jit": false,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "dictionary_mask": 11,
+            "row_group_rows": 131072,
+            "features": {
+              "ship_unique": 2526,
+              "qty_unique": 50,
+              "disc_unique": 11,
+              "price_sample_rows": 65536,
+              "price_sample_unique": 62983,
+              "recommended_dictionary_mask": 11,
+              "recommended_snappy_mask": 4,
+              "reason": "unique ship/qty/disc 2526/50/11; price sample 62983/65536; dict mask 0xb; snappy mask 0x4"
+            },
+            "compile_wall_ns": 0,
+            "compile_cpu_ns": 0,
+            "object_bytes": 0,
+            "object_hash": "0000000000000000",
+            "target": {
+              "cpu": "",
+              "triple": "",
+              "features": ""
+            },
+            "input_load_ns": 67047937,
+            "probe_ns": 9140586,
+            "startup_wall_ns": 1009916822,
+            "result": {
+              "revenue_atoms": 1231410782283,
+              "count": 114160
+            }
+          },
+          "timed": {
+            "elapsed_ns": 158153635,
+            "exact": true,
+            "bytes": 53301130,
+            "payload_bytes": 65000140,
+            "row_groups": 46,
+            "dictionary_chunks": 138,
+            "pages": 322,
+            "codec": 1,
+            "codec_policy": 1,
+            "snappy_mask": 4,
+            "snappy_skip": 96,
+            "jit_pack_chunks": 0,
+            "jit_plain_chunks": 0,
+            "bytes_per_row": 8.881723,
+            "throughput_bytes_per_s": 337021213.6,
+            "revenue_atoms": 1231410782283,
+            "count": 114160,
+            "perf": {
+              "status": "ok",
+              "errno": 0,
+              "cycles": 368472088,
+              "instructions": 1481397872,
+              "time_enabled": 155736979,
+              "time_running": 155736979
+            }
+          },
+          "closed": {
+            "closed": true,
+            "destroy_mapping_growth": 0
+          }
+        }
+      ]
+    }
+  ],
+  "protocol": {
+    "rounds": 3,
+    "margin_percent": 1,
+    "byte_budget_percent": 5.0,
+    "relmad_limit": 0.1,
+    "order": "alternating paired",
+    "strategies": [
+      "plain_snappy",
+      "adaptive_snappy",
+      "adaptive_raw",
+      "adaptive_mixed",
+      "adaptive_mixed_fast",
+      "adaptive_mixed_turbo",
+      "adaptive_mixed_max",
+      "adaptive_mixed_turbo_scalar"
+    ],
+    "live_lanes": 1,
+    "core": 48,
+    "variable": "write encoding and codec",
+    "load_compile_oracle_warmup_timed": false,
+    "perf_scope": "timed writer includes dictionary build, width-specialized native or scalar page encoding, Snappy compression and buffered file write/close; JIT compile/probe/load and read-back verification happen outside the timer"
+  }
+}

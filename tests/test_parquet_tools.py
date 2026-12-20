@@ -96,7 +96,9 @@ class ParquetTools(unittest.TestCase):
             pq.write_table(pa.table({name: data[name] for name in NAMES}), source)
             export_flow(source, flow)
             for strategy in ("adaptive_snappy", "adaptive_mixed",
-                             "adaptive_mixed_turbo", "adaptive_raw", "auto"):
+                             "adaptive_mixed_turbo",
+                             "adaptive_mixed_turbo_scalar", "adaptive_raw",
+                             "auto"):
                 result = subprocess.run(
                     [str(WRITE_BINARY), str(flow), str(output), strategy],
                     capture_output=True, text=True)
@@ -149,7 +151,7 @@ class ParquetTools(unittest.TestCase):
             receipt = json.loads(grid.read_text())
             self.assertEqual(receipt["tool"], "aigen_parquet_write_grid")
             self.assertEqual(receipt["protocol"]["byte_budget_percent"], 5.0)
-            self.assertEqual(len(receipt["candidates"]), 7)
+            self.assertEqual(len(receipt["candidates"]), 8)
             for candidate in receipt["candidates"]:
                 self.assertTrue(candidate["exact"])
                 self.assertGreater(candidate["bytes"], 0)

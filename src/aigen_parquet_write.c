@@ -114,9 +114,9 @@ static int wb_ifield(pwrite_buf *b, int *last, int fid, int64_t v, char *error,
 /* ------------------------------------------------------------------------- */
 /* Snappy raw block compressor with a small hash table and copy1/copy2 tags.  */
 
-static unsigned char *snappy_copy_bytes(unsigned char *dst,
-                                        const unsigned char *src, size_t len,
-                                        const unsigned char *input_end) {
+static inline __attribute__((always_inline)) unsigned char *
+snappy_copy_bytes(unsigned char *dst, const unsigned char *src, size_t len,
+                  const unsigned char *input_end) {
   size_t pos = 0;
   while (len - pos >= 16) {
     uint64_t first, second;
@@ -140,10 +140,9 @@ static unsigned char *snappy_copy_bytes(unsigned char *dst,
   return dst + len;
 }
 
-static unsigned char *snappy_emit_literal_raw(unsigned char *op,
-                                              const unsigned char *src,
-                                              size_t len,
-                                              const unsigned char *input_end) {
+static inline __attribute__((always_inline)) unsigned char *
+snappy_emit_literal_raw(unsigned char *op, const unsigned char *src, size_t len,
+                        const unsigned char *input_end) {
   if (!len)
     return op;
   if (len <= 60) {
@@ -368,9 +367,11 @@ static int dictionary_build(const uint32_t *keys, uint32_t rows,
 }
 
 static int encode_plain_body(unsigned column, const uint32_t *keys,
-                             uint32_t rows, pwrite_buf *body, char *error,
-                             size_t cap) {
+                             uint32_t rows, pwrite_buf *body,
+                             const aigen_parquet_write_encoders *encoders,
+                             int *jit_used, char *error, size_t cap) {
   size_t width = column == 0 ? 4 : 8;
+  *jit_used = 0;
   if (!wb_reserve(body, (size_t)rows * width, error, cap))
     return 0;
   unsigned char *dst = body->data + body->len;
@@ -379,6 +380,13 @@ static int encode_plain_body(unsigned column, const uint32_t *keys,
       int32_t v = (int32_t)keys[r];
       memcpy(dst + (size_t)r * 4, &v, 4);
     }
+  } else if (column == 1 && encoders && encoders->plain_d1) {
+    encoders->plain_d1(dst, keys, rows);
+    *jit_used = 1;
+  } else if ((column == 2 || column == 3) && encoders &&
+             encoders->plain_d100) {
+    encoders->plain_d100(dst, keys, rows);
+    *jit_used = 1;
   } else if (column == 1) {
     for (uint32_t r = 0; r < rows; ++r) {
       double v = (double)keys[r];
@@ -397,8 +405,11 @@ static int encode_plain_body(unsigned column, const uint32_t *keys,
 static int encode_dict_body(unsigned column, const uint32_t *unique,
                             uint32_t dict_count, const uint32_t *indices,
                             uint32_t rows, pwrite_buf *dict_body,
-                            pwrite_buf *data_body, char *error, size_t cap) {
+                            pwrite_buf *data_body,
+                            const aigen_parquet_write_encoders *encoders,
+                            int *jit_used, char *error, size_t cap) {
   size_t width = column == 0 ? 4 : 8;
+  *jit_used = 0;
   for (uint32_t i = 0; i < dict_count; ++i) {
     unsigned char raw[8];
     write_physical(column, unique[i], raw);
@@ -421,16 +432,21 @@ static int encode_dict_body(unsigned column, const uint32_t *unique,
   size_t packed_start = data_body->len;
   if (!wb_reserve(data_body, packed_len, error, cap))
     return 0;
-  memset(data_body->data + packed_start, 0, packed_len);
   data_body->len += packed_len;
   unsigned char *packed = data_body->data + packed_start;
+  if (encoders && encoders->pack[bit_width]) {
+    encoders->pack[bit_width](packed, indices, rows);
+    *jit_used = 1;
+    return 1;
+  }
+  memset(packed, 0, packed_len);
   for (uint32_t g = 0; g < groups; ++g) {
     unsigned char *dst = packed + (size_t)g * bit_width;
     uint64_t acc = 0;
     unsigned bits = 0;
     for (unsigned lane = 0; lane < 8; ++lane) {
       uint32_t row = g * 8 + lane;
-      uint32_t value = row < rows ? indices[row] : 0;
+      uint32_t value = indices[row];
       acc |= (uint64_t)value << bits;
       bits += bit_width;
       while (bits >= 8) {
@@ -506,6 +522,8 @@ static int write_full_page(FILE *file, uint64_t *pos, pwrite_buf *header,
 static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
                        const uint32_t *keys, uint32_t rows, int use_dict,
                        uint32_t codec, uint32_t snappy_skip,
+                       const aigen_parquet_write_encoders *encoders,
+                       uint32_t *jit_pack_chunks, uint32_t *jit_plain_chunks,
                        parquet_write_chunk *chunk, uint64_t *payload,
                        uint32_t *pages, char *error, size_t cap) {
   static const char *const names[4] = {"l_shipdate", "l_quantity",
@@ -520,7 +538,7 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
   int ok = 0;
   if (use_dict) {
     unique = malloc((size_t)rows * sizeof *unique);
-    indices = malloc((size_t)rows * sizeof *indices);
+    indices = malloc(((size_t)rows + 8) * sizeof *indices);
     if (!unique || !indices) {
       snprintf(error, cap, "parquet write: dictionary buffers failed");
       goto done;
@@ -537,19 +555,27 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
                                error, cap);
     if (!built)
       goto done;
+    memset(indices + rows, 0, 8 * sizeof *indices);
     if (unique_count < 2)
       use_dict = 0;
   }
+  int jit_used = 0;
   if (use_dict) {
     if (!encode_dict_body(column, unique, unique_count, indices, rows,
-                          &dict_raw, &data_raw, error, cap))
+                          &dict_raw, &data_raw, encoders, &jit_used, error,
+                          cap))
       goto done;
+    if (jit_used)
+      (*jit_pack_chunks)++;
     chunk->encoding = 8;
     chunk->dict_values = unique_count;
     chunk->has_dict = 1;
   } else {
-    if (!encode_plain_body(column, keys, rows, &data_raw, error, cap))
+    if (!encode_plain_body(column, keys, rows, &data_raw, encoders, &jit_used,
+                           error, cap))
       goto done;
+    if (jit_used)
+      (*jit_plain_chunks)++;
     chunk->encoding = 0;
   }
   if (chunk->has_dict) {
@@ -779,9 +805,10 @@ static int append_chunk_metadata(pwrite_buf *footer,
   return wb_byte(footer, 0, error, cap) && wb_byte(footer, 0, error, cap);
 }
 
-int aigen_parquet_write_q6(const aigen_parquet_write_spec *spec,
-                           aigen_parquet_write_stats *stats, char *error,
-                           size_t cap) {
+int aigen_parquet_write_q6_encoders(
+    const aigen_parquet_write_spec *spec,
+    const aigen_parquet_write_encoders *encoders,
+    aigen_parquet_write_stats *stats, char *error, size_t cap) {
   if (!spec || !spec->path || !stats || !spec->rows || !spec->shipdate ||
       !spec->quantity || !spec->discount || !spec->price ||
       (spec->codec != 0 && spec->codec != 1) ||
@@ -828,6 +855,7 @@ int aigen_parquet_write_q6(const aigen_parquet_write_spec *spec,
   int ok = 0;
   uint64_t pos = 4, payload = 0;
   uint32_t pages = 0, dictionary_chunks = 0;
+  uint32_t jit_pack_chunks = 0, jit_plain_chunks = 0;
   if (fwrite("PAR1", 1, 4, file) != 4) {
     snprintf(error, cap, "parquet write: short header write");
     goto done;
@@ -863,8 +891,8 @@ int aigen_parquet_write_q6(const aigen_parquet_write_spec *spec,
               ? spec->snappy_skip
               : AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT;
       if (!write_chunk(file, &pos, column, column_keys, rows, use_dict,
-                       column_codec, snappy_skip, chunk, &payload, &pages,
-                       error, cap))
+                       column_codec, snappy_skip, encoders, &jit_pack_chunks,
+                       &jit_plain_chunks, chunk, &payload, &pages, error, cap))
         goto done;
       if (chunk->has_dict)
         dictionary_chunks++;
@@ -946,6 +974,8 @@ int aigen_parquet_write_q6(const aigen_parquet_write_spec *spec,
       spec->snappy_skip >= AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT
           ? spec->snappy_skip
           : AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT;
+  stats->jit_pack_chunks = jit_pack_chunks;
+  stats->jit_plain_chunks = jit_plain_chunks;
   goto done_no_close;
 footer_fail:
   free(footer.data);
@@ -958,4 +988,10 @@ done_no_close:
   free(group_rows);
   free(keys);
   return ok;
+}
+
+int aigen_parquet_write_q6(const aigen_parquet_write_spec *spec,
+                           aigen_parquet_write_stats *stats, char *error,
+                           size_t cap) {
+  return aigen_parquet_write_q6_encoders(spec, NULL, stats, error, cap);
 }
