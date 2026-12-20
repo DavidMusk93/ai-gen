@@ -319,6 +319,11 @@ typedef struct {
  * with this, so a layout change cannot silently disagree with the kernel. */
 uint32_t aigen_join_sums_stride(const aigen_join_plan *plan);
 
+aigen_status aigen_join_count_build_passing(const aigen_join_plan *plan,
+                                            const aigen_dataset *build,
+                                            const aigen_join_layout *layout,
+                                            uint64_t *passing);
+
 aigen_status aigen_join_validate(const aigen_join_plan *plan,
                                  const aigen_dataset *build,
                                  const aigen_dataset *probe,

@@ -178,6 +178,35 @@ uint32_t aigen_join_sums_stride(const aigen_join_plan *plan) {
   return AIGEN_JOIN_MAX_AGGS;
 }
 
+aigen_status aigen_join_count_build_passing(const aigen_join_plan *plan,
+                                            const aigen_dataset *build,
+                                            const aigen_join_layout *layout,
+                                            uint64_t *passing) {
+  if (!plan || !build || !layout || !passing || !layout->build_key)
+    return AIGEN_INVALID;
+  const int32_t *keys =
+      (const int32_t *)aigen_column_bytes(build, layout->build_key);
+  uint64_t count = 0;
+  for (uint64_t row = 0; row < build->rows; ++row) {
+    if (keys[row] == 0)
+      continue;
+    int keep = 1;
+    for (size_t predicate_index = 0;
+         predicate_index < layout->build_predicate_count; ++predicate_index) {
+      if (!predicate_holds(build, layout->build_predicates[predicate_index],
+                           layout->build_predicate_rhs[predicate_index],
+                           &plan->build.predicates[predicate_index], row)) {
+        keep = 0;
+        break;
+      }
+    }
+    if (keep)
+      count++;
+  }
+  *passing = count;
+  return AIGEN_OK;
+}
+
 aigen_status aigen_join_validate(const aigen_join_plan *plan,
                                  const aigen_dataset *build,
                                  const aigen_dataset *probe,

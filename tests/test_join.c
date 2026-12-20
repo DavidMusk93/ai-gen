@@ -434,6 +434,13 @@ static int case_reference(void) {
         err);
   CHECK(layout.build_predicate_count == 1, "one build predicate resolved");
   CHECK(layout.carried_count == 2, "two carried columns resolved");
+  {
+    uint64_t passing = 0;
+    CHECK(aigen_join_count_build_passing(&plan, &build, &layout, &passing) ==
+              AIGEN_OK &&
+              passing == 3,
+          "build passing count matches the three kept orders");
+  }
   CHECK(layout.probe_column_count == 2, "two probe columns used by revenue");
 
   groups = calloc(plan.table_capacity, sizeof *groups);
