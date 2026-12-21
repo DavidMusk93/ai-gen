@@ -484,6 +484,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0116-tpch-q10-coverage.md \
        feedback/0117-tpch-q19-coverage.md \
        feedback/0118-tpch-q12-coverage.md \
+       feedback/0119-q12-single-pass.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

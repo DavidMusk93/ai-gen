@@ -227,7 +227,13 @@ Q12_ORDERS_COLUMNS = [
 
 Q12_LINEITEM_COLUMNS = [
     ("l_orderkey", "CAST(l_orderkey AS INTEGER)", 2),
-    ("l_shipmode_prefix", "CAST(ASCII(substr(l_shipmode, 1, 1)) AS INTEGER)", 2),
+    ("l_shipmode_class",
+     "CAST(CASE WHEN l_shipmode = 'MAIL' THEN 1 "
+     "WHEN l_shipmode = 'SHIP' THEN 2 ELSE 0 END AS INTEGER)", 2),
+    ("l_mail_indicator",
+     "CAST(CASE WHEN l_shipmode = 'MAIL' THEN 1.0 ELSE 0.0 END AS DOUBLE)", 1),
+    ("l_ship_indicator",
+     "CAST(CASE WHEN l_shipmode = 'SHIP' THEN 1.0 ELSE 0.0 END AS DOUBLE)", 1),
     ("l_shipdate", "CAST(l_shipdate - DATE '1970-01-01' AS INTEGER)", 2),
     ("l_commitdate", "CAST(l_commitdate - DATE '1970-01-01' AS INTEGER)", 2),
     ("l_receiptdate", "CAST(l_receiptdate - DATE '1970-01-01' AS INTEGER)", 2),
