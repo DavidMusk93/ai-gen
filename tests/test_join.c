@@ -279,6 +279,22 @@ static int case_semi_filter(void) {
   CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
             AIGEN_OK,
         err);
+  plan.defer_group_accum = 1;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_OK,
+        err);
+  plan.sorted_merge = 0;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "deferred group accumulators require sorted merge");
+  plan.sorted_merge = 1;
+  plan.defer_group_accum = 1;
+  plan.block_pass_buffer = 1;
+  CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
+            AIGEN_INVALID,
+        "deferred accumulators exclude block-end pass buffering");
+  plan.block_pass_buffer = 0;
+  plan.defer_group_accum = 0;
   plan.probe_skip_block = 8;
   CHECK(aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err) ==
             AIGEN_OK,

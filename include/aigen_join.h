@@ -137,6 +137,11 @@ typedef struct {
    * branch (validation guarantees nonzero keys) and skip zeroing carried slots
    * that the carried copy overwrites. */
   int merge_clean;
+  /* Sorted merge only: keep per-group sums and counts in local accumulators
+   * and write them once at group end, replacing a read-modify-write for every
+   * matched probe row. The output values and row accumulation order are
+   * unchanged. */
+  int defer_group_accum;
   /* Build-side predicate compaction: build a 32-row passing mask per block and
    * iterate set bits, avoiding a hard-to-predict branch per build row. Requires
    * sorted_merge and merge_clean. */

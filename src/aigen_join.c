@@ -101,6 +101,10 @@ static aigen_status validate_sorted_merge(const aigen_join_plan *plan,
                 "sorted merge requires a plain full-pipeline plan");
   if (plan->partition_count == 0)
     return fail(err, errlen, "sorted merge needs at least one partition");
+  if (plan->defer_group_accum && plan->block_pass_buffer)
+    return fail(err, errlen,
+                "deferred group accumulators require flushing at group end, "
+                "not block-end pass buffering");
   if (plan->build_mask && !plan->merge_clean)
     return fail(err, errlen,
                 "build mask compaction requires merge_clean admission");
@@ -429,6 +433,9 @@ aigen_status aigen_join_validate(const aigen_join_plan *plan,
     return fail(err, errlen, "match mask requires sorted merge");
   if (plan->skip_mask && !plan->sorted_merge)
     return fail(err, errlen, "skip mask requires sorted merge");
+  if (plan->defer_group_accum && !plan->sorted_merge)
+    return fail(err, errlen,
+                "deferred group accumulators require sorted merge");
   if (plan->probe_skip_block < 0 || plan->probe_skip_block == 1 ||
       plan->probe_skip_block > 64)
     return fail(err, errlen,

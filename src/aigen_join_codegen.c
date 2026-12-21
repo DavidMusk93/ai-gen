@@ -30,6 +30,7 @@
 #include "aigen_join.h"
 
 #include <llvm-c/Core.h>
+#include <llvm-c/DebugInfo.h>
 
 #include <stddef.h>
 #include <string.h>
@@ -264,15 +265,18 @@ static LLVMValueRef count_pointer(JoinGen *g, LLVMValueRef slot) {
                                &slot, 1, "");
 }
 
-static void increment_count(JoinGen *g, LLVMValueRef slot) {
+static void increment_count_pointer(JoinGen *g, LLVMValueRef pointer) {
   LLVMTypeRef type = g->plan->compact_counts ? t_i32(g) : t_i64(g);
   unsigned alignment = g->plan->compact_counts ? 4 : 8;
-  LLVMValueRef pointer = count_pointer(g, slot);
   LLVMValueRef current = LLVMBuildLoad2(g->builder, type, pointer, "");
   LLVMSetAlignment(current, alignment);
   LLVMSetAlignment(LLVMBuildStore(
       g->builder, LLVMBuildAdd(g->builder, current, LLVMConstInt(type, 1, 0), ""),
       pointer), alignment);
+}
+
+static void increment_count(JoinGen *g, LLVMValueRef slot) {
+  increment_count_pointer(g, count_pointer(g, slot));
 }
 
 static LLVMValueRef emit_predicates(JoinGen *g, LLVMValueRef row,
@@ -473,6 +477,57 @@ static int emit_aggregate_row(JoinGen *g, LLVMValueRef row, LLVMValueRef out,
   }
   increment_count(g, out);
   return 1;
+}
+
+static void mark_loop_no_unroll(JoinGen *g, LLVMValueRef branch) {
+  LLVMMetadataRef placeholder = LLVMTemporaryMDNode(g->context, NULL, 0);
+  LLVMMetadataRef disable = LLVMMDStringInContext2(
+      g->context, "llvm.loop.unroll.disable", 24);
+  LLVMMetadataRef disable_node = LLVMMDNodeInContext2(g->context, &disable, 1);
+  LLVMMetadataRef operands[2] = {placeholder, disable_node};
+  LLVMMetadataRef loop = LLVMMDNodeInContext2(g->context, operands, 2);
+  LLVMMetadataReplaceAllUsesWith(placeholder, loop);
+  LLVMSetMetadata(branch, LLVMGetMDKindIDInContext(g->context, "llvm.loop", 9),
+                  LLVMMetadataAsValue(g->context, loop));
+}
+
+/* Sorted merge variant: accumulate into per-group locals; the caller writes
+ * them back once before advancing to the next group. One scalar alloca per
+ * aggregate lets mem2reg keep the live values in registers across the match
+ * loop instead of leaving a stack array behind. */
+static int emit_aggregate_row_local(JoinGen *g, LLVMValueRef row,
+                                    LLVMValueRef out,
+                                    LLVMValueRef *sums_local,
+                                    LLVMValueRef count_local) {
+  LLVMBuilderRef b = g->builder;
+  size_t aggregate_index;
+  for (aggregate_index = 0; aggregate_index < g->plan->aggregate_count;
+       ++aggregate_index) {
+    const aigen_aggregate *aggregate = &g->plan->aggregates[aggregate_index];
+    LLVMValueRef value;
+    LLVMValueRef pointer = sums_local[aggregate_index];
+    LLVMValueRef current;
+    if (aggregate->kind == AIGEN_AGG_COUNT)
+      continue;
+    value = emit_expression(g, aggregate->value, row);
+    if (value == NULL)
+      return 0;
+    value = emit_gate_value(g, aggregate, aggregate_index, value, out);
+    current = LLVMBuildLoad2(b, t_f64(g), pointer, "");
+    LLVMSetAlignment(current, 8);
+    LLVMSetAlignment(
+        LLVMBuildStore(b, LLVMBuildFAdd(b, current, value, ""), pointer), 8);
+  }
+  increment_count_pointer(g, count_local);
+  return 1;
+}
+
+static int emit_group_row(JoinGen *g, LLVMValueRef row, LLVMValueRef out,
+                          LLVMValueRef stride_value, LLVMValueRef *sums_local,
+                          LLVMValueRef count_local) {
+  if (g->plan->defer_group_accum)
+    return emit_aggregate_row_local(g, row, out, sums_local, count_local);
+  return emit_aggregate_row(g, row, out, stride_value);
 }
 
 /* A slot is empty when its epoch is stale (epoch mode) or when its key is zero
@@ -1726,6 +1781,17 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
       g->context, g->function, "merge.bounds.keys");
   LLVMValueRef pi_slot = LLVMBuildAlloca(b, t_i64(g), "merge.pi.slot");
   LLVMValueRef out_slot = LLVMBuildAlloca(b, t_i64(g), "merge.out.slot");
+  LLVMValueRef accum_sums[AIGEN_JOIN_MAX_AGGS] = {0};
+  LLVMValueRef accum_count = NULL;
+  if (g->plan->defer_group_accum) {
+    LLVMTypeRef count_type = g->plan->compact_counts ? t_i32(g) : t_i64(g);
+    size_t aggregate_index;
+    for (aggregate_index = 0;
+         aggregate_index < g->plan->aggregate_count; ++aggregate_index)
+      accum_sums[aggregate_index] =
+          LLVMBuildAlloca(b, t_f64(g), "merge.group.sum");
+    accum_count = LLVMBuildAlloca(b, count_type, "merge.group.count");
+  }
   LLVMValueRef pass_out_buf = NULL;
   LLVMValueRef pass_p_buf = NULL;
   LLVMValueRef pass_mask_buf = NULL;
@@ -2011,7 +2077,8 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
               b, flush_bits, LLVMBuildSub(b, flush_bits, one, ""), "");
           more_bits =
               LLVMBuildICmp(b, LLVMIntNE, flush_next_bits, zero, "");
-          if (!emit_aggregate_row(g, row, flush_out, stride_value))
+          if (!emit_group_row(g, row, flush_out, stride_value, accum_sums,
+                              accum_count))
             return 0;
           LLVMBuildCondBr(b, more_bits, pass_flush_bits, pass_flush_next);
           LLVMAddIncoming(flush_bits, &flush_mask, &pass_flush_entry, 1);
@@ -2323,32 +2390,47 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
             LLVMSetAlignment(LLVMBuildStore(b, value, pointer), 4);
           }
         }
-        {
+        if (g->plan->defer_group_accum) {
+          LLVMTypeRef count_type = g->plan->compact_counts ? t_i32(g) : t_i64(g);
           size_t aggregate_index;
-          for (aggregate_index = 0; aggregate_index < g->plan->aggregate_count;
-               ++aggregate_index) {
-            LLVMValueRef linear = LLVMBuildAdd(
-                b, LLVMBuildMul(b, out, stride_value, ""),
-                c_i64(g, (int64_t)aggregate_index), "");
-            LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
-                b, t_f64(g), typed(g, sums_base, t_f64(g)), &linear, 1, "");
+          for (aggregate_index = 0;
+               aggregate_index < g->plan->aggregate_count; ++aggregate_index)
             LLVMSetAlignment(
-                LLVMBuildStore(b, c_f64(g, 0.0), pointer), 8);
-          }
-        }
-        {
-          LLVMTypeRef type = g->plan->compact_counts ? t_i32(g) : t_i64(g);
-          LLVMValueRef counts = pointer_slot(
-              g,
-              g->plan->compact_counts ? offsetof(aigen_join_io, counts32)
-                                       : offsetof(aigen_join_io, counts),
-              0);
-          LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
-              b, type, typed(g, counts, type), &out, 1, "");
+                LLVMBuildStore(b, c_f64(g, 0.0),
+                               accum_sums[aggregate_index]),
+                8);
           LLVMSetAlignment(
-              LLVMBuildStore(b, g->plan->compact_counts ? c_i32(g, 0) : zero,
-                             pointer),
+              LLVMBuildStore(b, LLVMConstInt(count_type, 0, 0), accum_count),
               g->plan->compact_counts ? 4 : 8);
+        } else {
+          {
+            size_t aggregate_index;
+            for (aggregate_index = 0;
+                 aggregate_index < g->plan->aggregate_count;
+                 ++aggregate_index) {
+              LLVMValueRef linear = LLVMBuildAdd(
+                  b, LLVMBuildMul(b, out, stride_value, ""),
+                  c_i64(g, (int64_t)aggregate_index), "");
+              LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+                  b, t_f64(g), typed(g, sums_base, t_f64(g)), &linear, 1, "");
+              LLVMSetAlignment(
+                  LLVMBuildStore(b, c_f64(g, 0.0), pointer), 8);
+            }
+          }
+          {
+            LLVMTypeRef type = g->plan->compact_counts ? t_i32(g) : t_i64(g);
+            LLVMValueRef counts = pointer_slot(
+                g,
+                g->plan->compact_counts ? offsetof(aigen_join_io, counts32)
+                                         : offsetof(aigen_join_io, counts),
+                0);
+            LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+                b, type, typed(g, counts, type), &out, 1, "");
+            LLVMSetAlignment(
+                LLVMBuildStore(b, g->plan->compact_counts ? c_i32(g, 0) : zero,
+                               pointer),
+                g->plan->compact_counts ? 4 : 8);
+          }
         }
         if (fused)
           LLVMBuildCondBr(b, fused_use, fused_pred, mask_match_loop);
@@ -2423,10 +2505,15 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
               LLVMValueRef more_bits =
                   LLVMBuildICmp(b, LLVMIntNE, next_bits, zero, "");
               LLVMSetAlignment(out, 8);
-              if (!emit_aggregate_row(g, row, out, stride_value))
+              if (!emit_group_row(g, row, out, stride_value, accum_sums,
+                                  accum_count))
                 return 0;
-              LLVMBuildCondBr(b, more_bits, mask_pass_loop,
-                              mask_match_advance);
+              {
+                LLVMValueRef loop_branch = LLVMBuildCondBr(
+                    b, more_bits, mask_pass_loop, mask_match_advance);
+                if (g->plan->defer_group_accum)
+                  mark_loop_no_unroll(g, loop_branch);
+              }
               LLVMAddIncoming(bits, &pass_mask, &mask_match_ready, 1);
               LLVMAddIncoming(bits, &next_bits, &mask_pass_loop, 1);
             }
@@ -2482,7 +2569,8 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
           {
             LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
             LLVMSetAlignment(out, 8);
-            if (!emit_aggregate_row(g, m, out, stride_value))
+            if (!emit_group_row(g, m, out, stride_value, accum_sums,
+                                accum_count))
               return 0;
             LLVMBuildBr(b, match_next);
           }
@@ -2490,7 +2578,9 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
           LLVMPositionBuilderAtEnd(b, match_next);
           {
             LLVMValueRef m_next = LLVMBuildAdd(b, m, one, "merge.m.next");
-            LLVMBuildBr(b, match_loop);
+            LLVMValueRef loop_branch = LLVMBuildBr(b, match_loop);
+            if (g->plan->defer_group_accum)
+              mark_loop_no_unroll(g, loop_branch);
             LLVMAddIncoming(m, &p, &init, 1);
             LLVMAddIncoming(m, &m_next, &match_next, 1);
           }
@@ -2566,9 +2656,15 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
               LLVMValueRef more_bits =
                   LLVMBuildICmp(b, LLVMIntNE, next_bits, zero, "");
               LLVMSetAlignment(out, 8);
-              if (!emit_aggregate_row(g, row, out, stride_value))
+              if (!emit_group_row(g, row, out, stride_value, accum_sums,
+                                  accum_count))
                 return 0;
-              LLVMBuildCondBr(b, more_bits, fused_pass_loop, fused_advance);
+              {
+                LLVMValueRef loop_branch = LLVMBuildCondBr(
+                    b, more_bits, fused_pass_loop, fused_advance);
+                if (g->plan->defer_group_accum)
+                  mark_loop_no_unroll(g, loop_branch);
+              }
               LLVMAddIncoming(bits, &pass_mask, &fused_pred, 1);
               LLVMAddIncoming(bits, &next_bits, &fused_pass_loop, 1);
             }
@@ -2592,6 +2688,32 @@ static int emit_sorted_merge(JoinGen *g, LLVMValueRef zero, LLVMValueRef one,
         LLVMValueRef out = LLVMBuildLoad2(b, t_i64(g), out_slot, "");
         LLVMValueRef out_next;
         LLVMSetAlignment(out, 8);
+        if (g->plan->defer_group_accum) {
+          LLVMTypeRef count_type = g->plan->compact_counts ? t_i32(g) : t_i64(g);
+          size_t aggregate_index;
+          for (aggregate_index = 0;
+               aggregate_index < g->plan->aggregate_count; ++aggregate_index) {
+            LLVMValueRef value = LLVMBuildLoad2(
+                b, t_f64(g), accum_sums[aggregate_index], "");
+            LLVMValueRef index = c_i64(g, (int64_t)aggregate_index);
+            LLVMValueRef linear = LLVMBuildAdd(
+                b, LLVMBuildMul(b, out, stride_value, ""), index, "");
+            LLVMValueRef pointer = LLVMBuildInBoundsGEP2(
+                b, t_f64(g), typed(g, sums_base, t_f64(g)), &linear, 1, "");
+            LLVMSetAlignment(value, 8);
+            LLVMSetAlignment(LLVMBuildStore(b, value, pointer), 8);
+          }
+          {
+            LLVMValueRef value =
+                LLVMBuildLoad2(b, count_type, accum_count, "");
+            LLVMValueRef pointer = count_pointer(g, out);
+            LLVMSetAlignment(value,
+                             g->plan->compact_counts ? 4 : 8);
+            LLVMSetAlignment(
+                LLVMBuildStore(b, value, pointer),
+                g->plan->compact_counts ? 4 : 8);
+          }
+        }
         if (g->plan->match_mask) {
           LLVMAddIncoming(match_end, &mask_loop_p, &mask_match_loop, 1);
           LLVMAddIncoming(match_end, &mask_exit_value, &mask_match_advance, 1);
