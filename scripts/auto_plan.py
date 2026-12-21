@@ -34,11 +34,11 @@ MARGIN = 3.0
 NEXT_ROUNDS = 15
 TPCH_QUERY_COUNT = 22
 SUITE_TOOLS = {"compare_flow_q1", "compare_flow_q6", "compare_q6", "compare_q3",
-               "compare_q4", "compare_q7", "compare_q8", "compare_q10",
+               "compare_q4", "compare_q5", "compare_q7", "compare_q8", "compare_q10",
                "compare_q11", "compare_q12", "compare_q14", "compare_q15",
                "compare_q18", "compare_q19", "compare_parquet_q6"}
 ANSWER_TOOLS = {"compare_q3": "Q3 top-10", "compare_q4": "Q4",
-                "compare_q7": "Q7", "compare_q8": "Q8",
+                "compare_q5": "Q5", "compare_q7": "Q7", "compare_q8": "Q8",
                 "compare_q10": "Q10", "compare_q11": "Q11",
                 "compare_q12": "Q12", "compare_q14": "Q14",
                 "compare_q15": "Q15", "compare_q18": "Q18",

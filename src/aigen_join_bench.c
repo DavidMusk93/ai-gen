@@ -928,6 +928,86 @@ static void format_q7_answer(const aigen_join_group *groups, size_t capacity,
              fr95, fr96, de95, de96);
 }
 
+/* TPC-H Q5: Asia customer/supplier revenue. The composite join key
+ * (orderkey * 32 + nationkey) makes the customer-nation = supplier-nation
+ * condition an exact key equality, so sorted merge groups per (order, nation);
+ * the formatter folds exact scale-10000 revenue atoms by the low 5-bit nation
+ * code. Low build selectivity from ASIA + 1994 predicates selects the sparse
+ * skip-block path through the existing admission rule. */
+typedef struct {
+  int32_t nation;
+  unsigned long long atoms;
+} q5_entry;
+
+static int compare_q5_entries(const void *left, const void *right) {
+  const q5_entry *a = left;
+  const q5_entry *b = right;
+  if (a->atoms != b->atoms)
+    return a->atoms < b->atoms ? 1 : -1;
+  if (a->nation != b->nation)
+    return a->nation < b->nation ? -1 : 1;
+  return 0;
+}
+
+static aigen_join_plan q5_plan(uint32_t capacity) {
+  static const aigen_expr revenue = {.kind = AIGEN_EXPR_COLUMN,
+                                     .column = "l_revenue_atoms"};
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "o_join_key";
+  plan.build.predicates[0].column = "o_orderdate";
+  plan.build.predicates[0].op = AIGEN_CMP_GE;
+  plan.build.predicates[0].value_int = 8766; /* 1994-01-01 */
+  plan.build.predicates[1].column = "o_orderdate";
+  plan.build.predicates[1].op = AIGEN_CMP_LT;
+  plan.build.predicates[1].value_int = 9131; /* 1995-01-01 */
+  plan.build.predicates[2].column = "o_cust_asia";
+  plan.build.predicates[2].op = AIGEN_CMP_EQ;
+  plan.build.predicates[2].value_int = 1;
+  plan.build.predicate_count = 3;
+  plan.probe.key_column = "l_join_key";
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &revenue;
+  plan.aggregate_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static void format_q5_answer(const aigen_join_group *groups, size_t capacity,
+                             char *out, size_t outlen) {
+  unsigned long long revenue[32] = {0};
+  q5_entry entries[32];
+  size_t count = 0;
+  size_t index;
+  size_t used = 0;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index) {
+    uint32_t nation;
+    if (groups[index].key == 0 || groups[index].count == 0)
+      continue;
+    nation = (uint32_t)groups[index].key & 31u;
+    if (nation >= 32u)
+      continue;
+    revenue[nation] += (unsigned long long)(groups[index].sums[0] + 0.5);
+  }
+  for (index = 0; index < 32; ++index)
+    if (revenue[index] > 0) {
+      entries[count].nation = (int32_t)index;
+      entries[count].atoms = revenue[index];
+      ++count;
+    }
+  qsort(entries, count, sizeof *entries, compare_q5_entries);
+  for (index = 0; index < count; ++index) {
+    if (out != NULL && outlen > 0 && used + 32 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used, "%s%d:%llu",
+                               index == 0 ? "" : " ", entries[index].nation,
+                               entries[index].atoms);
+  }
+}
+
 /* Declared in include/aigen_join.h: the semi-aware grid variant. */
 int aigen_join_grid_semi(const aigen_join_plan *base_plan,
                          const aigen_join_layout *layout,
@@ -1051,13 +1131,14 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q7|q8|q10|q11|q12|q14|q15|q18|q19] [--promo 0|1] "
+            "[--query q3|q4|q5|q7|q8|q10|q11|q12|q14|q15|q18|q19] [--promo 0|1] "
             "[--q19-branch 1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
   }
   if (strcmp(query, "q3") != 0 && strcmp(query, "q4") != 0 &&
-      strcmp(query, "q7") != 0 && strcmp(query, "q8") != 0 &&
+      strcmp(query, "q5") != 0 && strcmp(query, "q7") != 0 &&
+      strcmp(query, "q8") != 0 &&
       strcmp(query, "q10") != 0 && strcmp(query, "q11") != 0 &&
       strcmp(query, "q12") != 0 &&
       strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
@@ -1102,8 +1183,9 @@ int main(int argc, char **argv) {
     fprintf(stderr, "--promo is only defined for q14\n");
     return 2;
   }
-  if ((strcmp(query, "q4") == 0 || strcmp(query, "q7") == 0 ||
-       strcmp(query, "q8") == 0 || strcmp(query, "q10") == 0 ||
+  if ((strcmp(query, "q4") == 0 || strcmp(query, "q5") == 0 ||
+       strcmp(query, "q7") == 0 || strcmp(query, "q8") == 0 ||
+       strcmp(query, "q10") == 0 ||
        strcmp(query, "q11") == 0 || strcmp(query, "q12") == 0 ||
        strcmp(query, "q14") == 0 || strcmp(query, "q15") == 0 ||
        strcmp(query, "q18") == 0 || strcmp(query, "q19") == 0) &&
@@ -1134,6 +1216,8 @@ int main(int argc, char **argv) {
     plan = q8_plan(capacity);
   else if (strcmp(query, "q7") == 0)
     plan = q7_plan(capacity);
+  else if (strcmp(query, "q5") == 0)
+    plan = q5_plan(capacity);
   else if (strcmp(query, "q18") == 0)
     plan = q18_plan(capacity);
   else if (strcmp(query, "q12") == 0)
@@ -1439,6 +1523,8 @@ int main(int argc, char **argv) {
     format_q8_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q7") == 0)
     format_q7_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q5") == 0)
+    format_q5_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q18") == 0)
     format_q18_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q12") == 0)
@@ -1904,6 +1990,9 @@ int main(int argc, char **argv) {
                            sizeof kernel_answer);
         else if (strcmp(query, "q7") == 0)
           format_q7_answer(copy_kernel, capacity, kernel_answer,
+                           sizeof kernel_answer);
+        else if (strcmp(query, "q5") == 0)
+          format_q5_answer(copy_kernel, capacity, kernel_answer,
                            sizeof kernel_answer);
         else if (strcmp(query, "q18") == 0)
           format_q18_answer(copy_kernel, capacity, kernel_answer,
