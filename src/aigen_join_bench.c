@@ -516,6 +516,58 @@ static void format_q19_answer(const aigen_join_group *groups, size_t capacity,
     snprintf(out, outlen, "%llu", (unsigned long long)(total + 0.5));
 }
 
+/* TPC-H Q12: one shipmode pass (1=MAIL, 2=SHIP) joins pre-1995 orders to
+ * lineitems satisfying date order and l_receiptdate >= 1994-01-01. The harness
+ * runs two shipmode passes and folds per-order counts by carried priority. */
+static aigen_join_plan q12_plan(uint32_t capacity, int pass) {
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "o_orderkey";
+  plan.build.predicates[0].column = "o_orderdate";
+  plan.build.predicates[0].op = AIGEN_CMP_LT;
+  plan.build.predicates[0].value_int = 9131; /* 1995-01-01 */
+  plan.build.predicate_count = 1;
+  plan.probe.key_column = "l_orderkey";
+  plan.probe.predicates[0].column = "l_shipmode_prefix";
+  plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[0].value_int = pass == 1 ? 'M' : 'S';
+  plan.probe.predicates[1].column = "l_receiptdate";
+  plan.probe.predicates[1].op = AIGEN_CMP_GE;
+  plan.probe.predicates[1].value_int = 8766; /* 1994-01-01 */
+  plan.probe.predicates[2].column = "l_commitdate";
+  plan.probe.predicates[2].op = AIGEN_CMP_LT;
+  plan.probe.predicates[2].right_column = "l_receiptdate";
+  plan.probe.predicates[3].column = "l_shipdate";
+  plan.probe.predicates[3].op = AIGEN_CMP_LT;
+  plan.probe.predicates[3].right_column = "l_commitdate";
+  plan.probe.predicate_count = 4;
+  plan.aggregates[0].kind = AIGEN_AGG_COUNT;
+  plan.aggregate_count = 1;
+  plan.carried_columns[0] = "o_orderpriority";
+  plan.carried_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static void format_q12_answer(const aigen_join_group *groups, size_t capacity,
+                              char *out, size_t outlen) {
+  unsigned long long high = 0;
+  unsigned long long low = 0;
+  size_t index;
+  for (index = 0; index < capacity; ++index) {
+    if (groups[index].key == 0 || groups[index].count == 0)
+      continue;
+    if (groups[index].carried[0] <= '2')
+      high += (unsigned long long)groups[index].count;
+    else
+      low += (unsigned long long)groups[index].count;
+  }
+  if (out != NULL && outlen > 0)
+    snprintf(out, outlen, "%llu:%llu", high, low);
+}
+
 /* Declared in include/aigen_join.h: the semi-aware grid variant. */
 int aigen_join_grid_semi(const aigen_join_plan *base_plan,
                          const aigen_join_layout *layout,
@@ -545,9 +597,11 @@ int main(int argc, char **argv) {
   const char *query = "q3";
   const char *promo_arg = NULL;
   const char *q19_branch_arg = NULL;
+  const char *q12_pass_arg = NULL;
   int q14_promo = 0;
   int q14_single = 1;
   int q19_branch = 0;
+  int q12_pass = 0;
 
   aigen_dataset build;
   aigen_dataset probe;
@@ -593,6 +647,8 @@ int main(int argc, char **argv) {
       promo_arg = argv[++index];
     else if (strcmp(argv[index], "--q19-branch") == 0 && index + 1 < argc)
       q19_branch_arg = argv[++index];
+    else if (strcmp(argv[index], "--q12-pass") == 0 && index + 1 < argc)
+      q12_pass_arg = argv[++index];
     else if (strcmp(argv[index], "--capacity") == 0 && index + 1 < argc)
       capacity = (uint32_t)strtoul(argv[++index], NULL, 10);
     else if (strcmp(argv[index], "--bloom-bits") == 0 && index + 1 < argc)
@@ -635,15 +691,27 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q10|q14|q15|q19] [--promo 0|1] "
-            "[--q19-branch 1|2|3] [--capacity N] "
+            "[--query q3|q4|q10|q12|q14|q15|q19] [--promo 0|1] "
+            "[--q19-branch 1|2|3] [--q12-pass 1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
   }
   if (strcmp(query, "q3") != 0 && strcmp(query, "q4") != 0 &&
-      strcmp(query, "q10") != 0 && strcmp(query, "q14") != 0 &&
-      strcmp(query, "q15") != 0 && strcmp(query, "q19") != 0) {
+      strcmp(query, "q10") != 0 && strcmp(query, "q12") != 0 &&
+      strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
+      strcmp(query, "q19") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
+    return 2;
+  }
+  if (strcmp(query, "q12") == 0) {
+    if (q12_pass_arg != NULL)
+      q12_pass = atoi(q12_pass_arg);
+    if (q12_pass < 1 || q12_pass > 2) {
+      fprintf(stderr, "q12 requires --q12-pass 1|2\n");
+      return 2;
+    }
+  } else if (q12_pass_arg != NULL) {
+    fprintf(stderr, "--q12-pass is only defined for q12\n");
     return 2;
   }
   if (strcmp(query, "q19") == 0) {
@@ -671,8 +739,8 @@ int main(int argc, char **argv) {
     return 2;
   }
   if ((strcmp(query, "q4") == 0 || strcmp(query, "q10") == 0 ||
-       strcmp(query, "q14") == 0 || strcmp(query, "q15") == 0 ||
-       strcmp(query, "q19") == 0) &&
+       strcmp(query, "q12") == 0 || strcmp(query, "q14") == 0 ||
+       strcmp(query, "q15") == 0 || strcmp(query, "q19") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
@@ -694,6 +762,8 @@ int main(int argc, char **argv) {
     plan = q15_plan(capacity);
   else if (strcmp(query, "q10") == 0)
     plan = q10_plan(capacity);
+  else if (strcmp(query, "q12") == 0)
+    plan = q12_plan(capacity, q12_pass);
   else if (strcmp(query, "q19") == 0)
     plan = q19_plan(capacity, q19_branch);
   else
@@ -982,6 +1052,8 @@ int main(int argc, char **argv) {
     format_q4_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q10") == 0)
     format_q10_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q12") == 0)
+    format_q12_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q14") == 0)
     format_q14_answer(groups, capacity, answer, sizeof answer, q14_single);
   else if (strcmp(query, "q15") == 0)
@@ -1422,6 +1494,9 @@ int main(int argc, char **argv) {
                            sizeof kernel_answer);
         else if (strcmp(query, "q10") == 0)
           format_q10_answer(copy_kernel, capacity, kernel_answer,
+                            sizeof kernel_answer);
+        else if (strcmp(query, "q12") == 0)
+          format_q12_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer);
         else if (strcmp(query, "q14") == 0)
           format_q14_answer(copy_kernel, capacity, kernel_answer,

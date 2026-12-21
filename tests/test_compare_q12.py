@@ -1,0 +1,33 @@
+"""Receipt guards for the paired Q12 comparison."""
+
+import importlib.util
+import pathlib
+import sys
+import unittest
+
+SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "compare_q12.py"
+sys.path.insert(0, str(SCRIPT.parent))
+SPEC = importlib.util.spec_from_file_location("compare_q12", SCRIPT)
+compare = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(compare)
+
+
+class ComparisonGuards(unittest.TestCase):
+    def test_answer_parser_keeps_high_low_counts(self):
+        self.assertEqual(compare.parse_q12_answer("7391:11047"), (7391, 11047))
+        for malformed in ("", "12", "12:", ":7", "x:7", "1:2:3"):
+            with self.assertRaises(ValueError):
+                compare.parse_q12_answer(malformed)
+
+    def test_passes_and_query_pin_the_standard_shape(self):
+        self.assertEqual(compare.Q12_PASSES, {1: "MAIL", 2: "SHIP"})
+        sql = compare.Q12_SQL
+        self.assertIn("l_shipmode IN ('MAIL', 'SHIP')", sql)
+        self.assertIn("l_commitdate < l_receiptdate", sql)
+        self.assertIn("l_shipdate < l_commitdate", sql)
+        self.assertIn("o_orderdate < DATE '1995-01-01'", sql)
+        self.assertIn("ORDER BY l_shipmode", sql)
+
+
+if __name__ == "__main__":
+    unittest.main()

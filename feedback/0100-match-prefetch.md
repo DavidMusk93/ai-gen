@@ -86,7 +86,7 @@ graph: flat
         |
 [t1 admission prefetches; t4 suite candidate remains unprefetched blk8bin+semivec]
         |
-[suite TBD]
+[complete-Q3 suite: 8 scenarios, 0 unresolved, matches_tree at digest 246635f9]
 ```
 
 ## Extensibility notes

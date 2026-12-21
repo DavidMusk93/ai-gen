@@ -71,12 +71,14 @@ keeps the 0100 source and suite results unchanged.
 ```text
 graph: flat
 [0101 probes]
-  |-- skip strip-mine: blk8bin 5.08/10.63ms vs u2 5.89/12.54, u4 5.74/11.96, u8 5.10/10.80, u4stop 5.04/10.76 -> rejected
-  '-- combined filter helper: t1 -0.22%/-0.68% sub-margin; t4 +5.25%/+6.39% slower -> rejected & reverted
+  |-- skip strip-mine: blk8bin 5.08/10.63ms vs u2 5.89/12.54, u4 5.74/11.96,
+  |   u8 5.10/10.80, u4stop 5.04/10.76 -> rejected
+  '-- combined filter helper: t1 -0.22%/-0.68% sub-margin;
+      t4 +5.25%/+6.39% slower -> rejected & reverted
         |
 [no source change: main stays at 0100 digest 246635f9...]
         |
-[negative receipts archived; next round targets non-AVX512/t4 helper split or match batching]
+[negative receipts archived; next target: non-AVX512/t4 split or match batching]
 ```
 
 ## Code and receipt targets
