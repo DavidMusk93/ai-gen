@@ -224,8 +224,8 @@ class SuiteContract(unittest.TestCase):
         elif tool == "compare_q3":
             value["answer_checked_against_duckdb"] = True
             value["measurement_status"] = "qualified"
-        elif tool in ("compare_q4", "compare_q8", "compare_q10", "compare_q12",
-                      "compare_q14", "compare_q15", "compare_q19"):
+        elif tool in ("compare_q4", "compare_q7", "compare_q8", "compare_q10",
+                      "compare_q12", "compare_q14", "compare_q15", "compare_q19"):
             value["answer_checked_against_duckdb"] = True
             value["measurement_status"] = "qualified"
         value.update(overrides)
@@ -363,6 +363,27 @@ class SuiteContract(unittest.TestCase):
         result, plan = self.run_suite(receipts)
         self.assertFalse(plan["sota"]["within_declared_suite"])
         self.assertTrue(any("Q10 answer" in item["reason"]
+                            for item in plan["unresolved"]))
+
+    def test_suite_accepts_compare_q7_and_checks_its_answer(self):
+        receipts = self.base_receipts()
+        receipts["q7-sf1"] = self.receipt("compare_q7", "q7", 0.10)
+        result, plan = self.run_suite(receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(plan["sota"]["within_declared_suite"])
+        self.assertEqual(plan["summary"]["distinct_queries"],
+                         ["q1", "q3", "q6", "q7"])
+        row = next(item for item in plan["scenarios"] if item["id"] == "q7-sf1")
+        self.assertTrue(row["ok"])
+        self.assertTrue(row["exact"])
+        self.assertEqual(row["tool"], "compare_q7")
+
+        receipts = self.base_receipts()
+        receipts["q7-sf1"] = self.receipt(
+            "compare_q7", "q7", 0.10, answer_checked_against_duckdb=False)
+        result, plan = self.run_suite(receipts)
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+        self.assertTrue(any("Q7 answer" in item["reason"]
                             for item in plan["unresolved"]))
 
     def test_suite_accepts_compare_q8_and_checks_its_answer(self):
