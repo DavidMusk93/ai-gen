@@ -77,16 +77,18 @@ static int make_tables(const char *build_path, const char *probe_path) {
   const int32_t order_key[4] = {1, 2, 3, 4};
   const int32_t order_date[4] = {100, 200, 300, 400};
   const int32_t priority[4] = {0, 1, 2, 3};
+  const int32_t order_custkey[4] = {10, 20, 30, 40};
   const int32_t line_key[6] = {1, 2, 4, 4, 9, 3};
   const int32_t ship_date[6] = {500, 600, 700, 800, 900, 1000};
   const double price[6] = {10.0, 20.0, 30.0, 40.0, 50.0, 60.0};
   const double discount[6] = {0.1, 0.2, 0.0, 0.5, 0.0, 0.1};
-  const char *build_names[3] = {"o_orderkey", "o_orderdate", "o_shippriority"};
-  const aigen_column_type build_types[3] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
-                                            AIGEN_TYPE_I32};
-  const void *build_data[3] = {order_key, order_date, priority};
-  const uint64_t build_bytes[3] = {sizeof order_key, sizeof order_date,
-                                   sizeof priority};
+  const char *build_names[4] = {"o_orderkey", "o_orderdate", "o_shippriority",
+                                "o_custkey"};
+  const aigen_column_type build_types[4] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
+                                            AIGEN_TYPE_I32, AIGEN_TYPE_I32};
+  const void *build_data[4] = {order_key, order_date, priority, order_custkey};
+  const uint64_t build_bytes[4] = {sizeof order_key, sizeof order_date,
+                                   sizeof priority, sizeof order_custkey};
   const char *probe_names[4] = {"l_orderkey", "l_shipdate", "l_extendedprice",
                                 "l_discount"};
   const aigen_column_type probe_types[4] = {AIGEN_TYPE_I32, AIGEN_TYPE_I32,
@@ -95,7 +97,7 @@ static int make_tables(const char *build_path, const char *probe_path) {
   const uint64_t probe_bytes[4] = {sizeof line_key, sizeof ship_date,
                                    sizeof price, sizeof discount};
   return write_table(build_path, build_names, build_types, build_data,
-                     build_bytes, 4, 3) &&
+                     build_bytes, 4, 4) &&
          write_table(probe_path, probe_names, probe_types, probe_data,
                      probe_bytes, 6, 4);
 }
@@ -134,7 +136,8 @@ static aigen_join_plan plan_for(uint32_t capacity) {
   plan.aggregate_count = 2;
   plan.carried_columns[0] = "o_orderdate";
   plan.carried_columns[1] = "o_shippriority";
-  plan.carried_count = 2;
+  plan.carried_columns[2] = "o_custkey";
+  plan.carried_count = 3;
   plan.table_capacity = capacity;
   return plan;
 }
@@ -433,7 +436,7 @@ static int case_reference(void) {
             AIGEN_OK,
         err);
   CHECK(layout.build_predicate_count == 1, "one build predicate resolved");
-  CHECK(layout.carried_count == 2, "two carried columns resolved");
+  CHECK(layout.carried_count == 3, "three carried columns resolved");
   {
     uint64_t passing = 0;
     CHECK(aigen_join_count_build_passing(&plan, &build, &layout, &passing) ==
@@ -463,6 +466,7 @@ static int case_reference(void) {
       CHECK(groups[slot].sums[0] == 54.0, "order 3 revenue");
       CHECK(groups[slot].carried[0] == 300, "carried order date");
       CHECK(groups[slot].carried[1] == 2, "carried shipping priority");
+      CHECK(groups[slot].carried[2] == 30, "carried customer key");
     }
     CHECK(groups[slot].key != 4, "a build-filtered order has no group");
   }
