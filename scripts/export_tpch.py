@@ -167,6 +167,20 @@ Q14_LINEITEM_COLUMNS = [
     ("l_discount", "CAST(ROUND(l_discount * 100) AS DOUBLE)", 1),
 ]
 
+# Q15 revenue view inputs: supplier key join, Q1-1996 shipdate range, and the
+# same exact scale-10000 revenue atoms as Q14 so the winning revenue is an
+# integer-valued f64 sum rather than a rounded float.
+Q15_SUPPLIER_COLUMNS = [
+    ("s_suppkey", "CAST(s_suppkey AS INTEGER)", 2),
+]
+
+Q15_LINEITEM_COLUMNS = [
+    ("l_suppkey", "CAST(l_suppkey AS INTEGER)", 2),
+    ("l_shipdate", "CAST(l_shipdate - DATE '1970-01-01' AS INTEGER)", 2),
+    ("l_extendedprice", "CAST(ROUND(l_extendedprice * 100) AS DOUBLE)", 1),
+    ("l_discount", "CAST(ROUND(l_discount * 100) AS DOUBLE)", 1),
+]
+
 
 def export_columns(con, path, columns, table, chunk_rows=200000,
                    cluster=None):
@@ -229,6 +243,14 @@ def main():
                         help="export lineitem(partkey, shipdate, price cents, discount percent) for TPC-H Q14")
     parser.add_argument("--q14-lineitem-parquet", default=None,
                         help="parquet mirror for --q14-lineitem-out")
+    parser.add_argument("--q15-supplier-out", default=None,
+                        help="export supplier(s_suppkey) for TPC-H Q15")
+    parser.add_argument("--q15-supplier-parquet", default=None,
+                        help="parquet mirror for --q15-supplier-out")
+    parser.add_argument("--q15-lineitem-out", default=None,
+                        help="export lineitem(suppkey, shipdate, price cents, discount percent) for TPC-H Q15")
+    parser.add_argument("--q15-lineitem-parquet", default=None,
+                        help="parquet mirror for --q15-lineitem-out")
     parser.add_argument("--cluster", default=None,
                         help="ORDER BY this column in every column export")
     args = parser.parse_args()
@@ -326,6 +348,32 @@ def main():
             f"CAST(l_discount AS DOUBLE) AS l_discount "
             f"FROM lineitem) TO '{args.q14_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q14_lineitem_parquet: {args.q14_lineitem_parquet}"
+    if args.q15_supplier_out:
+        q15_rows, q15_total = export_columns(
+            con, args.q15_supplier_out, Q15_SUPPLIER_COLUMNS, "supplier",
+            cluster="s_suppkey")
+        message += (f" q15_supplier: {args.q15_supplier_out} rows={q15_rows} "
+                    f"bytes={q15_total[1]}")
+    if args.q15_supplier_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(s_suppkey AS INTEGER) AS s_suppkey, "
+            f"s_name, s_address, s_phone FROM supplier) TO "
+            f"'{args.q15_supplier_parquet}' (FORMAT PARQUET)")
+        message += f" q15_supplier_parquet: {args.q15_supplier_parquet}"
+    if args.q15_lineitem_out:
+        q15_rows, q15_total = export_columns(
+            con, args.q15_lineitem_out, Q15_LINEITEM_COLUMNS, "lineitem",
+            cluster="l_suppkey")
+        message += (f" q15_lineitem: {args.q15_lineitem_out} rows={q15_rows} "
+                    f"bytes={q15_total[1]}")
+    if args.q15_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_suppkey AS INTEGER) AS l_suppkey, "
+            f"CAST(l_shipdate - DATE '1970-01-01' AS INTEGER) AS l_shipdate, "
+            f"CAST(l_extendedprice AS DOUBLE) AS l_extendedprice, "
+            f"CAST(l_discount AS DOUBLE) AS l_discount "
+            f"FROM lineitem) TO '{args.q15_lineitem_parquet}' (FORMAT PARQUET)")
+        message += f" q15_lineitem_parquet: {args.q15_lineitem_parquet}"
     if args.parquet:
         export_parquet(con, args.parquet)
         message += f" parquet: {args.parquet}"

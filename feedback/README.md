@@ -361,3 +361,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0112](0112-q14-join-elimination.md)              | Q14 hybrid flow total + promo join via PK/FK join elimination              | done     |
 | [0113](0113-join-selectivity-strategy.md)         | Build-selectivity driven sparse/dense sorted-merge strategy                | done     |
 | [0114](0114-sparse-skip-tuning.md)                | RHS-aware sparse skip block width and native target selection              | done     |
+| [0115](0115-tpch-q15-coverage.md)                 | Q15 supplier revenue join coverage 6/22; dense alternatives checked        | done     |
