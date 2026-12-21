@@ -254,6 +254,23 @@ Q11_PARTSUPP_COLUMNS = [
     ("ps_value_atoms", "CAST(ps_value_atoms AS DOUBLE)", 1),
 ]
 
+# Q5 inputs: composite join key (orderkey * 32 + nationkey) encodes the
+# customer-nation = supplier-nation condition, so one sorted-merge pass groups
+# by (order, nation) and the formatter folds exact scale-10000 revenue atoms
+# by the low 5-bit nation code. Orders are filtered to ASIA customers in 1994;
+# lineitem is ordered by (orderkey, supplier nation) for the sorted merge.
+Q5_ORDERS_COLUMNS = [
+    ("o_join_key", "CAST(o_orderkey * 32 + c_nationkey AS INTEGER)", 2),
+    ("o_orderdate", "CAST(o_orderdate AS INTEGER)", 2),
+    ("o_cust_asia", "CAST(o_cust_asia AS INTEGER)", 2),
+]
+
+Q5_LINEITEM_COLUMNS = [
+    ("l_join_key", "CAST(l_orderkey * 32 + l_supp_nation AS INTEGER)", 2),
+    ("l_revenue_atoms",
+     "CAST(ROUND(l_extendedprice * 100) * (100 - ROUND(l_discount * 100)) AS DOUBLE)", 1),
+]
+
 Q7_ORDERS_COLUMNS = [
     ("o_orderkey", "CAST(o_orderkey AS INTEGER)", 2),
     ("o_cust_side", "CAST(o_cust_side AS INTEGER)", 2),
@@ -410,6 +427,10 @@ def main():
                         help="raw supplier key/nation mirror for standard Q11 SQL")
     parser.add_argument("--q11-nation-parquet", default=None,
                         help="raw nation key/name mirror for standard Q11 SQL")
+    parser.add_argument("--q5-orders-out", default=None,
+                        help="export Q5 orders with composite order-nation key and ASIA flag")
+    parser.add_argument("--q5-lineitem-out", default=None,
+                        help="export Q5 lineitem with composite order-nation key and exact revenue atoms")
     parser.add_argument("--q7-orders-out", default=None,
                         help="export Q7 orders with France/Germany customer side clustered by orderkey")
     parser.add_argument("--q7-lineitem-out", default=None,
@@ -703,6 +724,38 @@ def main():
             f"CAST(n_name AS VARCHAR) AS n_name FROM nation) TO "
             f"'{args.q11_nation_parquet}' (FORMAT PARQUET)")
         message += f" q11_nation_parquet: {args.q11_nation_parquet}"
+    if args.q5_orders_out:
+        q5_orders_table = (
+            "(SELECT o.o_orderkey AS o_orderkey, "
+            "o.o_orderdate - DATE '1970-01-01' AS o_orderdate, "
+            "c.c_nationkey AS c_nationkey, "
+            "CASE WHEN r.r_name = 'ASIA' THEN 1 ELSE 0 END AS o_cust_asia "
+            "FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey "
+            "JOIN nation n ON c.c_nationkey = n.n_nationkey "
+            "JOIN region r ON n.n_regionkey = r.r_regionkey) AS q5_orders"
+        )
+        q5_rows, q5_total = export_columns(
+            con, args.q5_orders_out, Q5_ORDERS_COLUMNS, q5_orders_table,
+            cluster="o_orderkey", cluster_tiebreak=False)
+        message += (f" q5_orders: {args.q5_orders_out} rows={q5_rows} "
+                    f"bytes={q5_total[1]}")
+    if args.q5_lineitem_out:
+        q5_lineitem_table = (
+            "(SELECT l.l_orderkey AS l_orderkey, "
+            "l.l_linenumber AS l_linenumber, "
+            "l.l_suppkey AS l_suppkey, "
+            "s.s_nationkey AS l_supp_nation, "
+            "l.l_extendedprice AS l_extendedprice, "
+            "l.l_discount AS l_discount "
+            "FROM lineitem l JOIN supplier s ON l.l_suppkey = s.s_suppkey) "
+            "AS q5_lineitem"
+        )
+        q5_rows, q5_total = export_columns(
+            con, args.q5_lineitem_out, Q5_LINEITEM_COLUMNS, q5_lineitem_table,
+            cluster="l_orderkey, l_supp_nation, l_suppkey, l_linenumber",
+            cluster_tiebreak=False)
+        message += (f" q5_lineitem: {args.q5_lineitem_out} rows={q5_rows} "
+                    f"bytes={q5_total[1]}")
     if args.q7_orders_out:
         q7_table = (
             "(SELECT o.o_orderkey AS o_orderkey, "
