@@ -216,6 +216,23 @@ Q19_LINEITEM_COLUMNS = [
     ("l_shipinstruct_prefix", "CAST(ASCII(substr(l_shipinstruct, 1, 1)) AS INTEGER)", 2),
 ]
 
+# Q12 inputs: orders with orderdate and first priority character (1/2 are
+# high), lineitem with first shipmode character (M/S are the MAIL/SHIP passes)
+# and day-encoded ship/commit/receipt dates for column-to-column predicates.
+Q12_ORDERS_COLUMNS = [
+    ("o_orderkey", "CAST(o_orderkey AS INTEGER)", 2),
+    ("o_orderdate", "CAST(o_orderdate - DATE '1970-01-01' AS INTEGER)", 2),
+    ("o_orderpriority", "CAST(ASCII(substr(o_orderpriority, 1, 1)) AS INTEGER)", 2),
+]
+
+Q12_LINEITEM_COLUMNS = [
+    ("l_orderkey", "CAST(l_orderkey AS INTEGER)", 2),
+    ("l_shipmode_prefix", "CAST(ASCII(substr(l_shipmode, 1, 1)) AS INTEGER)", 2),
+    ("l_shipdate", "CAST(l_shipdate - DATE '1970-01-01' AS INTEGER)", 2),
+    ("l_commitdate", "CAST(l_commitdate - DATE '1970-01-01' AS INTEGER)", 2),
+    ("l_receiptdate", "CAST(l_receiptdate - DATE '1970-01-01' AS INTEGER)", 2),
+]
+
 
 def export_columns(con, path, columns, table, chunk_rows=200000,
                    cluster=None):
@@ -302,6 +319,14 @@ def main():
                         help="export lineitem Q19 branch columns clustered by partkey")
     parser.add_argument("--q19-lineitem-parquet", default=None,
                         help="parquet mirror for --q19-lineitem-out")
+    parser.add_argument("--q12-orders-out", default=None,
+                        help="export orders(orderkey, orderdate days, priority first char) for TPC-H Q12")
+    parser.add_argument("--q12-orders-parquet", default=None,
+                        help="parquet mirror for --q12-orders-out")
+    parser.add_argument("--q12-lineitem-out", default=None,
+                        help="export lineitem Q12 dates/shipmode columns clustered by orderkey")
+    parser.add_argument("--q12-lineitem-parquet", default=None,
+                        help="parquet mirror for --q12-lineitem-out")
     parser.add_argument("--cluster", default=None,
                         help="ORDER BY this column in every column export")
     args = parser.parse_args()
@@ -478,6 +503,34 @@ def main():
             f"CAST(l_shipinstruct AS VARCHAR) AS l_shipinstruct "
             f"FROM lineitem) TO '{args.q19_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q19_lineitem_parquet: {args.q19_lineitem_parquet}"
+    if args.q12_orders_out:
+        q12_rows, q12_total = export_columns(
+            con, args.q12_orders_out, Q12_ORDERS_COLUMNS, "orders",
+            cluster="o_orderkey")
+        message += (f" q12_orders: {args.q12_orders_out} rows={q12_rows} "
+                    f"bytes={q12_total[1]}")
+    if args.q12_orders_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(o_orderkey AS INTEGER) AS o_orderkey, "
+            f"CAST(o_orderdate AS DATE) AS o_orderdate, "
+            f"CAST(o_orderpriority AS VARCHAR) AS o_orderpriority "
+            f"FROM orders) TO '{args.q12_orders_parquet}' (FORMAT PARQUET)")
+        message += f" q12_orders_parquet: {args.q12_orders_parquet}"
+    if args.q12_lineitem_out:
+        q12_rows, q12_total = export_columns(
+            con, args.q12_lineitem_out, Q12_LINEITEM_COLUMNS, "lineitem",
+            cluster="l_orderkey")
+        message += (f" q12_lineitem: {args.q12_lineitem_out} rows={q12_rows} "
+                    f"bytes={q12_total[1]}")
+    if args.q12_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_orderkey AS INTEGER) AS l_orderkey, "
+            f"CAST(l_shipmode AS VARCHAR) AS l_shipmode, "
+            f"CAST(l_shipdate AS DATE) AS l_shipdate, "
+            f"CAST(l_commitdate AS DATE) AS l_commitdate, "
+            f"CAST(l_receiptdate AS DATE) AS l_receiptdate "
+            f"FROM lineitem) TO '{args.q12_lineitem_parquet}' (FORMAT PARQUET)")
+        message += f" q12_lineitem_parquet: {args.q12_lineitem_parquet}"
     if args.parquet:
         export_parquet(con, args.parquet)
         message += f" parquet: {args.parquet}"

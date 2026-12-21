@@ -250,6 +250,7 @@ test-parquet-tools: build/aigen_parquet_bench build/aigen_parquet_write_bench
 test-suite-tools:
 	$(PYTHON) tests/test_compare_q3.py
 	$(PYTHON) tests/test_compare_q10.py
+	$(PYTHON) tests/test_compare_q12.py
 	$(PYTHON) tests/test_compare_q15.py
 	$(PYTHON) tests/test_compare_q19.py
 	$(PYTHON) tests/test_auto_plan.py
@@ -465,6 +466,8 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0098-semi-vector-filter.md \
        feedback/0099-probe-skip-binary-tail.md \
        feedback/0100-match-prefetch.md \
+       feedback/0101-build-filter-diagnostic.md \
+       feedback/0102-q4-coverage.md \
        feedback/0103-parquet-jit-vertical-slice.md \
        feedback/0104-parquet-write-io.md \
        feedback/0105-parquet-jit-decode-io.md \
@@ -480,6 +483,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0115-tpch-q15-coverage.md \
        feedback/0116-tpch-q10-coverage.md \
        feedback/0117-tpch-q19-coverage.md \
+       feedback/0118-tpch-q12-coverage.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
