@@ -687,6 +687,88 @@ static void format_q8_answer(const aigen_join_group *groups, size_t capacity,
   }
 }
 
+/* TPC-H Q18: dense order build with three carried attributes and lineitem
+ * quantity SUM; the formatter filters groups above 300.00 and keeps the top
+ * 100 by totalprice descending, orderdate ascending (orderkey tie-break). */
+typedef struct {
+  int32_t custkey;
+  int32_t orderkey;
+  int32_t orderdate;
+  int32_t totalprice_cents;
+  unsigned long long qty_cents;
+} q18_row;
+
+static aigen_join_plan q18_plan(uint32_t capacity) {
+  static const aigen_expr qty = {.kind = AIGEN_EXPR_COLUMN,
+                                 .column = "l_quantity_cents"};
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "o_orderkey";
+  plan.probe.key_column = "l_orderkey";
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &qty;
+  plan.aggregate_count = 1;
+  plan.carried_columns[0] = "o_custkey";
+  plan.carried_columns[1] = "o_orderdate";
+  plan.carried_columns[2] = "o_totalprice_cents";
+  plan.carried_count = 3;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static int q18_better(const q18_row *left, const q18_row *right) {
+  if (left->totalprice_cents != right->totalprice_cents)
+    return left->totalprice_cents > right->totalprice_cents;
+  if (left->orderdate != right->orderdate)
+    return left->orderdate < right->orderdate;
+  return left->orderkey < right->orderkey;
+}
+
+static void format_q18_answer(const aigen_join_group *groups, size_t capacity,
+                              char *out, size_t outlen) {
+  q18_row top[100];
+  size_t top_count = 0;
+  size_t index;
+  size_t used = 0;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index) {
+    q18_row row;
+    size_t pos;
+    if (groups[index].key == 0 || groups[index].count == 0)
+      continue;
+    row.qty_cents = (unsigned long long)(groups[index].sums[0] + 0.5);
+    if (row.qty_cents <= 30000ULL)
+      continue;
+    row.orderkey = groups[index].key;
+    row.custkey = groups[index].carried[0];
+    row.orderdate = groups[index].carried[1];
+    row.totalprice_cents = groups[index].carried[2];
+    if (top_count < 100) {
+      pos = top_count++;
+    } else {
+      if (!q18_better(&row, &top[99]))
+        continue;
+      pos = 99;
+    }
+    while (pos > 0 && q18_better(&row, &top[pos - 1])) {
+      top[pos] = top[pos - 1];
+      --pos;
+    }
+    top[pos] = row;
+  }
+  for (index = 0; index < top_count; ++index) {
+    if (out != NULL && outlen > 0 && used + 64 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used,
+                               "%s%d:%d:%d:%d:%llu", used == 0 ? "" : " ",
+                               top[index].custkey, top[index].orderkey,
+                               top[index].orderdate, top[index].totalprice_cents,
+                               top[index].qty_cents);
+  }
+}
+
 /* TPC-H Q7: France/Germany customer orders matched to France/Germany supplier
  * lineitems shipped 1995-1996; four precomputed revenue columns encode
  * supplier-country and ship-year atoms, folded by carried customer side. */
@@ -803,7 +885,7 @@ int main(int argc, char **argv) {
   aigen_join_stats stats;
   aigen_join_group *copy;
   char err[512] = {0};
-  char answer[512];
+  char answer[8192];
   uint64_t digest = 0;
   uint64_t *samples;
   uint64_t *kernel_samples;
@@ -881,7 +963,7 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q7|q8|q10|q12|q14|q15|q19] [--promo 0|1] "
+            "[--query q3|q4|q7|q8|q10|q12|q14|q15|q18|q19] [--promo 0|1] "
             "[--q19-branch 1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
@@ -890,7 +972,7 @@ int main(int argc, char **argv) {
       strcmp(query, "q7") != 0 && strcmp(query, "q8") != 0 &&
       strcmp(query, "q10") != 0 && strcmp(query, "q12") != 0 &&
       strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
-      strcmp(query, "q19") != 0) {
+      strcmp(query, "q18") != 0 && strcmp(query, "q19") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
     return 2;
   }
@@ -934,7 +1016,8 @@ int main(int argc, char **argv) {
   if ((strcmp(query, "q4") == 0 || strcmp(query, "q7") == 0 ||
        strcmp(query, "q8") == 0 || strcmp(query, "q10") == 0 ||
        strcmp(query, "q12") == 0 || strcmp(query, "q14") == 0 ||
-       strcmp(query, "q15") == 0 || strcmp(query, "q19") == 0) &&
+       strcmp(query, "q15") == 0 || strcmp(query, "q18") == 0 ||
+       strcmp(query, "q19") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
@@ -960,6 +1043,8 @@ int main(int argc, char **argv) {
     plan = q8_plan(capacity);
   else if (strcmp(query, "q7") == 0)
     plan = q7_plan(capacity);
+  else if (strcmp(query, "q18") == 0)
+    plan = q18_plan(capacity);
   else if (strcmp(query, "q12") == 0)
     plan = q12_plan(capacity, q12_pass);
   else if (strcmp(query, "q19") == 0)
@@ -1254,6 +1339,8 @@ int main(int argc, char **argv) {
     format_q8_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q7") == 0)
     format_q7_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q18") == 0)
+    format_q18_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q12") == 0)
     format_q12_answer(groups, capacity, answer, sizeof answer, q12_pass == 0);
   else if (strcmp(query, "q14") == 0)
@@ -1295,7 +1382,7 @@ int main(int argc, char **argv) {
     void *entry = NULL;
     void (*kernel)(aigen_join_io *) = NULL;
     uint64_t kernel_digest = 0;
-    char kernel_answer[512] = {0};
+    char kernel_answer[8192] = {0};
     jitkit_ledger ledger = {0};
 
     /* Bucketed build side: materialise key + build predicate + carried columns in
@@ -1644,8 +1731,6 @@ int main(int argc, char **argv) {
           continue;
         }
         if (expected->count != actual->count ||
-            expected->carried[0] != actual->carried[0] ||
-            expected->carried[1] != actual->carried[1] ||
             expected->sums[0] != actual->sums[0]) {
           mismatched_groups += 1;
           if (mismatched_groups < 4)
@@ -1656,6 +1741,21 @@ int main(int argc, char **argv) {
                     expected->sums[0], expected->carried[0],
                     (unsigned long long)actual->count, actual->sums[0],
                     actual->carried[0]);
+        } else {
+          for (size_t carried_index = 0;
+               carried_index < layout.carried_count; ++carried_index) {
+            if (expected->carried[carried_index] !=
+                actual->carried[carried_index]) {
+              mismatched_groups += 1;
+              if (mismatched_groups < 4)
+                fprintf(stderr,
+                        "mismatch key %d carried[%zu]: reference=%d kernel=%d\n",
+                        expected->key, carried_index,
+                        expected->carried[carried_index],
+                        actual->carried[carried_index]);
+              break;
+            }
+          }
         }
         left += 1;
         right += 1;
@@ -1703,6 +1803,9 @@ int main(int argc, char **argv) {
         else if (strcmp(query, "q7") == 0)
           format_q7_answer(copy_kernel, capacity, kernel_answer,
                            sizeof kernel_answer);
+        else if (strcmp(query, "q18") == 0)
+          format_q18_answer(copy_kernel, capacity, kernel_answer,
+                            sizeof kernel_answer);
         else if (strcmp(query, "q12") == 0)
           format_q12_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer, q12_pass == 0);

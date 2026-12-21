@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 #define AIGEN_JOIN_MAX_AGGS 4u
-#define AIGEN_JOIN_MAX_CARRIED 2u
+#define AIGEN_JOIN_MAX_CARRIED 4u
 /* Dense-domain admission bound for the semi-join membership set: 128 Mi bits. */
 #define AIGEN_JOIN_SEMI_MAX_KEYS ((uint64_t)1 << 27)
 

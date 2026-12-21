@@ -229,6 +229,19 @@ Q12_ORDERS_COLUMNS = [
     ("o_orderpriority", "CAST(ASCII(substr(o_orderpriority, 1, 1)) AS INTEGER)", 2),
 ]
 
+Q18_ORDERS_COLUMNS = [
+    ("o_orderkey", "CAST(o_orderkey AS INTEGER)", 2),
+    ("o_custkey", "CAST(o_custkey AS INTEGER)", 2),
+    ("o_orderdate", "CAST(o_orderdate - DATE '1970-01-01' AS INTEGER)", 2),
+    ("o_totalprice_cents",
+     "CAST(ROUND(o_totalprice * 100) AS INTEGER)", 2),
+]
+
+Q18_LINEITEM_COLUMNS = [
+    ("l_orderkey", "CAST(l_orderkey AS INTEGER)", 2),
+    ("l_quantity_cents", "CAST(ROUND(l_quantity * 100) AS DOUBLE)", 1),
+]
+
 Q7_ORDERS_COLUMNS = [
     ("o_orderkey", "CAST(o_orderkey AS INTEGER)", 2),
     ("o_cust_side", "CAST(o_cust_side AS INTEGER)", 2),
@@ -367,6 +380,14 @@ def main():
                         help="export lineitem Q12 dates/shipmode columns clustered by orderkey")
     parser.add_argument("--q12-lineitem-parquet", default=None,
                         help="parquet mirror for --q12-lineitem-out")
+    parser.add_argument("--q18-orders-out", default=None,
+                        help="export Q18 orders with custkey/orderdate/totalprice clustered by orderkey")
+    parser.add_argument("--q18-orders-parquet", default=None,
+                        help="raw orders mirror for standard Q18 SQL")
+    parser.add_argument("--q18-lineitem-out", default=None,
+                        help="export Q18 lineitem orderkey/quantity cents clustered by orderkey")
+    parser.add_argument("--q18-lineitem-parquet", default=None,
+                        help="raw lineitem mirror for standard Q18 SQL")
     parser.add_argument("--q7-orders-out", default=None,
                         help="export Q7 orders with France/Germany customer side clustered by orderkey")
     parser.add_argument("--q7-lineitem-out", default=None,
@@ -591,6 +612,32 @@ def main():
             f"CAST(l_receiptdate AS DATE) AS l_receiptdate "
             f"FROM lineitem) TO '{args.q12_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q12_lineitem_parquet: {args.q12_lineitem_parquet}"
+    if args.q18_orders_out:
+        q18_rows, q18_total = export_columns(
+            con, args.q18_orders_out, Q18_ORDERS_COLUMNS, "orders",
+            cluster="o_orderkey")
+        message += (f" q18_orders: {args.q18_orders_out} rows={q18_rows} "
+                    f"bytes={q18_total[1]}")
+    if args.q18_orders_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(o_orderkey AS INTEGER) AS o_orderkey, "
+            f"CAST(o_custkey AS INTEGER) AS o_custkey, "
+            f"CAST(o_orderdate - DATE '1970-01-01' AS INTEGER) AS o_orderdate, "
+            f"CAST(o_totalprice AS DECIMAL(15,2)) AS o_totalprice FROM orders) TO "
+            f"'{args.q18_orders_parquet}' (FORMAT PARQUET)")
+        message += f" q18_orders_parquet: {args.q18_orders_parquet}"
+    if args.q18_lineitem_out:
+        q18_rows, q18_total = export_columns(
+            con, args.q18_lineitem_out, Q18_LINEITEM_COLUMNS, "lineitem",
+            cluster="l_orderkey")
+        message += (f" q18_lineitem: {args.q18_lineitem_out} rows={q18_rows} "
+                    f"bytes={q18_total[1]}")
+    if args.q18_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_orderkey AS INTEGER) AS l_orderkey, "
+            f"CAST(l_quantity AS DECIMAL(15,2)) AS l_quantity FROM lineitem) TO "
+            f"'{args.q18_lineitem_parquet}' (FORMAT PARQUET)")
+        message += f" q18_lineitem_parquet: {args.q18_lineitem_parquet}"
     if args.q7_orders_out:
         q7_table = (
             "(SELECT o.o_orderkey AS o_orderkey, "
