@@ -4,9 +4,9 @@ Numbered design notes: one file per decision, proposal, measurement, or rejected
 idea. Each note uses front-matter and a fixed section shape so a reader can see
 what was decided, on what evidence, and what remains open.
 
-Current suite: 26 scenarios, 12 of 22 complete TPC-H queries, zero unresolved,
+Current suite: 28 scenarios, 13 of 22 complete TPC-H queries, zero unresolved,
 `general_sota=false`; latest receipts are under
-`docs/receipts/tpch-suite-q18-2026-12-21/`. Durable methodology, admission rules
+`docs/receipts/tpch-suite-q11-2026-12-21/`. Durable methodology, admission rules
 and negative results live in the nmem core note; this index is a map of the
 decision records.
 
@@ -107,3 +107,4 @@ decision records.
 | [0120](0120-tpch-q8-coverage.md)                  | Q8 eight-table market share via exact dimension flags 10/22                | done     |
 | [0121](0121-tpch-q7-coverage.md)                  | Q7 France/Germany shipping via revenue slices 11/22                        | done     |
 | [0122](0122-tpch-q18-coverage.md)                 | Q18 dense three-carried quantity join and top-100 fold 12/22               | done     |
+| [0123](0123-tpch-q11-coverage.md)                 | Q11 dense part build with global value threshold fold 13/22                | done     |

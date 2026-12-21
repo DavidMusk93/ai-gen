@@ -242,6 +242,18 @@ Q18_LINEITEM_COLUMNS = [
     ("l_quantity_cents", "CAST(ROUND(l_quantity * 100) AS DOUBLE)", 1),
 ]
 
+# Q11 inputs: build on the full part key domain, probe on partsupp clustered
+# by partkey with a GERMANY-supplier flag and exact scale-100 value atoms.
+Q11_PART_COLUMNS = [
+    ("p_partkey", "CAST(p_partkey AS INTEGER)", 2),
+]
+
+Q11_PARTSUPP_COLUMNS = [
+    ("ps_partkey", "CAST(ps_partkey AS INTEGER)", 2),
+    ("ps_german", "CAST(ps_german AS INTEGER)", 2),
+    ("ps_value_atoms", "CAST(ps_value_atoms AS DOUBLE)", 1),
+]
+
 Q7_ORDERS_COLUMNS = [
     ("o_orderkey", "CAST(o_orderkey AS INTEGER)", 2),
     ("o_cust_side", "CAST(o_cust_side AS INTEGER)", 2),
@@ -388,6 +400,16 @@ def main():
                         help="export Q18 lineitem orderkey/quantity cents clustered by orderkey")
     parser.add_argument("--q18-lineitem-parquet", default=None,
                         help="raw lineitem mirror for standard Q18 SQL")
+    parser.add_argument("--q11-part-out", default=None,
+                        help="export Q11 part keys clustered by p_partkey")
+    parser.add_argument("--q11-partsupp-out", default=None,
+                        help="export Q11 partsupp German flag and value atoms clustered by partkey/suppkey")
+    parser.add_argument("--q11-partsupp-parquet", default=None,
+                        help="raw partsupp mirror for standard Q11 SQL")
+    parser.add_argument("--q11-supplier-parquet", default=None,
+                        help="raw supplier key/nation mirror for standard Q11 SQL")
+    parser.add_argument("--q11-nation-parquet", default=None,
+                        help="raw nation key/name mirror for standard Q11 SQL")
     parser.add_argument("--q7-orders-out", default=None,
                         help="export Q7 orders with France/Germany customer side clustered by orderkey")
     parser.add_argument("--q7-lineitem-out", default=None,
@@ -638,6 +660,49 @@ def main():
             f"CAST(l_quantity AS DECIMAL(15,2)) AS l_quantity FROM lineitem) TO "
             f"'{args.q18_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q18_lineitem_parquet: {args.q18_lineitem_parquet}"
+    if args.q11_part_out:
+        q11_rows, q11_total = export_columns(
+            con, args.q11_part_out, Q11_PART_COLUMNS, "part",
+            cluster="p_partkey")
+        message += (f" q11_part: {args.q11_part_out} rows={q11_rows} "
+                    f"bytes={q11_total[1]}")
+    if args.q11_partsupp_out:
+        con.execute(
+            "CREATE TEMP TABLE q11_partsupp AS "
+            "SELECT ps.ps_partkey AS ps_partkey, "
+            "ps.ps_suppkey AS ps_suppkey, "
+            "CAST(CASE WHEN n.n_name = 'GERMANY' THEN 1 ELSE 0 END AS INTEGER) "
+            "AS ps_german, "
+            "CAST(ROUND(ps.ps_supplycost * ps.ps_availqty * 100) AS DOUBLE) "
+            "AS ps_value_atoms "
+            "FROM partsupp ps "
+            "JOIN supplier s ON ps.ps_suppkey = s.s_suppkey "
+            "JOIN nation n ON s.s_nationkey = n.n_nationkey")
+        q11_rows, q11_total = export_columns(
+            con, args.q11_partsupp_out, Q11_PARTSUPP_COLUMNS, "q11_partsupp",
+            cluster="ps_partkey, ps_suppkey", cluster_tiebreak=False)
+        message += (f" q11_partsupp: {args.q11_partsupp_out} rows={q11_rows} "
+                    f"bytes={q11_total[1]}")
+    if args.q11_partsupp_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(ps_partkey AS INTEGER) AS ps_partkey, "
+            f"CAST(ps_suppkey AS INTEGER) AS ps_suppkey, "
+            f"CAST(ps_supplycost AS DECIMAL(15,2)) AS ps_supplycost, "
+            f"CAST(ps_availqty AS INTEGER) AS ps_availqty FROM partsupp) TO "
+            f"'{args.q11_partsupp_parquet}' (FORMAT PARQUET)")
+        message += f" q11_partsupp_parquet: {args.q11_partsupp_parquet}"
+    if args.q11_supplier_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(s_suppkey AS INTEGER) AS s_suppkey, "
+            f"CAST(s_nationkey AS INTEGER) AS s_nationkey FROM supplier) TO "
+            f"'{args.q11_supplier_parquet}' (FORMAT PARQUET)")
+        message += f" q11_supplier_parquet: {args.q11_supplier_parquet}"
+    if args.q11_nation_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(n_nationkey AS INTEGER) AS n_nationkey, "
+            f"CAST(n_name AS VARCHAR) AS n_name FROM nation) TO "
+            f"'{args.q11_nation_parquet}' (FORMAT PARQUET)")
+        message += f" q11_nation_parquet: {args.q11_nation_parquet}"
     if args.q7_orders_out:
         q7_table = (
             "(SELECT o.o_orderkey AS o_orderkey, "
