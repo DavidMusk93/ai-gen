@@ -687,6 +687,94 @@ static void format_q8_answer(const aigen_join_group *groups, size_t capacity,
   }
 }
 
+/* TPC-H Q11: full part build from the Germany-supplier partsupp value, with
+ * the formatter applying the global 0.0001 threshold and ordering every
+ * qualifying part by value descending (partkey tie-break). */
+typedef struct {
+  int32_t partkey;
+  unsigned long long value_atoms;
+} q11_row;
+
+static aigen_join_plan q11_plan(uint32_t capacity) {
+  static const aigen_expr value = {.kind = AIGEN_EXPR_COLUMN,
+                                   .column = "ps_value_atoms"};
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "p_partkey";
+  plan.probe.key_column = "ps_partkey";
+  plan.probe.predicates[0].column = "ps_german";
+  plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[0].value_int = 1;
+  plan.probe.predicate_count = 1;
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &value;
+  plan.aggregate_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static int q11_compare(const void *left, const void *right) {
+  const q11_row *a = left;
+  const q11_row *b = right;
+  if (a->value_atoms != b->value_atoms)
+    return a->value_atoms < b->value_atoms ? 1 : -1;
+  if (a->partkey != b->partkey)
+    return a->partkey < b->partkey ? -1 : 1;
+  return 0;
+}
+
+static void format_q11_answer(const aigen_join_group *groups, size_t capacity,
+                              char *out, size_t outlen) {
+  q11_row *rows;
+  size_t count = 0;
+  size_t kept = 0;
+  size_t used = 0;
+  size_t index;
+  unsigned long long total = 0;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index) {
+    unsigned long long value;
+    if (groups[index].key == 0 || groups[index].count == 0)
+      continue;
+    value = (unsigned long long)(groups[index].sums[0] + 0.5);
+    if (value == 0)
+      continue;
+    total += value;
+    ++count;
+  }
+  if (count == 0)
+    return;
+  rows = malloc(count * sizeof *rows);
+  if (rows == NULL)
+    return;
+  count = 0;
+  for (index = 0; index < capacity; ++index) {
+    unsigned long long value;
+    if (groups[index].key == 0 || groups[index].count == 0)
+      continue;
+    value = (unsigned long long)(groups[index].sums[0] + 0.5);
+    if (value == 0)
+      continue;
+    rows[count].partkey = groups[index].key;
+    rows[count].value_atoms = value;
+    ++count;
+  }
+  for (index = 0; index < count; ++index)
+    if (rows[index].value_atoms * 10000ULL > total)
+      rows[kept++] = rows[index];
+  qsort(rows, kept, sizeof *rows, q11_compare);
+  for (index = 0; index < kept; ++index) {
+    if (out != NULL && outlen > 0 && used + 48 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used, "%s%d:%llu",
+                               used == 0 ? "" : " ", rows[index].partkey,
+                               rows[index].value_atoms);
+  }
+  free(rows);
+}
+
 /* TPC-H Q18: dense order build with three carried attributes and lineitem
  * quantity SUM; the formatter filters groups above 300.00 and keeps the top
  * 100 by totalprice descending, orderdate ascending (orderkey tie-break). */
@@ -885,7 +973,7 @@ int main(int argc, char **argv) {
   aigen_join_stats stats;
   aigen_join_group *copy;
   char err[512] = {0};
-  char answer[8192];
+  char answer[65536];
   uint64_t digest = 0;
   uint64_t *samples;
   uint64_t *kernel_samples;
@@ -963,14 +1051,15 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q7|q8|q10|q12|q14|q15|q18|q19] [--promo 0|1] "
+            "[--query q3|q4|q7|q8|q10|q11|q12|q14|q15|q18|q19] [--promo 0|1] "
             "[--q19-branch 1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
   }
   if (strcmp(query, "q3") != 0 && strcmp(query, "q4") != 0 &&
       strcmp(query, "q7") != 0 && strcmp(query, "q8") != 0 &&
-      strcmp(query, "q10") != 0 && strcmp(query, "q12") != 0 &&
+      strcmp(query, "q10") != 0 && strcmp(query, "q11") != 0 &&
+      strcmp(query, "q12") != 0 &&
       strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
       strcmp(query, "q18") != 0 && strcmp(query, "q19") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
@@ -1015,9 +1104,9 @@ int main(int argc, char **argv) {
   }
   if ((strcmp(query, "q4") == 0 || strcmp(query, "q7") == 0 ||
        strcmp(query, "q8") == 0 || strcmp(query, "q10") == 0 ||
-       strcmp(query, "q12") == 0 || strcmp(query, "q14") == 0 ||
-       strcmp(query, "q15") == 0 || strcmp(query, "q18") == 0 ||
-       strcmp(query, "q19") == 0) &&
+       strcmp(query, "q11") == 0 || strcmp(query, "q12") == 0 ||
+       strcmp(query, "q14") == 0 || strcmp(query, "q15") == 0 ||
+       strcmp(query, "q18") == 0 || strcmp(query, "q19") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
@@ -1037,6 +1126,8 @@ int main(int argc, char **argv) {
                       : q14_plan(capacity, q14_promo);
   else if (strcmp(query, "q15") == 0)
     plan = q15_plan(capacity);
+  else if (strcmp(query, "q11") == 0)
+    plan = q11_plan(capacity);
   else if (strcmp(query, "q10") == 0)
     plan = q10_plan(capacity);
   else if (strcmp(query, "q8") == 0)
@@ -1347,6 +1438,8 @@ int main(int argc, char **argv) {
     format_q14_answer(groups, capacity, answer, sizeof answer, q14_single);
   else if (strcmp(query, "q15") == 0)
     format_q15_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q11") == 0)
+    format_q11_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q19") == 0)
     format_q19_answer(groups, capacity, answer, sizeof answer);
   fprintf(stderr, "reference answer: %s\n", answer);
@@ -1382,7 +1475,7 @@ int main(int argc, char **argv) {
     void *entry = NULL;
     void (*kernel)(aigen_join_io *) = NULL;
     uint64_t kernel_digest = 0;
-    char kernel_answer[8192] = {0};
+    char kernel_answer[65536] = {0};
     jitkit_ledger ledger = {0};
 
     /* Bucketed build side: materialise key + build predicate + carried columns in
@@ -1814,6 +1907,9 @@ int main(int argc, char **argv) {
                             sizeof kernel_answer, q14_single);
         else if (strcmp(query, "q15") == 0)
           format_q15_answer(copy_kernel, capacity, kernel_answer,
+                            sizeof kernel_answer);
+        else if (strcmp(query, "q11") == 0)
+          format_q11_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer);
         else if (strcmp(query, "q19") == 0)
           format_q19_answer(copy_kernel, capacity, kernel_answer,
