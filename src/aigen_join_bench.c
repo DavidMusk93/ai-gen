@@ -332,6 +332,116 @@ static void format_q15_answer(const aigen_join_group *groups, size_t capacity,
     snprintf(out, outlen, "%d:%llu", (int)best_key, best);
 }
 
+/* TPC-H Q10: orders in one quarter joined to 'R' returnflag lineitems, grouped
+ * by order and folded by carried o_custkey to the top-20 customer revenue
+ * winners. Revenue uses the same exact scale-10000 atom convention. */
+static aigen_join_plan q10_plan(uint32_t capacity) {
+  static const aigen_expr price = {.kind = AIGEN_EXPR_COLUMN,
+                                   .column = "l_extendedprice"};
+  static const aigen_expr discount = {.kind = AIGEN_EXPR_COLUMN,
+                                      .column = "l_discount"};
+  static const aigen_expr hundred = {.kind = AIGEN_EXPR_CONST,
+                                     .constant = 100.0};
+  static aigen_expr complement;
+  static aigen_expr revenue;
+  static aigen_join_plan plan;
+  complement.kind = AIGEN_EXPR_SUB;
+  complement.left = &hundred;
+  complement.right = &discount;
+  revenue.kind = AIGEN_EXPR_MUL;
+  revenue.left = &price;
+  revenue.right = &complement;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "o_orderkey";
+  plan.build.predicates[0].column = "o_orderdate";
+  plan.build.predicates[0].op = AIGEN_CMP_GE;
+  plan.build.predicates[0].value_int = 8674; /* 1993-10-01 */
+  plan.build.predicates[1].column = "o_orderdate";
+  plan.build.predicates[1].op = AIGEN_CMP_LT;
+  plan.build.predicates[1].value_int = 8766; /* 1994-01-01 */
+  plan.build.predicate_count = 2;
+  plan.probe.key_column = "l_orderkey";
+  plan.probe.predicates[0].column = "l_returnflag";
+  plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[0].value_int = 'R';
+  plan.probe.predicate_count = 1;
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &revenue;
+  plan.aggregate_count = 1;
+  plan.carried_columns[0] = "o_custkey";
+  plan.carried_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+typedef struct q10_entry {
+  int32_t key;
+  unsigned long long atoms;
+} q10_entry;
+
+static int compare_q10_entries(const void *left, const void *right) {
+  const q10_entry *a = left;
+  const q10_entry *b = right;
+  if (a->atoms != b->atoms)
+    return a->atoms < b->atoms ? 1 : -1;
+  if (a->key != b->key)
+    return a->key < b->key ? -1 : 1;
+  return 0;
+}
+
+static void format_q10_answer(const aigen_join_group *groups, size_t capacity,
+                              char *out, size_t outlen) {
+  int32_t max_key = 0;
+  unsigned long long *revenue;
+  q10_entry *entries;
+  size_t count = 0;
+  size_t index;
+  size_t used = 0;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index) {
+    if (groups[index].key <= 0 || groups[index].count == 0)
+      continue;
+    if (groups[index].carried[0] > max_key)
+      max_key = groups[index].carried[0];
+  }
+  if (max_key <= 0 || out == NULL || outlen == 0)
+    return;
+  revenue = calloc((size_t)max_key + 1, sizeof *revenue);
+  entries = calloc((size_t)max_key + 1, sizeof *entries);
+  if (revenue == NULL || entries == NULL) {
+    free(revenue);
+    free(entries);
+    return;
+  }
+  for (index = 0; index < capacity; ++index) {
+    int32_t customer;
+    if (groups[index].key <= 0 || groups[index].count == 0)
+      continue;
+    customer = groups[index].carried[0];
+    if (customer <= 0)
+      continue;
+    revenue[customer] += (unsigned long long)(groups[index].sums[0] + 0.5);
+  }
+  for (index = 1; index <= (size_t)max_key; ++index)
+    if (revenue[index] > 0) {
+      entries[count].key = (int32_t)index;
+      entries[count].atoms = revenue[index];
+      count += 1;
+    }
+  qsort(entries, count, sizeof *entries, compare_q10_entries);
+  for (index = 0; index < count && index < 20; ++index) {
+    if (used + 32 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used, "%s%d:%llu",
+                               index == 0 ? "" : " ", (int)entries[index].key,
+                               entries[index].atoms);
+  }
+  free(revenue);
+  free(entries);
+}
+
 /* Declared in include/aigen_join.h: the semi-aware grid variant. */
 int aigen_join_grid_semi(const aigen_join_plan *base_plan,
                          const aigen_join_layout *layout,
@@ -447,12 +557,13 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q14|q15] [--promo 0|1] [--capacity N] "
+            "[--query q3|q4|q10|q14|q15] [--promo 0|1] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
   }
   if (strcmp(query, "q3") != 0 && strcmp(query, "q4") != 0 &&
-      strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0) {
+      strcmp(query, "q10") != 0 && strcmp(query, "q14") != 0 &&
+      strcmp(query, "q15") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
     return 2;
   }
@@ -469,8 +580,8 @@ int main(int argc, char **argv) {
     fprintf(stderr, "--promo is only defined for q14\n");
     return 2;
   }
-  if ((strcmp(query, "q4") == 0 || strcmp(query, "q14") == 0 ||
-       strcmp(query, "q15") == 0) &&
+  if ((strcmp(query, "q4") == 0 || strcmp(query, "q10") == 0 ||
+       strcmp(query, "q14") == 0 || strcmp(query, "q15") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
@@ -483,13 +594,17 @@ int main(int argc, char **argv) {
     fprintf(stderr, "dataset: %s\n", err);
     return 1;
   }
-  plan = strcmp(query, "q4") == 0
-             ? q4_plan(capacity)
-             : (strcmp(query, "q14") == 0
-                    ? (q14_single ? q14_single_plan(capacity)
-                                  : q14_plan(capacity, q14_promo))
-                    : (strcmp(query, "q15") == 0 ? q15_plan(capacity)
-                                                 : q3_plan(capacity)));
+  if (strcmp(query, "q4") == 0)
+    plan = q4_plan(capacity);
+  else if (strcmp(query, "q14") == 0)
+    plan = q14_single ? q14_single_plan(capacity)
+                      : q14_plan(capacity, q14_promo);
+  else if (strcmp(query, "q15") == 0)
+    plan = q15_plan(capacity);
+  else if (strcmp(query, "q10") == 0)
+    plan = q10_plan(capacity);
+  else
+    plan = q3_plan(capacity);
   plan.bloom_bits = bloom_bits;
   plan.runtime_filter = runtime_filter_choice == 1 ? 1 : 0;
   plan.prefetch_distance = prefetch_distance;
@@ -767,6 +882,8 @@ int main(int argc, char **argv) {
   digest = aigen_join_top_digest(copy, capacity, 10, answer, sizeof answer);
   if (strcmp(query, "q4") == 0)
     format_q4_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q10") == 0)
+    format_q10_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q14") == 0)
     format_q14_answer(groups, capacity, answer, sizeof answer, q14_single);
   else if (strcmp(query, "q15") == 0)
@@ -1203,6 +1320,9 @@ int main(int argc, char **argv) {
         if (strcmp(query, "q4") == 0)
           format_q4_answer(copy_kernel, capacity, kernel_answer,
                            sizeof kernel_answer);
+        else if (strcmp(query, "q10") == 0)
+          format_q10_answer(copy_kernel, capacity, kernel_answer,
+                            sizeof kernel_answer);
         else if (strcmp(query, "q14") == 0)
           format_q14_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer, q14_single);
