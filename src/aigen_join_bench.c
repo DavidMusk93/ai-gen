@@ -1206,6 +1206,8 @@ int main(int argc, char **argv) {
     plan.low_hash = 1;
   if (getenv("AIGEN_GRANULE") != NULL)
     plan.granule_filter = 1;
+  if (getenv("AIGEN_DEFER_GROUP_ACCUM") != NULL)
+    plan.defer_group_accum = 1;
   /* Ordered-input admission: if the key columns are ordered and the passing
    * build side fits the table, the dense sorted merge replaces the hash table.
    * Anything that fails admission falls back to the plain hash plan. */
@@ -1388,6 +1390,13 @@ int main(int argc, char **argv) {
     fprintf(stderr, "reference: %s\n", err);
     return 1;
   }
+  /* Deferred group accumulation only pays when matches amortize the
+   * per-group write-back. Mask/match pipelines already have their own block
+   * loops; reserve the flag for dense scalar and fused-run shapes. */
+  if (plan.sorted_merge && !plan.block_pass_buffer && stats.groups != 0 &&
+      stats.joined_rows > stats.groups &&
+      (!plan.build_mask || !plan.match_mask))
+    plan.defer_group_accum = 1;
   /* Adaptive runtime-filter policy: a bloom over build keys competes with the
    * table probes it removes. Measure the build fill and the estimated probe
    * rejection from the admitted inputs before compiling the kernel: enable the
@@ -2035,7 +2044,8 @@ int main(int argc, char **argv) {
            "\"match_prefetch\":%d,\"semi_filter_vec\":%d,"
            "\"build_mask\":%d,\"build_mask_fast\":%d,\"build_mask_vec\":%d,"
            "\"skip_mask\":%d,\"match_mask\":%d,\"wide_skip\":%d,"
-           "\"sorted_merge\":%d,\"bitmap_filter\":%d,"
+           "\"sorted_merge\":%d,\"defer_group_accum\":%d,"
+           "\"bitmap_filter\":%d,"
            "\"runtime_filter\":%d,\"runtime_filter_policy\":\"%s\","
            "\"runtime_filter_load\":%.4f,\"runtime_filter_reject\":%.4f,"
            "\"runtime_filter_score\":%.4f,"
@@ -2069,7 +2079,8 @@ int main(int argc, char **argv) {
            plan.build_mask ? 1 : 0, plan.build_mask_fast ? 1 : 0,
            plan.build_mask_vec ? 1 : 0, plan.skip_mask ? 1 : 0,
            plan.match_mask ? 1 : 0, plan.wide_skip ? 1 : 0,
-           plan.sorted_merge ? 1 : 0, plan.bitmap_filter ? 1 : 0,
+           plan.sorted_merge ? 1 : 0, plan.defer_group_accum ? 1 : 0,
+           plan.bitmap_filter ? 1 : 0,
            plan.runtime_filter ? 1 : 0, runtime_filter_policy,
            runtime_filter_load, runtime_filter_reject, runtime_filter_score,
            plan.semi_filter ? 1 : 0,

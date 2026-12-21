@@ -214,6 +214,7 @@ static int g_probe_skip_block_gate = 0;
 static int g_probe_skip_binary_gate = 0;
 static int g_match_prefetch_gate = 0;
 static int g_semi_filter_vec_gate = 0;
+static int g_defer_group_accum_gate = 0;
 static int g_rhs_predicate_gate = 0;
 static int g_dense_no_clear_gate = 0;
 static int g_granule_gate = 0;
@@ -267,6 +268,7 @@ static int run_variant_with_batch(uint32_t capacity, uint32_t partitions,
   plan.probe_skip_binary = g_probe_skip_binary_gate ? 1 : 0;
   plan.match_prefetch = g_match_prefetch_gate ? 1 : 0;
   plan.semi_filter_vec = g_semi_filter_vec_gate ? 1 : 0;
+  plan.defer_group_accum = g_defer_group_accum_gate;
   plan.granule_filter = g_granule_gate;
   if (g_rhs_predicate_gate)
     plan.probe.predicates[0].right_column = "l_receiptdate";
@@ -1455,6 +1457,64 @@ int main(void) {
       return 1;
     }
     printf("case sorted_merge_parallel4: %d groups exact\n", groups);
+    g_defer_group_accum_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    if (!exact) {
+      printf("FAIL sorted_merge_defer: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_defer: %d groups exact\n", groups);
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 4, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    if (!exact) {
+      printf("FAIL sorted_merge_parallel4_defer: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_parallel4_defer: %d groups exact\n", groups);
+    g_match_mask_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_match_mask_gate = 0;
+    if (!exact) {
+      printf("FAIL sorted_merge_defer_matchmask: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_defer_matchmask: %d groups exact\n", groups);
+    g_skip_mask_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_skip_mask_gate = 0;
+    if (!exact) {
+      printf("FAIL sorted_merge_defer_skipmask: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_defer_skipmask: %d groups exact\n", groups);
+    g_fused_skip_match_gate = 1;
+    alarm(30);
+    CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
+          err);
+    alarm(0);
+    g_fused_skip_match_gate = 0;
+    g_defer_group_accum_gate = 0;
+    if (!exact) {
+      printf("FAIL sorted_merge_defer_fused: %d groups, kernel differs from reference\n",
+             groups);
+      return 1;
+    }
+    printf("case sorted_merge_defer_fused: %d groups exact\n", groups);
     g_semi_filter_gate = 1;
     alarm(30);
     CHECK(run_variant_with_batch(4096, 1, 1, &exact, &groups, err, sizeof err),
