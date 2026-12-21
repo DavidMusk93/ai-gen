@@ -362,3 +362,4 @@ A note is the durable record of *why*; the commit message records *what*.
 | [0113](0113-join-selectivity-strategy.md)         | Build-selectivity driven sparse/dense sorted-merge strategy                | done     |
 | [0114](0114-sparse-skip-tuning.md)                | RHS-aware sparse skip block width and native target selection              | done     |
 | [0115](0115-tpch-q15-coverage.md)                 | Q15 supplier revenue join coverage 6/22; dense alternatives checked        | done     |
+| [0116](0116-tpch-q10-coverage.md)                 | Q10 complete quarter/R-returnflag join top-20 coverage 7/22                | done     |

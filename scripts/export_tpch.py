@@ -181,6 +181,16 @@ Q15_LINEITEM_COLUMNS = [
     ("l_discount", "CAST(ROUND(l_discount * 100) AS DOUBLE)", 1),
 ]
 
+# Q10 reuses the full orders export (orderkey, custkey, orderdate, shippriority)
+# and adds a returnflag-encoded lineitem: 'R' becomes its ASCII code so the
+# scalar probe predicate is i32 and takes the vector match-mask path.
+Q10_LINEITEM_COLUMNS = [
+    ("l_orderkey", "CAST(l_orderkey AS INTEGER)", 2),
+    ("l_returnflag", "CAST(ASCII(substr(l_returnflag, 1, 1)) AS INTEGER)", 2),
+    ("l_extendedprice", "CAST(ROUND(l_extendedprice * 100) AS DOUBLE)", 1),
+    ("l_discount", "CAST(ROUND(l_discount * 100) AS DOUBLE)", 1),
+]
+
 
 def export_columns(con, path, columns, table, chunk_rows=200000,
                    cluster=None):
@@ -251,6 +261,14 @@ def main():
                         help="export lineitem(suppkey, shipdate, price cents, discount percent) for TPC-H Q15")
     parser.add_argument("--q15-lineitem-parquet", default=None,
                         help="parquet mirror for --q15-lineitem-out")
+    parser.add_argument("--q10-customer-parquet", default=None,
+                        help="export customer attributes plus nation name for TPC-H Q10")
+    parser.add_argument("--q10-nation-parquet", default=None,
+                        help="export nation keys/names for TPC-H Q10")
+    parser.add_argument("--q10-lineitem-out", default=None,
+                        help="export lineitem(orderkey, returnflag code, price cents, discount percent) for TPC-H Q10")
+    parser.add_argument("--q10-lineitem-parquet", default=None,
+                        help="parquet mirror for --q10-lineitem-out")
     parser.add_argument("--cluster", default=None,
                         help="ORDER BY this column in every column export")
     args = parser.parse_args()
@@ -374,6 +392,31 @@ def main():
             f"CAST(l_discount AS DOUBLE) AS l_discount "
             f"FROM lineitem) TO '{args.q15_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q15_lineitem_parquet: {args.q15_lineitem_parquet}"
+    if args.q10_customer_parquet:
+        con.execute(
+            f"COPY (SELECT c_custkey, c_name, c_address, c_phone, c_acctbal, "
+            f"c_comment, c_nationkey FROM customer) "
+            f"TO '{args.q10_customer_parquet}' (FORMAT PARQUET)")
+        message += f" q10_customer_parquet: {args.q10_customer_parquet}"
+    if args.q10_nation_parquet:
+        con.execute(
+            f"COPY (SELECT n_nationkey, n_name FROM nation) "
+            f"TO '{args.q10_nation_parquet}' (FORMAT PARQUET)")
+        message += f" q10_nation_parquet: {args.q10_nation_parquet}"
+    if args.q10_lineitem_out:
+        q10_rows, q10_total = export_columns(
+            con, args.q10_lineitem_out, Q10_LINEITEM_COLUMNS, "lineitem",
+            cluster="l_orderkey")
+        message += (f" q10_lineitem: {args.q10_lineitem_out} rows={q10_rows} "
+                    f"bytes={q10_total[1]}")
+    if args.q10_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_orderkey AS INTEGER) AS l_orderkey, "
+            f"CAST(l_returnflag AS VARCHAR) AS l_returnflag, "
+            f"CAST(l_extendedprice AS DOUBLE) AS l_extendedprice, "
+            f"CAST(l_discount AS DOUBLE) AS l_discount "
+            f"FROM lineitem) TO '{args.q10_lineitem_parquet}' (FORMAT PARQUET)")
+        message += f" q10_lineitem_parquet: {args.q10_lineitem_parquet}"
     if args.parquet:
         export_parquet(con, args.parquet)
         message += f" parquet: {args.parquet}"
