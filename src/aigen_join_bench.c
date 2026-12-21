@@ -442,6 +442,80 @@ static void format_q10_answer(const aigen_join_group *groups, size_t capacity,
   free(entries);
 }
 
+/* TPC-H Q19: one conjunctive OR branch joins a brand/container/size-filtered
+ * part build to quantity/shipmode/shipinstruct-filtered lineitems. The harness
+ * runs three mutually exclusive brand branches and sums their exact atoms. */
+static aigen_join_plan q19_plan(uint32_t capacity, int branch) {
+  static const aigen_expr price = {.kind = AIGEN_EXPR_COLUMN,
+                                   .column = "l_extendedprice"};
+  static const aigen_expr discount = {.kind = AIGEN_EXPR_COLUMN,
+                                      .column = "l_discount"};
+  static const aigen_expr hundred = {.kind = AIGEN_EXPR_CONST,
+                                     .constant = 100.0};
+  static const int brand_codes[3] = {12, 23, 34};
+  static const int container_classes[3] = {1, 2, 3};
+  static const int size_limits[3] = {6, 11, 16};
+  static const int quantity_lower[3] = {100, 1000, 2000};
+  static const int quantity_upper[3] = {1101, 2001, 3001};
+  static aigen_expr complement;
+  static aigen_expr revenue;
+  static aigen_join_plan plan;
+  int index = branch - 1;
+  complement.kind = AIGEN_EXPR_SUB;
+  complement.left = &hundred;
+  complement.right = &discount;
+  revenue.kind = AIGEN_EXPR_MUL;
+  revenue.left = &price;
+  revenue.right = &complement;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "p_partkey";
+  plan.build.predicates[0].column = "p_brand_code";
+  plan.build.predicates[0].op = AIGEN_CMP_EQ;
+  plan.build.predicates[0].value_int = brand_codes[index];
+  plan.build.predicates[1].column = "p_container_class";
+  plan.build.predicates[1].op = AIGEN_CMP_EQ;
+  plan.build.predicates[1].value_int = container_classes[index];
+  plan.build.predicates[2].column = "p_size";
+  plan.build.predicates[2].op = AIGEN_CMP_GE;
+  plan.build.predicates[2].value_int = 1;
+  plan.build.predicates[3].column = "p_size";
+  plan.build.predicates[3].op = AIGEN_CMP_LT;
+  plan.build.predicates[3].value_int = size_limits[index];
+  plan.build.predicate_count = 4;
+  plan.probe.key_column = "l_partkey";
+  plan.probe.predicates[0].column = "l_quantity_cents";
+  plan.probe.predicates[0].op = AIGEN_CMP_GE;
+  plan.probe.predicates[0].value_int = quantity_lower[index];
+  plan.probe.predicates[1].column = "l_quantity_cents";
+  plan.probe.predicates[1].op = AIGEN_CMP_LT;
+  plan.probe.predicates[1].value_int = quantity_upper[index];
+  plan.probe.predicates[2].column = "l_shipmode_prefix";
+  plan.probe.predicates[2].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[2].value_int = 'A';
+  plan.probe.predicates[3].column = "l_shipinstruct_prefix";
+  plan.probe.predicates[3].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[3].value_int = 'D';
+  plan.probe.predicate_count = 4;
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &revenue;
+  plan.aggregate_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static void format_q19_answer(const aigen_join_group *groups, size_t capacity,
+                              char *out, size_t outlen) {
+  double total = 0.0;
+  size_t index;
+  for (index = 0; index < capacity; ++index)
+    if (groups[index].key != 0)
+      total += groups[index].sums[0];
+  if (out != NULL && outlen > 0)
+    snprintf(out, outlen, "%llu", (unsigned long long)(total + 0.5));
+}
+
 /* Declared in include/aigen_join.h: the semi-aware grid variant. */
 int aigen_join_grid_semi(const aigen_join_plan *base_plan,
                          const aigen_join_layout *layout,
@@ -470,8 +544,10 @@ int main(int argc, char **argv) {
   const char *customer_segment = "BUILDING";
   const char *query = "q3";
   const char *promo_arg = NULL;
+  const char *q19_branch_arg = NULL;
   int q14_promo = 0;
   int q14_single = 1;
+  int q19_branch = 0;
 
   aigen_dataset build;
   aigen_dataset probe;
@@ -515,6 +591,8 @@ int main(int argc, char **argv) {
       query = argv[++index];
     else if (strcmp(argv[index], "--promo") == 0 && index + 1 < argc)
       promo_arg = argv[++index];
+    else if (strcmp(argv[index], "--q19-branch") == 0 && index + 1 < argc)
+      q19_branch_arg = argv[++index];
     else if (strcmp(argv[index], "--capacity") == 0 && index + 1 < argc)
       capacity = (uint32_t)strtoul(argv[++index], NULL, 10);
     else if (strcmp(argv[index], "--bloom-bits") == 0 && index + 1 < argc)
@@ -557,14 +635,26 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q10|q14|q15] [--promo 0|1] [--capacity N] "
+            "[--query q3|q4|q10|q14|q15|q19] [--promo 0|1] "
+            "[--q19-branch 1|2|3] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
   }
   if (strcmp(query, "q3") != 0 && strcmp(query, "q4") != 0 &&
       strcmp(query, "q10") != 0 && strcmp(query, "q14") != 0 &&
-      strcmp(query, "q15") != 0) {
+      strcmp(query, "q15") != 0 && strcmp(query, "q19") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
+    return 2;
+  }
+  if (strcmp(query, "q19") == 0) {
+    if (q19_branch_arg != NULL)
+      q19_branch = atoi(q19_branch_arg);
+    if (q19_branch < 1 || q19_branch > 3) {
+      fprintf(stderr, "q19 requires --q19-branch 1|2|3\n");
+      return 2;
+    }
+  } else if (q19_branch_arg != NULL) {
+    fprintf(stderr, "--q19-branch is only defined for q19\n");
     return 2;
   }
   if (strcmp(query, "q14") == 0) {
@@ -581,7 +671,8 @@ int main(int argc, char **argv) {
     return 2;
   }
   if ((strcmp(query, "q4") == 0 || strcmp(query, "q10") == 0 ||
-       strcmp(query, "q14") == 0 || strcmp(query, "q15") == 0) &&
+       strcmp(query, "q14") == 0 || strcmp(query, "q15") == 0 ||
+       strcmp(query, "q19") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
@@ -603,6 +694,8 @@ int main(int argc, char **argv) {
     plan = q15_plan(capacity);
   else if (strcmp(query, "q10") == 0)
     plan = q10_plan(capacity);
+  else if (strcmp(query, "q19") == 0)
+    plan = q19_plan(capacity, q19_branch);
   else
     plan = q3_plan(capacity);
   plan.bloom_bits = bloom_bits;
@@ -724,8 +817,10 @@ int main(int argc, char **argv) {
       if (low_build_selectivity) {
         /* Low build selectivity: stopped skip blocks with a branchless binary
          * tail and predicate prefetch beat the fused skip/match mask path.
-         * Scalar-only probe predicates prefer a 16-row block compiled for the
-         * host target; RHS column predicates prefer block 32 and generic code. */
+         * Scalar-only probes with one or two predicates prefer a 16-row block
+         * compiled for the host target; scalar probes with three or more
+         * predicates (Q19's four bounds/equality guards) and RHS column
+         * predicates prefer block 32, with generic code only for RHS. */
         const char *block_env = getenv("AIGEN_SKIP_BLOCK_N");
         int has_rhs_predicate = 0;
         size_t predicate_index;
@@ -736,8 +831,11 @@ int main(int argc, char **argv) {
         ordered.match_mask = 1;
         ordered.skip_mask = 0;
         ordered.probe_skip_block =
-            block_env != NULL ? atoi(block_env)
-                              : (has_rhs_predicate ? 32 : 16);
+            block_env != NULL
+                ? atoi(block_env)
+                : ((has_rhs_predicate || layout.probe_predicate_count >= 3)
+                       ? 32
+                       : 16);
         ordered.probe_skip_binary = 1;
         ordered.match_prefetch = getenv("AIGEN_NO_PREFETCH") == NULL ? 1 : 0;
         ordered.native_target =
@@ -888,6 +986,8 @@ int main(int argc, char **argv) {
     format_q14_answer(groups, capacity, answer, sizeof answer, q14_single);
   else if (strcmp(query, "q15") == 0)
     format_q15_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q19") == 0)
+    format_q19_answer(groups, capacity, answer, sizeof answer);
   fprintf(stderr, "reference answer: %s\n", answer);
   fprintf(stderr, "reference digest: %016llx\n", (unsigned long long)digest);
   fprintf(stderr, "filter: plan.runtime_filter=%d bloom_bits=%u filtered=%llu\n",
@@ -1328,6 +1428,9 @@ int main(int argc, char **argv) {
                             sizeof kernel_answer, q14_single);
         else if (strcmp(query, "q15") == 0)
           format_q15_answer(copy_kernel, capacity, kernel_answer,
+                            sizeof kernel_answer);
+        else if (strcmp(query, "q19") == 0)
+          format_q19_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer);
         free(copy_kernel);
       }

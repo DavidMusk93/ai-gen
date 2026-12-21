@@ -251,6 +251,7 @@ test-suite-tools:
 	$(PYTHON) tests/test_compare_q3.py
 	$(PYTHON) tests/test_compare_q10.py
 	$(PYTHON) tests/test_compare_q15.py
+	$(PYTHON) tests/test_compare_q19.py
 	$(PYTHON) tests/test_auto_plan.py
 	$(PYTHON) tests/test_join_order.py
 
@@ -478,6 +479,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0114-sparse-skip-tuning.md \
        feedback/0115-tpch-q15-coverage.md \
        feedback/0116-tpch-q10-coverage.md \
+       feedback/0117-tpch-q19-coverage.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
