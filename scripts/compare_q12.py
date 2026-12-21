@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Compare ai-gen's generated join kernels with DuckDB on TPC-H Q12.
 
-Two shipmode passes (MAIL and SHIP) join pre-1995 orders to date-ordered
-lineitems with l_receiptdate >= 1994-01-01; kernel counts are folded by
-carried priority into high/low line counts and checked against DuckDB's
-standard two-table SQL.
+Default single mode scans lineitem once via two 0/1 indicator SUMs and folds
+per-order groups by carried priority into four exact counts. Pair mode keeps
+the legacy MAIL/SHIP COUNT passes for paired diagnostics.
 
     python3 scripts/compare_q12.py \
         --orders-parquet .tmp/q12_orders_sf1.parquet \
@@ -86,6 +85,14 @@ def parse_q12_answer(text):
     return int(parts[0]), int(parts[1])
 
 
+def parse_q12_single_answer(text):
+    parts = [part for part in (text or "").strip().split(":") if part != ""]
+    if len(parts) != 4:
+        raise ValueError(f"malformed Q12 single answer {text!r}")
+    values = tuple(int(part) for part in parts)
+    return {"MAIL": (values[0], values[1]), "SHIP": (values[2], values[3])}
+
+
 def bench_once(binary, orders, lineitem, capacity, pass_index):
     command = [binary, orders, lineitem, "--query", "q12",
                "--q12-pass", str(pass_index), "--capacity", str(capacity),
@@ -119,6 +126,7 @@ def main():
     parser.add_argument("--core", type=int, default=16)
     parser.add_argument("--memory-limit", default="2GB")
     parser.add_argument("--margin", type=float, default=1.0)
+    parser.add_argument("--q12-mode", choices=("single", "pair"), default="single")
     args = parser.parse_args()
     if args.threads != 1:
         parser.error("TPC-H Q12 comparison currently measures single-thread kernels")
@@ -150,16 +158,15 @@ def main():
         f"CREATE TABLE lineitem AS SELECT * FROM "
         f"read_parquet('{args.lineitem_parquet}')")
     duck_rows = con.execute(Q12_SQL).fetchall()
-    expected = {}
-    for row in duck_rows:
-        expected[str(row[0])] = (int(row[1]), int(row[2]))
+    expected = {str(row[0]): (int(row[1]), int(row[2])) for row in duck_rows}
     problems = []
     if set(expected) != {"MAIL", "SHIP"}:
         problems.append(f"DuckDB Q12 shipmode groups: {sorted(expected)}")
 
     ours = []
     theirs = []
-    pass_samples = {pass_index: [] for pass_index in Q12_PASSES}
+    single = args.q12_mode == "single"
+    pass_samples = {0: []} if single else {1: [], 2: []}
     pass_answers = {}
     pass_configs = {}
     answer_checked = not problems
@@ -169,27 +176,43 @@ def main():
         for step in steps:
             if step == "bench":
                 round_ns = 0
-                for pass_index in (1, 2):
+                pass_indices = (0,) if single else (1, 2)
+                for pass_index in pass_indices:
                     result = bench_once(args.bench, args.orders, args.lineitem,
                                         args.capacity, pass_index)
-                    name = Q12_PASSES[pass_index]
                     if result.get("query") != "q12":
                         problems.append(f"bench query {result.get('query')!r} is not q12")
                         answer_checked = False
                     if result.get("mismatched_groups"):
-                        problems.append(f"Q12 {name} groups do not match reference")
+                        problems.append(f"Q12 pass {pass_index} groups mismatch reference")
                         answer_checked = False
-                    try:
-                        answer = parse_q12_answer(result.get("kernel_answer"))
-                    except ValueError as error:
-                        problems.append(f"{name}: {error}")
-                        answer_checked = False
-                        answer = (0, 0)
-                    pass_answers[name] = answer
-                    if expected.get(name) != answer:
-                        problems.append(
-                            f"{name}: ours {answer} vs duckdb {expected.get(name)}")
-                        answer_checked = False
+                    if single:
+                        try:
+                            answer = parse_q12_single_answer(result.get("kernel_answer"))
+                        except ValueError as error:
+                            problems.append(str(error))
+                            answer_checked = False
+                            answer = {"MAIL": (0, 0), "SHIP": (0, 0)}
+                        pass_answers["SINGLE"] = result.get("kernel_answer", "")
+                    else:
+                        name = Q12_PASSES[pass_index]
+                        try:
+                            answer = parse_q12_answer(result.get("kernel_answer"))
+                        except ValueError as error:
+                            problems.append(f"{name}: {error}")
+                            answer_checked = False
+                            answer = (0, 0)
+                        pass_answers[name] = "%d:%d" % answer
+                        if expected.get(name) != answer:
+                            problems.append(
+                                f"{name}: ours {answer} vs duckdb {expected.get(name)}")
+                            answer_checked = False
+                    if single:
+                        for name in ("MAIL", "SHIP"):
+                            if expected.get(name) != answer.get(name):
+                                problems.append(
+                                    f"{name}: ours {answer.get(name)} vs duckdb {expected.get(name)}")
+                                answer_checked = False
                     pass_samples[pass_index].append(result["kernel_median_ns"])
                     round_ns += result.get("total_median_ns",
                                            result["kernel_median_ns"])
@@ -215,7 +238,36 @@ def main():
     binary_sha256 = sha_file(Path(args.bench))
     lane_path = Path(__file__).resolve().parents[2] / "jitkit/build/libjitkit.a"
     identity = repository_identity()
-    last_config = pass_configs.get(2, {})
+    last_config = pass_configs.get(0 if single else 2, {})
+
+    if single:
+        passes_report = {
+            "single": {
+                "median_ns": median(pass_samples[0]),
+                "samples_ns": pass_samples[0],
+                "answer": pass_answers.get("SINGLE", ""),
+                "groups": pass_configs.get(0, {}).get("groups", 0),
+                "object_bytes": pass_configs.get(0, {}).get("object_bytes"),
+            }
+        }
+        aigen_answer = pass_answers.get("SINGLE", "")
+        engine_passes = ["single"]
+        aggregates = 2
+    else:
+        passes_report = {
+            Q12_PASSES[i]: {
+                "median_ns": median(pass_samples[i]),
+                "samples_ns": pass_samples[i],
+                "answer": pass_answers.get(Q12_PASSES[i], "0:0"),
+                "groups": pass_configs.get(i, {}).get("groups", 0),
+                "object_bytes": pass_configs.get(i, {}).get("object_bytes"),
+            }
+            for i in (1, 2)
+        }
+        aigen_answer = " ".join(
+            "%s:%s" % (name, pass_answers.get(name, "0:0")) for name in ("MAIL", "SHIP"))
+        engine_passes = ["mail", "ship"]
+        aggregates = 1
 
     report = {
         "schema": 1,
@@ -234,17 +286,16 @@ def main():
             "core": args.core,
             "cores": cores,
             "capacity": args.capacity,
-            "passes": ["mail", "ship"],
+            "mode": args.q12_mode,
+            "passes": engine_passes,
+            "aggregates": aggregates,
             "memory_limit": args.memory_limit,
             "preserve_insertion_order": False,
             "llvm": "14",
             "opt_level": 3,
-            "compact_sums": all(c.get("compact_sums") == 1
-                                for c in pass_configs.values()),
-            "compact_counts": all(c.get("compact_counts") == 1
-                                  for c in pass_configs.values()),
-            "sorted_merge": all(c.get("sorted_merge") == 1
-                                for c in pass_configs.values()),
+            "compact_sums": all(c.get("compact_sums") == 1 for c in pass_configs.values()),
+            "compact_counts": all(c.get("compact_counts") == 1 for c in pass_configs.values()),
+            "sorted_merge": all(c.get("sorted_merge") == 1 for c in pass_configs.values()),
             "build_mask": last_config.get("build_mask", 0),
             "build_mask_fast": last_config.get("build_mask_fast", 0),
             "build_mask_vec": last_config.get("build_mask_vec", 0),
@@ -281,24 +332,16 @@ def main():
             "arm": "kernel",
             "median_ns": ours_ns,
             "samples_ns": ours,
-            "passes": {
-                Q12_PASSES[pass_index]: {
-                    "median_ns": median(pass_samples[pass_index]),
-                    "samples_ns": pass_samples[pass_index],
-                    "answer": "%d:%d" % pass_answers.get(Q12_PASSES[pass_index], (0, 0)),
-                    "groups": pass_configs.get(pass_index, {}).get("groups", 0),
-                    "object_bytes": pass_configs.get(pass_index, {}).get("object_bytes"),
-                }
-                for pass_index in (1, 2)
-            },
-            "groups": sum(pass_configs.get(i, {}).get("groups", 0) for i in (1, 2)),
+            "passes": passes_report,
+            "groups": sum(pass_configs.get(i, {}).get("groups", 0)
+                          for i in ((0,) if single else (1, 2))),
             "mismatched_groups": sum(
-                pass_configs.get(i, {}).get("mismatched_groups", 0) for i in (1, 2)),
+                pass_configs.get(i, {}).get("mismatched_groups", 0)
+                for i in ((0,) if single else (1, 2))),
             "object_bytes": sum(
-                pass_configs.get(i, {}).get("object_bytes", 0) or 0 for i in (1, 2)),
-            "answer": " ".join(
-                "%s:%d:%d" % (name, *pass_answers.get(name, (0, 0)))
-                for name in ("MAIL", "SHIP")),
+                pass_configs.get(i, {}).get("object_bytes", 0) or 0
+                for i in ((0,) if single else (1, 2))),
+            "answer": aigen_answer,
         },
         "duckdb": {
             "version": duckdb.__version__,
@@ -317,15 +360,15 @@ def main():
         "boundary": [
             "both sides exclude file parsing: parquet is loaded into duckdb "
             "tables and our side mmaps its columnar files before timing",
-            "our arm runs two admitted shipmode passes (MAIL and SHIP) with "
-            "date-order column predicates and first-character priority/"
-            "shipmode domain encodings; each pass counts joined lineitems per "
-            "order and folds by carried priority into high/low counts",
+            "single mode scans lineitem once: the shipmode class probe selects "
+            "MAIL/SHIP, two 0/1 indicator SUMs count each mode per order, and "
+            "carried priority folds high/low totals; pair mode runs two legacy "
+            "COUNT passes for diagnostics",
             "DuckDB executes the standard two-table Q12 SQL with explicit "
             "CASE sums ordered by l_shipmode",
             "both arms are single-thread and pinned to the same core; our arm "
-            "times the generated branch kernels with sorted-merge output, "
-            "while DuckDB times SQL execution",
+            "times the generated kernels with sorted-merge output while "
+            "DuckDB times SQL execution",
         ],
     }
     print(json.dumps(report, indent=2))

@@ -19,6 +19,13 @@ class ComparisonGuards(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare.parse_q12_answer(malformed)
 
+    def test_single_answer_parser_keeps_four_counts(self):
+        self.assertEqual(compare.parse_q12_single_answer("7391:11047:7387:11073"),
+                         {"MAIL": (7391, 11047), "SHIP": (7387, 11073)})
+        for malformed in ("", "1:2:3", "x:2:3:4", "1:2:3:4:5"):
+            with self.assertRaises(ValueError):
+                compare.parse_q12_single_answer(malformed)
+
     def test_passes_and_query_pin_the_standard_shape(self):
         self.assertEqual(compare.Q12_PASSES, {1: "MAIL", 2: "SHIP"})
         sql = compare.Q12_SQL

@@ -516,10 +516,14 @@ static void format_q19_answer(const aigen_join_group *groups, size_t capacity,
     snprintf(out, outlen, "%llu", (unsigned long long)(total + 0.5));
 }
 
-/* TPC-H Q12: one shipmode pass (1=MAIL, 2=SHIP) joins pre-1995 orders to
- * lineitems satisfying date order and l_receiptdate >= 1994-01-01. The harness
- * runs two shipmode passes and folds per-order counts by carried priority. */
+/* TPC-H Q12: pass 0 is the single-pass dual-indicator plan (SUM of 0/1 mail
+ * and ship columns, selected by class >= 1); passes 1/2 are the legacy
+ * single-shipmode COUNT passes kept for paired A/B diagnostics. */
 static aigen_join_plan q12_plan(uint32_t capacity, int pass) {
+  static const aigen_expr mail_indicator = {.kind = AIGEN_EXPR_COLUMN,
+                                            .column = "l_mail_indicator"};
+  static const aigen_expr ship_indicator = {.kind = AIGEN_EXPR_COLUMN,
+                                            .column = "l_ship_indicator"};
   static aigen_join_plan plan;
   memset(&plan, 0, sizeof plan);
   plan.build.key_column = "o_orderkey";
@@ -528,9 +532,9 @@ static aigen_join_plan q12_plan(uint32_t capacity, int pass) {
   plan.build.predicates[0].value_int = 9131; /* 1995-01-01 */
   plan.build.predicate_count = 1;
   plan.probe.key_column = "l_orderkey";
-  plan.probe.predicates[0].column = "l_shipmode_prefix";
-  plan.probe.predicates[0].op = AIGEN_CMP_EQ;
-  plan.probe.predicates[0].value_int = pass == 1 ? 'M' : 'S';
+  plan.probe.predicates[0].column = "l_shipmode_class";
+  plan.probe.predicates[0].op = pass == 0 ? AIGEN_CMP_GE : AIGEN_CMP_EQ;
+  plan.probe.predicates[0].value_int = pass == 0 ? 1 : pass;
   plan.probe.predicates[1].column = "l_receiptdate";
   plan.probe.predicates[1].op = AIGEN_CMP_GE;
   plan.probe.predicates[1].value_int = 8766; /* 1994-01-01 */
@@ -541,8 +545,16 @@ static aigen_join_plan q12_plan(uint32_t capacity, int pass) {
   plan.probe.predicates[3].op = AIGEN_CMP_LT;
   plan.probe.predicates[3].right_column = "l_commitdate";
   plan.probe.predicate_count = 4;
-  plan.aggregates[0].kind = AIGEN_AGG_COUNT;
-  plan.aggregate_count = 1;
+  if (pass == 0) {
+    plan.aggregates[0].kind = AIGEN_AGG_SUM;
+    plan.aggregates[0].value = &mail_indicator;
+    plan.aggregates[1].kind = AIGEN_AGG_SUM;
+    plan.aggregates[1].value = &ship_indicator;
+    plan.aggregate_count = 2;
+  } else {
+    plan.aggregates[0].kind = AIGEN_AGG_COUNT;
+    plan.aggregate_count = 1;
+  }
   plan.carried_columns[0] = "o_orderpriority";
   plan.carried_count = 1;
   plan.table_capacity = capacity;
@@ -552,20 +564,42 @@ static aigen_join_plan q12_plan(uint32_t capacity, int pass) {
 }
 
 static void format_q12_answer(const aigen_join_group *groups, size_t capacity,
-                              char *out, size_t outlen) {
+                              char *out, size_t outlen, int dual) {
   unsigned long long high = 0;
   unsigned long long low = 0;
+  unsigned long long mail_high = 0;
+  unsigned long long mail_low = 0;
+  unsigned long long ship_high = 0;
+  unsigned long long ship_low = 0;
   size_t index;
   for (index = 0; index < capacity; ++index) {
     if (groups[index].key == 0 || groups[index].count == 0)
       continue;
-    if (groups[index].carried[0] <= '2')
+    if (dual) {
+      unsigned long long mail_atoms =
+          (unsigned long long)(groups[index].sums[0] + 0.5);
+      unsigned long long ship_atoms =
+          (unsigned long long)(groups[index].sums[1] + 0.5);
+      if (groups[index].carried[0] <= '2') {
+        mail_high += mail_atoms;
+        ship_high += ship_atoms;
+      } else {
+        mail_low += mail_atoms;
+        ship_low += ship_atoms;
+      }
+    } else if (groups[index].carried[0] <= '2') {
       high += (unsigned long long)groups[index].count;
-    else
+    } else {
       low += (unsigned long long)groups[index].count;
+    }
   }
-  if (out != NULL && outlen > 0)
-    snprintf(out, outlen, "%llu:%llu", high, low);
+  if (out != NULL && outlen > 0) {
+    if (dual)
+      snprintf(out, outlen, "%llu:%llu:%llu:%llu", mail_high, mail_low,
+               ship_high, ship_low);
+    else
+      snprintf(out, outlen, "%llu:%llu", high, low);
+  }
 }
 
 /* Declared in include/aigen_join.h: the semi-aware grid variant. */
@@ -692,7 +726,7 @@ int main(int argc, char **argv) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
             "[--query q3|q4|q10|q12|q14|q15|q19] [--promo 0|1] "
-            "[--q19-branch 1|2|3] [--q12-pass 1|2] [--capacity N] "
+            "[--q19-branch 1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
   }
@@ -706,8 +740,10 @@ int main(int argc, char **argv) {
   if (strcmp(query, "q12") == 0) {
     if (q12_pass_arg != NULL)
       q12_pass = atoi(q12_pass_arg);
-    if (q12_pass < 1 || q12_pass > 2) {
-      fprintf(stderr, "q12 requires --q12-pass 1|2\n");
+    else
+      q12_pass = 0;
+    if (q12_pass < 0 || q12_pass > 2) {
+      fprintf(stderr, "q12 requires --q12-pass 0|1|2\n");
       return 2;
     }
   } else if (q12_pass_arg != NULL) {
@@ -1053,7 +1089,7 @@ int main(int argc, char **argv) {
   else if (strcmp(query, "q10") == 0)
     format_q10_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q12") == 0)
-    format_q12_answer(groups, capacity, answer, sizeof answer);
+    format_q12_answer(groups, capacity, answer, sizeof answer, q12_pass == 0);
   else if (strcmp(query, "q14") == 0)
     format_q14_answer(groups, capacity, answer, sizeof answer, q14_single);
   else if (strcmp(query, "q15") == 0)
@@ -1497,7 +1533,7 @@ int main(int argc, char **argv) {
                             sizeof kernel_answer);
         else if (strcmp(query, "q12") == 0)
           format_q12_answer(copy_kernel, capacity, kernel_answer,
-                            sizeof kernel_answer);
+                            sizeof kernel_answer, q12_pass == 0);
         else if (strcmp(query, "q14") == 0)
           format_q14_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer, q14_single);
