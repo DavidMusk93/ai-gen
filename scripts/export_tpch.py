@@ -191,6 +191,31 @@ Q10_LINEITEM_COLUMNS = [
     ("l_discount", "CAST(ROUND(l_discount * 100) AS DOUBLE)", 1),
 ]
 
+# Q19 branch inputs: brand digits (11..55), the exact Q19 container membership
+# class (1=SM CASE/BOX/PACK/PKG, 2=MED BAG/BOX/PKG/PACK, 3=LG CASE/BOX/PACK/PKG,
+# else 0), part size, quantity in cents, and first shipmode/shipinstruct
+# characters (A selects AIR/AIR REG, D selects DELIVER IN PERSON).
+Q19_PART_COLUMNS = [
+    ("p_partkey", "CAST(p_partkey AS INTEGER)", 2),
+    ("p_brand_code", "CAST(substr(p_brand, 7, 2) AS INTEGER)", 2),
+    ("p_container_class",
+     "CAST(CASE "
+     "WHEN p_container IN ('SM CASE','SM BOX','SM PACK','SM PKG') THEN 1 "
+     "WHEN p_container IN ('MED BAG','MED BOX','MED PKG','MED PACK') THEN 2 "
+     "WHEN p_container IN ('LG CASE','LG BOX','LG PACK','LG PKG') THEN 3 "
+     "ELSE 0 END AS INTEGER)", 2),
+    ("p_size", "CAST(p_size AS INTEGER)", 2),
+]
+
+Q19_LINEITEM_COLUMNS = [
+    ("l_partkey", "CAST(l_partkey AS INTEGER)", 2),
+    ("l_quantity_cents", "CAST(ROUND(l_quantity * 100) AS INTEGER)", 2),
+    ("l_extendedprice", "CAST(ROUND(l_extendedprice * 100) AS DOUBLE)", 1),
+    ("l_discount", "CAST(ROUND(l_discount * 100) AS DOUBLE)", 1),
+    ("l_shipmode_prefix", "CAST(ASCII(substr(l_shipmode, 1, 1)) AS INTEGER)", 2),
+    ("l_shipinstruct_prefix", "CAST(ASCII(substr(l_shipinstruct, 1, 1)) AS INTEGER)", 2),
+]
+
 
 def export_columns(con, path, columns, table, chunk_rows=200000,
                    cluster=None):
@@ -269,6 +294,14 @@ def main():
                         help="export lineitem(orderkey, returnflag code, price cents, discount percent) for TPC-H Q10")
     parser.add_argument("--q10-lineitem-parquet", default=None,
                         help="parquet mirror for --q10-lineitem-out")
+    parser.add_argument("--q19-part-out", default=None,
+                        help="export part(partkey, brand digits, container prefix, size) for TPC-H Q19")
+    parser.add_argument("--q19-part-parquet", default=None,
+                        help="parquet mirror for --q19-part-out")
+    parser.add_argument("--q19-lineitem-out", default=None,
+                        help="export lineitem Q19 branch columns clustered by partkey")
+    parser.add_argument("--q19-lineitem-parquet", default=None,
+                        help="parquet mirror for --q19-lineitem-out")
     parser.add_argument("--cluster", default=None,
                         help="ORDER BY this column in every column export")
     args = parser.parse_args()
@@ -417,6 +450,34 @@ def main():
             f"CAST(l_discount AS DOUBLE) AS l_discount "
             f"FROM lineitem) TO '{args.q10_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q10_lineitem_parquet: {args.q10_lineitem_parquet}"
+    if args.q19_part_out:
+        q19_rows, q19_total = export_columns(
+            con, args.q19_part_out, Q19_PART_COLUMNS, "part",
+            cluster="p_partkey")
+        message += (f" q19_part: {args.q19_part_out} rows={q19_rows} "
+                    f"bytes={q19_total[1]}")
+    if args.q19_part_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(p_partkey AS INTEGER) AS p_partkey, "
+            f"p_brand, p_container, CAST(p_size AS INTEGER) AS p_size "
+            f"FROM part) TO '{args.q19_part_parquet}' (FORMAT PARQUET)")
+        message += f" q19_part_parquet: {args.q19_part_parquet}"
+    if args.q19_lineitem_out:
+        q19_rows, q19_total = export_columns(
+            con, args.q19_lineitem_out, Q19_LINEITEM_COLUMNS, "lineitem",
+            cluster="l_partkey")
+        message += (f" q19_lineitem: {args.q19_lineitem_out} rows={q19_rows} "
+                    f"bytes={q19_total[1]}")
+    if args.q19_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_partkey AS INTEGER) AS l_partkey, "
+            f"CAST(l_quantity AS DOUBLE) AS l_quantity, "
+            f"CAST(l_extendedprice AS DOUBLE) AS l_extendedprice, "
+            f"CAST(l_discount AS DOUBLE) AS l_discount, "
+            f"CAST(l_shipmode AS VARCHAR) AS l_shipmode, "
+            f"CAST(l_shipinstruct AS VARCHAR) AS l_shipinstruct "
+            f"FROM lineitem) TO '{args.q19_lineitem_parquet}' (FORMAT PARQUET)")
+        message += f" q19_lineitem_parquet: {args.q19_lineitem_parquet}"
     if args.parquet:
         export_parquet(con, args.parquet)
         message += f" parquet: {args.parquet}"
