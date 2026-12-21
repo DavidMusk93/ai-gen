@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "tool": "auto_plan",
+  "receipt": "write-grid-sf2.json",
+  "rows": {
+    "ship_unique": 2526,
+    "qty_unique": 50,
+    "disc_unique": 11,
+    "price_sample_rows": 65536,
+    "price_sample_unique": 63195,
+    "recommended_dictionary_mask": 11,
+    "recommended_snappy_mask": 4,
+    "reason": "unique ship/qty/disc 2526/50/11; price sample 63195/65536; dict mask 0xb; snappy mask 0x4"
+  },
+  "protocol": {
+    "rounds": 3,
+    "margin_percent": 1,
+    "byte_budget_percent": 5.0,
+    "relmad_limit": 0.1,
+    "order": "alternating paired",
+    "strategies": [
+      "plain_snappy",
+      "adaptive_snappy",
+      "adaptive_raw",
+      "adaptive_mixed",
+      "adaptive_mixed_fast",
+      "adaptive_mixed_turbo",
+      "adaptive_mixed_max",
+      "adaptive_mixed_turbo_scalar"
+    ],
+    "live_lanes": 1,
+    "core": 60,
+    "variable": "write encoding and codec",
+    "load_compile_oracle_warmup_timed": false,
+    "perf_scope": "timed writer includes dictionary build, width-specialized native or scalar page encoding, Snappy compression and buffered file write/close; JIT compile/probe/load and read-back verification happen outside the timer"
+  },
+  "carried_forward": [
+    "q6_parquet_write/adaptive_mixed_turbo/O3"
+  ],
+  "per_plan": [
+    {
+      "plan": "q6_parquet_write",
+      "carried_forward": "q6_parquet_write/adaptive_mixed_turbo/O3",
+      "median_ns": 255333329,
+      "relative_mad": 0.021,
+      "lead_over_next_strategy_percent": null,
+      "resolved": true,
+      "kept": [
+        {
+          "candidate": "q6_parquet_write/adaptive_mixed_turbo/O3",
+          "median_ns": 255333329
+        }
+      ],
+      "dropped": [
+        {
+          "candidate": "q6_parquet_write/adaptive_mixed_turbo_scalar/O3",
+          "slower_percent": 13.43,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_parquet_write/adaptive_mixed_fast/O3",
+          "slower_percent": 27.2,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_parquet_write/adaptive_mixed/O3",
+          "slower_percent": 45.08,
+          "reason": "dominated within its plan beyond the keep band"
+        },
+        {
+          "candidate": "q6_parquet_write/adaptive_snappy/O3",
+          "slower_percent": 49.81,
+          "reason": "dominated within its plan beyond the keep band"
+        }
+      ]
+    }
+  ],
+  "retry": [],
+  "unresolved": [],
+  "rejected": [],
+  "diagnostics": [
+    {
+      "candidate": "q6_parquet_write/plain_snappy/O3",
+      "median_ns": 796309004
+    },
+    {
+      "candidate": "q6_parquet_write/adaptive_raw/O3",
+      "median_ns": 161421343
+    },
+    {
+      "candidate": "q6_parquet_write/adaptive_mixed_max/O3",
+      "median_ns": 310659202
+    }
+  ],
+  "cost_split": [],
+  "domain_split": [],
+  "byte_policy": {
+    "budget_percent": 5.0,
+    "minimum_bytes": 103027070,
+    "byte_limit": 108178423,
+    "rejected": [
+      "q6_parquet_write/plain_snappy/O3",
+      "q6_parquet_write/adaptive_raw/O3",
+      "q6_parquet_write/adaptive_mixed_max/O3"
+    ]
+  },
+  "gaps": [],
+  "next": {
+    "rounds": 15,
+    "command": "python3 scripts/bench_parquet_write.py --input <dataset> --rounds 15 --strategies plain_snappy,adaptive_snappy,adaptive_raw,adaptive_mixed,adaptive_mixed_fast,adaptive_mixed_turbo,adaptive_mixed_max,adaptive_mixed_turbo_scalar --binary build/release/aigen_parquet_write_bench --core 60 --out <receipt.json>",
+    "reason": "confirm each plan's carried-forward strategy"
+  },
+  "decision_trail": [
+    "8 candidates measured, 5 eligible, 0 unstable, 0 rejected, 3 diagnostic",
+    "1 of 1 plans resolved",
+    "kept 1 candidates within 10% of their plan's winner",
+    "dropped 4 as dominated",
+    "retry 0, unresolved 0",
+    "byte budget 5.0% over 103027070 bytes rejected 3 candidate(s)"
+  ]
+}
