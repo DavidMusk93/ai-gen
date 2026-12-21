@@ -73,7 +73,7 @@ def plan_layout(rows):
 
 
 def export_binary(con, path, rows, chunk_rows=200000, cluster=None,
-                  table="lineitem"):
+                  table="lineitem", cluster_tiebreak=True):
     """Stream one column at a time into the container.
 
     SF1 has 6,001,215 rows; materialising every column as Python objects costs
@@ -99,7 +99,11 @@ def export_binary(con, path, rows, chunk_rows=200000, cluster=None,
             # A clustered layout is a data decision, not a query decision: the
             # engine that ships per-block bounds expects the rows to arrive in
             # an order where those bounds are worth having.
-            order = f" ORDER BY {cluster}, rowid" if cluster else ""
+            if cluster:
+                order = f" ORDER BY {cluster}" + (
+                    ", rowid" if cluster_tiebreak else "")
+            else:
+                order = ""
             cursor = con.execute(f"SELECT {expr} FROM {table}{order}")
             written = 0
             out.seek(offsets[index])
@@ -225,6 +229,21 @@ Q12_ORDERS_COLUMNS = [
     ("o_orderpriority", "CAST(ASCII(substr(o_orderpriority, 1, 1)) AS INTEGER)", 2),
 ]
 
+Q8_ORDERS_COLUMNS = [
+    ("o_orderkey", "CAST(o_orderkey AS INTEGER)", 2),
+    ("o_orderdate", "CAST(o_orderdate AS INTEGER)", 2),
+    ("o_year", "CAST(o_year AS INTEGER)", 2),
+    ("o_america_flag", "CAST(o_america_flag AS INTEGER)", 2),
+]
+
+Q8_LINEITEM_COLUMNS = [
+    ("l_orderkey", "CAST(l_orderkey AS INTEGER)", 2),
+    ("l_part_type_flag", "CAST(l_part_type_flag AS INTEGER)", 2),
+    ("l_brazil_indicator", "CAST(l_brazil_indicator AS DOUBLE)", 1),
+    ("l_extendedprice", "CAST(l_extendedprice AS DOUBLE)", 1),
+    ("l_discount", "CAST(l_discount AS DOUBLE)", 1),
+]
+
 Q12_LINEITEM_COLUMNS = [
     ("l_orderkey", "CAST(l_orderkey AS INTEGER)", 2),
     ("l_shipmode_class",
@@ -241,14 +260,14 @@ Q12_LINEITEM_COLUMNS = [
 
 
 def export_columns(con, path, columns, table, chunk_rows=200000,
-                   cluster=None):
+                   cluster=None, cluster_tiebreak=True):
     """Export one table with a temporary column list."""
     rows = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
     saved = list(COLUMNS)
     COLUMNS[:] = columns
     try:
         total = export_binary(con, path, rows, chunk_rows, cluster=cluster,
-                              table=table)
+                              table=table, cluster_tiebreak=cluster_tiebreak)
     finally:
         COLUMNS[:] = saved
     return rows, total
@@ -333,6 +352,20 @@ def main():
                         help="export lineitem Q12 dates/shipmode columns clustered by orderkey")
     parser.add_argument("--q12-lineitem-parquet", default=None,
                         help="parquet mirror for --q12-lineitem-out")
+    parser.add_argument("--q8-orders-out", default=None,
+                        help="export Q8 orders with America-region flag and year clustered by orderkey")
+    parser.add_argument("--q8-lineitem-out", default=None,
+                        help="export Q8 lineitem part-type flag and Brazil indicator clustered by orderkey")
+    parser.add_argument("--q8-lineitem-parquet", default=None,
+                        help="parquet mirror for --q8-lineitem-out")
+    parser.add_argument("--q8-part-parquet", default=None,
+                        help="export part keys/types for Q8 SQL")
+    parser.add_argument("--q8-supplier-parquet", default=None,
+                        help="export supplier keys/nation keys for Q8 SQL")
+    parser.add_argument("--q8-nation-parquet", default=None,
+                        help="export nation keys/names/region keys for Q8 SQL")
+    parser.add_argument("--q8-region-parquet", default=None,
+                        help="export region keys/names for Q8 SQL")
     parser.add_argument("--cluster", default=None,
                         help="ORDER BY this column in every column export")
     args = parser.parse_args()
@@ -537,6 +570,74 @@ def main():
             f"CAST(l_receiptdate AS DATE) AS l_receiptdate "
             f"FROM lineitem) TO '{args.q12_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q12_lineitem_parquet: {args.q12_lineitem_parquet}"
+    if args.q8_orders_out:
+        q8_table = (
+            "(SELECT o.o_orderkey AS o_orderkey, "
+            "CAST(o.o_orderdate - DATE '1970-01-01' AS INTEGER) AS o_orderdate, "
+            "CAST(EXTRACT(YEAR FROM o.o_orderdate) AS INTEGER) AS o_year, "
+            "CAST(CASE WHEN r.r_name = 'AMERICA' THEN 1 ELSE 0 END AS INTEGER) "
+            "AS o_america_flag "
+            "FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey "
+            "JOIN nation n ON c.c_nationkey = n.n_nationkey "
+            "JOIN region r ON n.n_regionkey = r.r_regionkey) AS q8_orders"
+        )
+        q8_rows, q8_total = export_columns(
+            con, args.q8_orders_out, Q8_ORDERS_COLUMNS, q8_table,
+            cluster="o_orderkey", cluster_tiebreak=False)
+        message += (f" q8_orders: {args.q8_orders_out} rows={q8_rows} "
+                    f"bytes={q8_total[1]}")
+    if args.q8_lineitem_out:
+        q8_table = (
+            "(SELECT l.l_orderkey AS l_orderkey, "
+            "CAST(CASE WHEN p.p_type = 'ECONOMY ANODIZED STEEL' THEN 1 ELSE 0 END "
+            "AS INTEGER) AS l_part_type_flag, "
+            "CAST(CASE WHEN n2.n_name = 'BRAZIL' THEN 1.0 ELSE 0.0 END AS DOUBLE) "
+            "AS l_brazil_indicator, "
+            "CAST(ROUND(l.l_extendedprice * 100) AS DOUBLE) AS l_extendedprice, "
+            "CAST(ROUND(l.l_discount * 100) AS DOUBLE) AS l_discount "
+            "FROM lineitem l JOIN part p ON l.l_partkey = p.p_partkey "
+            "JOIN supplier s ON l.l_suppkey = s.s_suppkey "
+            "JOIN nation n2 ON s.s_nationkey = n2.n_nationkey) AS q8_li"
+        )
+        q8_rows, q8_total = export_columns(
+            con, args.q8_lineitem_out, Q8_LINEITEM_COLUMNS, q8_table,
+            cluster="l_orderkey", cluster_tiebreak=False)
+        message += (f" q8_lineitem: {args.q8_lineitem_out} rows={q8_rows} "
+                    f"bytes={q8_total[1]}")
+    if args.q8_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_orderkey AS INTEGER) AS l_orderkey, "
+            f"CAST(l_partkey AS INTEGER) AS l_partkey, "
+            f"CAST(l_suppkey AS INTEGER) AS l_suppkey, "
+            f"CAST(l_extendedprice AS DOUBLE) AS l_extendedprice, "
+            f"CAST(l_discount AS DOUBLE) AS l_discount FROM lineitem) TO "
+            f"'{args.q8_lineitem_parquet}' (FORMAT PARQUET)")
+        message += f" q8_lineitem_parquet: {args.q8_lineitem_parquet}"
+    if args.q8_part_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(p_partkey AS INTEGER) AS p_partkey, "
+            f"CAST(p_type AS VARCHAR) AS p_type FROM part) TO "
+            f"'{args.q8_part_parquet}' (FORMAT PARQUET)")
+        message += f" q8_part_parquet: {args.q8_part_parquet}"
+    if args.q8_supplier_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(s_suppkey AS INTEGER) AS s_suppkey, "
+            f"CAST(s_nationkey AS INTEGER) AS s_nationkey FROM supplier) TO "
+            f"'{args.q8_supplier_parquet}' (FORMAT PARQUET)")
+        message += f" q8_supplier_parquet: {args.q8_supplier_parquet}"
+    if args.q8_nation_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(n_nationkey AS INTEGER) AS n_nationkey, "
+            f"CAST(n_name AS VARCHAR) AS n_name, "
+            f"CAST(n_regionkey AS INTEGER) AS n_regionkey FROM nation) TO "
+            f"'{args.q8_nation_parquet}' (FORMAT PARQUET)")
+        message += f" q8_nation_parquet: {args.q8_nation_parquet}"
+    if args.q8_region_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(r_regionkey AS INTEGER) AS r_regionkey, "
+            f"CAST(r_name AS VARCHAR) AS r_name FROM region) TO "
+            f"'{args.q8_region_parquet}' (FORMAT PARQUET)")
+        message += f" q8_region_parquet: {args.q8_region_parquet}"
     if args.parquet:
         export_parquet(con, args.parquet)
         message += f" parquet: {args.parquet}"

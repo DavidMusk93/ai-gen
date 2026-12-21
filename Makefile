@@ -249,6 +249,7 @@ test-parquet-tools: build/aigen_parquet_bench build/aigen_parquet_write_bench
 
 test-suite-tools:
 	$(PYTHON) tests/test_compare_q3.py
+	$(PYTHON) tests/test_compare_q8.py
 	$(PYTHON) tests/test_compare_q10.py
 	$(PYTHON) tests/test_compare_q12.py
 	$(PYTHON) tests/test_compare_q15.py
@@ -485,6 +486,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0117-tpch-q19-coverage.md \
        feedback/0118-tpch-q12-coverage.md \
        feedback/0119-q12-single-pass.md \
+       feedback/0120-tpch-q8-coverage.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

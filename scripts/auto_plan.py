@@ -34,12 +34,12 @@ MARGIN = 3.0
 NEXT_ROUNDS = 15
 TPCH_QUERY_COUNT = 22
 SUITE_TOOLS = {"compare_flow_q1", "compare_flow_q6", "compare_q6", "compare_q3",
-               "compare_q4", "compare_q10", "compare_q12", "compare_q14",
-               "compare_q15", "compare_q19", "compare_parquet_q6"}
+               "compare_q4", "compare_q8", "compare_q10", "compare_q12",
+               "compare_q14", "compare_q15", "compare_q19", "compare_parquet_q6"}
 ANSWER_TOOLS = {"compare_q3": "Q3 top-10", "compare_q4": "Q4",
-                "compare_q10": "Q10", "compare_q12": "Q12",
-                "compare_q14": "Q14", "compare_q15": "Q15",
-                "compare_q19": "Q19"}
+                "compare_q8": "Q8", "compare_q10": "Q10",
+                "compare_q12": "Q12", "compare_q14": "Q14",
+                "compare_q15": "Q15", "compare_q19": "Q19"}
 UNIMPLEMENTED = {
     "local_partial_vec4": "the block-local stage accumulates scalar; combining "
                           "it with the vector accumulator is the only candidate "

@@ -602,6 +602,91 @@ static void format_q12_answer(const aigen_join_group *groups, size_t capacity,
   }
 }
 
+/* TPC-H Q8: one admitted pass joins 1995-1996 America-customer orders to
+ * part-type/brazil-flagged lineitems, carrying the order year and summing
+ * total and Brazil revenue atoms. */
+static aigen_join_plan q8_plan(uint32_t capacity) {
+  static const aigen_expr price = {.kind = AIGEN_EXPR_COLUMN,
+                                   .column = "l_extendedprice"};
+  static const aigen_expr discount = {.kind = AIGEN_EXPR_COLUMN,
+                                      .column = "l_discount"};
+  static const aigen_expr hundred = {.kind = AIGEN_EXPR_CONST,
+                                     .constant = 100.0};
+  static const aigen_expr brazil = {.kind = AIGEN_EXPR_COLUMN,
+                                    .column = "l_brazil_indicator"};
+  static aigen_expr complement;
+  static aigen_expr revenue;
+  static aigen_expr brazil_revenue;
+  static aigen_join_plan plan;
+  complement.kind = AIGEN_EXPR_SUB;
+  complement.left = &hundred;
+  complement.right = &discount;
+  revenue.kind = AIGEN_EXPR_MUL;
+  revenue.left = &price;
+  revenue.right = &complement;
+  brazil_revenue.kind = AIGEN_EXPR_MUL;
+  brazil_revenue.left = &revenue;
+  brazil_revenue.right = &brazil;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "o_orderkey";
+  plan.build.predicates[0].column = "o_orderdate";
+  plan.build.predicates[0].op = AIGEN_CMP_GE;
+  plan.build.predicates[0].value_int = 9131; /* 1995-01-01 */
+  plan.build.predicates[1].column = "o_orderdate";
+  plan.build.predicates[1].op = AIGEN_CMP_LT;
+  plan.build.predicates[1].value_int = 9862; /* 1997-01-01 */
+  plan.build.predicates[2].column = "o_america_flag";
+  plan.build.predicates[2].op = AIGEN_CMP_EQ;
+  plan.build.predicates[2].value_int = 1;
+  plan.build.predicate_count = 3;
+  plan.probe.key_column = "l_orderkey";
+  plan.probe.predicates[0].column = "l_part_type_flag";
+  plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[0].value_int = 1;
+  plan.probe.predicate_count = 1;
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &revenue;
+  plan.aggregates[1].kind = AIGEN_AGG_SUM;
+  plan.aggregates[1].value = &brazil_revenue;
+  plan.aggregate_count = 2;
+  plan.carried_columns[0] = "o_year";
+  plan.carried_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static void format_q8_answer(const aigen_join_group *groups, size_t capacity,
+                             char *out, size_t outlen) {
+  unsigned long long totals[64] = {0};
+  unsigned long long brazil[64] = {0};
+  size_t index;
+  size_t used = 0;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index) {
+    int year;
+    size_t slot;
+    if (groups[index].key == 0 || groups[index].count == 0)
+      continue;
+    year = groups[index].carried[0];
+    if (year < 1990 || year >= 2054)
+      continue;
+    slot = (size_t)(year - 1990);
+    totals[slot] += (unsigned long long)(groups[index].sums[0] + 0.5);
+    brazil[slot] += (unsigned long long)(groups[index].sums[1] + 0.5);
+  }
+  for (index = 0; index < 64; ++index) {
+    if (totals[index] == 0)
+      continue;
+    if (out != NULL && outlen > 0 && used + 48 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used, "%s%llu:%llu:%llu",
+                               used == 0 ? "" : " ", (unsigned long long)(1990 + index),
+                               totals[index], brazil[index]);
+  }
+}
+
 /* Declared in include/aigen_join.h: the semi-aware grid variant. */
 int aigen_join_grid_semi(const aigen_join_plan *base_plan,
                          const aigen_join_layout *layout,
@@ -725,15 +810,15 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q10|q12|q14|q15|q19] [--promo 0|1] "
+            "[--query q3|q4|q8|q10|q12|q14|q15|q19] [--promo 0|1] "
             "[--q19-branch 1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
   }
   if (strcmp(query, "q3") != 0 && strcmp(query, "q4") != 0 &&
-      strcmp(query, "q10") != 0 && strcmp(query, "q12") != 0 &&
-      strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
-      strcmp(query, "q19") != 0) {
+      strcmp(query, "q8") != 0 && strcmp(query, "q10") != 0 &&
+      strcmp(query, "q12") != 0 && strcmp(query, "q14") != 0 &&
+      strcmp(query, "q15") != 0 && strcmp(query, "q19") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
     return 2;
   }
@@ -774,9 +859,10 @@ int main(int argc, char **argv) {
     fprintf(stderr, "--promo is only defined for q14\n");
     return 2;
   }
-  if ((strcmp(query, "q4") == 0 || strcmp(query, "q10") == 0 ||
-       strcmp(query, "q12") == 0 || strcmp(query, "q14") == 0 ||
-       strcmp(query, "q15") == 0 || strcmp(query, "q19") == 0) &&
+  if ((strcmp(query, "q4") == 0 || strcmp(query, "q8") == 0 ||
+       strcmp(query, "q10") == 0 || strcmp(query, "q12") == 0 ||
+       strcmp(query, "q14") == 0 || strcmp(query, "q15") == 0 ||
+       strcmp(query, "q19") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
@@ -798,6 +884,8 @@ int main(int argc, char **argv) {
     plan = q15_plan(capacity);
   else if (strcmp(query, "q10") == 0)
     plan = q10_plan(capacity);
+  else if (strcmp(query, "q8") == 0)
+    plan = q8_plan(capacity);
   else if (strcmp(query, "q12") == 0)
     plan = q12_plan(capacity, q12_pass);
   else if (strcmp(query, "q19") == 0)
@@ -1088,6 +1176,8 @@ int main(int argc, char **argv) {
     format_q4_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q10") == 0)
     format_q10_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q8") == 0)
+    format_q8_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q12") == 0)
     format_q12_answer(groups, capacity, answer, sizeof answer, q12_pass == 0);
   else if (strcmp(query, "q14") == 0)
@@ -1531,6 +1621,9 @@ int main(int argc, char **argv) {
         else if (strcmp(query, "q10") == 0)
           format_q10_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer);
+        else if (strcmp(query, "q8") == 0)
+          format_q8_answer(copy_kernel, capacity, kernel_answer,
+                           sizeof kernel_answer);
         else if (strcmp(query, "q12") == 0)
           format_q12_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer, q12_pass == 0);
