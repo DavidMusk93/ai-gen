@@ -38,12 +38,12 @@ SUITE_TOOLS = {"compare_flow_q1", "compare_flow_q6", "compare_q6", "compare_q3",
                "compare_q4", "compare_q5", "compare_q7", "compare_q8", "compare_q10",
                "compare_q11", "compare_q12", "compare_q13", "compare_q14", "compare_q15", "compare_q17",
                "compare_q18", "compare_q19", "compare_q22", "compare_q9",
-               "compare_q16", "compare_q20", "compare_q21",
+               "compare_q16", "compare_q20", "compare_q21", "compare_q2",
                "compare_parquet_q6"}
 ANSWER_TOOLS = {"compare_q3": "Q3 top-10", "compare_q4": "Q4",
                 "compare_q5": "Q5", "compare_q7": "Q7", "compare_q8": "Q8",
                 "compare_q9": "Q9", "compare_q16": "Q16",
-                "compare_q20": "Q20", "compare_q21": "Q21",
+                "compare_q20": "Q20", "compare_q21": "Q21", "compare_q2": "Q2",
                 "compare_q10": "Q10", "compare_q11": "Q11",
                 "compare_q12": "Q12", "compare_q13": "Q13",
                 "compare_q14": "Q14",
@@ -282,9 +282,11 @@ def _suite_next_action(complete_queries, unresolved, hardware_models):
                        "the suite hardware model; extend bounded TPC-H coverage"),
             "providers": [],
         }
+    providers = [model.get("scenario_id") or model.get("query") or "unknown"
+                 for model in measured[:8]]
     return {"kind": "optimize_or_measure",
             "reason": "all TPC-H queries are covered; measure a falsifiable lever grid",
-            "providers": [model["plan"] for model in measured[:8]]}
+            "providers": providers}
 
 
 def label(candidate):

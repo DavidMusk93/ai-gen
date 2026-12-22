@@ -265,6 +265,7 @@ test-suite-tools:
 	$(PYTHON) tests/test_compare_q16.py
 	$(PYTHON) tests/test_compare_q20.py
 	$(PYTHON) tests/test_compare_q21.py
+	$(PYTHON) tests/test_compare_q2.py
 	$(PYTHON) tests/test_auto_plan.py
 	$(PYTHON) tests/test_join_order.py
 
@@ -443,6 +444,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        docs/models/q16-distinct/README.md \
        docs/models/q21-late-closure/README.md \
        docs/models/q20-threshold-closure/README.md \
+       docs/models/q2-argmin-closure/README.md \
        docs/models/group-pipeline/README.md \
        docs/models/flow-alloc/README.md \
        feedback/0055-composable-flow-q1.md feedback/0056-packed-vector-accumulator.md \
@@ -517,6 +519,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0132-optimization-patterns-and-q16-coverage.md \
        feedback/0133-tpch-q21-coverage.md \
        feedback/0134-tpch-q20-coverage.md \
+       feedback/0135-tpch-q2-coverage.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

@@ -167,21 +167,22 @@ PATTERNS = (
             ("carried_columns", ">=", 1),
         ),
         "lever": (
-            "fold correlated EXISTS/NOT EXISTS presence or nested threshold "
-            "closures into pre-closed probe rows or keys, join a rare carried "
-            "dimension build, count rows per key with generic COUNT and apply "
-            "exact output ordering in the formatter"
+            "fold correlated EXISTS/NOT EXISTS presence, nested threshold or "
+            "per-part argmin closures into pre-closed probe rows or keys, join "
+            "a rare carried dimension build, count rows per key with generic "
+            "COUNT and apply exact output ordering in the formatter"
         ),
         "expected_effect": (
-            "keeps presence or threshold closure exact including duplicate "
-            "qualifying rows or distinct memberships while reusing "
-            "sorted-merge COUNT and carried attributes"
+            "keeps presence, threshold or argmin closure exact including "
+            "duplicate qualifying rows, distinct memberships or ties while "
+            "reusing sorted-merge COUNT and carried attributes"
         ),
         "evidence": (
             {"round": "0133", "query": "q21", "delta": "measured-by-compare-q21"},
             {"round": "0134", "query": "q20", "delta": "measured-by-compare-q20"},
+            {"round": "0135", "query": "q2", "delta": "measured-by-compare-q2"},
         ),
-        "doc": "feedback/0134-tpch-q20-coverage.md",
+        "doc": "feedback/0135-tpch-q2-coverage.md",
     },
 )
 

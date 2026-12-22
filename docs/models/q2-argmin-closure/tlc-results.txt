@@ -1,0 +1,39 @@
+Tool: tla-ts 0.0.24 (TLC2 rev tla-ts)
+Model: Q2ArgminClosure.tla
+Command: tla -config <cfg> Q2ArgminClosure.tla
+
+positive: Q2ArgminClosure.cfg
+exit: 0
+result: Model checking completed. No error has been found.
+states: 3 generated, 3 distinct, 0 left on queue
+invariants: TypeOK, OutputExact, TwoWinners
+
+mutation-drop-type: Q2ArgminClosure-drop-type.cfg
+exit: 12
+result: Error: Invariant OutputExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-drop-size: Q2ArgminClosure-drop-size.cfg
+exit: 12
+result: Error: Invariant OutputExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-non-europe: Q2ArgminClosure-non-europe.cfg
+exit: 12
+result: Error: Invariant OutputExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-pick-max: Q2ArgminClosure-pick-max.cfg
+exit: 12
+result: Error: Invariant OutputExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-keep-first-tie: Q2ArgminClosure-keep-first-tie.cfg
+exit: 12
+result: Error: Invariant OutputExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-sort-wrong: Q2ArgminClosure-sort-wrong.cfg
+exit: 12
+result: Error: Invariant OutputExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue

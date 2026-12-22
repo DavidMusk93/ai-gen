@@ -267,7 +267,7 @@ class SuiteContract(unittest.TestCase):
                       "compare_q10", "compare_q11", "compare_q12", "compare_q13",
                       "compare_q14", "compare_q15", "compare_q17", "compare_q18",
                       "compare_q19", "compare_q22", "compare_q9", "compare_q16",
-                      "compare_q20", "compare_q21"):
+                      "compare_q20", "compare_q21", "compare_q2"):
             value["answer_checked_against_duckdb"] = True
             value["measurement_status"] = "qualified"
         value.update(overrides)
@@ -766,6 +766,52 @@ class SuiteContract(unittest.TestCase):
         result, plan = self.run_suite(receipts, scenarios=scenarios)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(plan["next_action"]["query"], "q2")
+
+    def test_suite_accepts_compare_q2_and_checks_its_answer(self):
+        receipts = self.base_receipts()
+        receipts["q2-sf1"] = self.receipt("compare_q2", "q2", 0.08)
+        result, plan = self.run_suite(receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(plan["sota"]["within_declared_suite"])
+        row = next(item for item in plan["scenarios"] if item["id"] == "q2-sf1")
+        self.assertTrue(row["ok"])
+        self.assertTrue(row["exact"])
+        self.assertEqual(row["tool"], "compare_q2")
+
+        receipts = self.base_receipts()
+        receipts["q2-sf1"] = self.receipt(
+            "compare_q2", "q2", 0.08, answer_checked_against_duckdb=False)
+        result, plan = self.run_suite(receipts)
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+        self.assertTrue(any("Q2 answer" in item["reason"]
+                            for item in plan["unresolved"]))
+
+    def test_suite_all_queries_complete_requests_optimization(self):
+        queries = [f"q{number}" for number in range(1, 23)]
+        receipts = {}
+        scenarios = []
+        for index, query in enumerate(queries):
+            scale = "sf1" if index % 2 == 0 else "sf2"
+            key = f"{query}-{scale}"
+            value = self.receipt("compare_q2", query, 0.50)
+            receipts[key] = value
+            scenarios.append({
+                "id": key, "query": query, "scale": scale,
+                "complexity": "full", "tpch_complete": True,
+                "compare": f"{key}.json",
+            })
+        provided = receipts["q2-sf2"]
+        provided["aigen"] = {
+            "workload": {"probe_rows": 1000, "build_rows": 100,
+                         "groups": 100, "joined_rows": 1000},
+            "hardware": {"status": "ok", "cycles": 5000, "instructions": 8000},
+        }
+        result, plan = self.run_suite(receipts, scenarios=scenarios)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(plan["summary"]["complete_tpch_queries"]), 22)
+        self.assertEqual(plan["next_action"]["kind"], "optimize_or_measure")
+        self.assertIn("q2-sf2", plan["next_action"]["providers"])
+        self.assertTrue(plan["sota"]["general_sota"])
 
     def test_pattern_rules_are_per_case_and_declarative(self):
         import optimization_patterns
