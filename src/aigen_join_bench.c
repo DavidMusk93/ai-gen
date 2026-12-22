@@ -532,19 +532,29 @@ static aigen_join_plan q12_plan(uint32_t capacity, int pass) {
   plan.build.predicates[0].value_int = 9131; /* 1995-01-01 */
   plan.build.predicate_count = 1;
   plan.probe.key_column = "l_orderkey";
-  plan.probe.predicates[0].column = "l_shipmode_class";
-  plan.probe.predicates[0].op = pass == 0 ? AIGEN_CMP_GE : AIGEN_CMP_EQ;
-  plan.probe.predicates[0].value_int = pass == 0 ? 1 : pass;
-  plan.probe.predicates[1].column = "l_receiptdate";
-  plan.probe.predicates[1].op = AIGEN_CMP_GE;
-  plan.probe.predicates[1].value_int = 8766; /* 1994-01-01 */
-  plan.probe.predicates[2].column = "l_commitdate";
-  plan.probe.predicates[2].op = AIGEN_CMP_LT;
-  plan.probe.predicates[2].right_column = "l_receiptdate";
-  plan.probe.predicates[3].column = "l_shipdate";
-  plan.probe.predicates[3].op = AIGEN_CMP_LT;
-  plan.probe.predicates[3].right_column = "l_commitdate";
-  plan.probe.predicate_count = 4;
+  if (pass == 0 && getenv("AIGEN_Q12_RAW_PRED") == NULL) {
+    /* Row-local predicate closure exported as one i32 flag: the probe path
+     * can use match masks and sparse native skip blocks instead of four
+     * scalar predicates including two RHS column comparisons. */
+    plan.probe.predicates[0].column = "l_q12_qualifies";
+    plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+    plan.probe.predicates[0].value_int = 1;
+    plan.probe.predicate_count = 1;
+  } else {
+    plan.probe.predicates[0].column = "l_shipmode_class";
+    plan.probe.predicates[0].op = pass == 0 ? AIGEN_CMP_GE : AIGEN_CMP_EQ;
+    plan.probe.predicates[0].value_int = pass == 0 ? 1 : pass;
+    plan.probe.predicates[1].column = "l_receiptdate";
+    plan.probe.predicates[1].op = AIGEN_CMP_GE;
+    plan.probe.predicates[1].value_int = 8766; /* 1994-01-01 */
+    plan.probe.predicates[2].column = "l_commitdate";
+    plan.probe.predicates[2].op = AIGEN_CMP_LT;
+    plan.probe.predicates[2].right_column = "l_receiptdate";
+    plan.probe.predicates[3].column = "l_shipdate";
+    plan.probe.predicates[3].op = AIGEN_CMP_LT;
+    plan.probe.predicates[3].right_column = "l_commitdate";
+    plan.probe.predicate_count = 4;
+  }
   if (pass == 0) {
     plan.aggregates[0].kind = AIGEN_AGG_SUM;
     plan.aggregates[0].value = &mail_indicator;

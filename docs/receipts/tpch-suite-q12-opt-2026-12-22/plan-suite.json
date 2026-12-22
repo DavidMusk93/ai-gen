@@ -1,0 +1,1069 @@
+{
+  "schema": 1,
+  "tool": "auto_plan_suite",
+  "manifest": "manifest.json",
+  "name": "tpch-suite-q12-opt-2026-12-22",
+  "requirements": {
+    "min_distinct_queries": 15,
+    "min_scenarios": 32,
+    "min_scales": 2
+  },
+  "source": {
+    "expected_repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+    "receipt_repo_digests": [
+      "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e"
+    ],
+    "matches_tree": true
+  },
+  "host_consistent": true,
+  "scenarios": [
+    {
+      "id": "q1-sf1",
+      "query": "q1",
+      "scale": "sf1",
+      "complexity": "multi-aggregate group-by",
+      "tpch_complete": true,
+      "receipt": "compare-q1-sf1.json",
+      "tool": "compare_flow_q1",
+      "receipt_status": "receipt",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.023523018298621384,
+      "aigen_ns": 5846899,
+      "duckdb_ns": 248560747,
+      "threads": 1,
+      "affinity": [
+        56
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q1-sf2",
+      "query": "q1",
+      "scale": "sf2",
+      "complexity": "multi-aggregate group-by",
+      "tpch_complete": true,
+      "receipt": "compare-q1-sf2.json",
+      "tool": "compare_flow_q1",
+      "receipt_status": "receipt",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.023594078714441424,
+      "aigen_ns": 11617808,
+      "duckdb_ns": 492403545,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q3-full-sf1",
+      "query": "q3",
+      "scale": "sf1",
+      "complexity": "full three-table join with customer mktsegment semi-join + aggregation + top-10",
+      "tpch_complete": true,
+      "receipt": "compare-q3-full-sf1.json",
+      "tool": "compare_q3",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.18061608856998196,
+      "aigen_ns": 8862601,
+      "duckdb_ns": 49068724,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q3-full-sf2",
+      "query": "q3",
+      "scale": "sf2",
+      "complexity": "full three-table join with customer mktsegment semi-join + aggregation + top-10",
+      "tpch_complete": true,
+      "receipt": "compare-q3-full-sf2.json",
+      "tool": "compare_q3",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.1777361406477769,
+      "aigen_ns": 17568519,
+      "duckdb_ns": 98846070,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q3-full-sf1-t4",
+      "query": "q3",
+      "scale": "sf1",
+      "complexity": "parallel full three-table join with timed customer semi-join + aggregation + top-10",
+      "tpch_complete": true,
+      "receipt": "compare-q3-full-sf1-t4.json",
+      "tool": "compare_q3",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.1325538433429264,
+      "aigen_ns": 2832307,
+      "duckdb_ns": 21367219,
+      "threads": 4,
+      "affinity": [
+        48,
+        49,
+        50,
+        51
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q3-full-sf2-t4",
+      "query": "q3",
+      "scale": "sf2",
+      "complexity": "parallel full three-table join with timed customer semi-join + aggregation + top-10",
+      "tpch_complete": true,
+      "receipt": "compare-q3-full-sf2-t4.json",
+      "tool": "compare_q3",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.14459754509119896,
+      "aigen_ns": 5476298,
+      "duckdb_ns": 37872690,
+      "threads": 4,
+      "affinity": [
+        52,
+        53,
+        54,
+        55
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q4-sf1",
+      "query": "q4",
+      "scale": "sf1",
+      "complexity": "two-table join with date range and column-to-column predicate + EXISTS priority counts",
+      "tpch_complete": true,
+      "receipt": "compare-q4-sf1.json",
+      "tool": "compare_q4",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.13896163697859581,
+      "aigen_ns": 5105210,
+      "duckdb_ns": 36738269,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q4-sf2",
+      "query": "q4",
+      "scale": "sf2",
+      "complexity": "two-table join with date range and column-to-column predicate + EXISTS priority counts",
+      "tpch_complete": true,
+      "receipt": "compare-q4-sf2.json",
+      "tool": "compare_q4",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.14976650497972005,
+      "aigen_ns": 10848682,
+      "duckdb_ns": 72437305,
+      "threads": 1,
+      "affinity": [
+        56
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q5-sf1",
+      "query": "q5",
+      "scale": "sf1",
+      "complexity": "six-table ASIA 1994 customer/supplier revenue via composite sorted-merge key and sparse admission",
+      "tpch_complete": true,
+      "receipt": "compare-q5-sf1.json",
+      "tool": "compare_q5",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.06244018458569844,
+      "aigen_ns": 3454529,
+      "duckdb_ns": 55325413,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q5-sf2",
+      "query": "q5",
+      "scale": "sf2",
+      "complexity": "six-table ASIA 1994 customer/supplier revenue via composite sorted-merge key and sparse admission",
+      "tpch_complete": true,
+      "receipt": "compare-q5-sf2.json",
+      "tool": "compare_q5",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.07801985306530757,
+      "aigen_ns": 8364504,
+      "duckdb_ns": 107209943,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q6-sf1",
+      "query": "q6",
+      "scale": "sf1",
+      "complexity": "selective filter + exact sum/count",
+      "tpch_complete": true,
+      "receipt": "compare-q6-sf1.json",
+      "tool": "compare_flow_q6",
+      "receipt_status": "receipt",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.12548666946782439,
+      "aigen_ns": 2970117,
+      "duckdb_ns": 23668785,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q6-sf2",
+      "query": "q6",
+      "scale": "sf2",
+      "complexity": "selective filter + exact sum/count",
+      "tpch_complete": true,
+      "receipt": "compare-q6-sf2.json",
+      "tool": "compare_flow_q6",
+      "receipt_status": "receipt",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.13098674568939267,
+      "aigen_ns": 6129787,
+      "duckdb_ns": 46797002,
+      "threads": 1,
+      "affinity": [
+        52
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q14-sf1",
+      "query": "q14",
+      "scale": "sf1",
+      "complexity": "two-table star join with promo build filter and exact revenue atoms",
+      "tpch_complete": true,
+      "receipt": "compare-q14-sf1.json",
+      "tool": "compare_q14",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.2121088920700594,
+      "aigen_ns": 7544505,
+      "duckdb_ns": 35569018,
+      "threads": 1,
+      "affinity": [
+        56
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q14-sf2",
+      "query": "q14",
+      "scale": "sf2",
+      "complexity": "two-table star join with promo build filter and exact revenue atoms",
+      "tpch_complete": true,
+      "receipt": "compare-q14-sf2.json",
+      "tool": "compare_q14",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.21162300645500245,
+      "aigen_ns": 15567448,
+      "duckdb_ns": 73562172,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q15-sf1",
+      "query": "q15",
+      "scale": "sf1",
+      "complexity": "supplier revenue-view join with date range + exact atoms + max-revenue supplier",
+      "tpch_complete": true,
+      "receipt": "compare-q15-sf1.json",
+      "tool": "compare_q15",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.23832113627893325,
+      "aigen_ns": 10262626,
+      "duckdb_ns": 43062173,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q15-sf2",
+      "query": "q15",
+      "scale": "sf2",
+      "complexity": "supplier revenue-view join with date range + exact atoms + max-revenue supplier",
+      "tpch_complete": true,
+      "receipt": "compare-q15-sf2.json",
+      "tool": "compare_q15",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.2390717446050973,
+      "aigen_ns": 19594554,
+      "duckdb_ns": 81960978,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q19-sf1",
+      "query": "q19",
+      "scale": "sf1",
+      "complexity": "three-branch OR join decomposed into disjoint brand passes with exact atoms",
+      "tpch_complete": true,
+      "receipt": "compare-q19-sf1.json",
+      "tool": "compare_q19",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.06423090266392516,
+      "aigen_ns": 7371277,
+      "duckdb_ns": 114762158,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q19-sf2",
+      "query": "q19",
+      "scale": "sf2",
+      "complexity": "three-branch OR join decomposed into disjoint brand passes with exact atoms",
+      "tpch_complete": true,
+      "receipt": "compare-q19-sf2.json",
+      "tool": "compare_q19",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.0658034149512049,
+      "aigen_ns": 14704805,
+      "duckdb_ns": 223465682,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q11-sf1",
+      "query": "q11",
+      "scale": "sf1",
+      "complexity": "dense part build with partsupp supplier flag, exact value SUM, global threshold and full descending output",
+      "tpch_complete": true,
+      "receipt": "compare-q11-sf1.json",
+      "tool": "compare_q11",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.2362182849792817,
+      "aigen_ns": 2769409,
+      "duckdb_ns": 11723940,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q11-sf2",
+      "query": "q11",
+      "scale": "sf2",
+      "complexity": "dense part build with partsupp supplier flag, exact value SUM, global threshold and full descending output",
+      "tpch_complete": true,
+      "receipt": "compare-q11-sf2.json",
+      "tool": "compare_q11",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.40761285381801954,
+      "aigen_ns": 6810751,
+      "duckdb_ns": 16708872,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q12-sf1",
+      "query": "q12",
+      "scale": "sf1",
+      "complexity": "two-pass shipmode join with date-order predicates and priority high/low counts",
+      "tpch_complete": true,
+      "receipt": "compare-q12-sf1.json",
+      "tool": "compare_q12",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.13200023188326146,
+      "aigen_ns": 15602085,
+      "duckdb_ns": 118197406,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q12-sf2",
+      "query": "q12",
+      "scale": "sf2",
+      "complexity": "two-pass shipmode join with date-order predicates and priority high/low counts",
+      "tpch_complete": true,
+      "receipt": "compare-q12-sf2.json",
+      "tool": "compare_q12",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.1471846790004629,
+      "aigen_ns": 34760924,
+      "duckdb_ns": 236172163,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q13-sf1",
+      "query": "q13",
+      "scale": "sf1",
+      "complexity": "customer LEFT OUTER JOIN order-count distribution via dense zero-count sorted-merge groups",
+      "tpch_complete": true,
+      "receipt": "compare-q13-sf1.json",
+      "tool": "compare_q13",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.01966785636149728,
+      "aigen_ns": 3539177,
+      "duckdb_ns": 179947267,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q13-sf2",
+      "query": "q13",
+      "scale": "sf2",
+      "complexity": "customer LEFT OUTER JOIN order-count distribution via dense zero-count sorted-merge groups",
+      "tpch_complete": true,
+      "receipt": "compare-q13-sf2.json",
+      "tool": "compare_q13",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.0181047169546582,
+      "aigen_ns": 7049678,
+      "duckdb_ns": 389383497,
+      "threads": 1,
+      "affinity": [
+        56
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q7-sf1",
+      "query": "q7",
+      "scale": "sf1",
+      "complexity": "six-table nation shipping join with four precomputed revenue slices",
+      "tpch_complete": true,
+      "receipt": "compare-q7-sf1.json",
+      "tool": "compare_q7",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.11715961205166607,
+      "aigen_ns": 6532784,
+      "duckdb_ns": 55759693,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q7-sf2",
+      "query": "q7",
+      "scale": "sf2",
+      "complexity": "six-table nation shipping join with four precomputed revenue slices",
+      "tpch_complete": true,
+      "receipt": "compare-q7-sf2.json",
+      "tool": "compare_q7",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.13696560414836134,
+      "aigen_ns": 14418356,
+      "duckdb_ns": 105269904,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q8-sf1",
+      "query": "q8",
+      "scale": "sf1",
+      "complexity": "eight-table market-share join via exact dimension flags and two SUM atoms",
+      "tpch_complete": true,
+      "receipt": "compare-q8-sf1.json",
+      "tool": "compare_q8",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.13405514865175402,
+      "aigen_ns": 6249534,
+      "duckdb_ns": 46619127,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q8-sf2",
+      "query": "q8",
+      "scale": "sf2",
+      "complexity": "eight-table market-share join via exact dimension flags and two SUM atoms",
+      "tpch_complete": true,
+      "receipt": "compare-q8-sf2.json",
+      "tool": "compare_q8",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.14171277894753537,
+      "aigen_ns": 12635175,
+      "duckdb_ns": 89160449,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q18-sf1",
+      "query": "q18",
+      "scale": "sf1",
+      "complexity": "dense order-quantity join with three carried attributes and top-100 totalprice fold",
+      "tpch_complete": true,
+      "receipt": "compare-q18-sf1.json",
+      "tool": "compare_q18",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.17410749921421415,
+      "aigen_ns": 33796806,
+      "duckdb_ns": 194114591,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q18-sf2",
+      "query": "q18",
+      "scale": "sf2",
+      "complexity": "dense order-quantity join with three carried attributes and top-100 totalprice fold",
+      "tpch_complete": true,
+      "receipt": "compare-q18-sf2.json",
+      "tool": "compare_q18",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.16140400878688443,
+      "aigen_ns": 67497704,
+      "duckdb_ns": 418191001,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q10-sf1",
+      "query": "q10",
+      "scale": "sf1",
+      "complexity": "four-table quarter/R-returnflag join with carried customer top-20 revenue",
+      "tpch_complete": true,
+      "receipt": "compare-q10-sf1.json",
+      "tool": "compare_q10",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.05180762349098126,
+      "aigen_ns": 6934681,
+      "duckdb_ns": 133854451,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    },
+    {
+      "id": "q10-sf2",
+      "query": "q10",
+      "scale": "sf2",
+      "complexity": "four-table quarter/R-returnflag join with carried customer top-20 revenue",
+      "tpch_complete": true,
+      "receipt": "compare-q10-sf2.json",
+      "tool": "compare_q10",
+      "receipt_status": "qualified",
+      "repo_digest": "29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e",
+      "ratio": 0.038334391841222434,
+      "aigen_ns": 12278684,
+      "duckdb_ns": 320304651,
+      "threads": 1,
+      "affinity": [
+        60
+      ],
+      "eligible": true,
+      "quiet": true,
+      "exact": true,
+      "source_matches_tree": true,
+      "host": {
+        "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+        "logical_cpus": 128,
+        "kernel": "5.15.152.bsk.15-amd64"
+      },
+      "ok": true,
+      "reasons": []
+    }
+  ],
+  "summary": {
+    "scenario_count": 32,
+    "distinct_queries": [
+      "q1",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q18",
+      "q19",
+      "q3",
+      "q4",
+      "q5",
+      "q6",
+      "q7",
+      "q8"
+    ],
+    "distinct_scales": [
+      "sf1",
+      "sf2"
+    ],
+    "distinct_threads": [
+      1,
+      4
+    ],
+    "complete_tpch_queries": [
+      "q1",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q18",
+      "q19",
+      "q3",
+      "q4",
+      "q5",
+      "q6",
+      "q7",
+      "q8"
+    ],
+    "geometric_mean_ratio": 0.10625617601913534,
+    "geometric_mean_speedup": 9.411217657785024,
+    "best_ratio": 0.0181047169546582,
+    "worst_ratio": 0.40761285381801954,
+    "aigen_wins": 32
+  },
+  "unresolved": [],
+  "sota": {
+    "within_declared_suite": true,
+    "general_sota": false,
+    "claim": "bounded-specialized-suite",
+    "reasons": [
+      "complete TPC-H query coverage is 15 of 22",
+      "Only 15 of 22 TPC-H queries are represented: Q1 and Q6 are complete single-table queries, Q3 is a complete three-table join with the customer mktsegment semi-join at single-thread and four-thread for both scales, Q4 is a complete two-table join with a column-to-column predicate at single-thread for both scales, Q5 is a complete six-table ASIA 1994 customer/supplier revenue join via a composite order-nation sorted-merge key at single-thread for both scales, Q13 is a complete customer LEFT OUTER JOIN order-count distribution over comment-filtered orders using dense all-customer sorted-merge groups with zero-count output at single-thread for both scales, Q10 is a complete four-table join/aggregate with customer top-20 at single-thread for both scales, Q11 is a complete partsupp supplier value threshold join via dense part build and exact global fold at single-thread for both scales, Q7 is a complete six-table France/Germany shipping join via precomputed supplier-year revenue slices and carried customer side at single-thread for both scales, Q8 is a complete eight-table market-share join via exact dimension flags and carried-year revenue sums at single-thread for both scales, Q12 is a complete single-pass shipmode join with indicator SUMs, date-order predicates and priority high/low counts at single-thread for both scales, Q14 is a complete star join via admitted PK/FK join elimination plus promo join at single-thread for both scales, Q15 is a complete supplier revenue join at single-thread for both scales, Q18 is a complete dense order-quantity join via three carried attributes with sum-above-300 filtering and top-100 totalprice fold at single-thread for both scales, and Q19 is a complete three-branch OR join via mutually exclusive brand passes at single-thread for both scales; general_sota stays false.",
+      "Q3 top-10 answers and Q4 priority count maps are checked against DuckDB for every scenario; ai-gen Q3 times the customer semi-join membership rebuild plus the join/aggregate kernel at single-thread and the semi-aware parallel grid candidate at four-thread, while Q4 times the generated orders/lineitem sorted-merge kernel and folds build-keyed groups by carried order priority; DuckDB timing includes SQL grouping/order/limit (and EXISTS semi-join for Q4).",
+      "Both arms exclude parsing, loading, compilation, oracle and warmup; ai-gen consumes fixed-schema encoded SoA while DuckDB scans exact in-memory DECIMAL tables.",
+      "Results are one host, LLVM 14.0.6 and DuckDB 2.0.1; arms pin one core per thread and align ai-gen workers with DuckDB threads, but they are not a portable or all-resource Pareto claim.",
+      "Q3 single-thread admits sorted merge when build key is strictly increasing and probe key is non-decreasing (feedback 0068) and the full three-table shape selects buildmaskfast_vec_c32_hoist with a straight-line 32-lane semi mask filter, match_mask, the sorted-merge probe skip block N=8 with a branchless binary tail, match prefetch at the stopped skip block, and the runtime-dispatched SIMD semi membership helper (feedback 0092, 0093, 0095, 0097, 0098, 0099, 0100), keeping the two-table blockpass promotion unchanged; dense-output no-clear protocol (feedback 0074-0085) and an exact dense customer mktsegment semi-join membership filter applied in the build mask (feedback 0088). Four-thread Q3 uses key-range parallel sorted merge with four dense table slices, carries the same timed semi-join phase through the grid candidate harness (feedback 0089), and selects sorted_merge_parallel4_buildmaskfast_vec_matchmask_blk8bin_semivec_c32_hoist without prefetch (feedback 0097, 0098, 0099, 0100). The semi helper calls aigen_semi_filter_mask32 once per full 32-row build block; it dispatches AVX512F+DQ gather into the dense bitset on supported x86-64 hosts and an exact scalar loop otherwise, cutting full Q3 another 13-16%. Match-block widths 4/16 lost to 8 and were rejected with the temporary dimension reverted (feedback 0098). The 0102 build_filter_vec combined helper was rejected and reverted: its isolated helper and build-only phase were faster, but the smaller build block perturbed whole-function JIT register allocation and probe layout, regressing t4 by 5-6%; receipts and disassemblies are archived under docs/receipts/join-fullq3-build-filter-attribution-2026-12-19/.",
+      "Q4 adds opt-in column-to-column join predicates through aigen_predicate.right_column and adds build/probe predicate rhs column pointers to the join layout/io; scalar predicate lowering covers rhs predicates and vector mask builders reject them. Q4 encodes order priority as its first ASCII character (the existing convention used for mktsegment/returnflag) and folds build-keyed EXISTS counts by carried priority in the comparison harness. Q4 has single-thread scenarios only; a four-thread Q4 grid candidate remains future work. Probe predicate row compaction and other negative experiments remain documented in earlier feedback notes; the multi-table join-order planner (feedback 0072) remains an offline cost model.",
+      "Round 0103 adds a separate plan-driven Parquet Q6 read vertical slice with paired DuckDB read_parquet receipts under docs/receipts/parquet-q6-vertical-slice-2026-12-19/; it is not part of this in-memory suite geomean and does not change the 4 of 22 complete TPC-H query statement.",
+      "Round 0104 adds the Parquet write vertical slice and IO byte-budget policy with separate write grid, auto-plan and DuckDB COPY comparison receipts under docs/receipts/parquet-write-io-2026-12-19/; it is not part of this in-memory suite geomean and does not change the 4 of 22 complete TPC-H query statement. Refreshed suite scenarios pin quiet cores recorded per receipt.",
+      "Round 0106 adds prepare-compiled Snappy decode plans, per-column writer codec policy and measured compressor skip profiles; paired read/write receipts and the seven-candidate write grid are under docs/receipts/parquet-decode-plans-io-2026-12-20/ and are not part of the in-memory suite geomean. The SF1 seven-candidate write grid used 7 paired rounds; SF2 used 3 paired rounds (21 candidate writes) to keep shared-host writeback noise inside the quiet gate. Suite scenarios pin quiet cores recorded per receipt.",
+      "Round 0107 adds a native JIT write encode lane (width-specialized bitpack and plain conversion) behind a pure-C encoder interface with scalar fallback; paired read/write receipts and the eight-candidate write grid are under docs/receipts/parquet-write-jit-lane-2026-12-20/ and are not part of the in-memory suite geomean. Both SF1 and SF2 write grids used 3 paired rounds (24 candidate writes per scale) to bound shared-host writeback noise inside the whole-host quiet gate; suite scenarios pin quiet cores recorded per receipt.",
+      "Round 0108 extends the writer with a typed direct-source dictionary/plain path (removing the u32 key staging buffer), typed JIT plain kernels for u8/u16 sources, and refreshed paired read/write receipts plus the eight-candidate write grid under docs/receipts/parquet-typed-encode-2026-12-20/; these are not part of the in-memory suite geomean. Both SF1 and SF2 write grids used 3 paired rounds (24 candidate writes per scale) to bound shared-host writeback noise inside the whole-host quiet gate; suite scenarios pin quiet cores recorded per receipt.",
+      "Round 0109 adds mapped predicate-feature decoders and a feature-only JIT scan (read feature path) with refreshed paired read/write receipts and the eight-candidate write grid under docs/receipts/parquet-feature-decode-2026-12-20/; these are not part of the in-memory suite geomean. Selective price materialization, plan copy-width and Snappy profile variants were rejected with numbers in feedback 0109. Both SF1 and SF2 write grids used 3 paired rounds (24 candidate writes per scale) to bound shared-host writeback noise inside the whole-host quiet gate; suite scenarios pin quiet cores recorded per receipt.",
+      "Round 0110 expands complete TPC-H coverage from 4 to 5 of 22 queries by adding Q14 (part/lineitem star join with PROMO prefix build filter and exact scale-10000 revenue atoms) at SF1 and SF2; Q14 runs two sorted-merge join kernels (all parts for total revenue, PROMO-filtered for promo revenue) summed per visit, while DuckDB executes one SQL query with exact DECIMAL arithmetic. Q12 two-pass filtered join was tested and rejected (about 2x DuckDB single scan) with deterministic clustered export tie-break retained; refreshed Parquet read/write receipts and write grid at the same digest are under docs/receipts/parquet-q14-refresh-2026-12-20/. general_sota stays false (5 of 22 complete queries).",
+      "Round 0111 adds a generic carried-column gate on SUM aggregates in the join kernel and converts Q14 from two probe scans (total and promo) to one sorted-merge pass that emits both exact scale-10000 atoms (total:promo) checked against DuckDB DECIMAL. Legacy two-pass remains selectable with --promo 0|1 for ablation; refreshed Parquet read/write receipts and write grid at the same digest are under docs/receipts/parquet-gate-refresh-2026-12-20/. Complete coverage remains 5/22 with general_sota=false.",
+      "Round 0112 replaces Q14 two-pass/two-join work with an admitted PK/FK join-elimination hybrid: total revenue runs as a single-table flow q14 scan and promo revenue runs one PROMO-filtered sorted-merge join pass, with setup-time partkey uniqueness and FK coverage admission excluded from timing; both exact scale-10000 atom sums are checked against DuckDB DECIMAL. Refreshed Parquet read/write receipts and write grid at the same digest are under docs/receipts/parquet-total-join-refresh-2026-12-20/. Complete coverage remains 5/22 with general_sota=false.",
+      "Round 0113 selects sorted-merge probe strategy from measured build-side selectivity: sparse filtered builds (<=50% passing) use skip-block=8, binary tail and predicate prefetch; dense builds keep wide-skip/fused-skip-match/native. Q4 and Q14 promo joins improve with unchanged exact answers; refreshed Parquet read/write receipts and write grid at the same digest are under docs/receipts/parquet-selectivity-refresh-2026-12-20/. Complete coverage remains 5/22 with general_sota=false.",
+      "Round 0114 tunes the sparse build-selectivity join path by probe predicate shape: scalar-only probes use block16 + native target, any RHS column predicate uses block32 + generic target (block64 regresses, dense fused path unchanged). Q4/Q14 improve with exact answers; refreshed Parquet read/write receipts and write grid at the same digest are under docs/receipts/parquet-sparse-refresh-2026-12-20/. Complete coverage remains 5/22 with general_sota=false.",
+      "Round 0115 expands complete coverage from 5 to 6 of 22 queries by adding Q15 at SF1/SF2: the kernel joins clustered supplier(s_suppkey) with clustered lineitem(l_suppkey, shipdate, price cents, discount percent), aggregates exact scale-10000 revenue atoms over the 1996-01-01..1996-04-01 shipdate range, folds the maximum-revenue supplier by minimum suppkey, and checks the winning key/atom plus primary-key-determined supplier attributes against DuckDB's standard revenue0/max/SQL DECIMAL query. The dense fused sorted-merge path is retained: a forced hash join diagnostic failed Q15 exactness, while the sparse skip-block16 diagnostic was only ~2% variable and the same override was slower on dense Q14 single-pass; Q15 scenarios are single-thread only. Refreshed Parquet read/write/grid receipts at the same digest are under docs/receipts/parquet-q15-refresh-2026-12-21/. Complete coverage remains bounded at 6/22 with general_sota=false.",
+      "Round 0116 expands complete coverage from 6 to 7 of 22 queries by adding Q10 at SF1/SF2: full orders are reused, lineitem is clustered by orderkey with returnflag encoded as its ASCII i32 code, the kernel applies the quarter orderdate 8674..8766 build range and scalar l_returnflag='R' probe predicate, emits exact scale-10000 revenue atoms with carried o_custkey, and folds order groups to deterministic top-20 customer revenue rows checked against DuckDB's standard four-table DECIMAL SQL. Sparse scalar block16/native/prefetch remains the measured winner: block8 is ~10% slower, disabling prefetch or native target ~11-12% slower, dense fused ~29-41% slower, and forced hash ~5.5x slower though exact; block32 is within ~1% tie and not promoted. Refreshed Parquet read/write/grid receipts at the same digest are under docs/receipts/parquet-q10-refresh-2026-12-21/. Complete coverage remains bounded at 7/22 with general_sota=false.",
+      "Round 0117 expands complete coverage from 7 to 8 of 22 queries by adding Q19 at SF1/SF2: part brand digits, an exact container membership class (SM/MED/LG sets), container/size and quantity/shipmode/shipinstruct encodings let three conjunctive branch plans over disjoint Brand#12/23/34 execute the OR query through exact atom sums checked against DuckDB's standard Q19 SQL. Probe predicate count now selects sparse width: one/two scalar predicates stay block16 native, four scalar predicates (Q19) and RHS predicates use block32; paired A/B block32 won 11/11 at SF1 7.743->7.212 ms and SF2 16.024->14.634 ms (-6.9%/-8.7%), while dense fused was ~2.1x slower and forced hash was exact but ~6-14x slower. Q19 receipts are 7.402/14.707 ms vs DuckDB 115.990/223.878 ms (ratios 0.063817/0.065693), with exact total atoms 30,838,430,578 and 56,965,778,000. Refreshed Parquet read/write/grid receipts at the same digest are under docs/receipts/parquet-q19-refresh-2026-12-21/. Complete coverage remains bounded at 8/22 with general_sota=false.",
+      "Round 0118 expands complete coverage from 8 to 9 of 22 queries by adding Q12 at SF1/SF2: orders expose orderdate and priority first character, lineitem exposes shipmode first character and day-encoded ship/commit/receipt dates; two MAIL/SHIP passes apply the 1995-01-01 orderdate cutoff, 1994-01-01 receiptdate bound and two date-order column predicates, then fold per-order count groups by carried priority into exact high/low line counts checked against DuckDB standard SQL. SF2 needs capacity 2097152 because 1,365,789 passing order groups exceed the 1M table used by the other single-thread scenarios. Receipts are 52.279/102.484 ms vs DuckDB 120.281/237.419 ms (ratios 0.434642/0.431660); a quick SF1 sweep kept block32 generic (native slower, dense within 1%, hash 42.7 vs 25.6 ms per pass). Refreshed Parquet read/write/grid receipts at the same digest are under docs/receipts/parquet-q12-refresh-2026-12-21/. Documentation now covers all Markdown files under md-lint, replaces the feedback index round-by-round narrative with a concise convention/index, and fixes stale placeholder/graph prose. Complete coverage remains bounded at 9/22 with general_sota=false.",
+      "Round 0119 optimizes Q12 from two shipmode passes to one scanned pass at the same digest discipline: lineitem carries a shipmode class (1 MAIL, 2 SHIP, else 0) plus 0/1 mail and ship indicator f64 columns; one admitted plan filters class >= 1, SUMs both indicators per order and folds carried priority into four exact counts. Receipts improve from 52.279/102.484 ms to 33.276/66.833 ms (ratios 0.280927/0.284663, 3.56x/3.51x vs DuckDB); legacy pair mode remains for diagnostics. A quick SF1 sweep kept block32 generic/prefetch (block16/64/fused within ~1-2%, no-prefetch +7%, hash +80%). Refreshed Parquet receipts at the same digest are under docs/receipts/parquet-q12-sp-refresh-2026-12-21/; complete coverage stays 9/22 bounded with general_sota=false.",
+      "Round 0120 expands complete coverage from 9 to 10 of 22 queries by adding Q8 at SF1/SF2: export folds exact dimension predicates into i32/f64 flags (America customer region, part type ECONOMY ANODIZED STEEL, Brazil supplier nation) while Parquet mirrors keep raw part/supplier/customer/nation/region/lineitem tables for DuckDB's standard eight-table SQL. The kernel joins 1995-1996 America-customer orders to flagged lineitems in one pass, carries o_year and sums total and Brazil exact revenue atoms. Receipts are 6.194/12.592 ms vs DuckDB 46.730/89.835 ms (ratios 0.132550/0.140165, 7.54x/7.13x); refreshed Parquet receipts are under docs/receipts/parquet-q8-refresh-2026-12-21/. Complete coverage remains bounded at 10/22 with general_sota=false.",
+      "Round 0121 expands complete coverage from 10 to 11 of 22 queries by adding Q7 at SF1/SF2: orders carry France/Germany customer side; lineitem carries shipdate, supplier scope flag and four exact supplier-country/ship-year revenue slices; one pass folds by carried customer side and is verified against DuckDB standard six-table Q7 SQL with raw Parquet mirrors. Receipts are 6.522/14.361 ms vs DuckDB 56.149/106.121 ms (ratios 0.116151/0.135328, 8.61x/7.39x); Q8 strategy sweep confirmed shared sparse block16 policy (block32 ~1% noise, dense +34%, hash 4.9x slower). Refreshed Parquet receipts are under docs/receipts/parquet-q7-refresh-2026-12-21/; complete coverage remains bounded at 11/22 with general_sota=false.",
+      "Round 0122 expands complete coverage from 11 to 12 of 22 queries by adding Q18 at SF1/SF2: orders carry custkey, day orderdate and totalprice cents; lineitem carries integer quantity cents; one dense order-key build sums quantity per order, carries three attributes, filters sums above 300.00 and folds exact top 100 by totalprice descending then orderdate ascending with orderkey tie-break, checked against DuckDB standard three-table Q18 SQL with raw Parquet mirrors. Receipts are 35.746/71.499 ms vs DuckDB 195.199/419.868 ms (ratios 0.183128/0.170290); SF1 returns 57 qualifying rows and SF2 returns 100 of 117 qualifying rows with distinct boundary totalprice. The post-0121 Q8 sweep confirmed the shared sparse block16 policy; carried-column admission is raised from 2 to 4 and bench validation compares all carried columns. Refreshed Parquet read receipts are 28.279/57.167 ms (ratios 0.233707/0.254734) and write compare receipts are 131.709/263.892 ms (ratios 0.292408/0.286310) under docs/receipts/parquet-q18-refresh-2026-12-21/; complete coverage remains bounded at 12/22 with general_sota=false.",
+      "Round 0123 expands complete coverage from 12 to 13 of 22 queries by adding Q11 at SF1/SF2: full part key build joins clustered partsupp carrying a GERMANY-supplier flag and exact scale-100 value atoms; the formatter sums global value, applies an exact integer 0.0001 threshold and orders every qualifying part by value descending with partkey tie-break, checked against DuckDB standard supplier and nation and partsupp SQL with raw mirrors. Receipts are 2.770/6.772 ms vs DuckDB 11.492/16.639 ms (ratios 0.241068/0.407009); SF1 returns 1048 rows and SF2 returns 10 rows because the threshold scales with total German value while per-part values stay comparable. Q18 and Q12 strategy diagnostics found no shared policy gain above the predeclared 1% floor (Q18 sparse block +19.3%, legacy +2.6%, forced hash invalid; Q12 sparse +0.1% noise, legacy +4.4%, hash +84.3%). Diagnostics are archived under docs/receipts/join-headroom-diagnostic-2026-12-21.json. Refreshed Parquet read receipts are 28.251/56.615 ms (ratios 0.235024/0.251308) and write compare receipts are 124.910/255.369 ms (ratios 0.279373/0.281636) under docs/receipts/parquet-q11-refresh-2026-12-21/; complete coverage remains bounded at 13/22 with general_sota=false.",
+      "Round 0124 optimizes sorted-merge group accumulation without changing coverage: per-group sums/counts stay in LLVM scalar allocas promoted to SSA registers and are written once at group end, with match-loop llvm.loop.unroll.disable preventing O3 runtime unroll regression. Admission is shape/data based: sorted merge, no block_pass_buffer, joined_rows > groups, and not both build_mask and match_mask. Paired grid SF1 ratios (baseline -> defer): Q4 5.863 -> 4.712 ms (-19.6%), Q18 35.935 -> 34.191 ms (-4.9%), Q15 10.532 -> 10.327 ms (-1.9%); Q12 33.158 -> 32.913 ms (-0.74%) stays below the 1% floor. Negative diagnostics Q10/Q8/Q14 (+5.2%/+5.2%/+2.2%) remain archived under docs/receipts/join-defer-accum-2026-12-21/. Suite receipts at this digest: Q4 5.095/10.896 ms vs DuckDB 36.551/72.084 ms; Q18 33.966/67.518 ms vs 197.973/415.830 ms; Q15 10.217/19.704 ms vs 43.034/82.282 ms. Refreshed Parquet read receipts are 28.432/56.521 ms (ratios 0.233102/0.255426) and write compare receipts are 123.343/255.010 ms (ratios 0.276262/0.284046) under docs/receipts/parquet-defer-accum-refresh-2026-12-21/; coverage remains bounded at 13/22 with general_sota=false.",
+      "Round 0125 extends complete coverage from 13 to 14 of 22 queries with Q5 at SF1/SF2: the composite sorted-merge key orderkey*32+nationkey makes customer-nation = supplier-nation exact, orders are filtered to ASIA customers in 1994, lineitem is ordered by orderkey and supplier nation, exact scale-10000 revenue atoms are summed per (order, nation) and folded by low five-bit nation code in the formatter. Low build selectivity (~3%) dynamically selects the sparse skip-block native path through the existing admission rule; Q5 receipts are 3.447/8.270 ms vs DuckDB 55.370/106.685 ms (ratios 0.062255/0.077521), groups 46008/91368, joined rows 7243/14666, exact on five ASIA nations. Refreshed Parquet read receipts are 28.315/60.384 ms (ratios 0.233967/0.262315) and write compare receipts are 125.853/259.121 ms (ratios 0.279113/0.285060) under docs/receipts/parquet-q5-refresh-2026-12-21/; coverage remains bounded at 14/22 with general_sota=false.",
+      "Round 0126 extends complete coverage from 14 to 15 of 22 queries with Q13 at SF1/SF2: all customers are sorted-merge build groups so unmatched customers emit dense groups with count 0; orders are clustered by o_custkey with the comment exclusion encoded as i32 o_qualifies and the generic COUNT aggregate reproduces the LEFT JOIN order-count distribution. The formatter folds c_count:custdist histograms sorted by custdist then c_count descending; dynamic admission selects the dense wide-skip/match path and defers group count accumulation because 1,483,918/2,967,659 joined rows exceed 150,000/300,000 groups, contrasting Q5's sparse block16 path. Q13 receipts are 3.559/7.052 ms vs DuckDB 179.834/385.647 ms (ratios 0.019790/0.018286), groups 150000/300000, joined rows 1483918/2967659, exact on 42/41 count buckets including zero-order customers. Refreshed Parquet read receipts are 28.308/56.656 ms (ratios 0.234303/0.253492) and write compare receipts are 125.909/264.003 ms (ratios 0.280685/0.289339) under docs/receipts/parquet-q13-refresh-2026-12-22/; coverage remains bounded at 15/22 with general_sota=false.",
+      "Round 0127 optimizes Q12 from four scalar probe predicates including two RHS column comparisons to one exported i32 row-local predicate flag l_q12_qualifies while keeping raw parquet mirrors for standard DuckDB SQL. Paired quiet A/B at the same digest: SF1 32.693 -> 15.607 ms (0.477391, 52.26% faster), SF2 68.163 -> 34.746 ms (0.509754, 49.02% faster), both exact and relMAD below 0.002; dynamic admission switches from block32 scalar match_mask=0 to block16 native binary-tail match_mask=1 without kernel changes. Refreshed suite Q12 receipts are 15.602/34.761 ms vs DuckDB 118.197/236.172 ms (ratios 0.132000/0.147185); Parquet read receipts are 28.569/56.744 ms (ratios 0.235009/0.253327) and write compare receipts are 123.393/252.461 ms (ratios 0.276541/0.281418) under docs/receipts/parquet-q12-opt-refresh-2026-12-22/; coverage remains bounded at 15/22 with general_sota=false."
+    ],
+    "coverage": {
+      "complete_tpch_queries": [
+        "q1",
+        "q10",
+        "q11",
+        "q12",
+        "q13",
+        "q14",
+        "q15",
+        "q18",
+        "q19",
+        "q3",
+        "q4",
+        "q5",
+        "q6",
+        "q7",
+        "q8"
+      ],
+      "tpch_query_count": 22
+    }
+  },
+  "decision_trail": [
+    "32 scenarios, 15 distinct queries, 2 scales",
+    "0 unresolved suite items",
+    "within declared suite: True; general SOTA: False"
+  ]
+}

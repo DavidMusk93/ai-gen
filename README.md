@@ -57,8 +57,8 @@ supplier-year revenue slices), Q8 (eight-table market-share join with exact
 dimension flags and carried-year total/Brazil revenue sums), Q10 (quarter orderdate and
 R-returnflag join folded by carried customer key to top-20 revenue), Q11
 (parts supplier-value threshold join via dense part build and exact
-global fold), Q12 (single-pass MAIL/SHIP indicator SUMs with date-order
-predicates and exact priority line counts), Q13 (customer LEFT OUTER JOIN order-count distribution via dense zero-count sorted-merge groups and deferred COUNT), Q14 (flow total scan by PK/FK join elimination plus one
+global fold), Q12 (single-pass MAIL/SHIP indicator SUMs with exported row-local
+predicate flag and exact priority line counts), Q13 (customer LEFT OUTER JOIN order-count distribution via dense zero-count sorted-merge groups and deferred COUNT), Q14 (flow total scan by PK/FK join elimination plus one
 PROMO-filtered join pass with exact scale-10000 revenue atoms), Q15 (supplier
 revenue-view join with exact atoms and max-revenue supplier fold), Q18
 (dense order-quantity join with three carried attributes and top-100
@@ -70,46 +70,46 @@ Q15, Q18 and Q19 also use encoded orders/customer, part or supplier tables. Both
 parsing, compilation, oracle and warmup from query timing; DuckDB SQL
 dispatch/fetch and ai-gen batch orchestration are included.
 
-| Query   | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                              |
-| ------- | ----- | ------: | ------------: | -----------: | --------------: | ------: | --------------------------------------------------------------------- |
-| Q1      | SF1   | 1       | 5.831 ms      | 246.506 ms   | 0.023655        | 42.27x  | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q1-sf1.json`         |
-| Q1      | SF2   | 1       | 11.603 ms     | 491.410 ms   | 0.023611        | 42.35x  | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q1-sf2.json`         |
-| Q3 full | SF1   | 1       | 8.893 ms      | 50.020 ms    | 0.177787        | 5.62x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q3-full-sf1.json`    |
-| Q3 full | SF2   | 1       | 17.554 ms     | 98.948 ms    | 0.177411        | 5.64x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q3-full-sf2.json`    |
-| Q3 full | SF1   | 4       | 2.853 ms      | 20.901 ms    | 0.136495        | 7.33x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q3-full-sf1-t4.json` |
-| Q3 full | SF2   | 4       | 5.512 ms      | 38.567 ms    | 0.142911        | 7.00x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q3-full-sf2-t4.json` |
-| Q4      | SF1   | 1       | 5.424 ms      | 37.260 ms    | 0.145580        | 6.87x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q4-sf1.json`         |
-| Q4      | SF2   | 1       | 11.117 ms     | 71.838 ms    | 0.154746        | 6.46x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q4-sf2.json`         |
-| Q5      | SF1   | 1       | 3.463 ms      | 55.684 ms    | 0.062187        | 16.08x  | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q5-sf1.json`         |
-| Q5      | SF2   | 1       | 8.352 ms      | 106.956 ms   | 0.078091        | 12.81x  | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q5-sf2.json`         |
-| Q6      | SF1   | 1       | 2.847 ms      | 23.606 ms    | 0.120626        | 8.29x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q6-sf1.json`         |
-| Q6      | SF2   | 1       | 6.000 ms      | 46.655 ms    | 0.128612        | 7.78x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q6-sf2.json`         |
-| Q7      | SF1   | 1       | 6.460 ms      | 55.326 ms    | 0.116764        | 8.56x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q7-sf1.json`         |
-| Q7      | SF2   | 1       | 14.332 ms     | 103.226 ms   | 0.138838        | 7.20x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q7-sf2.json`         |
-| Q8      | SF1   | 1       | 6.254 ms      | 47.140 ms    | 0.132669        | 7.54x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q8-sf1.json`         |
-| Q8      | SF2   | 1       | 12.655 ms     | 89.010 ms    | 0.142173        | 7.03x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q8-sf2.json`         |
-| Q10     | SF1   | 1       | 6.960 ms      | 134.246 ms   | 0.051844        | 19.29x  | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q10-sf1.json`        |
-| Q10     | SF2   | 1       | 12.235 ms     | 323.735 ms   | 0.037795        | 26.46x  | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q10-sf2.json`        |
-| Q11     | SF1   | 1       | 2.764 ms      | 11.517 ms    | 0.239944        | 4.17x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q11-sf1.json`        |
-| Q11     | SF2   | 1       | 6.753 ms      | 16.929 ms    | 0.398887        | 2.51x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q11-sf2.json`        |
-| Q12     | SF1   | 1       | 32.681 ms     | 119.058 ms   | 0.274493        | 3.64x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q12-sf1.json`        |
-| Q12     | SF2   | 1       | 65.342 ms     | 236.818 ms   | 0.275918        | 3.62x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q12-sf2.json`        |
-| Q13     | SF1   | 1       | 3.559 ms      | 179.834 ms   | 0.019790        | 50.53x  | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q13-sf1.json`        |
-| Q13     | SF2   | 1       | 7.052 ms      | 385.647 ms   | 0.018286        | 54.69x  | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q13-sf2.json`        |
-| Q14     | SF1   | 1       | 7.516 ms      | 35.572 ms    | 0.211281        | 4.73x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q14-sf1.json`        |
-| Q14     | SF2   | 1       | 15.814 ms     | 74.918 ms    | 0.211078        | 4.74x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q14-sf2.json`        |
-| Q15     | SF1   | 1       | 10.228 ms     | 43.291 ms    | 0.236250        | 4.23x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q15-sf1.json`        |
-| Q15     | SF2   | 1       | 19.634 ms     | 82.468 ms    | 0.238080        | 4.20x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q15-sf2.json`        |
-| Q18     | SF1   | 1       | 33.441 ms     | 191.790 ms   | 0.174361        | 5.74x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q18-sf1.json`        |
-| Q18     | SF2   | 1       | 67.603 ms     | 417.382 ms   | 0.161968        | 6.17x   | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q18-sf2.json`        |
-| Q19     | SF1   | 1       | 7.231 ms      | 114.217 ms   | 0.063306        | 15.80x  | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q19-sf1.json`        |
-| Q19     | SF2   | 1       | 15.103 ms     | 233.433 ms   | 0.064700        | 15.46x  | `docs/receipts/tpch-suite-q13-2026-12-22/compare-q19-sf2.json`        |
+| Query   | Scale | Threads | ai-gen median | DuckDB 2.0.1 | ai-gen / DuckDB | speedup | receipts                                                                  |
+| ------- | ----- | ------: | ------------: | -----------: | --------------: | ------: | ------------------------------------------------------------------------- |
+| Q1      | SF1   | 1       | 5.847 ms      | 248.561 ms   | 0.023523        | 42.51x  | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q1-sf1.json`         |
+| Q1      | SF2   | 1       | 11.618 ms     | 492.404 ms   | 0.023594        | 42.38x  | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q1-sf2.json`         |
+| Q3 full | SF1   | 1       | 8.863 ms      | 49.069 ms    | 0.180616        | 5.54x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q3-full-sf1.json`    |
+| Q3 full | SF2   | 1       | 17.569 ms     | 98.846 ms    | 0.177736        | 5.63x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q3-full-sf2.json`    |
+| Q3 full | SF1   | 4       | 2.832 ms      | 21.367 ms    | 0.132554        | 7.54x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q3-full-sf1-t4.json` |
+| Q3 full | SF2   | 4       | 5.476 ms      | 37.873 ms    | 0.144598        | 6.92x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q3-full-sf2-t4.json` |
+| Q4      | SF1   | 1       | 5.105 ms      | 36.738 ms    | 0.138962        | 7.20x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q4-sf1.json`         |
+| Q4      | SF2   | 1       | 10.849 ms     | 72.437 ms    | 0.149767        | 6.68x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q4-sf2.json`         |
+| Q5      | SF1   | 1       | 3.455 ms      | 55.325 ms    | 0.062440        | 16.02x  | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q5-sf1.json`         |
+| Q5      | SF2   | 1       | 8.365 ms      | 107.210 ms   | 0.078020        | 12.82x  | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q5-sf2.json`         |
+| Q6      | SF1   | 1       | 2.970 ms      | 23.669 ms    | 0.125487        | 7.97x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q6-sf1.json`         |
+| Q6      | SF2   | 1       | 6.130 ms      | 46.797 ms    | 0.130987        | 7.63x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q6-sf2.json`         |
+| Q7      | SF1   | 1       | 6.533 ms      | 55.760 ms    | 0.117160        | 8.54x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q7-sf1.json`         |
+| Q7      | SF2   | 1       | 14.418 ms     | 105.270 ms   | 0.136966        | 7.30x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q7-sf2.json`         |
+| Q8      | SF1   | 1       | 6.250 ms      | 46.619 ms    | 0.134055        | 7.46x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q8-sf1.json`         |
+| Q8      | SF2   | 1       | 12.635 ms     | 89.160 ms    | 0.141713        | 7.06x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q8-sf2.json`         |
+| Q10     | SF1   | 1       | 6.935 ms      | 133.854 ms   | 0.051808        | 19.30x  | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q10-sf1.json`        |
+| Q10     | SF2   | 1       | 12.279 ms     | 320.305 ms   | 0.038334        | 26.09x  | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q10-sf2.json`        |
+| Q11     | SF1   | 1       | 2.769 ms      | 11.724 ms    | 0.236218        | 4.23x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q11-sf1.json`        |
+| Q11     | SF2   | 1       | 6.811 ms      | 16.709 ms    | 0.407613        | 2.45x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q11-sf2.json`        |
+| Q12     | SF1   | 1       | 15.602 ms     | 118.197 ms   | 0.132000        | 7.58x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q12-sf1.json`        |
+| Q12     | SF2   | 1       | 34.761 ms     | 236.172 ms   | 0.147185        | 6.79x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q12-sf2.json`        |
+| Q13     | SF1   | 1       | 3.539 ms      | 179.947 ms   | 0.019668        | 50.84x  | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q13-sf1.json`        |
+| Q13     | SF2   | 1       | 7.050 ms      | 389.383 ms   | 0.018105        | 55.23x  | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q13-sf2.json`        |
+| Q14     | SF1   | 1       | 7.545 ms      | 35.569 ms    | 0.212109        | 4.71x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q14-sf1.json`        |
+| Q14     | SF2   | 1       | 15.567 ms     | 73.562 ms    | 0.211623        | 4.73x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q14-sf2.json`        |
+| Q15     | SF1   | 1       | 10.263 ms     | 43.062 ms    | 0.238321        | 4.20x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q15-sf1.json`        |
+| Q15     | SF2   | 1       | 19.595 ms     | 81.961 ms    | 0.239072        | 4.18x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q15-sf2.json`        |
+| Q18     | SF1   | 1       | 33.797 ms     | 194.115 ms   | 0.174107        | 5.74x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q18-sf1.json`        |
+| Q18     | SF2   | 1       | 67.498 ms     | 418.191 ms   | 0.161404        | 6.20x   | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q18-sf2.json`        |
+| Q19     | SF1   | 1       | 7.371 ms      | 114.762 ms   | 0.064231        | 15.57x  | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q19-sf1.json`        |
+| Q19     | SF2   | 1       | 14.705 ms     | 223.466 ms   | 0.065803        | 15.20x  | `docs/receipts/tpch-suite-q12-opt-2026-12-22/compare-q19-sf2.json`        |
 
-`scripts/auto_plan.py --suite docs/receipts/tpch-suite-q13-2026-12-22/manifest.json`
+`scripts/auto_plan.py --suite docs/receipts/tpch-suite-q12-opt-2026-12-22/manifest.json`
 validates all 32 receipts, finds zero unresolved items and a matching
-source digest (`c7a9339e1272d01fc2ce18e84fba7a52074038dd6e3260f47611719f852c7868`),
-and computes a geometric-mean ratio of 0.110797 (9.03x) with 32 wins and
-worst case 0.398887. Complete queries are
+source digest (`29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5b2dc4e`),
+and computes a geometric-mean ratio of 0.106256 (9.41x) with 32 wins and
+worst case 0.407613. Complete queries are
 `[q1, q10, q11, q12, q13, q14, q15, q18, q19, q3, q4, q5, q6, q7, q8]`; the verdict is
 **bounded-specialized-suite**, not general SOTA (15 of 22 queries).
 
@@ -131,11 +131,11 @@ admission oracle and fallback:
 
 | Scenario | fused mapped feature scan | eager compact | DuckDB read_parquet | fused / DuckDB | eager / fused |
 | -------- | ------------------------: | ------------: | ------------------: | -------------: | ------------: |
-| Q6 SF1   | 28.308 ms                 | 127.307 ms    | 120.820 ms          | 0.234303       | 4.4971        |
-| Q6 SF2   | 56.656 ms                 | 255.294 ms    | 223.500 ms          | 0.253492       | 4.5061        |
+| Q6 SF1   | 28.569 ms                 | 127.208 ms    | 121.565 ms          | 0.235009       | 4.4527        |
+| Q6 SF2   | 56.744 ms                 | 253.904 ms    | 223.994 ms          | 0.253327       | 4.4746        |
 
-Both 0126 refresh receipts are quiet-eligible and exact against DuckDB
-(`docs/receipts/parquet-q13-refresh-2026-12-22/`). Predicate pages are
+Both 0127 refresh receipts are quiet-eligible and exact against DuckDB
+(`docs/receipts/parquet-q12-opt-refresh-2026-12-22/`). Predicate pages are
 literal-heavy and stay on the fast literal path; plan eligibility is a
 page-feature decision (tag density, literal-length cap, payload width).
 Selective price materialization (dependency closure 117-183 ms vs 15.1 ms full
@@ -158,23 +158,23 @@ buffer, passes compact typed columns directly into typed dictionary/plain
 builders, and adds typed JIT plain kernels for u8/u16 sources (`u16->i32`,
 `u8->double` at both scales); scalar and JIT files remain bit-identical.
 Feedback 0109 refreshed write receipts after all table-reuse/stamp/smaller/
-sparse-clear Snappy profiles lost to the sequential 128 KiB clear; 0126
-refreshes the same behavior at the q13 digest:
+sparse-clear Snappy profiles lost to the sequential 128 KiB clear; 0127
+refreshes the same behavior at the q12-opt digest:
 
 | Scenario | plain snappy          | adaptive snappy       | mixed turbo JIT       | mixed turbo scalar    | adaptive raw          | DuckDB COPY             | JIT / DuckDB time | bytes ratio |
 | -------- | --------------------: | --------------------: | --------------------: | --------------------: | --------------------: | ----------------------: | ----------------: | ----------: |
-| SF1      | 474.1 ms / 75.991 MB  | 200.1 ms / 51.533 MB  | 127.6 ms / 53.301 MB  | 144.2 ms / 53.301 MB  | 81.5 ms / 65.017 MB   | 448.578 ms / 51.860 MB  | 0.280685          | 1.027783    |
-| SF2      | 832.0 ms / 151.925 MB | 385.8 ms / 103.027 MB | 254.3 ms / 106.565 MB | 300.9 ms / 106.565 MB | 164.3 ms / 129.986 MB | 912.436 ms / 103.683 MB | 0.289339          | 1.027797    |
+| SF1      | 404.6 ms / 75.991 MB  | 188.4 ms / 51.533 MB  | 123.4 ms / 53.301 MB  | 138.5 ms / 53.301 MB  | 76.4 ms / 65.017 MB   | 446.202 ms / 51.860 MB  | 0.276541          | 1.027783    |
+| SF2      | 828.8 ms / 151.925 MB | 382.0 ms / 103.027 MB | 251.2 ms / 106.565 MB | 286.0 ms / 106.565 MB | 158.8 ms / 129.986 MB | 897.102 ms / 103.683 MB | 0.281418          | 1.027797    |
 
 The eight-candidate grid also keeps `adaptive_mixed` (skip 32),
 `adaptive_mixed_fast` (skip 64) and `adaptive_mixed_max` (skip 128). Both
 scales used 3 paired rounds (24 candidate writes) to keep shared-host writeback
 inside the whole-host quiet gate. Auto-plan rejects plain, raw and max under
 the declared 5% byte budget (SF1 limit 54.109 MB against 51.533 MB minimum)
-and carries `adaptive_mixed_turbo`; both 0126 comparison receipts are
+and carries `adaptive_mixed_turbo`; both 0127 comparison receipts are
 quiet-eligible and exact against DuckDB readback
-(`docs/receipts/parquet-q13-refresh-2026-12-22/`). Grid JIT turbo is
-11.5%/15.5% faster than scalar at identical bytes while staying 2.8% above
+(`docs/receipts/parquet-q12-opt-refresh-2026-12-22/`). Grid JIT turbo is
+10.9%/12.2% faster than scalar at identical bytes while staying 2.8% above
 DuckDB bytes inside the budget. Timed ai-gen starts from preloaded compact
 columns and includes dictionary build, per-column codec policy,
 width-specialized native/scalar page encoding, Snappy compression and buffered
@@ -187,22 +187,23 @@ compression and file write.
 There is no universal winner. The generator specializes on admitted plan and
 data properties, and the harness measures candidates before selecting them:
 
-| Component            | What is specialized                                                                                                                                                                                                                                                                                 | Evidence                          |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| flow accumulators    | direct, masked, packed and vector strategies measured per query and scale; present groups, vector width packing and split reduction                                                                                                                                                                 | 0055-0062                         |
-| join admission       | sorted merge for ordered keys with parallel key-range merge; hash fallback selectable by env                                                                                                                                                                                                        | 0068, 0073, 0074                  |
-| join masks           | branchless 32-row build mask, match-run/skip-run vector masks, host-native codegen, block-buffered pass aggregation, dense no-clear output; sparse skip width by predicate count/RHS                                                                                                                | 0075, 0077-0085, 0113, 0114, 0117 |
-| sorted-merge accum   | group-local sums/counts promoted to SSA registers, match-loop unroll clamp, shape/data admission                                                                                                                                                                                                    | 0124                              |
-| per-case admission   | Q5 sparse skip-block16 at 3% build selectivity vs Q13 dense skip/match masks with deferred COUNT at 100% build selectivity                                                                                                                                                                          | 0125, 0126                        |
-| join runtime filters | dense-domain bitmap for fitting key ranges; granule filter admitted only for narrow/clustered keys; blocked bloom fallback                                                                                                                                                                          | 0066, 0070, 0071                  |
-| full three-table Q3  | dense customer `mktsegment` semi-join membership, SIMD semi mask, merge-mask matrix, SSE2 bitset packing, skip-block and prefetch policies                                                                                                                                                          | 0088-0100, 0102                   |
-| multi-table shape    | column-to-column predicates, RHS scalar lowering, Q4/Q15 folds, Q5 composite order-nation key, Q7 revenue slices, Q8 dimension flags, Q10 carried-customer top-20, Q11 global threshold fold, Q12 indicators, Q13 zero-count distribution, Q14 PK/FK, Q18 dense three-carried top-100, Q19 OR split | 0102, 0110-0126                   |
-| Parquet read path    | feature probe selects fused dictionary mask JIT or eager compact+flow; admitted fast Snappy, compiled op plans, mapped JIT RLE feature decoders, feature scan                                                                                                                                       | 0103-0106, 0109                   |
-| Parquet write path   | dictionary/plain grid under 5% byte budget; per-column codec policy, 1<<16 fragment Snappy, skip profiles, typed direct-source dictionaries and JIT encode lane                                                                                                                                     | 0104-0108                         |
-| input allocator      | default `fread_huge`; `mmap_ro` wins load/startup but loses Q6 query; buddy loses on single large input                                                                                                                                                                                             | 0060                              |
+| Component            | What is specialized                                                                                                                                                                                                                                                                                                              | Evidence                          |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| flow accumulators    | direct, masked, packed and vector strategies measured per query and scale; present groups, vector width packing and split reduction                                                                                                                                                                                              | 0055-0062                         |
+| join admission       | sorted merge for ordered keys with parallel key-range merge; hash fallback selectable by env                                                                                                                                                                                                                                     | 0068, 0073, 0074                  |
+| join masks           | branchless 32-row build mask, match-run/skip-run vector masks, host-native codegen, block-buffered pass aggregation, dense no-clear output; sparse skip width by predicate count/RHS                                                                                                                                             | 0075, 0077-0085, 0113, 0114, 0117 |
+| sorted-merge accum   | group-local sums/counts promoted to SSA registers, match-loop unroll clamp, shape/data admission                                                                                                                                                                                                                                 | 0124                              |
+| per-case admission   | Q5 sparse skip-block16 at 3% build selectivity vs Q13 dense skip/match masks with deferred COUNT at 100% build selectivity                                                                                                                                                                                                       | 0125, 0126                        |
+| predicate flag       | row-local predicate closure exported as i32; Q12 4 scalar predicates to 1 flag, block32 scalar to block16 native+match_mask                                                                                                                                                                                                      | 0127                              |
+| join runtime filters | dense-domain bitmap for fitting key ranges; granule filter admitted only for narrow/clustered keys; blocked bloom fallback                                                                                                                                                                                                       | 0066, 0070, 0071                  |
+| full three-table Q3  | dense customer `mktsegment` semi-join membership, SIMD semi mask, merge-mask matrix, SSE2 bitset packing, skip-block and prefetch policies                                                                                                                                                                                       | 0088-0100, 0102                   |
+| multi-table shape    | column-to-column predicates, RHS scalar lowering, Q4/Q15 folds, Q5 composite order-nation key, Q7 revenue slices, Q8 dimension flags, Q10 carried-customer top-20, Q11 global threshold fold, Q12 indicators and row-local predicate flag, Q13 zero-count distribution, Q14 PK/FK, Q18 dense three-carried top-100, Q19 OR split | 0102, 0110-0127                   |
+| Parquet read path    | feature probe selects fused dictionary mask JIT or eager compact+flow; admitted fast Snappy, compiled op plans, mapped JIT RLE feature decoders, feature scan                                                                                                                                                                    | 0103-0106, 0109                   |
+| Parquet write path   | dictionary/plain grid under 5% byte budget; per-column codec policy, 1<<16 fragment Snappy, skip profiles, typed direct-source dictionaries and JIT encode lane                                                                                                                                                                  | 0104-0108                         |
+| input allocator      | default `fread_huge`; `mmap_ro` wins load/startup but loses Q6 query; buddy loses on single large input                                                                                                                                                                                                                          | 0060                              |
 
 Earlier rounds, rejected candidates and measurements remain in `feedback/`
-0001-0126; archived receipts stay under `docs/receipts/`. The multi-table
+0001-0127; archived receipts stay under `docs/receipts/`. The multi-table
 join-order planner (0072) remains an offline cost model.
 
 ## Other engine lines
@@ -263,8 +264,8 @@ python3 scripts/compare_parquet_write.py --input .tmp/li_sf1.flow \
   --source-parquet .tmp/li_sf1.parquet \
   --binary build/release/aigen_parquet_write_bench --rounds 11 --core 47 \
   --out .tmp/compare-parquet-write-sf1.json
-python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-q13-2026-12-22/manifest.json \
-  --out docs/receipts/tpch-suite-q13-2026-12-22/plan-suite.json
+python3 scripts/auto_plan.py --suite docs/receipts/tpch-suite-q12-opt-2026-12-22/manifest.json \
+  --out docs/receipts/tpch-suite-q12-opt-2026-12-22/plan-suite.json
 ```
 
 Dataset format is documented in [docs/flow-pipeline.md](docs/flow-pipeline.md);

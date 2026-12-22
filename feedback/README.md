@@ -6,7 +6,7 @@ what was decided, on what evidence, and what remains open.
 
 Current suite: 32 scenarios, 15 of 22 complete TPC-H queries, zero unresolved,
 `general_sota=false`; latest receipts are under
-`docs/receipts/tpch-suite-q13-2026-12-22/`. Durable methodology, admission rules
+`docs/receipts/tpch-suite-q12-opt-2026-12-22/`. Durable methodology, admission rules
 and negative results live in the nmem core note; this index is a map of the
 decision records.
 
@@ -111,3 +111,4 @@ decision records.
 | [0124](0124-sorted-merge-deferred-group-accum.md) | Sorted-merge deferred group accumulation: register locals, unroll clamp and admission | done     |
 | [0125](0125-tpch-q5-coverage.md)                  | Q5 six-table Asia revenue via composite order-nation key 14/22                        | done     |
 | [0126](0126-tpch-q13-coverage.md)                 | Q13 zero-count LEFT JOIN distribution and per-case dynamic admission 15/22            | done     |
+| [0127](0127-q12-predicate-flag.md)                | Q12 row-local predicate flag: 4 predicates to 1 i32 flag, paired -52.3%/-49.0%        | done     |

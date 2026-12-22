@@ -498,6 +498,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0124-sorted-merge-deferred-group-accum.md \
        feedback/0125-tpch-q5-coverage.md \
        feedback/0126-tpch-q13-coverage.md \
+       feedback/0127-q12-predicate-flag.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \
