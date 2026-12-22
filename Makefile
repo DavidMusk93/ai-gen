@@ -501,6 +501,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0126-tpch-q13-coverage.md \
        feedback/0127-q12-predicate-flag.md \
        feedback/0128-tpch-q17-coverage.md \
+       feedback/0129-q19-predicate-closure.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

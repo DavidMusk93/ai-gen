@@ -144,6 +144,8 @@ def main():
     parser.add_argument("--core", type=int, default=16)
     parser.add_argument("--memory-limit", default="2GB")
     parser.add_argument("--margin", type=float, default=1.0)
+    parser.add_argument("--q19-mode", choices=("single", "branches"),
+                        default="single")
     args = parser.parse_args()
     if args.threads != 1:
         parser.error("TPC-H Q19 comparison currently measures the single-thread kernels")
@@ -179,12 +181,14 @@ def main():
     if expected_atom <= 0:
         raise SystemExit("Q19 revenue is not positive")
 
+    single = args.q19_mode == "single"
+    keys = (0,) if single else Q19_BRANCHES
+    samples_by_key = {key: [] for key in keys}
+    atoms_by_key = {}
+    configs_by_key = {}
     ours = []
     theirs = []
     duck_rows = None
-    branch_samples = {branch: [] for branch in Q19_BRANCHES}
-    branch_atoms = {}
-    branch_configs = {}
     problems = []
     answer_checked = True
     for round_index in range(args.repeats):
@@ -194,32 +198,33 @@ def main():
             if step == "bench":
                 round_ns = 0
                 round_atoms = 0
-                for branch in Q19_BRANCHES:
+                for key in keys:
                     result = bench_once(args.bench, args.part, args.lineitem,
-                                        args.capacity, branch)
+                                        args.capacity, key)
+                    label = "combined" if single else f"branch {key}"
                     if result.get("query") != "q19":
                         problems.append(
                             f"bench query {result.get('query')!r} is not q19")
                         answer_checked = False
                     if result.get("mismatched_groups"):
                         problems.append(
-                            f"Q19 branch {branch} groups do not match reference")
+                            f"Q19 {label} groups do not match reference")
                         answer_checked = False
                     try:
                         atoms = parse_q19_answer(result.get("kernel_answer"))
                     except ValueError as error:
-                        problems.append(f"branch {branch}: {error}")
+                        problems.append(f"{label}: {error}")
                         answer_checked = False
                         atoms = 0
-                    branch_atoms[branch] = atoms
+                    atoms_by_key[key] = atoms
                     round_atoms += atoms
                     round_ns += result.get("total_median_ns",
                                            result["kernel_median_ns"])
-                    branch_samples[branch].append(result["kernel_median_ns"])
-                    branch_configs[branch] = result
+                    samples_by_key[key].append(result["kernel_median_ns"])
+                    configs_by_key[key] = result
                 if round_atoms != expected_atom:
                     problems.append(
-                        f"branch atom sum: ours {round_atoms} vs duckdb "
+                        f"atom sum: ours {round_atoms} vs duckdb "
                         f"{expected_atom}")
                     answer_checked = False
                 ours.append(round_ns)
@@ -247,7 +252,71 @@ def main():
     binary_sha256 = sha_file(Path(args.bench))
     lane_path = Path(__file__).resolve().parents[2] / "jitkit/build/libjitkit.a"
     identity = repository_identity()
-    last_config = branch_configs.get(Q19_BRANCHES[-1], {})
+    last_config = configs_by_key.get(keys[-1], {})
+    pass_names = {key: ("combined" if single else f"branch{key}")
+                  for key in keys}
+    passes_report = {
+        pass_names[key]: {
+            "median_ns": median(samples_by_key[key]),
+            "samples_ns": samples_by_key[key],
+            "answer": str(atoms_by_key.get(key, 0)),
+            "groups": configs_by_key.get(key, {}).get("groups", 0),
+            "object_bytes": configs_by_key.get(key, {}).get("object_bytes"),
+        }
+        for key in keys
+    }
+    aigen_report = {
+        "arm": "kernel",
+        "median_ns": ours_ns,
+        "samples_ns": ours,
+        "passes": passes_report,
+        "groups": sum(configs_by_key.get(key, {}).get("groups", 0)
+                      for key in keys),
+        "mismatched_groups": sum(
+            configs_by_key.get(key, {}).get("mismatched_groups", 0)
+            for key in keys),
+        "object_bytes": sum(
+            configs_by_key.get(key, {}).get("object_bytes", 0) or 0
+            for key in keys),
+        "answer": str(sum(atoms_by_key.values())),
+    }
+    if not single:
+        aigen_report["branch_atoms"] = {
+            str(branch): atoms_by_key.get(branch, 0) for branch in Q19_BRANCHES
+        }
+    if single:
+        boundary = [
+            "both sides exclude file parsing: parquet is loaded into duckdb "
+            "tables and our side mmaps its columnar files before timing",
+            "our arm runs one admitted Q19 kernel over the combined OR "
+            "closure (exporter preserves raw parquet mirrors and encodes the "
+            "exact row-local p_q19_match and l_q19_qualifies i32 flags) while "
+            "DuckDB executes one standard Q19 SQL query with exact DECIMAL "
+            "arithmetic",
+            "the raw parquet mirror remains unchanged and the combined atom "
+            "is checked against DuckDB's standard OR-query answer",
+            "both arms are single-thread and pinned to the same core; our arm "
+            "times the generated combined sorted-merge sparse kernel, while "
+            "DuckDB times SQL execution",
+        ]
+    else:
+        boundary = [
+            "both sides exclude file parsing: parquet is loaded into duckdb "
+            "tables and our side mmaps its columnar files before timing",
+            "our arm runs three admitted conjunctive Q19 branch kernels over "
+            "mutually exclusive brands (piggybacking the deterministic brand/"
+            "container/size and shipmode/shipinstruct domain encodings) and "
+            "sums their exact scale-10000 revenue atoms and timed kernels; "
+            "DuckDB executes one standard Q19 SQL query with exact DECIMAL "
+            "arithmetic",
+            "the branch filters are disjoint in p_brand so summing branch "
+            "answers equals the single OR-query sum; every branch kernel is "
+            "checked against its plan oracle and the summed atom is checked "
+            "against DuckDB",
+            "both arms are single-thread and pinned to the same core; our arm "
+            "times the generated branch kernels with sorted-merge sparse build "
+            "output, while DuckDB times SQL execution",
+        ]
 
     report = {
         "schema": 1,
@@ -266,18 +335,19 @@ def main():
             "core": args.core,
             "cores": cores,
             "capacity": args.capacity,
-            "passes": [f"branch{branch}" for branch in Q19_BRANCHES],
-            "branches": list(Q19_BRANCHES),
+            "mode": args.q19_mode,
+            "passes": [pass_names[key] for key in keys],
+            "branches": [] if single else list(Q19_BRANCHES),
             "memory_limit": args.memory_limit,
             "preserve_insertion_order": False,
             "llvm": "14",
             "opt_level": 3,
             "compact_sums": all(c.get("compact_sums") == 1
-                                for c in branch_configs.values()),
+                                for c in configs_by_key.values()),
             "compact_counts": all(c.get("compact_counts") == 1
-                                  for c in branch_configs.values()),
+                                  for c in configs_by_key.values()),
             "sorted_merge": all(c.get("sorted_merge") == 1
-                                for c in branch_configs.values()),
+                                for c in configs_by_key.values()),
             "build_mask": last_config.get("build_mask", 0),
             "build_mask_fast": last_config.get("build_mask_fast", 0),
             "build_mask_vec": last_config.get("build_mask_vec", 0),
@@ -310,33 +380,7 @@ def main():
             "part": os.path.basename(args.part),
             "lineitem": os.path.basename(args.lineitem),
         },
-        "aigen": {
-            "arm": "kernel",
-            "median_ns": ours_ns,
-            "samples_ns": ours,
-            "passes": {
-                f"branch{branch}": {
-                    "median_ns": median(branch_samples[branch]),
-                    "samples_ns": branch_samples[branch],
-                    "answer": str(branch_atoms.get(branch, 0)),
-                    "groups": branch_configs.get(branch, {}).get("groups", 0),
-                    "object_bytes": branch_configs.get(branch, {}).get(
-                        "object_bytes"),
-                }
-                for branch in Q19_BRANCHES
-            },
-            "branch_atoms": {str(branch): branch_atoms.get(branch, 0)
-                             for branch in Q19_BRANCHES},
-            "groups": sum(branch_configs.get(branch, {}).get("groups", 0)
-                          for branch in Q19_BRANCHES),
-            "mismatched_groups": sum(
-                branch_configs.get(branch, {}).get("mismatched_groups", 0)
-                for branch in Q19_BRANCHES),
-            "object_bytes": sum(
-                branch_configs.get(branch, {}).get("object_bytes", 0) or 0
-                for branch in Q19_BRANCHES),
-            "answer": str(sum(branch_atoms.values())),
-        },
+        "aigen": aigen_report,
         "duckdb": {
             "version": duckdb.__version__,
             "median_ns": theirs_ns,
@@ -349,23 +393,7 @@ def main():
         "aigen_over_duckdb": ours_ns / theirs_ns if theirs_ns else None,
         "mismatches": problems,
         "answer_checked_against_duckdb": answer_checked,
-        "boundary": [
-            "both sides exclude file parsing: parquet is loaded into duckdb "
-            "tables and our side mmaps its columnar files before timing",
-            "our arm runs three admitted conjunctive Q19 branch kernels over "
-            "mutually exclusive brands (piggybacking the deterministic brand/"
-            "container/size and shipmode/shipinstruct domain encodings) and "
-            "sums their exact scale-10000 revenue atoms and timed kernels; "
-            "DuckDB executes one standard Q19 SQL query with exact DECIMAL "
-            "arithmetic",
-            "the branch filters are disjoint in p_brand so summing branch "
-            "answers equals the single OR-query sum; every branch kernel is "
-            "checked against its plan oracle and the summed atom is checked "
-            "against DuckDB",
-            "both arms are single-thread and pinned to the same core; our arm "
-            "times the generated branch kernels with sorted-merge sparse build "
-            "output, while DuckDB times SQL execution",
-        ],
+        "boundary": boundary,
     }
 
     print(json.dumps(report, indent=2))
