@@ -14,15 +14,15 @@ audited by receipts, not promoted by naming them.
 
 ## Rule-backed patterns
 
-| Pattern                         | Kind      | Rule over normalized facts                                                                            | Sedimented lever                                                                                                | Evidence                     |
-| ------------------------------- | --------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `row_local_predicate_closure`   | candidate | `sorted_merge == 1` and `probe_predicates >= 2`                                                       | export the row-local closure as one i32 flag, then re-admit mask/skip paths under a paired grid                 | Q12 0118, Q19 0129           |
-| `sparse_sorted_merge_admission` | regime    | `sorted_merge == 1`, `build_passing_ratio <= 0.05`, `join_ratio <= 0.01`                              | keep sparse skip-block or match-mask admission; do not force dense masks                                        | Q5 0125, Q17 0128, Q19 0129  |
-| `dense_deferred_group_accum`    | regime    | `sorted_merge == 1`, `join_ratio >= 0.25`, `groups_per_probe >= 0.05`                                 | keep dense deferred group accumulation and mask compaction                                                      | Q13 0126, Q18 0124           |
-| `small_build_domain_fold`       | regime    | `build_rows <= 1000`, `groups <= 1024`, `probe_rows >= 1000000`                                       | encode composite or row-local keys into a small dense build domain and fold after the generic pass              | Q22 0130, Q9 0131            |
-| `carried_attribute_fold`        | regime    | `sorted_merge == 1`, `carried_columns >= 1`                                                           | carry minimal build attributes for exact top-k, argmin or ordered output in the formatter                       | Q10 0116, Q18 0122, Q16 0132 |
-| `distinct_pair_probe_count`     | regime    | `sorted_merge == 1`, no predicates, `join_ratio >= 0.9`, `groups_per_probe <= 0.2`                    | export anti-join or presence closure so the generic COUNT counts pre-closed probe rows or distinct pairs        | Q16 0132, Q21 0133           |
-| `rare_dimension_closure_count`  | regime    | `sorted_merge == 1`, no predicates, `join_ratio >= 0.9`, `build_rows <= 1000`, `carried_columns >= 1` | fold correlated EXISTS/NOT EXISTS into one probe row per base row, count per rare key, exact top-k in formatter | Q21 0133                     |
+| Pattern                         | Kind      | Rule over normalized facts                                                                            | Sedimented lever                                                                                                                                      | Evidence                     |
+| ------------------------------- | --------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `row_local_predicate_closure`   | candidate | `sorted_merge == 1` and `probe_predicates >= 2`                                                       | export the row-local closure as one i32 flag, then re-admit mask/skip paths under a paired grid                                                       | Q12 0118, Q19 0129           |
+| `sparse_sorted_merge_admission` | regime    | `sorted_merge == 1`, `build_passing_ratio <= 0.05`, `join_ratio <= 0.01`                              | keep sparse skip-block or match-mask admission; do not force dense masks                                                                              | Q5 0125, Q17 0128, Q19 0129  |
+| `dense_deferred_group_accum`    | regime    | `sorted_merge == 1`, `join_ratio >= 0.25`, `groups_per_probe >= 0.05`                                 | keep dense deferred group accumulation and mask compaction                                                                                            | Q13 0126, Q18 0124           |
+| `small_build_domain_fold`       | regime    | `build_rows <= 1000`, `groups <= 1024`, `probe_rows >= 1000000`                                       | encode composite or row-local keys into a small dense build domain and fold after the generic pass                                                    | Q22 0130, Q9 0131            |
+| `carried_attribute_fold`        | regime    | `sorted_merge == 1`, `carried_columns >= 1`                                                           | carry minimal build attributes for exact top-k, argmin or ordered output in the formatter                                                             | Q10 0116, Q18 0122, Q16 0132 |
+| `distinct_pair_probe_count`     | regime    | `sorted_merge == 1`, no predicates, `join_ratio >= 0.9`, `groups_per_probe <= 0.2`                    | export anti-join or presence closure so the generic COUNT counts pre-closed probe rows or distinct pairs                                              | Q16 0132, Q21 0133           |
+| `rare_dimension_closure_count`  | regime    | `sorted_merge == 1`, no predicates, `join_ratio >= 0.9`, `build_rows <= 1000`, `carried_columns >= 1` | fold correlated presence or nested threshold closures into pre-closed probe rows/keys, count per rare carried key, exact output ordering in formatter | Q21 0133, Q20 0134           |
 
 The plan JSON contains `optimization_patterns.catalog`, per-scenario matches
 under `scenario_matches`, aggregated `matched_patterns`, and separate
@@ -53,6 +53,10 @@ approximated by a rule:
   predicates into one probe row per qualifying base row and count exact row
   frequency per rare dimension key, retaining raw mirrors for the SQL oracle
   (feedback 0133).
+- `nested_threshold_key_closure`: close a nested part filter and exact strict
+  availability-versus-1994-quantity threshold into distinct supplier probe keys,
+  then count Canadian members through a rare carried build and retain raw
+  mirrors for the SQL oracle (feedback 0134).
 
 ## Diverse formal models
 
@@ -69,6 +73,10 @@ machines checked with `tla-ts` (the `tla` CLI, TLC2 revision `tla-ts`):
   EXISTS/NOT EXISTS late-delivery closure and supplier count for Q21; mutations
   dropping late-supplier uniqueness, supplier existence, nation filter or order
   status fail `LateClosureExact` or `SaudiOnlyProbe`.
+- [q20-threshold-closure](models/q20-threshold-closure/README.md): nested
+  forest-part and exact strict quantity threshold closure for Q20; mutations
+  dropping the forest filter, using `>=`, including 1995 quantities or dropping
+  the Canada filter fail `OutputExact` or `ProbeKeysAreCanada`.
 
 These models are bounded projections, not proofs of machine code, file parsing
 or production-scale performance. Their scope files map actions to source and

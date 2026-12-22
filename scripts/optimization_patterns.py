@@ -157,7 +157,7 @@ PATTERNS = (
         "id": "rare_dimension_closure_count",
         "family": "presence_closure",
         "kind": "regime",
-        "title": "Rare carried dimension counts closed base rows via generic COUNT",
+        "title": "Rare carried dimension counts closed probe keys via generic COUNT",
         "conditions": (
             ("sorted_merge", "==", 1),
             ("build_predicates", "==", 0),
@@ -167,19 +167,21 @@ PATTERNS = (
             ("carried_columns", ">=", 1),
         ),
         "lever": (
-            "fold correlated EXISTS/NOT EXISTS presence predicates into one "
-            "probe row per base row, join a rare carried dimension build, "
-            "count rows per key with generic COUNT and apply exact top-k in "
-            "the formatter"
+            "fold correlated EXISTS/NOT EXISTS presence or nested threshold "
+            "closures into pre-closed probe rows or keys, join a rare carried "
+            "dimension build, count rows per key with generic COUNT and apply "
+            "exact output ordering in the formatter"
         ),
         "expected_effect": (
-            "keeps correlation closure exact including duplicate qualifying "
-            "rows while reusing sorted-merge COUNT and carried attributes"
+            "keeps presence or threshold closure exact including duplicate "
+            "qualifying rows or distinct memberships while reusing "
+            "sorted-merge COUNT and carried attributes"
         ),
         "evidence": (
             {"round": "0133", "query": "q21", "delta": "measured-by-compare-q21"},
+            {"round": "0134", "query": "q20", "delta": "measured-by-compare-q20"},
         ),
-        "doc": "feedback/0133-tpch-q21-coverage.md",
+        "doc": "feedback/0134-tpch-q20-coverage.md",
     },
 )
 
