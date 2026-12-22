@@ -341,6 +341,59 @@ Q22_CUSTOMER_COLUMNS = [
     ("c_q22_qualifies", "CAST(c_q22_qualifies AS INTEGER)", 2),
 ]
 
+Q9_GROUP_COLUMNS = [
+    ("g_q9_key", "CAST(g_q9_key AS INTEGER)", 2),
+]
+
+Q9_LINEITEM_COLUMNS = [
+    ("l_q9_group_key", "CAST(l_q9_group_key AS INTEGER)", 2),
+    ("l_q9_green", "CAST(l_q9_green AS INTEGER)", 2),
+    ("l_q9_amount_atoms", "CAST(l_q9_amount_atoms AS DOUBLE)", 1),
+]
+
+Q9_GROUP_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q9_group AS "
+    "WITH ranked_nation AS ("
+    "SELECT n_nationkey, "
+    "CAST(ROW_NUMBER() OVER (ORDER BY n_name) - 1 AS INTEGER) AS nation_rank "
+    "FROM nation), "
+    "years AS ("
+    "SELECT DISTINCT CAST(EXTRACT(year FROM o_orderdate) AS INTEGER) AS o_year "
+    "FROM orders) "
+    "SELECT CAST(1 + rn.nation_rank * 8 + (1998 - y.o_year) AS INTEGER) "
+    "AS g_q9_key FROM ranked_nation rn CROSS JOIN years y"
+)
+
+Q9_LINEITEM_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q9_lineitem AS "
+    "WITH ranked_nation AS ("
+    "SELECT n_nationkey, n_name, "
+    "CAST(ROW_NUMBER() OVER (ORDER BY n_name) - 1 AS INTEGER) AS nation_rank "
+    "FROM nation), "
+    "base AS ("
+    "SELECT l.l_orderkey, l.l_linenumber, "
+    "CAST(EXTRACT(year FROM o.o_orderdate) AS INTEGER) AS o_year, "
+    "l.l_extendedprice, l.l_discount, l.l_quantity, p.p_name, "
+    "ps.ps_supplycost, s.s_nationkey "
+    "FROM lineitem l "
+    "JOIN orders o ON o.o_orderkey = l.l_orderkey "
+    "JOIN part p ON p.p_partkey = l.l_partkey "
+    "JOIN supplier s ON s.s_suppkey = l.l_suppkey "
+    "JOIN partsupp ps ON ps.ps_partkey = l.l_partkey "
+    "AND ps.ps_suppkey = l.l_suppkey) "
+    "SELECT b.l_orderkey, b.l_linenumber, "
+    "CAST(1 + rn.nation_rank * 8 + (1998 - b.o_year) AS INTEGER) "
+    "AS l_q9_group_key, "
+    "CAST(CASE WHEN b.p_name LIKE '%green%' THEN 1 ELSE 0 END AS INTEGER) "
+    "AS l_q9_green, "
+    "CAST(CAST(ROUND(b.l_extendedprice * 100) AS BIGINT) * "
+    "(100 - CAST(ROUND(b.l_discount * 100) AS BIGINT)) - "
+    "CAST(ROUND(b.ps_supplycost * 100) AS BIGINT) * "
+    "CAST(ROUND(b.l_quantity * 100) AS BIGINT) AS DOUBLE) "
+    "AS l_q9_amount_atoms "
+    "FROM base b JOIN ranked_nation rn ON rn.n_nationkey = b.s_nationkey"
+)
+
 Q22_CUSTOMER_SQL = (
     "CREATE OR REPLACE TEMP TABLE q22_customer AS "
     "WITH base AS ("
@@ -521,6 +574,22 @@ def main():
                         help="raw customer mirror (custkey, phone, acctbal) for standard Q22 SQL")
     parser.add_argument("--q22-orders-parquet", default=None,
                         help="raw orders mirror (custkey, orderdate) for standard Q22 SQL")
+    parser.add_argument("--q9-group-out", default=None,
+                        help="export Q9 nation-rank and year group keys")
+    parser.add_argument("--q9-lineitem-out", default=None,
+                        help="export Q9 lineitem group key, green flag and exact scale-10000 profit atoms")
+    parser.add_argument("--q9-part-parquet", default=None,
+                        help="raw part mirror (partkey, name) for standard Q9 SQL")
+    parser.add_argument("--q9-supplier-parquet", default=None,
+                        help="raw supplier mirror (suppkey, nationkey) for standard Q9 SQL")
+    parser.add_argument("--q9-lineitem-parquet", default=None,
+                        help="raw lineitem mirror for standard Q9 SQL")
+    parser.add_argument("--q9-partsupp-parquet", default=None,
+                        help="raw partsupp mirror for standard Q9 SQL")
+    parser.add_argument("--q9-orders-parquet", default=None,
+                        help="raw orders mirror (orderkey, orderdate) for standard Q9 SQL")
+    parser.add_argument("--q9-nation-parquet", default=None,
+                        help="raw nation mirror (nationkey, name) for standard Q9 SQL")
     parser.add_argument("--q12-orders-out", default=None,
                         help="export orders(orderkey, orderdate days, priority first char) for TPC-H Q12")
     parser.add_argument("--q12-orders-parquet", default=None,
@@ -932,6 +1001,66 @@ def main():
             f"CAST(l_extendedprice AS DECIMAL(15,2)) AS l_extendedprice "
             f"FROM lineitem) TO '{args.q17_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q17_lineitem_parquet: {args.q17_lineitem_parquet}"
+    if args.q9_group_out:
+        con.execute(Q9_GROUP_SQL)
+        q9_rows, q9_total = export_columns(
+            con, args.q9_group_out, Q9_GROUP_COLUMNS, "q9_group",
+            cluster="g_q9_key", cluster_tiebreak=False)
+        con.execute("DROP TABLE q9_group")
+        message += (f" q9_group: {args.q9_group_out} rows={q9_rows} "
+                    f"bytes={q9_total[1]}")
+    if args.q9_lineitem_out:
+        con.execute(Q9_LINEITEM_SQL)
+        q9_rows, q9_total = export_columns(
+            con, args.q9_lineitem_out, Q9_LINEITEM_COLUMNS, "q9_lineitem",
+            cluster="l_q9_group_key, l_orderkey, l_linenumber",
+            cluster_tiebreak=False)
+        con.execute("DROP TABLE q9_lineitem")
+        message += (f" q9_lineitem: {args.q9_lineitem_out} rows={q9_rows} "
+                    f"bytes={q9_total[1]}")
+    if args.q9_part_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(p_partkey AS INTEGER) AS p_partkey, "
+            f"CAST(p_name AS VARCHAR) AS p_name FROM part) TO "
+            f"'{args.q9_part_parquet}' (FORMAT PARQUET)")
+        message += f" q9_part_parquet: {args.q9_part_parquet}"
+    if args.q9_supplier_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(s_suppkey AS INTEGER) AS s_suppkey, "
+            f"CAST(s_nationkey AS INTEGER) AS s_nationkey FROM supplier) TO "
+            f"'{args.q9_supplier_parquet}' (FORMAT PARQUET)")
+        message += f" q9_supplier_parquet: {args.q9_supplier_parquet}"
+    if args.q9_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_partkey AS INTEGER) AS l_partkey, "
+            f"CAST(l_suppkey AS INTEGER) AS l_suppkey, "
+            f"CAST(l_orderkey AS INTEGER) AS l_orderkey, "
+            f"CAST(l_extendedprice AS DECIMAL(15,2)) AS l_extendedprice, "
+            f"CAST(l_discount AS DECIMAL(15,2)) AS l_discount, "
+            f"CAST(l_quantity AS DECIMAL(15,2)) AS l_quantity "
+            f"FROM lineitem) TO '{args.q9_lineitem_parquet}' "
+            f"(FORMAT PARQUET)")
+        message += f" q9_lineitem_parquet: {args.q9_lineitem_parquet}"
+    if args.q9_partsupp_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(ps_partkey AS INTEGER) AS ps_partkey, "
+            f"CAST(ps_suppkey AS INTEGER) AS ps_suppkey, "
+            f"CAST(ps_supplycost AS DECIMAL(15,2)) AS ps_supplycost "
+            f"FROM partsupp) TO '{args.q9_partsupp_parquet}' "
+            f"(FORMAT PARQUET)")
+        message += f" q9_partsupp_parquet: {args.q9_partsupp_parquet}"
+    if args.q9_orders_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(o_orderkey AS INTEGER) AS o_orderkey, "
+            f"CAST(o_orderdate AS DATE) AS o_orderdate FROM orders) TO "
+            f"'{args.q9_orders_parquet}' (FORMAT PARQUET)")
+        message += f" q9_orders_parquet: {args.q9_orders_parquet}"
+    if args.q9_nation_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(n_nationkey AS INTEGER) AS n_nationkey, "
+            f"CAST(n_name AS VARCHAR) AS n_name FROM nation) TO "
+            f"'{args.q9_nation_parquet}' (FORMAT PARQUET)")
+        message += f" q9_nation_parquet: {args.q9_nation_parquet}"
     if args.q22_country_out:
         con.execute(
             "CREATE OR REPLACE TEMP TABLE q22_country AS "
