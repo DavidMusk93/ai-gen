@@ -10,6 +10,10 @@ unresolved, claim `general-tpch-sota` (`general_sota=true`).
 No candidate hypothesis remains and `next_action=terminal`; latest receipts
 are under `docs/receipts/tpch-suite-predicate-closure-2026-12-22/`.
 
+The input-aligned fair arm reads identical raw TSV files and lands at
+1.043x-1.292x of DuckDB time; see [0138](0138-tpch-input-aligned-fair-arm.md)
+and `docs/receipts/fair-input-aligned-2026-12-22/`.
+
 Durable methodology, admission rules and negative results live in the nmem
 core note; this index is a map of the decision records.
 
@@ -125,3 +129,4 @@ core note; this index is a map of the decision records.
 | [0135](0135-tpch-q2-coverage.md)                       | Q2 European argmin closure, tla-ts argmin model, complete 22/22 coverage                         | done     |
 | [0136](0136-parquet-writer-reuse.md)                   | Parquet writer scratch-buffer reuse and unbuffered page writes, paired -4.5%/-4.5% bit-identical | done     |
 | [0137](0137-tpch-predicate-closure-terminal.md)        | Q7/Q14/Q15 row-local predicate closure and declared TPC-H suite terminal state                   | done     |
+| [0138](0138-tpch-input-aligned-fair-arm.md)            | Input-aligned raw TSV fair arm for Q2/Q20/Q21                                                    | done     |
