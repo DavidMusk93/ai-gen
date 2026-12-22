@@ -16,22 +16,30 @@ compat: "flow strategies and result semantics unchanged; explicit allocator mode
 
 The flow loader previously used one aligned allocation strategy and then a
 read-only mmap staging copy into a 2MiB-aligned hugepage arena. The single
-allocator choice was not measured against alternatives. Six input allocator
-modes are now selectable: `fread64`, `mmap_ro`, `staging64`, `fread_huge`,
-`staging_huge` and a jparser-style `buddy` arena. Each mode validates the same
-AIGFLOW1 header, offsets, exact file size, domains and ranges, and returns the
-same exact result.
+allocator choice was not measured against alternatives.
 
-Twenty-one alternating paired rounds on Q1 and Q6 at SF1 and SF2 on the quiet
-physical host show no universal winner. `mmap_ro` wins load, startup and
-load-plus-query end-to-end by 24-26% over the default hugepage copy, while
-`fread_huge` keeps the query path fast: Q6 is 4.5-5.6% faster than non-hugepage
-allocations and 33-39% faster than `mmap_ro`; Q1 query differences between
-hugepage variants are below the predeclared 1% margin. The jparser-style buddy
-arena is rejected for this single large contiguous input: its 64-byte leaf
-metadata and lack of hugepage backing make load slower than `fread_huge` and
-`mmap_ro` and raise peak RSS without winning any metric. The default loader is
-`fread_huge`; `mmap_ro` remains an explicit startup-oriented mode.
+Six input allocator modes are now selectable: `fread64`, `mmap_ro`,
+`staging64`, `fread_huge`, `staging_huge` and a jparser-style `buddy` arena.
+
+Each mode validates the same AIGFLOW1 header, offsets, exact file size,
+domains and ranges, and returns the same exact result.
+
+Twenty-one alternating paired rounds on Q1 and Q6 at SF1 and SF2 on the
+quiet physical host show no universal winner.
+
+`mmap_ro` wins load, startup and load-plus-query end-to-end by 24-26% over
+the default hugepage copy, while `fread_huge` keeps the query path fast: Q6
+is 4.5-5.6% faster than non-hugepage allocations and 33-39% faster
+
+than `mmap_ro`; Q1 query differences between hugepage variants are below the
+predeclared 1% margin.
+
+The jparser-style buddy arena is rejected for this single large contiguous
+input: its 64-byte leaf metadata and lack of hugepage backing make load
+slower than `fread_huge` and `mmap_ro` and raise peak RSS without
+
+winning any metric. The default loader is `fread_huge`; `mmap_ro` remains an
+explicit startup-oriented mode.
 
 ## Architecture / Flow
 
@@ -49,11 +57,14 @@ graph: flat
 ```
 
 All modes produce the same `aigen_flow_data` columns, result sums and strict
-means. The loader closes the selected ownership path: `free` for libc modes,
-`munmap` for `mmap_ro`, and release-then-destroy for the buddy lease. The
-buddy module uses one power-of-two arena, free lists stored in released blocks,
-one tag and generation per 64-byte leaf, split remainders, equal-order buddy
-coalescing and generation-checked leases.
+means.
+
+The loader closes the selected ownership path: `free` for libc modes,
+`munmap` for `mmap_ro`, and release-then-destroy for the buddy lease.
+
+The buddy module uses one power-of-two arena, free lists stored in released
+blocks, one tag and generation per 64-byte leaf, split remainders,
+equal-order buddy coalescing and generation-checked leases.
 
 ## Code targets
 
@@ -71,26 +82,36 @@ coalescing and generation-checked leases.
 
 All four allocator grids are quiet-host verified and every one of the 24
 candidates per grid is exact and eligible. All six allocators agree on the
-result sums and means before timing. `auto_plan.py` resolves load, startup and
-end-to-end for `mmap_ro` at all four scenarios; Q6 SF2 resolves `fread_huge`
-for query by 1.22%, while Q1 SF1/SF2 and Q6 SF1 query are unresolved below the
-1% margin between the two hugepage variants (`fread_huge` is faster on all
-three, but the margin does not establish a winner).
+result sums and means before timing.
 
-The final default-loader flow grids (`direct,packed,vector`, 21 rounds) still
-carry `vector` for Q1/Q6 at both scales; the quiet Q1 SF2 r2 grid is used while
-the earlier unquiet grid is retained. Eleven paired DuckDB 2.0.1 comparisons
-are silent-host and timing-stable eligible with `aigen/DuckDB` ratios
-0.027229/0.027231 for Q1 SF1/SF2 and 0.116792/0.121970 for Q6 SF1/SF2.
+`auto_plan.py` resolves load, startup and end-to-end for `mmap_ro` at all
+four scenarios; Q6 SF2 resolves `fread_huge` for query by 1.22%, while Q1
+SF1/SF2 and Q6 SF1 query are unresolved below the 1% margin between
 
-The finite buddy model checks 611 generated states, 428 distinct states and 0
-pending states. `Buddy-stale-mutation.cfg` violates `NoStaleRelease` (118
-generated states); `Buddy-drop-remainder-mutation.cfg` violates
-`ExactPartition` (2 states); the unmutated config is rerun afterward and
-passes again. C unit tests cover split/merge reuse, nonadjacent fragmentation,
-stale lease rejection, busy destroy, 64-byte alignment and 4,000 deterministic
-mixed lifetimes. Existing pure-C, Fil-C, ASAN/UBSAN, Zig release, flow-tool and
-policy gates pass.
+the two hugepage variants (`fread_huge` is faster on all three, but the
+margin does not establish a winner).
+
+The final default-loader flow grids (`direct,packed,vector`, 21 rounds)
+still carry `vector` for Q1/Q6 at both scales; the quiet Q1 SF2 r2 grid is
+used while the earlier unquiet grid is retained.
+
+Eleven paired DuckDB 2.0.1 comparisons are silent-host and timing-stable
+eligible with `aigen/DuckDB` ratios 0.027229/0.027231 for Q1 SF1/SF2 and
+0.116792/0.121970 for Q6 SF1/SF2.
+
+The finite buddy model checks 611 generated states, 428 distinct states and
+0 pending states.
+
+`Buddy-stale-mutation.cfg` violates `NoStaleRelease` (118 generated states);
+`Buddy-drop-remainder-mutation.cfg` violates `ExactPartition` (2 states);
+the unmutated config is rerun afterward and passes again.
+
+C unit tests cover split/merge reuse, nonadjacent fragmentation, stale lease
+rejection, busy destroy, 64-byte alignment and 4,000 deterministic mixed
+lifetimes.
+
+Existing pure-C, Fil-C, ASAN/UBSAN, Zig release, flow-tool and policy gates
+pass.
 
 ## Decision log
 

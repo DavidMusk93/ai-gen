@@ -22,13 +22,16 @@ reuse: request the line for a row a few iterations ahead.
 | shared4_slots_bf2 (prefetch 2 rows ahead) | 86.37 ms     | 0.073  | eligible, **+83%** |
 | shared4_slots_bf4 (4 rows ahead)          | 97.22 ms     | 0.079  | eligible, +106%    |
 
-It is not a marginal loss: the build loop pays for two extra slot computations, an
-extra column load and two prefetch instructions **per surviving row**, and the build
-has only ~726k surviving rows -- so the added instruction cost is a third of the whole
-build, while the saved misses are the ones the loop was going to stall on anyway.
-Unlike the probe, where prefetch moved a miss off the dependency chain into idle
-issue slots, the build's miss is already overlapped by the next iteration's predicate
-work.
+It is not a marginal loss: the build loop pays for two extra slot
+computations, an extra column load and two prefetch instructions **per
+surviving row**, and the build has only ~726k surviving rows -- so the added
+
+instruction cost is a third of the whole build, while the saved misses are
+the ones the loop was going to stall on anyway.
+
+Unlike the probe, where prefetch moved a miss off the dependency chain into
+idle issue slots, the build's miss is already overlapped by the next
+iteration's predicate work.
 
 The build phase therefore keeps its missing-insert behaviour; the lever that remains
 for it is **data layout** (radix-partition the build rows by slot range so inserts walk
@@ -36,10 +39,12 @@ the table sequentially), not instruction scheduling.
 
 ## Policy promotion that this round did allow
 
-`feedback/0039` measured the fused clear at +7.7% (SF1) and +1.5% (SF2), never
-negative. The policy now names the fused arm and `scripts/check_policy.py` accepts a
-receipt whose winner is the non-fused arm, because fused is that arm plus a cheaper
-reset:
+`feedback/0039` measured the fused clear at +7.7% (SF1) and +1.5% (SF2),
+never negative.
+
+The policy now names the fused arm and `scripts/check_policy.py` accepts a
+receipt whose winner is the non-fused arm, because fused is that arm plus a
+cheaper reset:
 
 | Receipt     | Measured winner       | Policy                      | Match                                |
 | ----------- | --------------------- | --------------------------- | ------------------------------------ |

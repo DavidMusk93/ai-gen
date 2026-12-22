@@ -16,14 +16,16 @@ compat: "Two-table Q3 keeps the blockpass promotion chain unchanged. Full Q3 sel
 
 Rounds 0088-0091 reused the promoted two-table Q3 pipeline for full Q3:
 `build_mask_vec`, `match_mask`, `skip_mask`, `native_target`, `wide_skip`,
-`fused_skip_match`, `block_pass_buffer`. The full-Q3 shape has fivefold fewer
-build groups and about fivefold fewer joined rows, so that promotion chain is
-not free.
+`fused_skip_match`, `block_pass_buffer`.
+
+The full-Q3 shape has fivefold fewer build groups and about fivefold fewer
+joined rows, so that promotion chain is not free.
 
 Using the semi-aware grid (`feedback 0089`) with 21 rounds, predeclared 1%
-margin and `JOIN_GRID_ROUNDS=21 JOIN_GRID_MARGIN=1`, six single-thread and five
-parallel-four sorted-merge candidates were swept sequentially (SF1/SF2, clean
-host). Receipts are archived in
+margin and `JOIN_GRID_ROUNDS=21 JOIN_GRID_MARGIN=1`, six single-thread and
+five parallel-four sorted-merge candidates were swept sequentially
+
+(SF1/SF2, clean host). Receipts are archived in
 `docs/receipts/join-fullq3-strategy-2026-12-19/`:
 
 | Scenario       | buildmaskfast | matchmask | current blockpass | winner lead vs blockpass |
@@ -60,11 +62,14 @@ The refreshed complete-Q3 suite
 
 `scripts/auto_plan.py --suite` reports 8 scenarios, zero unresolved,
 `matches_tree: true` at source digest
-`c8c7877426c354e4da4904a90f7ddbb0ee2cfb04eea55dd88caecaa7dca37aa9`, eight wins,
-geometric mean 0.099453 (10.05x), worst 0.239084, complete queries
-`[q1, q3, q6]`, still **bounded-specialized-suite** with `general_sota=false`.
-This is the first suite geomean crossing 10x. The 0091 suite remains archived
-at `docs/receipts/tpch-suite-fullq3-semi-seq-2026-12-19/`.
+`c8c7877426c354e4da4904a90f7ddbb0ee2cfb04eea55dd88caecaa7dca37aa9`, eight
+
+wins, geometric mean 0.099453 (10.05x), worst 0.239084, complete queries
+`[q1, q3, q6]`, still **bounded-specialized-suite** with
+`general_sota=false`. This is the first suite geomean crossing 10x.
+
+The 0091 suite remains archived at
+`docs/receipts/tpch-suite-fullq3-semi-seq-2026-12-19/`.
 
 ## Architecture / Flow
 

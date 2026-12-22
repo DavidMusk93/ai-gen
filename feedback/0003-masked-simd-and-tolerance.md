@@ -12,11 +12,13 @@ compat: "Adds AIGEN_STRATEGY_MASKED_SIMD and aigen_result_close; auto-bench's ex
 
 ## Summary
 
-The gap auto-plan named in round 2 was implemented -- four rows per iteration as a
-vector of group indices, then one masked accumulation per declared group -- and
-measured against the three existing strategies. It loses, by a lot, and the cost
-model explains why: work per four rows is `capacity x aggregates` vector
-operations instead of `aggregates` scalar ones.
+The gap auto-plan named in round 2 was implemented -- four rows per
+iteration as a vector of group indices, then one masked accumulation per
+declared group -- and measured against the three existing strategies.
+
+It loses, by a lot, and the cost model explains why: work per four rows is
+`capacity x aggregates` vector operations instead of `aggregates` scalar
+ones.
 
 | Plan (groups)  | scalar O3 | masked_simd O3 | penalty      |
 | -------------- | --------: | -------------: | -----------: |
@@ -30,11 +32,12 @@ been checked against two capacities, not by hope.
 
 ## The gate this round had to fix
 
-`masked_simd` produced a different result digest from the scalar kernel while
-computing the same answer: the horizontal reduction sums four lanes first, then
-adds, so the floating-point additions are reassociated. auto-bench's gate was
-`digest == oracle digest`, which would have rejected a **correct** candidate for
-being written differently.
+`masked_simd` produced a different result digest from the scalar kernel
+while computing the same answer: the horizontal reduction sums four lanes
+first, then adds, so the floating-point additions are reassociated.
+
+auto-bench's gate was `digest == oracle digest`, which would have rejected a
+**correct** candidate for being written differently.
 
 | Gate                    | Wrong for                                            | Now                                                                                                   |
 | ----------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -95,11 +98,13 @@ decision: 6 groups x 6 aggregates = 36 vector ops loses to 6 scalar ones
 | `q1_noavg/branchless/O3`  | 76.15 ms  | 12.69  |
 | `q1_noavg/masked_simd/O3` | 148.17 ms | 24.69  |
 
-The ordering is unchanged at ten times the rows, and the kernel's per-row cost is
-flat (10.3 ns at SF0.1, 10.4 ns at SF1): it is compute-bound, not bandwidth-bound.
-DuckDB's advantage compresses with scale -- 4.2-5.8x at SF0.1 against 2.86x at SF1
-(63.06 ms vs 180.47 ms) because its per-row cost falls as the table size amortises
-its fixed work, while the kernel's stays flat.
+The ordering is unchanged at ten times the rows, and the kernel's per-row
+cost is flat (10.3 ns at SF0.1, 10.4 ns at SF1): it is compute-bound, not
+bandwidth-bound.
+
+DuckDB's advantage compresses with scale -- 4.2-5.8x at SF0.1 against 2.86x
+at SF1 (63.06 ms vs 180.47 ms) because its per-row cost falls as the table
+size amortises its fixed work, while the kernel's stays flat.
 
 ## Decision log
 

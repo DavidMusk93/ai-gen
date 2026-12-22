@@ -14,11 +14,14 @@ compat: "Q1 packed baseline unchanged; Q6 plan uses exact TPC-H revenue formula"
 
 ## Summary
 
-Validation now covers two complete TPC-H queries, Q1 and Q6, at SF1 and SF2 on
-the same physical host, plus a deterministic randomized plan gate. Q1 keeps
-`packed`; Q6 selects `direct`; auto-plan decides per plan instead of choosing a
-global strategy. Complete Q6 comparisons against DuckDB2.0.1 pass exact revenue
-atoms and COUNT and cross-check the legacy Q6 receipts.
+Validation now covers two complete TPC-H queries, Q1 and Q6, at SF1 and SF2
+on the same physical host, plus a deterministic randomized plan gate.
+
+Q1 keeps `packed`; Q6 selects `direct`; auto-plan decides per plan instead
+of choosing a global strategy.
+
+Complete Q6 comparisons against DuckDB2.0.1 pass exact revenue atoms and
+COUNT and cross-check the legacy Q6 receipts.
 
 | Plan / scale | direct grid ms | packed grid ms | auto-plan |
 | ------------ | -------------- | -------------- | --------- |
@@ -28,9 +31,10 @@ atoms and COUNT and cross-check the legacy Q6 receipts.
 | Q6 SF2       | 22.192698      | 23.696546      | direct    |
 
 Q1 packed reduces time9.34%/9.73% versus direct (auto-plan reports direct
-10.30%/10.78% slower). Q6 direct is6.40%/6.35% faster than packed, and packed
-also emits a larger object (1208 versus960 bytes). Both final grids are
-quiet-host eligible with timing relMAD below0.006.
+10.30%/10.78% slower). Q6 direct is6.40%/6.35% faster than packed, and
+packed also emits a larger object (1208 versus960 bytes).
+
+Both final grids are quiet-host eligible with timing relMAD below0.006.
 
 | Complete query comparison | ai-gen ms | DuckDB2.0.1 ms | ratio    |
 | ------------------------- | --------- | -------------- | -------- |
@@ -41,9 +45,11 @@ quiet-host eligible with timing relMAD below0.006.
 
 Q6 exact revenue atoms and counts are1,231,410,782,283/114,160 at SF1 and
 2,460,935,814,185/227,679 at SF2, matching the legacy complete Q6 receipts
-`q6-sf1-duckdb-r2.json` and `q6-sf2-duckdb-r2.json` exactly. Q1 exact integer
-SUM/COUNT, strict C/IR means and the predeclared external AVG bound still pass;
-maximum observed absolute deltas are6.938894e-18/7.275958e-12.
+`q6-sf1-duckdb-r2.json` and `q6-sf2-duckdb-r2.json` exactly.
+
+Q1 exact integer SUM/COUNT, strict C/IR means and the predeclared external
+AVG bound still pass; maximum observed absolute deltas
+are6.938894e-18/7.275958e-12.
 
 | Observed energy, joules | SF1 ai-gen | SF1 DuckDB | SF2 ai-gen | SF2 DuckDB |
 | ----------------------- | ---------- | ---------- | ---------- | ---------- |
@@ -54,8 +60,9 @@ maximum observed absolute deltas are6.938894e-18/7.275958e-12.
 
 Q1 package observations are93.12%/93.11% lower; Q6 package observations are
 52.00%/51.16% lower. RAPL includes package background, idle and ai-gen IPC;
-package and DRAM are separate domains and are not added. These are not
-task-exclusive energy measurements.
+package and DRAM are separate domains and are not added.
+
+These are not task-exclusive energy measurements.
 
 ## Architecture / Flow
 
@@ -75,16 +82,23 @@ graph: flat
 ```
 
 `compare_flow.py` selects SQL and exactness comparator from the planner's
-`q1_flow` or `q6_flow` prefix. Q1 uses six integer reductions, three strict
-means and the exact DECIMAL DuckDB table; Q6 uses one group, `SUM(price*discount)`
-in10000-scale atoms and COUNT. Both compare complete SQL against an in-memory
-exact DECIMAL DuckDB table with one thread on the measured core.
+`q1_flow` or `q6_flow` prefix.
+
+Q1 uses six integer reductions, three strict means and the exact DECIMAL
+DuckDB table; Q6 uses one group, `SUM(price*discount)` in10000-scale atoms
+and COUNT.
+
+Both compare complete SQL against an in-memory exact DECIMAL DuckDB table
+with one thread on the measured core.
 
 The randomized gate builds15 deterministic valid plans over row counts
-0,1,2,7,13,31,64,257,1023,2047,2048,2049,4095,4096,4097. Plans vary DAG
-ADD/SUB/MUL expressions,0-4 predicates, group counts1/2/3/6,1-8 sums and0-4
-means. Every plan is checked against the C oracle through all three strategies
-on both generic and native targets,90 real JIT lanes total.
+0,1,2,7,13,31,64,257,1023,2047,2048,2049,4095,4096,4097.
+
+Plans vary DAG ADD/SUB/MUL expressions,0-4 predicates, group
+counts1/2/3/6,1-8 sums and0-4 means.
+
+Every plan is checked against the C oracle through all three strategies on
+both generic and native targets,90 real JIT lanes total.
 
 ## Code targets
 
@@ -99,11 +113,14 @@ on both generic and native targets,90 real JIT lanes total.
 ## Verification gates
 
 Pure C, native lane, Fil-C, ASAN/UBSAN, Zig release-flow, Python flow and
-auto-plan tooling, join policy and existing regression gates pass. The
-implementation-aligned finite model reruns125 distinct states with0 pending;
-`DropMask` and `MisplaceLane` still violate `PackedPrefix` and the correct model
-passes again. Implementation receipts bind current source hashes and the real
-LLVM mutation replays remain in the kernel gate.
+auto-plan tooling, join policy and existing regression gates pass.
+
+The implementation-aligned finite model reruns125 distinct states with0
+pending; `DropMask` and `MisplaceLane` still violate `PackedPrefix` and the
+correct model passes again.
+
+Implementation receipts bind current source hashes and the real LLVM
+mutation replays remain in the kernel gate.
 
 ## Decision log
 
@@ -127,7 +144,9 @@ LLVM mutation replays remain in the kernel gate.
    startup claims.
 
 Authoritative files are under `docs/receipts/flow-validation-2026-12-17/`:
-Q1/Q6 grids, plans and comparisons, plus the retained unresolved Q6 SF2 files.
+Q1/Q6 grids, plans and comparisons, plus the retained unresolved Q6 SF2
+files.
+
 Four `docs/receipts/formal-flow-validation-implementation-*-2026-12-17/`
 directories preserve the refreshed implementation-aligned TLC evidence.
 

@@ -37,15 +37,18 @@ for it in a separate pass costs more than it saves *here*.
 
 ## Why a fused version is still plausible, and why it is not next
 
-A single-pass version would not materialise three columns: it would insert into
-per-bucket **key buffers** small enough to stay in L1/L2 (e.g. 4K keys per bucket, 64
-buckets = 1 MB total), flushing a bucket when it fills. That removes the 24 MB scratch
-and both extra streams; the cost becomes the flush traffic only.
+A single-pass version would not materialise three columns: it would insert
+into per-bucket **key buffers** small enough to stay in L1/L2 (e.g.
 
-It is a real design, but it is a bigger change than the ones this session validated
-end-to-end, and the measured margin it has to beat is ~10-30 ms of build on a machine
-where a 48 MB scatter costs 45 ms. Recorded as the next build experiment, not as a
-promise.
+4K keys per bucket, 64 buckets = 1 MB total), flushing a bucket when it
+fills. That removes the 24 MB scratch and both extra streams; the cost
+becomes the flush traffic only.
+
+It is a real design, but it is a bigger change than the ones this session
+validated end-to-end, and the measured margin it has to beat is ~10-30 ms of
+build on a machine where a 48 MB scatter costs 45 ms.
+
+Recorded as the next build experiment, not as a promise.
 
 ## What the build line leaves behind
 

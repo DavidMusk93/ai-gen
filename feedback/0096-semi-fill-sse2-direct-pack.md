@@ -50,11 +50,14 @@ margin, pinned core 16 for t1 and cores 16-19 for t4):
 | Q3 full SF1 t4 | 2.888 ms    | 2.786 ms         | -3.54% | 11/11 | included in total         |
 | Q3 full SF2 t4 | 5.800 ms    | 5.664 ms         | -2.36% | 9/11  | included in total         |
 
-The semi phase itself drops 5-9x and the t4 totals clear the 1% margin at both
-scales. At t1 the semi phase is under 1% of total time, so total-time change
-is below the 1% total margin despite consistent wins; the change is promoted
-because t4 clears margin, the targeted phase shrinks 5-9x, and t1 improves
-without regression. Receipt: `paired-sse2.json`.
+The semi phase itself drops 5-9x and the t4 totals clear the 1% margin at
+both scales.
+
+At t1 the semi phase is under 1% of total time, so total-time change is
+below the 1% total margin despite consistent wins; the change is promoted
+because t4 clears margin, the targeted phase shrinks 5-9x, and t1
+
+improves without regression. Receipt: `paired-sse2.json`.
 
 Refreshed complete-Q3 suite
 `docs/receipts/tpch-suite-fullq3-semi-sse2-2026-12-19/manifest.json`:
@@ -72,9 +75,12 @@ Refreshed complete-Q3 suite
 
 `scripts/auto_plan.py --suite` reports 8 scenarios, zero unresolved,
 `matches_tree: true` at source digest
-`50e0b2528dba709d789858608cd232ea86509a3e58dbf49af59c525ee979194c`, eight wins,
-geometric mean 0.095822 (10.44x), worst 0.218081, complete queries
-`[q1, q3, q6]`, still **bounded-specialized-suite** with `general_sota=false`.
+`50e0b2528dba709d789858608cd232ea86509a3e58dbf49af59c525ee979194c`, eight
+
+wins, geometric mean 0.095822 (10.44x), worst 0.218081, complete queries
+`[q1, q3, q6]`, still **bounded-specialized-suite** with
+`general_sota=false`.
+
 The 0095 suite remains archived at
 `docs/receipts/tpch-suite-fullq3-mask-matrix-2026-12-19/`.
 

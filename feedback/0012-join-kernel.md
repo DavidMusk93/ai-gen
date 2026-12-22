@@ -12,10 +12,12 @@ compat: "Adds src/aigen_join_codegen.c; aigen_join_bench now runs both arms and 
 
 ## Summary
 
-The join ABI from feedback/0011 now has a generated kernel: build loop, probe loop
-emitted twice (insert vs accumulate), aggregate, group count. It is exact against
-the reference on every group at both scales, and it is substantially faster than
-the reference -- but at SF1 it **loses to DuckDB**.
+The join ABI from feedback/0011 now has a generated kernel: build loop,
+probe loop emitted twice (insert vs accumulate), aggregate, group count.
+
+It is exact against the reference on every group at both scales, and it is
+substantially faster than the reference -- but at SF1 it **loses to
+DuckDB**.
 
 | Scale | Arm                  | median        | groups  | exactness                                   |
 | ----- | -------------------- | ------------: | ------: | ------------------------------------------- |
@@ -38,10 +40,11 @@ single-table plan does not automatically transfer to a two-input pipeline.
 | table footprint             | 726k groups x (key + 4 doubles + count + carried) leaves L2; each probe is a cache miss that the loop does not prefetch                                    |
 | build side                  | 1.5M orders filtered to ~540k inserted; the kernel inserts one at a time with the same chain                                                               |
 
-None of these is proven yet: the next round's job is a cost split for the join
-(the single-table analogue was `probe_scan`), then a candidate that attacks the
-dominant term -- most likely a multiply-shift hash to shorten chains, then
-software prefetch of the next probe slot.
+None of these is proven yet: the next round's job is a cost split for the
+join (the single-table analogue was `probe_scan`), then a candidate that
+attacks the dominant term -- most likely a multiply-shift hash to
+
+shorten chains, then software prefetch of the next probe slot.
 
 ## The hang this round produced (and the fix)
 

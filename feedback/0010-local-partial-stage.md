@@ -12,10 +12,11 @@ compat: "Adds AIGEN_STRATEGY_LOCAL_PARTIAL; no ABI change beyond the block metad
 
 ## Summary
 
-The cost split has said for four rounds that accumulation is 64-66% of the plan.
-Two levers can attack it: touch the table less often, or touch it with fewer
-operations. `vec4` did the second (22%). This round does the first: a block-local
-accumulator, merged once per block.
+The cost split has said for four rounds that accumulation is 64-66% of the
+plan. Two levers can attack it: touch the table less often, or touch it with
+fewer operations. `vec4` did the second (22%).
+
+This round does the first: a block-local accumulator, merged once per block.
 
 | Strategy (`q1_noavg`, SF1 6,001,215 rows) | median   | ns/row | vs scalar      |
 | ----------------------------------------- | -------: | -----: | -------------: |
@@ -24,10 +25,12 @@ accumulator, merged once per block.
 | `vec4`                                    | 54.40 ms | 9.07   | 24% faster     |
 
 **The stage works and is not the winner.** Touching the global table
-`rows/1024` times instead of `rows` times buys 12%; replacing four scalar RMWs
-with one vector RMW buys 24%. The two levers compose, so the next candidate is
-`local_partial_vec4` -- and the point of this note is that the loop found that
-without anyone asserting which lever "should" matter more.
+`rows/1024` times instead of `rows` times buys 12%; replacing four scalar
+RMWs with one vector RMW buys 24%.
+
+The two levers compose, so the next candidate is `local_partial_vec4` -- and
+the point of this note is that the loop found that without anyone asserting
+which lever "should" matter more.
 
 ## What the kernel emits
 
@@ -40,10 +43,12 @@ for each block:
 count groups
 ```
 
-The clear is a store loop that LLVM lowers to a `memset` call at O2, which the
-lane then has to resolve -- so the harness publishes `memset` and `memcpy`
-alongside the other host symbols. That is the lane's symbol-surface rule working
-as designed, not an exception to it.
+The clear is a store loop that LLVM lowers to a `memset` call at O2, which
+the lane then has to resolve -- so the harness publishes `memset` and
+`memcpy` alongside the other host symbols.
+
+That is the lane's symbol-surface rule working as designed, not an exception
+to it.
 
 ## r17: the full grid on SF1
 

@@ -42,10 +42,11 @@ check instead of a lesson.
 | `threads=1` (aligned per core) | 56.2 ms       | 688.6 ms     | **12.25x** |
 | `threads=4` (DuckDB default)   | 57.6 ms       | 185.7 ms     | 3.23x      |
 
-Paired, both arms in the same loop, 7 rounds each, zero mismatches. The 1-thread
-number is higher than the join's because this query groups by two VARCHAR columns,
-which DuckDB does single-threaded with a hash table while the kernel groups by a
-compile-time index.
+Paired, both arms in the same loop, 7 rounds each, zero mismatches.
+
+The 1-thread number is higher than the join's because this query groups by
+two VARCHAR columns, which DuckDB does single-threaded with a hash table
+while the kernel groups by a compile-time index.
 
 ## Receipt shape
 

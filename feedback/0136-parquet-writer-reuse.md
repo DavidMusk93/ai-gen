@@ -15,27 +15,42 @@ compat: "Internal writer buffer lifetime only; Parquet write bytes remain bit-id
 ## Summary
 
 After 0135 completed 22/22 TPC-H coverage and auto-plan moved to
-`optimize_or_measure`, this round explored the Parquet reader/writer vertical
-slice directly. The winning change is writer-side only: one per-writer scratch
-set reuses dictionary index/unique buffers, raw dictionary/data page bodies,
-the Snappy output buffer and the 128 KiB `uint16_t` hash table across all row
+`optimize_or_measure`, this round explored the Parquet reader/writer
+vertical slice directly.
+
+The winning change is writer-side only: one per-writer scratch set reuses
+dictionary index/unique buffers, raw dictionary/data page bodies, the Snappy
+output buffer and the 128 KiB `uint16_t` hash table across all row
+
 groups and columns; stdio buffering is disabled so page writes go directly
 from those buffers without an extra 53/107 MB copy. Output files remain
-bit-identical to the baseline writer. Paired alternating A/B receipts at the
-same digest and quiet-verified core show
-4.54% faster writer time at both SF1 and SF2.
+bit-identical to the baseline writer.
+
+Paired alternating A/B receipts at the same digest and quiet-verified core
+show 4.54% faster writer time at both SF1 and SF2.
 
 Several alternative optimization points were implemented and measured, then
 reverted: Snappy word-match extension was slower, a 32-bit whole-page Snappy
-window table with copy4 was slower, skip-value sweeps around 96 gave no >1%
-gain, typed narrow dictionary index staging was about 1% slower, and a
-four-way unrolled Snappy plan runner was slower. The read path therefore keeps
-the 0109 mapped feature decoders and sequential 16-byte plan runner.
+window table with copy4 was slower, skip-value sweeps around 96
+
+gave no >1% gain, typed narrow dictionary index staging was about 1% slower,
+and a four-way unrolled Snappy plan runner was slower.
+
+The read path therefore keeps the 0109 mapped feature decoders and
+sequential 16-byte plan runner.
 
 The refreshed suite keeps 46 scenarios, 22/22 complete queries, zero
 unresolved, `general-tpch-sota` on the declared suite and
-`next_action=optimize_or_measure` with zero measured above-margin candidates.
-Suite plan at digest `eae6b446b9c68e2ef26fb24dec3f5dcaf953aea4d8881251ba9ceb62c962e8a7` keeps `general-tpch-sota` (general_sota=true), 46 scenarios, 22 complete queries, geomean 0.034421 (29.05x), 46 wins, worst 0.405289; next action `optimize_or_measure` with zero measured above-margin candidates.
+`next_action=optimize_or_measure` with zero measured above-margin
+
+candidates.
+
+Suite plan at digest
+`eae6b446b9c68e2ef26fb24dec3f5dcaf953aea4d8881251ba9ceb62c962e8a7` keeps
+`general-tpch-sota` (general_sota=true), 46 scenarios, 22 complete queries,
+
+geomean 0.034421 (29.05x), 46 wins, worst 0.405289; next action
+`optimize_or_measure` with zero measured above-margin candidates.
 
 ### Exploration 1 (accepted): reusable writer scratch buffers
 
@@ -144,7 +159,22 @@ graph: flat
 
 ## Results
 
-Suite at `eae6b446b9c68e2ef26fb24dec3f5dcaf953aea4d8881251ba9ceb62c962e8a7`: 46 scenarios, zero unresolved, 22 complete queries, geomean 0.034421 (29.05x), 46 wins, worst 0.405289, claim `general-tpch-sota` (general_sota=true), next_action `optimize_or_measure`. Parquet read receipts are 28.396/56.565 ms (ratios 0.234651/0.254562); write compare receipts are 126.385/261.196 ms (ratios 0.283099/0.289184), both quiet-eligible and exact against DuckDB readback. Paired alternating A/B writer receipts at the same digest: 131.903->126.170 ms (1.0454x) SF1 and 270.936->259.176 ms (1.0454x) SF2, outputs bit-identical with SHA-256 `19baa548c9622e155014203ad655861289d4f905e4d1846ee3bb773d7498878f`/`b7c4c37e8a2b9e3e8b6b75ec230dc022bd57a9e86493ccbdbdeb2bafe3397591`, both host quiet-verified.
+Suite at `eae6b446b9c68e2ef26fb24dec3f5dcaf953aea4d8881251ba9ceb62c962e8a7`:
+46 scenarios, zero unresolved, 22 complete queries, geomean 0.034421
+(29.05x), 46 wins, worst 0.405289, claim `general-tpch-sota`
+
+(general_sota=true), next_action `optimize_or_measure`.
+
+Parquet read receipts are 28.396/56.565 ms (ratios 0.234651/0.254562); write
+compare receipts are 126.385/261.196 ms (ratios 0.283099/0.289184), both
+quiet-eligible and exact against DuckDB readback.
+
+Paired alternating A/B writer receipts at the same digest: 131.903->126.170
+ms (1.0454x) SF1 and 270.936->259.176 ms (1.0454x) SF2, outputs
+bit-identical with SHA-256
+
+`19baa548c9622e155014203ad655861289d4f905e4d1846ee3bb773d7498878f`/`b7c4c37e8a2b9e3e8b6b75ec230dc022bd57a9e86493ccbdbdeb2bafe3397591`,
+both host quiet-verified.
 
 ## Remaining Unknowns
 

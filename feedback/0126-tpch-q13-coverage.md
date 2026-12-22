@@ -14,19 +14,24 @@ compat: "Adds Q13 exports, plan/formatter, compare_q13 and tests; refreshes 32-s
 
 ## Summary
 
-After 0125 the suite has 30 scenarios and 14 complete TPC-H queries, with Q18
-cycles already 5.88% lower from 0124 deferred accumulation, Q12 below the 1%
-floor at 0.74%, and Q10/Q8/Q14 negative diagnostics 5.2%/5.2%/2.2%. There is
-no new modeled single-variable candidate above the predeclared 1% floor, so
-this round extends coverage rather than forcing a micro-optimization.
+After 0125 the suite has 30 scenarios and 14 complete TPC-H queries, with
+Q18 cycles already 5.88% lower from 0124 deferred accumulation, Q12 below
+the 1% floor at 0.74%, and Q10/Q8/Q14 negative diagnostics
+
+5.2%/5.2%/2.2%. There is no new modeled single-variable candidate above the
+predeclared 1% floor, so this round extends coverage rather than forcing a
+micro-optimization.
 
 Q13 is the LEFT OUTER JOIN order-count distribution over customer and orders
-with `o_comment NOT LIKE '%special%requests%'`. The generic sorted-merge
-kernel already emits one dense group per passing build row even when no probe
-row matches; using all customers as the build side and `o_qualifies` as the
-probe predicate yields exact zero-count groups with a COUNT aggregate. The
-formatter folds the per-customer counts into the `c_count:custdist` histogram
-and sorts by `custdist` descending then `c_count` descending.
+with `o_comment NOT LIKE '%special%requests%'`.
+
+The generic sorted-merge kernel already emits one dense group per passing
+build row even when no probe row matches; using all customers as the build
+side and `o_qualifies` as the probe predicate yields exact zero-count
+
+groups with a COUNT aggregate. The formatter folds the per-customer counts
+into the `c_count:custdist` histogram and sorts by `custdist` descending
+then `c_count` descending.
 
 ### Exploration 1 (accepted): data/model-driven choice before optimization
 
@@ -119,7 +124,13 @@ Q13 paired receipts at digest `c7a9339e1272d01fc2ce18e84fba7a52074038dd6e3260f47
 | SF1      | 3.559 ms      | 179.834 ms | 0.019790 | 50.53x  | 150000 | 1483918     | 42      |
 | SF2      | 7.052 ms      | 385.647 ms | 0.018286 | 54.69x  | 300000 | 2967659     | 41      |
 
-The refreshed 32-scenario suite has zero unresolved items, 15 complete queries, geometric-mean ratio 0.110797 (9.03x), 32 wins and worst case 0.398887. Parquet read receipts are 28.308/56.656 ms (ratios 0.234303/0.253492); write compare receipts are 125.909/264.003 ms (ratios 0.280685/0.289339). `general_sota` stays false.
+The refreshed 32-scenario suite has zero unresolved items, 15 complete
+queries, geometric-mean ratio 0.110797 (9.03x), 32 wins and worst case
+0.398887.
+
+Parquet read receipts are 28.308/56.656 ms (ratios 0.234303/0.253492); write
+compare receipts are 125.909/264.003 ms (ratios 0.280685/0.289339).
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

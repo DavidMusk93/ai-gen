@@ -15,24 +15,34 @@ compat: "Adds Q2 exporter/kernel/compare_q2/tests, docs/models/q2-argmin-closure
 ## Summary
 
 The 0134 suite model reported zero measured above-margin optimization
-candidates and emitted `next_action=extend_coverage(q2)`, so this round adds the
-final missing TPC-H query. Q2's size-15 BRASS and European per-part minimum
-`ps_supplycost` argmin is closed into deterministic winner keys; ties at the
-minimum emit every winning supplier row. The build side carries exact supplier
-account-balance cents plus packed supplier-name, nation-name and manufacturer
-ranks alongside the part key; generic COUNT keeps the winner rows and the
-formatter emits the exact top-100 ordered by account balance descending, nation
-name, supplier name and part key. Raw part, supplier, nation, region and
-partsupp Parquet mirrors preserve the standard Q2 SQL oracle.
+candidates and emitted `next_action=extend_coverage(q2)`, so this round adds
+the final missing TPC-H query.
 
-The round also sediments the argmin closure shape with a bounded `tla-ts` model
-`docs/models/q2-argmin-closure`, six named mutations and generalized
+Q2's size-15 BRASS and European per-part minimum `ps_supplycost` argmin is
+closed into deterministic winner keys; ties at the minimum emit every
+winning supplier row.
+
+The build side carries exact supplier account-balance cents plus packed
+supplier-name, nation-name and manufacturer ranks alongside the part key;
+generic COUNT keeps the winner rows and the formatter emits the exact
+
+top-100 ordered by account balance descending, nation name, supplier name
+and part key. Raw part, supplier, nation, region and partsupp Parquet
+mirrors preserve the standard Q2 SQL oracle.
+
+The round also sediments the argmin closure shape with a bounded `tla-ts`
+model `docs/models/q2-argmin-closure`, six named mutations and generalized
 `rare_dimension_closure_count` evidence in
+
 `scripts/optimization_patterns.py`. Rule matches remain hypotheses separate
 from measured candidates.
 
-The refreshed suite has 46 scenarios and all 22 TPC-H queries represented with
-complete semantics at SF1 and SF2 and zero unresolved. The suite plan report is `general-tpch-sota` with general_sota=true and next action `optimize_or_measure` (7 per-case patterns matched, 0 measured above-margin candidates).
+The refreshed suite has 46 scenarios and all 22 TPC-H queries represented
+with complete semantics at SF1 and SF2 and zero unresolved.
+
+The suite plan report is `general-tpch-sota` with general_sota=true and next
+action `optimize_or_measure` (7 per-case patterns matched, 0 measured
+above-margin candidates).
 
 ### Exploration 1 (accepted): per-part argmin closure with ties
 
@@ -134,7 +144,26 @@ graph: flat
 
 ## Results
 
-Refreshed suite at digest `c53ff927ff0b820bd0a27002dda3bb909e1e2f3a670d3f38bf294a8b80ddc3fd`: 46 scenarios, zero unresolved, 22 complete queries, geometric-mean ratio 0.034731 (28.79x), 46 wins, worst 0.405425; auto-plan claim=`general-tpch-sota` (general_sota=true), next_action=`optimize_or_measure` with 44 scenarios carrying hardware counters, 7 declarative pattern rules, 7 matched patterns, 1 candidate hypotheses and 0 measured above-margin candidates. Q2 suite receipts are 0.011/0.022 ms vs DuckDB 12.673/19.028 ms (ratios 0.000905/0.001164), groups 460/947, joined rows 460/947, exact answer rows 100/100, answer SHA-256 `5911228768fc233f183129553bcf6bdd92a6ad65d826a05bfce795907af1ff2d`/`a35dbfc6481864babbfaeff130e6b869fe29943f30594b12a2aebad7d10c675d`; all rows match the standard DuckDB Q2 SQL exactly. Parquet read receipts are 28.325/56.627 ms (ratios 0.233378/0.254695); write compare are 122.119/256.171 ms (ratios 0.273359/0.284028).
+Refreshed suite at digest
+`c53ff927ff0b820bd0a27002dda3bb909e1e2f3a670d3f38bf294a8b80ddc3fd`: 46
+scenarios, zero unresolved, 22 complete queries, geometric-mean ratio
+
+0.034731 (28.79x), 46 wins, worst 0.405425; auto-plan
+claim=`general-tpch-sota` (general_sota=true),
+next_action=`optimize_or_measure` with 44 scenarios carrying hardware
+
+counters, 7 declarative pattern rules, 7 matched patterns, 1 candidate
+hypotheses and 0 measured above-margin candidates.
+
+Q2 suite receipts are 0.011/0.022 ms vs DuckDB 12.673/19.028 ms (ratios
+0.000905/0.001164), groups 460/947, joined rows 460/947, exact answer rows
+100/100, answer SHA-256
+
+`5911228768fc233f183129553bcf6bdd92a6ad65d826a05bfce795907af1ff2d`/`a35dbfc6481864babbfaeff130e6b869fe29943f30594b12a2aebad7d10c675d`;
+all rows match the standard DuckDB Q2 SQL exactly.
+
+Parquet read receipts are 28.325/56.627 ms (ratios 0.233378/0.254695); write
+compare are 122.119/256.171 ms (ratios 0.273359/0.284028).
 
 ## Remaining Unknowns
 

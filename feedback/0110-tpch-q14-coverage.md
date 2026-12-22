@@ -15,14 +15,21 @@ compat: "Adds Q14 export options, join benchmark plan, compare_q14 receipt tool,
 ## Summary
 
 Motivation: before extending coverage, we re-assessed the Parquet vertical
-slice from data and modeling. Write turbo is at 120.8/255.3 ms with compressed
-bytes fixed inside the 5% budget; the compressor table-clear variants explored
-in 0109 all lost; read is at 28.3/56.8 ms where the 11.95M-op price plan takes
-~15-16 ms sequential full materialization and selective dependency closure
-lost badly (117-183 ms). Remaining Parquet gains require redesigning the plan
-format/compressed-domain filtering or match/probe structure, with poor return
-relative to coverage. We therefore expanded the TPC-H suite instead, starting
-with another join shape as flagged by feedback 0102.
+slice from data and modeling.
+
+Write turbo is at 120.8/255.3 ms with compressed bytes fixed inside the 5%
+budget; the compressor table-clear variants explored in 0109 all lost; read
+is at 28.3/56.8 ms where the 11.95M-op price plan takes ~15-16 ms
+
+sequential full materialization and selective dependency closure lost badly
+(117-183 ms).
+
+Remaining Parquet gains require redesigning the plan
+format/compressed-domain filtering or match/probe structure, with poor
+return relative to coverage.
+
+We therefore expanded the TPC-H suite instead, starting with another join
+shape as flagged by feedback 0102.
 
 ### Exploration 1 (rejected): Q12 two-pass filtered join
 
@@ -127,16 +134,21 @@ Paired quiet-eligible receipts at digest
 
 Q14 revenue atoms match DuckDB exact DECIMAL arithmetic on both scales
 (`compare-q14-sf1/2.json`); the two admitted sorted-merge passes are
-12.67/6.65 ms SF1 and 25.04/13.21 ms SF2 (total/promo). The refreshed
-12-scenario suite (`docs/receipts/tpch-suite-q14-2026-12-20/`) has zero
-unresolved items, matching tree digest, five complete queries
-`[q1, q14, q3, q4, q6]`, geomean ratio 0.140884 (7.10x), 12 wins and worst
-case 0.542479 (Q14 SF1); the geomean increase versus 0109 reflects adding the
-slower-star-join Q14 scenarios rather than regression. Refreshed Parquet
-receipts at the same digest: read 28.332/56.788 ms (ratios 0.233615/0.255538),
-write compare 131.241/252.777 ms (ratios 0.286309/0.281585), write grid turbo
-129.74/260.13 ms vs scalar 145.92/292.51 ms at identical bytes inside the 5%
-budget. TPC-H coverage moves from 4/22 to 5/22; `general_sota` stays false.
+12.67/6.65 ms SF1 and 25.04/13.21 ms SF2 (total/promo).
+
+The refreshed 12-scenario suite (`docs/receipts/tpch-suite-q14-2026-12-20/`)
+has zero unresolved items, matching tree digest, five complete queries
+`[q1, q14, q3, q4, q6]`, geomean ratio 0.140884 (7.10x), 12 wins and
+
+worst case 0.542479 (Q14 SF1); the geomean increase versus 0109 reflects
+adding the slower-star-join Q14 scenarios rather than regression.
+
+Refreshed Parquet receipts at the same digest: read 28.332/56.788 ms (ratios
+0.233615/0.255538), write compare 131.241/252.777 ms (ratios
+0.286309/0.281585), write grid turbo 129.74/260.13 ms vs scalar
+
+145.92/292.51 ms at identical bytes inside the 5% budget. TPC-H coverage
+moves from 4/22 to 5/22; `general_sota` stays false.
 
 ## Remaining Unknowns
 

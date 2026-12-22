@@ -44,19 +44,23 @@ probe  (worker p): first_slot -> its range is the only range searched,
 | complete        | a key's chain never leaves its own range, so the probe that owns the key's range finds it                  |
 | bounded         | the probe cap becomes the range size, so a mis-sized table still returns a wrong answer instead of hanging |
 
-Measured effect decomposition (SF1, single-threaded phases: build 54-60 ms, probe
-91-99 ms): the duplicated probe scan was the expensive side, and the build is now
-split instead of duplicated, which is why the win is close to the ~2x the
-`split_scan` diagnostic predicted (`feedback/0027`).
+Measured effect decomposition (SF1, single-threaded phases: build 54-60 ms,
+probe 91-99 ms): the duplicated probe scan was the expensive side, and the
+build is now split instead of duplicated, which is why the win is
+
+close to the ~2x the `split_scan` diagnostic predicted (`feedback/0027`).
 
 ## The gate caught a real thing before measurement did
 
-The first gate run for this design was **doubled** (2x counts at two owners, 4x at
-four): the gate did not give each worker a row window, so every worker probed the
-whole input and added the aggregates once per worker. The grid had the windows, so
-the grid was exact while the gate was not -- which is the good direction for a
-catch: the gate is where a design error is supposed to surface, and it did, in
-0.3 s. The lesson is in the gate's comment, not just in this file.
+The first gate run for this design was **doubled** (2x counts at two owners,
+4x at four): the gate did not give each worker a row window, so every worker
+probed the whole input and added the aggregates once per worker.
+
+The grid had the windows, so the grid was exact while the gate was not --
+which is the good direction for a catch: the gate is where a design error is
+supposed to surface, and it did, in 0.3 s.
+
+The lesson is in the gate's comment, not just in this file.
 
 ## Decision log
 

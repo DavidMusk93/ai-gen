@@ -15,9 +15,11 @@ compat: "Adds Q8 export flags, benchmark plan and year formatter, compare_q8 too
 ## Summary
 
 After 0119, local single-thread policy is admission-driven and structural
-rewrites are low-return. This round extends complete coverage with Q8: orders
-in 1995-1996 from America-region customers join part-type-filtered lineitems,
-carrying order year and summing total and Brazil revenue atoms in one pass.
+rewrites are low-return.
+
+This round extends complete coverage with Q8: orders in 1995-1996 from
+America-region customers join part-type-filtered lineitems, carrying order
+year and summing total and Brazil revenue atoms in one pass.
 
 ### Exploration 1 (accepted): exact dimension flags and one carried-year pass
 
@@ -93,12 +95,15 @@ Paired quiet-eligible receipts at digest
 The refreshed 22-scenario suite (`docs/receipts/tpch-suite-q8-2026-12-21/`)
 has zero unresolved items, matching tree digest, ten complete queries
 `[q1, q10, q12, q14, q15, q19, q3, q4, q6, q8]`, geomean ratio 0.118042
-(8.47x), 22 wins and worst case 0.280835 (Q12 SF2). Refreshed Parquet receipts
-at the same digest: read 28.497/57.755 ms (ratios 0.230978/0.253312), eager
-128.522/261.469 ms, write compare 123.842/252.433 ms (ratios
-0.279373/0.280771), write grid turbo 133.69/252.95 ms vs scalar
-148.83/285.64 ms at identical bytes inside the 5% budget. `general_sota`
-stays false.
+
+(8.47x), 22 wins and worst case 0.280835 (Q12 SF2).
+
+Refreshed Parquet receipts at the same digest: read 28.497/57.755 ms (ratios
+0.230978/0.253312), eager 128.522/261.469 ms, write compare 123.842/252.433
+ms (ratios 0.279373/0.280771), write grid turbo 133.69/252.95 ms
+
+vs scalar 148.83/285.64 ms at identical bytes inside the 5% budget.
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

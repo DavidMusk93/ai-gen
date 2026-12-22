@@ -14,10 +14,12 @@ compat: "Plan gains blocked_bloom, hoist_pointers and block_predicate; defaults 
 
 ## Summary
 
-`perf` became available on the physical host (`perf_event_paranoid=2`), so this
-round started from kernel-only counters and instruction hotspots instead of
-guessing. The dominant costs at SF1 were probe/build table-access stalls and
-probe bloom/pointer-reload overhead. Three candidates were implemented and
+`perf` became available on the physical host (`perf_event_paranoid=2`), so
+this round started from kernel-only counters and instruction hotspots
+instead of guessing.
+
+The dominant costs at SF1 were probe/build table-access stalls and probe
+bloom/pointer-reload overhead. Three candidates were implemented and
 measured with 21 alternating grid pairs at the predeclared 1% margin:
 
 - **Blocked 64-bit-word bloom** (`blocked_bloom`): one aligned word holds both
@@ -36,20 +38,25 @@ measured with 21 alternating grid pairs at the predeclared 1% margin:
   selects and `cttz` loop cost more than the mispredict saving; a vectorized
   mask is the next attempt, not this scalar form.
 
-Combined adaptive default (blocked bloom when the adaptive filter is on, hoisted
-pointers always) lowers the refreshed eight-scenario suite geometric-mean ratio
-from 0.202830 to **0.194351 (5.15x)**, with eight wins, zero unresolved items,
-`matches_tree: true`, and worst ratio 0.851300 (Q3 SF2 four-thread). The verdict
-stays **bounded-specialized-suite**; `general_sota` remains false for the same
-3-of-22-query and input/timing boundaries as feedback 0063-0065.
+Combined adaptive default (blocked bloom when the adaptive filter is on,
+hoisted pointers always) lowers the refreshed eight-scenario suite
+geometric-mean ratio from 0.202830 to **0.194351 (5.15x)**, with eight wins,
+
+zero unresolved items, `matches_tree: true`, and worst ratio 0.851300 (Q3
+SF2 four-thread).
+
+The verdict stays **bounded-specialized-suite**; `general_sota` remains
+false for the same 3-of-22-query and input/timing boundaries as feedback
+0063-0065.
 
 ## Perf analysis
 
 Kernel-only diagnostic counters were collected with a temporary copy of the
-bench on v41, running 40 and 80 kernel loops against pinned core 16 and taking
-the per-kernel slope; `perf report` attributed instruction hotspots on a
-21-round one-candidate grid profile. Raw attribution values are archived in
-`docs/receipts/join-perf-2026-12-18/perf-analysis-sf1.json`.
+bench on v41, running 40 and 80 kernel loops against pinned core 16 and
+taking the per-kernel slope; `perf report` attributed instruction
+
+hotspots on a 21-round one-candidate grid profile. Raw attribution values
+are archived in `docs/receipts/join-perf-2026-12-18/perf-analysis-sf1.json`.
 
 | SF1 t1 cap1M cut9203 | cycles | instructions | branches | branch misses | cache misses |
 | -------------------- | -----: | -----------: | -------: | ------------: | -----------: |
@@ -58,19 +65,26 @@ the per-kernel slope; `perf report` attributed instruction hotspots on a
 
 Filter-on hotspots were probe bloom bit dependency (9.88%), build chain
 first-slot load/test (9.74%), match-path expression multiply (2.79%), probe
-predicate branch (2.15%), second bloom bit test (1.77%), probe chain first-slot
-test (1.66%), and per-row probe bloom/key pointer reloads (1.60% / 1.28%).
+predicate branch (2.15%), second bloom bit test (1.77%), probe chain
+
+first-slot test (1.66%), and per-row probe bloom/key pointer reloads (1.60%
+/ 1.28%).
+
 Filter-off hotspots were probe chain first-slot test (11.56%), build chain
 first-slot test (7.68%), match multiply (4.17%), and probe predicate branch
-(3.60%). That split motivated one-word blocked bloom, pointer hoisting, and
-testing the branch-miss hypothesis explicitly.
+(3.60%).
+
+That split motivated one-word blocked bloom, pointer hoisting, and testing
+the branch-miss hypothesis explicitly.
 
 ## Candidate grids
 
-All arms are exact and eligible with relMAD at most 0.10; 21 alternating rounds,
-1% predeclared margin. Adaptive grid candidates compute
-`score = build_attempts/capacity * (1 - build_attempts/build_rows)` and use the
-same 0.23 threshold as the direct bench.
+All arms are exact and eligible with relMAD at most 0.10; 21 alternating
+rounds, 1% predeclared margin.
+
+Adaptive grid candidates compute
+`score = build_attempts/capacity * (1 - build_attempts/build_rows)` and use
+the same 0.23 threshold as the direct bench.
 
 | Grid         | Baseline ms | Blocked ms | Hoist ms | Blocked+hoist ms | Adaptive ms | Decision                                     |
 | ------------ | ----------: | ---------: | -------: | ---------------: | ----------: | -------------------------------------------- |
@@ -80,11 +94,14 @@ same 0.23 threshold as the direct bench.
 | t4 SF2 cap4M | 53.815      | n/a        | 50.387   | n/a              | 50.156      | adaptive off; -6.80% vs baseline             |
 
 The scalar block predicate arms measured 55.086 ms at SF1 filter-on and
-105.982 ms at SF2 filter-off against baselines 53.754 and 101.943 ms; they stay
-in the grid as rejected candidates with their samples. Auto-plan carries the
-adaptive candidates at every scale/thread combination; adjacent adaptive versus
-fixed blocked+hoist or hoist leads are 0.13%-0.46%, below the 1% floor, and are
-kept unresolved rather than overstated.
+105.982 ms at SF2 filter-off against baselines 53.754 and 101.943 ms; they
+stay in the grid as rejected candidates with their samples.
+
+Auto-plan carries the adaptive candidates at every scale/thread combination;
+adjacent adaptive versus fixed blocked+hoist or hoist leads are 0.13%-0.46%,
+below the 1% floor, and are kept unresolved rather than
+
+overstated.
 
 ## Architecture / Flow
 
@@ -106,15 +123,20 @@ graph: flat
        [eight-scenario suite; bounded-specialized verdict]
 ```
 
-`emit_bloom_set` and `emit_bloom_maybe` switch to an aligned i64 word indexed by
-`(h1 & (bloom_bits - 1)) >> 6` with two bit positions inside that word; the
-reference implementation uses the same semantics when `blocked_bloom` is set.
-`preload_io_pointers` loads immutable pointer fields in the entry block and
-`pointer_slot` resolves them by offset when `hoist_pointers` is set. The
-adaptive grid candidates use `runtime_filter = -1`, inherit the admitted score
-calculation in `aigen_join_grid`, and emit `runtime_filter_policy: "adaptive-grid"`
-in the receipt. New test gates cover block predicate windows, hoisted pointers
-and blocked bloom against an unfiltered reference.
+`emit_bloom_set` and `emit_bloom_maybe` switch to an aligned i64 word
+indexed by `(h1 & (bloom_bits - 1)) >> 6` with two bit positions inside that
+word; the reference implementation uses the same semantics when
+
+`blocked_bloom` is set. `preload_io_pointers` loads immutable pointer fields
+in the entry block and `pointer_slot` resolves them by offset when
+`hoist_pointers` is set.
+
+The adaptive grid candidates use `runtime_filter = -1`, inherit the admitted
+score calculation in `aigen_join_grid`, and emit
+`runtime_filter_policy: "adaptive-grid"` in the receipt.
+
+New test gates cover block predicate windows, hoisted pointers and blocked
+bloom against an unfiltered reference.
 
 ## Code targets
 
@@ -147,22 +169,29 @@ and eligible, all Q3 top-10 answers checked against DuckDB):
 | Q6 SF2    | 1       | 5.703     | 45.921    | 0.124195 | n/a                                |
 
 Geometric-mean ratio 0.194351 (5.15x), eight wins, worst 0.851300, verdict
-`bounded-specialized-suite`, `general_sota: false`. Q3 absolute medians fall from
-55.194 to 48.518 ms (SF1 t1), 102.028 to 92.823 ms (SF2 t1), 25.695 to 24.145 ms
-(SF1 t4), and 53.580 to 50.207 ms (SF2 t4) versus feedback 0065.
+`bounded-specialized-suite`, `general_sota: false`.
+
+Q3 absolute medians fall from 55.194 to 48.518 ms (SF1 t1), 102.028 to
+92.823 ms (SF2 t1), 25.695 to 24.145 ms (SF1 t4), and 53.580 to 50.207 ms
+(SF2 t4) versus feedback 0065.
 
 ## Verification gates
 
 All grid arms are exact/eligible with relMAD at most 0.10; rejected scalar
-block-predicate arms and their samples remain in the grid receipts. The suite
-manifest declares threads 1/4, workers/DuckDB threads/affinity align, and all
-Q3 receipts carry the new flags and a matching `repo_digest`. Native gates pass:
-`make test-suite-tools`, `make test-flow-tools`, `make test`, `make test-filc`,
-`make test-asan`, `make test-lane` (including the three new join-kernel gates),
-`make check-policy`, `make verify` and `make release-flow`; md-lint, code-lint
-and `scripts/check-public-tree.py` are required before commit. No formal model
-change: the loop transformation preserves row windows and ascending accumulation
-order, and exactness gates cover tails and windows.
+block-predicate arms and their samples remain in the grid receipts.
+
+The suite manifest declares threads 1/4, workers/DuckDB threads/affinity
+align, and all Q3 receipts carry the new flags and a matching `repo_digest`.
+
+Native gates pass: `make test-suite-tools`, `make test-flow-tools`,
+`make test`, `make test-filc`, `make test-asan`, `make test-lane` (including
+the three new join-kernel gates), `make check-policy`, `make verify` and
+
+`make release-flow`; md-lint, code-lint and `scripts/check-public-tree.py`
+are required before commit.
+
+No formal model change: the loop transformation preserves row windows and
+ascending accumulation order, and exactness gates cover tails and windows.
 
 ## Decision log
 

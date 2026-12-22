@@ -56,14 +56,19 @@ the cause:
 
 ### 2. TPC-H coverage 3/22 -> 4/22: complete Q4 join
 
-New engine capability: **column-to-column predicates**. `aigen_predicate`
-gains an optional `right_column`; join validation resolves matching i32/f64
-columns on the same side, stores right-hand pointers in
-`aigen_predicate_rhs[AIGEN_MAX_PREDICATES]`, and `aigen_join_io` carries
-`build/probe_predicate_rhs_columns`. Scalar predicate codegen loads the bound
-from the right column instead of a constant; the vector mask builders reject
-rhs predicates so unsupported fast paths cannot silently miscompile. The semi
-join explicitly rejects column-to-column inner predicates.
+New engine capability: **column-to-column predicates**.
+
+`aigen_predicate` gains an optional `right_column`; join validation resolves
+matching i32/f64 columns on the same side, stores right-hand pointers in
+`aigen_predicate_rhs[AIGEN_MAX_PREDICATES]`, and `aigen_join_io`
+
+carries `build/probe_predicate_rhs_columns`.
+
+Scalar predicate codegen loads the bound from the right column instead of a
+constant; the vector mask builders reject rhs predicates so unsupported fast
+paths cannot silently miscompile.
+
+The semi join explicitly rejects column-to-column inner predicates.
 
 TPC-H Q4 is now implemented end to end:
 
@@ -102,9 +107,10 @@ Fresh complete suite under
 `scripts/auto_plan.py --suite` reports 10 scenarios, 0 unresolved, 10 wins,
 geometric mean ratio 0.103742 (9.64x), worst 0.259241, complete queries
 `[q1, q3, q4, q6]`, still **bounded-specialized-suite** with
+
 `general_sota=false` (4 of 22). The geomean is lower than the 0100
-three-query suite (12.21x) because Q4 is a harder-ratio 3.9x query and adds two
-more scenario ratios; every scenario remains an eligible exact win.
+three-query suite (12.21x) because Q4 is a harder-ratio 3.9x query and adds
+two more scenario ratios; every scenario remains an eligible exact win.
 
 ## Architecture / Flow
 

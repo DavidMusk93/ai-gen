@@ -13,9 +13,11 @@ compat: "Adds scripts/formal_join.py (pure Python, no dependencies) and make ver
 ## Summary
 
 Three defects in a row were found by running a measurement and waiting: an
-unterminated block, a null pointer read inside JIT code, and a probe loop with no
-empty slot. The last one belongs to a state-machine bug class that costs hours
-every time. It is now a model:
+unterminated block, a null pointer read inside JIT code, and a probe loop
+with no empty slot.
+
+The last one belongs to a state-machine bug class that costs hours every
+time. It is now a model:
 
 | Invariant | Meaning                                                 | Where it is enforced                                 |
 | --------- | ------------------------------------------------------- | ---------------------------------------------------- |
@@ -39,11 +41,14 @@ counterexample.
 
 ## The consequence the model proved for us
 
-A key can be dropped **only** when the table is full. That is not a comment in the
-code anymore: the enumeration shows it, and it turns "the harness must keep
-capacity above the expected key count" from a convention into a derived
-requirement. The bounded probe then converts a violation into a visible wrong
-answer instead of a hang.
+A key can be dropped **only** when the table is full.
+
+That is not a comment in the code anymore: the enumeration shows it, and it
+turns "the harness must keep capacity above the expected key count" from a
+convention into a derived requirement.
+
+The bounded probe then converts a violation into a visible wrong answer
+instead of a hang.
 
 ## What this replaces
 

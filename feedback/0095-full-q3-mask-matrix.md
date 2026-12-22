@@ -45,19 +45,23 @@ At four threads, a clean two-candidate comparison shows the opposite tradeoff:
 | buildmaskfast_vec + match_mask    | 2.703 ms      | 5.832 ms      |
 | change                            | +1.40% slower | +1.69% slower |
 
-`scripts/auto_plan.py` carries forward `sorted_merge_buildmaskfast_vec_matchmask_c32_hoist`
-for t1 SF1/SF2 and `sorted_merge_parallel4_buildmaskfast_vec_c32_hoist` for t4
-SF1/SF2. The mechanism is consistent with the shape: single-thread full Q3 is
-bound by the scalar match loop, so 8-lane match compaction pays 3.3-3.6%;
-four workers make probe bandwidth dominate, where the extra compaction does not
-pay; `skip_mask` variants lose heavily because full Q3 has sparse build groups
-and large skip gaps, so the 8/16-lane skip loop overhead outweighs the avoided
-scalar comparisons.
+`scripts/auto_plan.py` carries forward
+`sorted_merge_buildmaskfast_vec_matchmask_c32_hoist` for t1 SF1/SF2 and
+`sorted_merge_parallel4_buildmaskfast_vec_c32_hoist` for t4 SF1/SF2.
+
+The mechanism is consistent with the shape: single-thread full Q3 is bound
+by the scalar match loop, so 8-lane match compaction pays 3.3-3.6%; four
+workers make probe bandwidth dominate, where the extra compaction does
+
+not pay; `skip_mask` variants lose heavily because full Q3 has sparse build
+groups and large skip gaps, so the 8/16-lane skip loop overhead outweighs
+the avoided scalar comparisons.
 
 Promotion: full-Q3 single-thread admission enables `match_mask=1`; t4 suite
 candidate remains `sorted_merge_parallel4_buildmaskfast_vec_c32_hoist`
-(unmasked). Two-table Q3 promotion is unchanged. Receipts and auto-plan
-decisions are archived in
+(unmasked). Two-table Q3 promotion is unchanged.
+
+Receipts and auto-plan decisions are archived in
 `docs/receipts/join-fullq3-mask-matrix-2026-12-19/`.
 
 Refreshed complete-Q3 suite
@@ -76,9 +80,12 @@ Refreshed complete-Q3 suite
 
 `scripts/auto_plan.py --suite` reports 8 scenarios, zero unresolved,
 `matches_tree: true` at source digest
-`2bfa05ded07bc5a2a8817065dd3ecf0f7604076818a8d25151d511ca685a2b10`, eight wins,
-geometric mean 0.097041 (10.30x), worst 0.220513, complete queries
-`[q1, q3, q6]`, still **bounded-specialized-suite** with `general_sota=false`.
+`2bfa05ded07bc5a2a8817065dd3ecf0f7604076818a8d25151d511ca685a2b10`, eight
+
+wins, geometric mean 0.097041 (10.30x), worst 0.220513, complete queries
+`[q1, q3, q6]`, still **bounded-specialized-suite** with
+`general_sota=false`.
+
 The 0093 suite remains archived at
 `docs/receipts/tpch-suite-fullq3-semi-straight-2026-12-19/`.
 

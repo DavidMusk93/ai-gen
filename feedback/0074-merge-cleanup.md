@@ -57,10 +57,11 @@ Formal 21-round grids at the predeclared 1% margin (all exact/eligible):
 | SF2 t4 cap4M | 20.259       | 20.522   | +1.30% | keep `sorted_merge_parallel4_c32_hoist` |
 
 The cleanup is promoted for single-thread admission; four-thread keeps the
-non-clean parallel candidate because the paired receipts show a ~1.3-1.5% loss
-there (likely scheduled around the larger worker-table write contention). The
-sorted-merge gate now checks three paths: 1 partition, 4 partitions, and the
-clean 1-partition path.
+non-clean parallel candidate because the paired receipts show a ~1.3-1.5%
+loss there (likely scheduled around the larger worker-table write
+
+contention). The sorted-merge gate now checks three paths: 1 partition, 4
+partitions, and the clean 1-partition path.
 
 ## Architecture / Flow
 

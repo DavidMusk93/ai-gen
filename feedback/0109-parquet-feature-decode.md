@@ -14,13 +14,16 @@ compat: "Extends the Parquet read lane with mapped decoder and feature-batch int
 
 ## Summary
 
-Motivation: after 0108 the fused read was 33.737 ms (SF1) / 67.292 ms
-(SF2), with timed breakdown `pred_decode 1.6 ms`, `RLE decode 6.0 ms`,
-`price plan 16.1 ms`, `narrow scan 8.15 ms`. The narrow kernel reloaded three
-decoded index arrays and performed dependent dictionary-mask lookups for
-every row, while the write turbo arm was 122.668/251.075 ms with Snappy
-compression dominating the gap over `adaptive_raw` (75.5 ms grid). This round
-opens several independent exploration points:
+Motivation: after 0108 the fused read was 33.737 ms (SF1) / 67.292 ms (SF2),
+with timed breakdown `pred_decode 1.6 ms`, `RLE decode 6.0 ms`,
+`price plan 16.1 ms`, `narrow scan 8.15 ms`.
+
+The narrow kernel reloaded three decoded index arrays and performed
+dependent dictionary-mask lookups for every row, while the write turbo arm
+was 122.668/251.075 ms with Snappy compression dominating the gap over
+
+`adaptive_raw` (75.5 ms grid). This round opens several independent
+exploration points:
 
 - Read: move dictionary→predicate-feature mapping into the generated width
   decoders and generate a feature-only aggregate kernel over three sequential
@@ -147,12 +150,16 @@ Paired quiet-eligible receipts at digest
 
 Mapped feature decode cuts fused read 16.0%/15.6% versus 0108 (33.737/67.292
 ms) while keeping exact DuckDB answers and full price materialization; eager
-remains 4.4x slower. Refreshed write receipts stay exact at identical bytes;
-auto-plan still rejects plain, raw and max under the 5% budget and carries
+remains 4.4x slower.
+
+Refreshed write receipts stay exact at identical bytes; auto-plan still
+rejects plain, raw and max under the 5% budget and carries
 `adaptive_mixed_turbo`, with the grid JIT arm 10.1%/9.4% faster than scalar.
+
 The refreshed ten-scenario suite
 (`docs/receipts/tpch-suite-feature-decode-2026-12-20/`) has zero unresolved
 items, matching tree digest, geomean ratio 0.109599 (9.12x), ten wins and
+
 worst case 0.233791; suite variation is host-run noise.
 
 ## Remaining Unknowns

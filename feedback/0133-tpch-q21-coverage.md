@@ -15,25 +15,35 @@ compat: "Adds Q21 exporter/kernel/compare_q21/tests, docs/models/q21-late-closur
 ## Summary
 
 The 0132 suite model reported zero measured above-margin optimization
-candidates and emitted `next_action=extend_coverage(q21)`, so this round extends
-Q21 rather than promoting a low-confidence micro-optimization. Q21's correlated
-EXISTS/NOT EXISTS late-delivery predicates are closed per order into one probe
-row per qualifying late lineitem, joined to 411/820 Saudi supplier build keys
-carrying lexicographic supplier-name ranks, counted by the generic sorted-merge
-COUNT aggregate and folded to the exact top-100 ordered by `numwait` descending
-then supplier name ascending. Raw lineitem, orders, supplier and nation Parquet
-mirrors preserve the standard Q21 SQL oracle.
+candidates and emitted `next_action=extend_coverage(q21)`, so this round
+extends Q21 rather than promoting a low-confidence micro-optimization.
+
+Q21's correlated EXISTS/NOT EXISTS late-delivery predicates are closed per
+order into one probe row per qualifying late lineitem, joined to 411/820
+Saudi supplier build keys carrying lexicographic supplier-name ranks,
+
+counted by the generic sorted-merge COUNT aggregate and folded to the exact
+top-100 ordered by `numwait` descending then supplier name ascending.
+
+Raw lineitem, orders, supplier and nation Parquet mirrors preserve the
+standard Q21 SQL oracle.
 
 The round also sediments the closure method: a bounded `tla-ts` model
 `docs/models/q21-late-closure` checks the per-order uniqueness and supplier
 filter with four named mutations, and the declarative
+
 `rare_dimension_closure_count` rule in `scripts/optimization_patterns.py`
 records the rare-dimension carried-count regime as a falsifiable rule over
-normalized auto-bench facts, never as a measured optimization candidate.
+normalized auto-bench facts, never as a measured optimization
 
-The refreshed suite has 42 scenarios and 20 of 22 complete TPC-H queries with
-zero unresolved, still bounded-specialized-suite and `general_sota=false`.
-The suite plan's next action is `extend_coverage(q20)` with 7 per-case patterns matched and 0 measured above-margin candidates.
+candidate.
+
+The refreshed suite has 42 scenarios and 20 of 22 complete TPC-H queries
+with zero unresolved, still bounded-specialized-suite and
+`general_sota=false`.
+
+The suite plan's next action is `extend_coverage(q20)` with 7 per-case
+patterns matched and 0 measured above-margin candidates.
 
 ### Exploration 1 (accepted): Q21 negative presence closure
 
@@ -132,7 +142,26 @@ graph: flat
 
 ## Results
 
-Refreshed suite at digest `5038887eeb8afa400c1f26382a0b85084812327f238a0afd41ec403d22486ec7`: 42 scenarios, zero unresolved, 20 complete queries, geometric-mean ratio 0.052329 (19.11x), 42 wins, worst 0.400141; auto-plan next_action=`extend_coverage` (q20) with 40 scenarios carrying hardware counters, 7 declarative pattern rules, 7 matched patterns, 1 candidate hypotheses and 0 measured above-margin candidates. Q21 suite receipts are 0.022/0.036 ms vs DuckDB 140.850/275.543 ms (ratios 0.000158/0.000132), groups 411/820, joined rows 4141/8147, exact answer rows 100/100, answer SHA-256 `90fedaf07dfb3332c0316dde193bf8f359105f95c23ab1b734929438fe8e8f04`/`f4ddda93cf0bcfe6e7748cedf413a4eaf91b9da7cb9d714e10a9159bc622c428`; all rows match the standard DuckDB Q21 SQL exactly. Parquet read receipts are 28.287/56.596 ms (ratios 0.234240/0.255808); write compare are 123.901/257.528 ms (ratios 0.276354/0.286100). `general_sota` stays false.
+Refreshed suite at digest
+`5038887eeb8afa400c1f26382a0b85084812327f238a0afd41ec403d22486ec7`: 42
+scenarios, zero unresolved, 20 complete queries, geometric-mean ratio
+
+0.052329 (19.11x), 42 wins, worst 0.400141; auto-plan
+next_action=`extend_coverage` (q20) with 40 scenarios carrying hardware
+counters, 7 declarative pattern rules, 7 matched patterns, 1 candidate
+
+hypotheses and 0 measured above-margin candidates.
+
+Q21 suite receipts are 0.022/0.036 ms vs DuckDB 140.850/275.543 ms (ratios
+0.000158/0.000132), groups 411/820, joined rows 4141/8147, exact answer rows
+100/100, answer SHA-256
+
+`90fedaf07dfb3332c0316dde193bf8f359105f95c23ab1b734929438fe8e8f04`/`f4ddda93cf0bcfe6e7748cedf413a4eaf91b9da7cb9d714e10a9159bc622c428`;
+all rows match the standard DuckDB Q21 SQL exactly.
+
+Parquet read receipts are 28.287/56.596 ms (ratios 0.234240/0.255808); write
+compare are 123.901/257.528 ms (ratios 0.276354/0.286100). `general_sota`
+stays false.
 
 ## Remaining Unknowns
 

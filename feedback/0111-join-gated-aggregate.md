@@ -15,10 +15,11 @@ compat: "Adds optional gate_column/gate_op/gate_value to aigen_aggregate, resolv
 ## Summary
 
 Motivation: Q14 was the weakest suite scenario at ratios 0.542479/0.513073
-because it ran two sorted-merge joins: one all-parts pass for total revenue and
-one PROMO-filtered pass for promo revenue. Both passes scan the same 6.0M/12.0M
-lineitem probe rows; the second pass costs a full extra probe scan for a
-single conditional sum.
+because it ran two sorted-merge joins: one all-parts pass for total revenue
+and one PROMO-filtered pass for promo revenue.
+
+Both passes scan the same 6.0M/12.0M lineitem probe rows; the second pass
+costs a full extra probe scan for a single conditional sum.
 
 ### Exploration 1 (accepted): carried-column gate on SUM aggregates
 
@@ -118,14 +119,20 @@ Paired quiet-eligible receipts at digest
 
 Single-pass gated Q14 is 34.0%/33.3% faster than the two-pass baseline while
 both exact scale-10000 atom sums still match DuckDB DECIMAL on every round.
-The refreshed 12-scenario suite (`docs/receipts/tpch-suite-gate-2026-12-20/`)
-has zero unresolved items, five complete queries, geomean ratio 0.131513
-(7.60x), 12 wins and worst case 0.349518 (Q14 SF1); the geomean improves from
-0.140884 and worst from 0.542479. Refreshed Parquet receipts at the same digest:
-read 28.388/56.694 ms (ratios 0.233280/0.254660), write compare
-122.621/253.911 ms (ratios 0.274717/0.279467), write grid turbo 121.10/257.41
-ms vs scalar 137.70/284.08 ms at identical bytes inside the 5% budget. TPC-H
-coverage remains 5/22; `general_sota` stays false.
+
+The refreshed 12-scenario suite
+(`docs/receipts/tpch-suite-gate-2026-12-20/`) has zero unresolved items,
+five complete queries, geomean ratio 0.131513 (7.60x), 12 wins and worst
+
+case 0.349518 (Q14 SF1); the geomean improves from 0.140884 and worst from
+0.542479.
+
+Refreshed Parquet receipts at the same digest: read 28.388/56.694 ms (ratios
+0.233280/0.254660), write compare 122.621/253.911 ms (ratios
+0.274717/0.279467), write grid turbo 121.10/257.41 ms vs scalar
+
+137.70/284.08 ms at identical bytes inside the 5% budget. TPC-H coverage
+remains 5/22; `general_sota` stays false.
 
 ## Remaining Unknowns
 

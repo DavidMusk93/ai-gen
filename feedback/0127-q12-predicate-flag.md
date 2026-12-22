@@ -16,16 +16,22 @@ compat: "Changes Q12 lineitem export with l_q12_qualifies, defaults single-pass 
 
 After 0126, Q12 is the slowest predicate-heavy single-thread kernel in the
 suite: 32.681/65.342 ms SF1/SF2 versus Q13 3.559/7.052 ms and Q15
-10.228/19.634 ms. Its receipt shows `match_mask=0` and `probe_skip_block=32`
-because the probe plan has four scalar predicates including two column-to-
-column comparisons (`l_commitdate < l_receiptdate` and `l_shipdate <
-l_commitdate`) plus a shipmode class guard and receipt-date bound.
+10.228/19.634 ms.
 
-All four predicates are row-local to lineitem. Exporting their exact closure as
-one i32 `l_q12_qualifies` flag reduces the probe plan to one scalar equality
-predicate; the existing admission then enables `match_mask=1`,
-`probe_skip_block=16`, binary tail, match prefetch and the host-native sparse
-path. Raw lineitem mirrors stay unchanged for DuckDB standard Q12 SQL.
+Its receipt shows `match_mask=0` and `probe_skip_block=32` because the probe
+plan has four scalar predicates including two column-to- column comparisons
+(`l_commitdate < l_receiptdate` and `l_shipdate < l_commitdate`)
+
+plus a shipmode class guard and receipt-date bound.
+
+All four predicates are row-local to lineitem.
+
+Exporting their exact closure as one i32 `l_q12_qualifies` flag reduces the
+probe plan to one scalar equality predicate; the existing admission then
+enables `match_mask=1`, `probe_skip_block=16`, binary tail, match
+
+prefetch and the host-native sparse path. Raw lineitem mirrors stay
+unchanged for DuckDB standard Q12 SQL.
 
 ### Exploration 1 (accepted): data-driven optimization choice
 
@@ -119,11 +125,14 @@ Paired A/B at digest `29d657b3275797ff24cd8ebb03dbb70b3db300af24377c451a6b09b6a5
 | Q12 SF2  | 68.163 ms | 34.746 ms | 0.509754 | -49.02% | 0.00139/0.00108 | yes      |
 
 Refreshed suite: 32 scenarios, zero unresolved, 15 complete queries,
-geometric-mean ratio 0.106256 (9.41x), 32 wins, worst 0.407613. Q12 suite
-receipts are 15.602/34.761 ms vs DuckDB 118.197/236.172 ms (ratios
-0.132000/0.147185). Parquet read receipts are 28.569/56.744 ms (ratios
-0.235009/0.253327); write compare receipts are 123.393/252.461 ms (ratios
-0.276541/0.281418). `general_sota` stays false.
+geometric-mean ratio 0.106256 (9.41x), 32 wins, worst 0.407613.
+
+Q12 suite receipts are 15.602/34.761 ms vs DuckDB 118.197/236.172 ms (ratios
+0.132000/0.147185).
+
+Parquet read receipts are 28.569/56.744 ms (ratios 0.235009/0.253327); write
+compare receipts are 123.393/252.461 ms (ratios 0.276541/0.281418).
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

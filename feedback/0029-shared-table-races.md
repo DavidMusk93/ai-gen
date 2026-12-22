@@ -12,9 +12,11 @@ compat: "Kernel gains a probe-side partition flag; the grid gains shared2/shared
 
 ## Summary
 
-The design the private-table result pointed at (`feedback/0028`) is implemented:
-one shared table, phase one builds it cooperatively, a barrier, phase two probes
-disjoint row ranges read-only -- so neither the build nor the probe is duplicated.
+The design the private-table result pointed at (`feedback/0028`) is
+implemented: one shared table, phase one builds it cooperatively, a barrier,
+phase two probes disjoint row ranges read-only -- so neither the build
+
+nor the probe is duplicated.
 
 It is **exact with one builder and wrong with two**: `shared2` loses 4 groups,
 `shared4` loses 0-4 depending on the round.

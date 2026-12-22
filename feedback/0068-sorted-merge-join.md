@@ -14,10 +14,11 @@ compat: "Plan gains sorted_merge; barrier validation rejects incompatible flags 
 
 ## Summary
 
-Orders and lineitem in the TPC-H corpus are ordered on the join key: SF1 orders
-are strictly increasing 1..6,000,000, SF2 orders 1..12,000,000, and lineitem is
-non-decreasing on the same key at both scales. The plan now has a
-`sorted_merge` path admitted only when validation proves:
+Orders and lineitem in the TPC-H corpus are ordered on the join key: SF1
+orders are strictly increasing 1..6,000,000, SF2 orders 1..12,000,000, and
+lineitem is non-decreasing on the same key at both scales.
+
+The plan now has a `sorted_merge` path admitted only when validation proves:
 
 - build key strictly increasing across all build rows;
 - probe key non-decreasing across all probe rows;
@@ -26,11 +27,13 @@ non-decreasing on the same key at both scales. The plan now has a
 - the plan is a plain full pipeline (no partitioning, bloom, batching,
   prefetch, epoch, radix or buffered build).
 
-The kernel runs one two-pointer pass over build and probe, emits dense groups in
-ascending key order with `groups_seen = out_count`, preserves probe row order for
-floating-point accumulation, and emits every passing build row even when its
-count is zero, matching the hash reference's group set. The generated kernel is
-exact against the hash oracle on the synthetic gates and real Q3 data.
+The kernel runs one two-pointer pass over build and probe, emits dense
+groups in ascending key order with `groups_seen = out_count`, preserves
+probe row order for floating-point accumulation, and emits every passing
+
+build row even when its count is zero, matching the hash reference's group
+set. The generated kernel is exact against the hash oracle on the synthetic
+gates and real Q3 data.
 
 Paired 21-round grids at the predeclared 1% margin (`JOIN_GRID_MARGIN=1`,
 relMAD <= 10%):
@@ -53,11 +56,14 @@ DuckDB verification with the exact grid candidate (`compare_q3.py`,
 | SF2   | 58.134    | 154.970   | 0.375129 | yes          |
 
 Promotion is admission-based in `aigen_join_bench`: after the plan is built,
-validation tries `sorted_merge = 1`; if the input ordering/capacity admits it,
-the plan uses sorted merge, otherwise the existing hash plan remains. The data
-shape, not a query-name switch, decides. `AIGEN_JOIN_HASH=1` forces the hash
-fallback for diagnostics. Bench JSON records `sorted_merge`, and the hash
-fallback produces the identical Q3 digest (`1a5431c4973bb867` at SF1) with
+validation tries `sorted_merge = 1`; if the input ordering/capacity admits
+it, the plan uses sorted merge, otherwise the existing hash plan
+
+remains. The data shape, not a query-name switch, decides.
+`AIGEN_JOIN_HASH=1` forces the hash fallback for diagnostics.
+
+Bench JSON records `sorted_merge`, and the hash fallback produces the
+identical Q3 digest (`1a5431c4973bb867` at SF1) with
 `mismatched_groups = 0`.
 
 ## Architecture / Flow
@@ -78,15 +84,22 @@ graph: flat
 ```
 
 `include/aigen_join.h` adds `sorted_merge`; `src/aigen_join.c` adds
-`validate_sorted_merge` plus forbidden-combination checks; `src/aigen_join_codegen.c`
-adds `emit_sorted_merge`, which emits the full-pass loop directly from entry
-without the hash build/probe/count blocks. `src/aigen_join_grid.c` adds
-`sorted_merge_compact_c32` and `sorted_merge_compact_c32_hoist` candidates and
-records `sorted_merge` in the receipt. `tests/test_join_kernel.c` adds an
-`AIGEN_GATE_SORTED_MERGE=1` gate that checks admission and rejects partitioned
-plans, then compares the dense result with the hash reference. `Makefile` runs
-the gate in `test-lane`. `scripts/compare_q3.py` maps sorted-merge candidates to
-one worker and propagates the flag into `engine_config`.
+`validate_sorted_merge` plus forbidden-combination checks;
+`src/aigen_join_codegen.c` adds `emit_sorted_merge`, which emits the
+
+full-pass loop directly from entry without the hash build/probe/count
+blocks.
+
+`src/aigen_join_grid.c` adds `sorted_merge_compact_c32` and
+`sorted_merge_compact_c32_hoist` candidates and records `sorted_merge` in
+the receipt.
+
+`tests/test_join_kernel.c` adds an `AIGEN_GATE_SORTED_MERGE=1` gate that
+checks admission and rejects partitioned plans, then compares the dense
+result with the hash reference. `Makefile` runs the gate in `test-lane`.
+
+`scripts/compare_q3.py` maps sorted-merge candidates to one worker and
+propagates the flag into `engine_config`.
 
 ## Code targets
 

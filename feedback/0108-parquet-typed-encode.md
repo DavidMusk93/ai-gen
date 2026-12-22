@@ -15,13 +15,19 @@ compat: "Extends the Parquet write encoder interface with typed u8/u16/u32 sourc
 ## Summary
 
 Motivation: 0107 added a native JIT write encode lane and cut turbo write to
-142.951 ms (SF1). Profiling still showed key staging and dictionary/plain
-source conversion overhead: the top-level writer converted u16/u8 columns into
-u32 staging rows before dictionary building or plain encoding, and the JIT
-plain interface accepted only u32 sources. This round makes the encoder
-interface typed-source end to end, removes staging copies for dictionary
-columns, adds typed plain JIT kernels (u16->i32, u8->double at both scales)
-and records vector-IR and read-plan micro-variants as falsifiable evidence.
+142.951 ms (SF1).
+
+Profiling still showed key staging and dictionary/plain source conversion
+overhead: the top-level writer converted u16/u8 columns into u32 staging
+rows before dictionary building or plain encoding, and the JIT plain
+
+interface accepted only u32 sources.
+
+This round makes the encoder interface typed-source end to end, removes
+staging copies for dictionary columns, adds typed plain JIT kernels
+(u16->i32, u8->double at both scales) and records vector-IR and read-plan
+
+micro-variants as falsifiable evidence.
 
 ### Typed source encoding path
 
@@ -57,13 +63,17 @@ Paired quiet-eligible receipts at digest
 
 Both write comparisons are exact against DuckDB readback and quiet-eligible;
 the grid carried `adaptive_mixed_turbo` while the 5% byte budget rejected
-plain, raw and max. Turbo JIT cuts write time 14.2%/14.5% versus 0107 at
-identical bytes and is 11.5%/9.9% faster than its scalar grid arm. The
-refreshed ten-scenario suite at the same digest has zero unresolved items,
-geomean ratio 0.108948 (9.18x), ten wins and worst case 0.233098
-(`docs/receipts/tpch-suite-typed-jit-2026-12-20/`). Suite variation versus
-0107 (0.108256) is host-run noise; the write and read vertical slices carry
-the measured gain.
+plain, raw and max.
+
+Turbo JIT cuts write time 14.2%/14.5% versus 0107 at identical bytes and is
+11.5%/9.9% faster than its scalar grid arm.
+
+The refreshed ten-scenario suite at the same digest has zero unresolved
+items, geomean ratio 0.108948 (9.18x), ten wins and worst case 0.233098
+(`docs/receipts/tpch-suite-typed-jit-2026-12-20/`).
+
+Suite variation versus 0107 (0.108256) is host-run noise; the write and read
+vertical slices carry the measured gain.
 
 ### Rejected exploration points
 

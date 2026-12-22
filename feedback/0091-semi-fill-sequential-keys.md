@@ -14,8 +14,9 @@ compat: "Bits, key semantics and all join results are unchanged. When the full i
 
 ## Summary
 
-Round 0090 left the semi membership rebuild at about 0.26/0.52 ms
-(SF1/SF2 single-thread), still single-threaded inside the four-thread arm.
+Round 0090 left the semi membership rebuild at about 0.26/0.52 ms (SF1/SF2
+single-thread), still single-threaded inside the four-thread arm.
+
 The staging loop still paid a per-row range check and an indexed offset
 calculation even though TPC-H customer keys form a dense sequential domain.
 
@@ -62,12 +63,15 @@ The refreshed complete-Q3 suite
 
 `scripts/auto_plan.py --suite` reports 8 scenarios, zero unresolved,
 `matches_tree: true` at source digest
-`ea08369b9bb912c50777410df14960ca222b257b8685959572703ecc9aac7126`, eight wins,
-geometric mean 0.103301 (9.68x), worst 0.248632, complete queries
-`[q1, q3, q6]`, still **bounded-specialized-suite** with `general_sota=false`.
+`ea08369b9bb912c50777410df14960ca222b257b8685959572703ecc9aac7126`, eight
+
+wins, geometric mean 0.103301 (9.68x), worst 0.248632, complete queries
+`[q1, q3, q6]`, still **bounded-specialized-suite** with
+`general_sota=false`.
+
 The 0090 suite receipts remain archived at
-`docs/receipts/tpch-suite-fullq3-semi-pack-2026-12-19/`; 0089/0088 suites remain
-in their own directories.
+`docs/receipts/tpch-suite-fullq3-semi-pack-2026-12-19/`; 0089/0088 suites
+remain in their own directories.
 
 ## Architecture / Flow
 

@@ -12,20 +12,26 @@ compat: "Batched probe header gains the run_probe gate; the batch+low_hash refus
 
 ## Summary
 
-`feedback/0046` recorded `shared4_slots_lowhash_b8` as inexact and blamed a same-batch
-slot conflict. That was wrong. The diagnostic built here (partitioned, two phases,
-validator bypassed inside the test binary) reproduced a **doubling**, and the doubling
-appeared with the multiply-shift hash too -- so it had nothing to do with slots.
+`feedback/0046` recorded `shared4_slots_lowhash_b8` as inexact and blamed a
+same-batch slot conflict. That was wrong.
+
+The diagnostic built here (partitioned, two phases, validator bypassed
+inside the test binary) reproduced a **doubling**, and the doubling appeared
+with the multiply-shift hash too -- so it had nothing to do with
+
+slots.
 
 ```text
 batched probe header before:   more = probe_index < window_high
 scalar probe header:           more = run_probe && probe_index < window_high
 ```
 
-The batched header never checked `run_probe`. Any caller that runs the build phase alone
--- the grid's two-phase arms, the bench's phase split -- **probed anyway**, so every row
-was counted once per phase. With four owners the diagnosis looked like "counts are 8
-instead of 4", i.e. exactly a factor of two.
+The batched header never checked `run_probe`. Any caller that runs the build
+phase alone -- the grid's two-phase arms, the bench's phase split --
+**probed anyway**, so every row was counted once per phase.
+
+With four owners the diagnosis looked like "counts are 8 instead of 4", i.e.
+exactly a factor of two.
 
 | Diagnostic (12k rows, 4096 slots)        | before the fix     | after |
 | ---------------------------------------- | ------------------ | ----- |
@@ -49,10 +55,12 @@ two places. Both are removed.
 
 ## The gate case that pins it
 
-`make test-lane` now runs the batched plan through the same exactness comparison, so a
-header that forgets a phase gate fails in 0.2 s instead of surviving months of
-whole-run measurements: the bench always ran both phases together, which is exactly why
-only the grid's two-phase arms ever saw it.
+`make test-lane` now runs the batched plan through the same exactness
+comparison, so a header that forgets a phase gate fails in 0.2 s instead of
+surviving months of whole-run measurements: the bench always ran both
+
+phases together, which is exactly why only the grid's two-phase arms ever
+saw it.
 
 ## Measurement after the fix
 
@@ -61,10 +69,12 @@ only the grid's two-phase arms ever saw it.
 | shared4_slots_lowhash    | 72.33 ms (relMAD 0.222) | 63.95 ms (relMAD 0.183) |
 | shared4_slots_lowhash_b8 | 67.43 ms (relMAD 0.142) | 66.23 ms (relMAD 0.174) |
 
-Both are inexact-free and both runs are too noisy to rank (relMAD > 0.100 in all four
-numbers). Batching is therefore **not yet shown to help the probe**: the two runs
-disagree on the sign of the difference. Recorded as unresolved, with the fix in place so
-the next quiet run measures the real thing.
+Both are inexact-free and both runs are too noisy to rank (relMAD > 0.100 in
+all four numbers). Batching is therefore **not yet shown to help the
+probe**: the two runs disagree on the sign of the difference.
+
+Recorded as unresolved, with the fix in place so the next quiet run measures
+the real thing.
 
 ## Decision log
 

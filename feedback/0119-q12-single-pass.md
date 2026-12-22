@@ -35,10 +35,12 @@ the existing multi-aggregate kernel and removes the duplicated scan.
 
 ### Exploration 2 (neutral): single-pass strategy sweep
 
-Quick SF1 sweep on core 16: default sparse block32 generic/prefetch 34.86 ms;
-block16 34.62 ms, block64 35.06 ms, fused 34.62 ms, native 34.64 ms all within
-~1-2% noise; no-prefetch 37.25 ms (+7%); hash 62.87 ms (+80%). Shared policy is
-unchanged and no additional admission flag is added.
+Quick SF1 sweep on core 16: default sparse block32 generic/prefetch 34.86
+ms; block16 34.62 ms, block64 35.06 ms, fused 34.62 ms, native 34.64 ms all
+within ~1-2% noise; no-prefetch 37.25 ms (+7%); hash 62.87 ms
+
+(+80%). Shared policy is unchanged and no additional admission flag is
+added.
 
 ## Architecture / Flow
 
@@ -94,15 +96,19 @@ Paired quiet-eligible receipts at digest
 | SF1      | 33.276 ms  | 118.451 ms | 0.280927 | 7391 / 11047  | 7387 / 11073  | 681331  | 1936         |
 | SF2      | 66.833 ms  | 234.780 ms | 0.284663 | 14796 / 22007 | 14753 / 22180 | 1365789 | 1936         |
 
-The refreshed 20-scenario suite (`docs/receipts/tpch-suite-q12-sp-2026-12-21/`)
-has zero unresolved items, matching tree digest, nine complete queries
+The refreshed 20-scenario suite
+(`docs/receipts/tpch-suite-q12-sp-2026-12-21/`) has zero unresolved items,
+matching tree digest, nine complete queries
+
 `[q1, q10, q12, q14, q15, q19, q3, q4, q6]`, geomean ratio 0.117085 (8.54x),
-20 wins and worst case 0.284663 (Q12 SF2). Refreshed Parquet receipts at the
-same digest: read 28.235/56.519 ms (ratios 0.230492/0.254823), eager
-127.085/254.185 ms, write compare 137.091/260.835 ms (ratios
-0.300403/0.287569), write grid turbo 126.23/253.46 ms vs scalar
-140.73/302.00 ms at identical bytes inside the 5% budget. `general_sota`
-stays false.
+20 wins and worst case 0.284663 (Q12 SF2).
+
+Refreshed Parquet receipts at the same digest: read 28.235/56.519 ms (ratios
+0.230492/0.254823), eager 127.085/254.185 ms, write compare 137.091/260.835
+ms (ratios 0.300403/0.287569), write grid turbo 126.23/253.46 ms
+
+vs scalar 140.73/302.00 ms at identical bytes inside the 5% budget.
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

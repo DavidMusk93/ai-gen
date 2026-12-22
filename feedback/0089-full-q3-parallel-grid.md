@@ -15,10 +15,13 @@ compat: "The original aigen_join_grid wrapper stays unchanged for two-table grid
 ## Summary
 
 Round 0088 implemented full three-table TPC-H Q3 only in the single-thread
-bench. Four-thread Q3 still used the grid candidate harness, which did not
-carry the customer membership set and therefore could not run full Q3. This
-round wires the semi-join phase through the grid without changing the two-table
-grid contract:
+bench.
+
+Four-thread Q3 still used the grid candidate harness, which did not carry
+the customer membership set and therefore could not run full Q3.
+
+This round wires the semi-join phase through the grid without changing the
+two-table grid contract:
 
 - `aigen_join_grid_semi` accepts an `aigen_join_semi_phase` (inner dataset, key
   column, predicates and prepared membership set). The old `aigen_join_grid`
@@ -38,11 +41,12 @@ grid contract:
   prefix-sharing candidates instead of isolating the requested one.
 
 The complete-Q3 suite manifest
-`docs/receipts/tpch-suite-fullq3-complete-2026-12-19/manifest.json` has eight
-scenarios: Q1/Q6 at both scales, and full three-table Q3 at SF1/SF2 with both
-single-thread and four-thread arms. All Q3 scenarios now include the customer
-`mktsegment` semi-join and are marked TPC-H complete for the three represented
-queries.
+`docs/receipts/tpch-suite-fullq3-complete-2026-12-19/manifest.json` has
+eight scenarios: Q1/Q6 at both scales, and full three-table Q3 at SF1/SF2
+
+with both single-thread and four-thread arms. All Q3 scenarios now include
+the customer `mktsegment` semi-join and are marked TPC-H complete for the
+three represented queries.
 
 | Scenario       | ai-gen median | DuckDB 2.0.1 | ratio    | speedup | notes                                                       |
 | -------------- | ------------: | -----------: | -------: | ------: | ----------------------------------------------------------- |
@@ -55,15 +59,19 @@ queries.
 | Q6 SF1         | 2.934 ms      | 24.063 ms    | 0.121913 | 8.20x   | exact sum/count                                             |
 | Q6 SF2         | 5.927 ms      | 46.829 ms    | 0.126567 | 7.90x   | exact sum/count                                             |
 
-`scripts/auto_plan.py --suite` validates all eight receipts, zero unresolved,
-`matches_tree: true` at source digest
+`scripts/auto_plan.py --suite` validates all eight receipts, zero
+unresolved, `matches_tree: true` at source digest
 `fa6933ea094a3759b6ab243a669f1b5af63e4c89ea6afc7fa5a5ad477a27c72f`, eight
+
 wins, geometric mean 0.108480 (9.22x), worst 0.260172. The verdict remains
 **bounded-specialized-suite**, with `complete_tpch_queries = [q1, q3, q6]`
-(3 of 22) and `general_sota = false`. Four-thread full Q3 scales 3.28x (SF1)
-and 3.40x (SF2) over its single-thread full-Q3 arm, and beats DuckDB by
-5.67x/5.10x because DuckDB's full SQL scales only about 2.3x on the same four
-cores. The archived 0088 two-table suite remains at
+(3 of 22) and `general_sota = false`.
+
+Four-thread full Q3 scales 3.28x (SF1) and 3.40x (SF2) over its
+single-thread full-Q3 arm, and beats DuckDB by 5.67x/5.10x because DuckDB's
+full SQL scales only about 2.3x on the same four cores.
+
+The archived 0088 two-table suite remains at
 `docs/receipts/tpch-suite-fullq3-2026-12-19/`.
 
 ## Architecture / Flow

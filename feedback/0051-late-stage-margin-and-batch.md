@@ -12,17 +12,21 @@ compat: "Existing receipts keep their margin; legacy receipts default to three p
 
 ## Summary
 
-Timing correction: 0052 found early shared-table clearing in timed fused arms.
-The historical numbers below are preserved and cannot support correct-query
-performance claims. Model and clear-disabled exactness evidence is separate.
-Use 0053 for requalified counts and DuckDB comparisons; buffer/b8 timings need
+Timing correction: 0052 found early shared-table clearing in timed fused
+arms. The historical numbers below are preserved and cannot support
+correct-query performance claims.
+
+Model and clear-disabled exactness evidence is separate. Use 0053 for
+requalified counts and DuckDB comparisons; buffer/b8 timings need
 correct-protocol remeasurement.
 
-The user lowered the late-stage requirement because a repeatable 1% improvement
-can be valuable after larger gains are exhausted. New runs set
-`JOIN_GRID_MARGIN=1` before measurement. The grid records that margin;
-`auto_plan.py` reads it by default. An explicit CLI override is recorded in the
-planner output, and missing historical metadata defaults to 3%.
+The user lowered the late-stage requirement because a repeatable 1%
+improvement can be valuable after larger gains are exhausted. New runs set
+`JOIN_GRID_MARGIN=1` before measurement.
+
+The grid records that margin; `auto_plan.py` reads it by default. An
+explicit CLI override is recorded in the planner output, and missing
+historical metadata defaults to 3%.
 
 Exactness, quiet-host qualification, relMAD <= 0.10, chronological pairs and
 one-variable candidates remain required. Pair ratios and bootstrap intervals
@@ -38,8 +42,9 @@ counts32, low hash, compact sums, fused clear, capacity and workers fixed.
 
 Both 21-pair runs are exact and stable, with load1 3.15..3.46 on 128 logical
 CPUs. `auto_plan.py` resolves scalar counts32 at both scales under the
-predeclared 1% gate; both candidates remain within the 10% keep band. The
-threshold change does not justify promoting a slower candidate.
+predeclared 1% gate; both candidates remain within the 10% keep band.
+
+The threshold change does not justify promoting a slower candidate.
 
 ## Code targets
 
@@ -52,11 +57,13 @@ threshold change does not justify promoting a slower candidate.
 
 ## Verification gates
 
-The actual CLI regression verifies a 1.5% measured gain, historical defaults,
-an explicit 3% override and invalid/nonfinite margin refusal. Existing compact
-scalar/b8 kernel and policy gates still pass. Each grid checks all groups
-against the C oracle before timing. Code, Markdown and public-tree lint gate
-the commit. No historical measurements or policy calibration are rewritten.
+The actual CLI regression verifies a 1.5% measured gain, historical
+defaults, an explicit 3% override and invalid/nonfinite margin refusal.
+Existing compact scalar/b8 kernel and policy gates still pass.
+
+Each grid checks all groups against the C oracle before timing. Code,
+Markdown and public-tree lint gate the commit. No historical measurements or
+policy calibration are rewritten.
 
 ## Decision log
 

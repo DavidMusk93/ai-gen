@@ -14,12 +14,15 @@ compat: "Adds Q11 exports/plan/formatter/compare_q11 and tests; answer buffers g
 
 ## Summary
 
-After 0122, shared sparse policy remains unchanged: the previous Q8 sweep put
-block32 within noise and dense/hash/native alternatives behind, and this
-round's Q18/Q12 diagnostic variants found no shared-policy gain above the
-predeclared 1% floor. This round extends complete Q11 coverage with a dense
-full-part build, a Germany-supplier partsupp value probe, exact value atoms,
-an exact integer 0.0001 global threshold and full descending output.
+After 0122, shared sparse policy remains unchanged: the previous Q8 sweep
+put block32 within noise and dense/hash/native alternatives behind, and this
+round's Q18/Q12 diagnostic variants found no shared-policy gain
+
+above the predeclared 1% floor.
+
+This round extends complete Q11 coverage with a dense full-part build, a
+Germany-supplier partsupp value probe, exact value atoms, an exact integer
+0.0001 global threshold and full descending output.
 
 ### Exploration 1 (accepted): headroom check before structural coverage
 
@@ -115,18 +118,16 @@ Paired quiet-eligible receipts at digest
 
 The refreshed 28-scenario suite (`docs/receipts/tpch-suite-q11-2026-12-21/`)
 has zero unresolved items, matching tree digest, thirteen complete queries
-`[q1, q10, q11, q12, q14, q15, q18, q19, q3, q4, q6, q7, q8]`, geomean ratio
-0.132345 (7.56x),
-28 wins and worst case 0.407009. Refreshed
-Parquet receipts at the same digest: read
-28.251/56.615 ms
-(ratios 0.235024/0.251308),
-eager 127.182/254.538 ms,
-write compare 124.910/255.369 ms
-(ratios 0.279373/0.281636),
-write grid turbo 120.97/252.22 ms
-vs scalar 137.83/284.03 ms
-at identical bytes inside the 5% budget. `general_sota` stays false.
+`[q1, q10, q11, q12, q14, q15, q18, q19, q3, q4, q6, q7, q8]`,
+
+geomean ratio 0.132345 (7.56x), 28 wins and worst case 0.407009.
+
+Refreshed Parquet receipts at the same digest: read 28.251/56.615 ms (ratios
+0.235024/0.251308), eager 127.182/254.538 ms, write compare 124.910/255.369
+ms (ratios 0.279373/0.281636), write grid turbo 120.97/252.22 ms
+
+vs scalar 137.83/284.03 ms at identical bytes inside the 5% budget.
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

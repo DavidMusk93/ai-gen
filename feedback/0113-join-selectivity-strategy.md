@@ -14,13 +14,15 @@ compat: "Adds a reusable build-passing-count helper over validated join layout a
 
 ## Summary
 
-Motivation: from data/modeling, Q4 and Q14 promo joins filter a small fraction
-of the sorted build side (quarter of orders; PROMO part prefix), yet the
-benchmark admitted the same wide-skip/fused-match strategy used for dense
-builds. For sparse build keys the probe skip loop dominates; stopped skip
-blocks with a branchless binary tail and predicate prefetch should reduce
-probe work. This is a measured dynamic-specialization axis rather than a new
-query.
+Motivation: from data/modeling, Q4 and Q14 promo joins filter a small
+fraction of the sorted build side (quarter of orders; PROMO part prefix),
+yet the benchmark admitted the same wide-skip/fused-match strategy used
+
+for dense builds. For sparse build keys the probe skip loop dominates;
+stopped skip blocks with a branchless binary tail and predicate prefetch
+should reduce probe work.
+
+This is a measured dynamic-specialization axis rather than a new query.
 
 ### Exploration 1 (accepted): skip-block/binary-tail/prefetch for sparse builds
 
@@ -110,13 +112,18 @@ Paired quiet-eligible receipts at digest
 | Q14 hybrid SF2     | 17.245 ms         | 18.272 ms   | 73.906 ms | 0.233333  | 0.250689    |
 
 Q4 improves 23.6%/22.8% and Q14 hybrid 8.2%/5.6%; dense Q14 single-pass
-stays on the fused path. The refreshed 12-scenario suite
+stays on the fused path.
+
+The refreshed 12-scenario suite
 (`docs/receipts/tpch-suite-selectivity-2026-12-20/`) has zero unresolved
-items, five complete queries, geomean ratio 0.117502 (8.51x), 12 wins and worst
-case 0.233842; geomean improves from 0.125003 and worst from 0.250689.
+items, five complete queries, geomean ratio 0.117502 (8.51x), 12 wins and
+
+worst case 0.233842; geomean improves from 0.125003 and worst from 0.250689.
+
 Refreshed Parquet receipts at the same digest: read 28.482/56.730 ms (ratios
 0.234318/0.253946), write compare 122.802/249.062 ms (ratios
 0.275274/0.274846), write grid turbo 122.31/249.02 ms vs scalar
+
 138.93/283.19 ms at identical bytes inside the 5% budget. TPC-H coverage
 remains 5/22; `general_sota` stays false.
 

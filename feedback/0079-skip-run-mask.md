@@ -14,10 +14,12 @@ compat: "skip_mask requires sorted_merge; bench tries it during sorted-merge adm
 
 ## Summary
 
-Feedback 0078 removed the match-loop exit branch and left ~1.7M branch misses
-per kernel partly in the scalar skip path: Q3 SF1 has 726,663 groups, 3.09M
-skipped probe rows, 351,934 groups with zero skip gap, and 374,729 groups with
-a nonzero gap averaging 8.25 rows. This round adds `skip_mask`:
+Feedback 0078 removed the match-loop exit branch and left ~1.7M branch
+misses per kernel partly in the scalar skip path: Q3 SF1 has 726,663 groups,
+3.09M skipped probe rows, 351,934 groups with zero skip gap, and
+
+374,729 groups with a nonzero gap averaging 8.25 rows. This round adds
+`skip_mask`:
 
 - full 8-row skip blocks load `<8 x i32>` probe keys and compare signed `<`
   against the build key, producing an 8-bit mask via `<8 x i1>` to i8 bitcast;
@@ -37,10 +39,12 @@ Paired 21-round grids (predeclared 1% margin, all exact and eligible):
 | SF2 t4 cap4M | 18.019      | 17.754       | -1.47%      | 0.0061 / 0.0043      | carry `sorted_merge_parallel4_buildmaskfast_matchmask_skipmask_c32_hoist` |
 
 The generated kernel object grows from 3680 to 3760 bytes at single-thread
-because of the vector skip plus scalar tail. All arms stayed exact and eligible
-with relMAD <= 0.0208. The t4 lead is close to the 1% floor at SF1 (-1.01%),
-so that arm is retained only because the paired 21-round auto-plan decision
-clears the predeclared margin without any threshold change.
+because of the vector skip plus scalar tail. All arms stayed exact and
+eligible with relMAD <= 0.0208.
+
+The t4 lead is close to the 1% floor at SF1 (-1.01%), so that arm is
+retained only because the paired 21-round auto-plan decision clears the
+predeclared margin without any threshold change.
 
 ## Architecture / Flow
 

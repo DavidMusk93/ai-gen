@@ -16,21 +16,27 @@ compat: "Adds Q5 exports, plan/formatter, compare_q5 and tests; refreshes 30-sce
 
 After 0124, deferred group accumulation already removed the modeled RMW term
 for admitted sorted-merge shapes: Q18 cycles fell 102.7M -> 96.7M (5.88%),
-Q4/Q18/Q15 paired grids cleared the 1% floor, Q12 stayed below it at 0.74%,
-and Q10/Q8/Q14 diagnostics regressed 5.2%/5.2%/2.2%. No remaining single-variable
-candidate in the model predicts a confident above-floor gain without a new
-approach, so this round extends coverage with Q5.
+Q4/Q18/Q15 paired grids cleared the 1% floor, Q12 stayed below it
 
-Q5 is a six-table query over customer, orders, lineitem, supplier, nation and
-region restricted to ASIA customers and shipments in 1994. The plan encodes the
-customer-nation = supplier-nation condition directly in a composite sorted-merge
-key `orderkey * 32 + nationkey`: orders are filtered to ASIA in 1994, lineitems
-are ordered by orderkey and supplier nation, and exact scale-10000 revenue atoms
-are summed per (order, nation) and folded by the low five-bit nation code in the
-formatter. Because only 46,008 of 1,500,000 SF1 orders pass the build predicates
+at 0.74%, and Q10/Q8/Q14 diagnostics regressed 5.2%/5.2%/2.2%. No remaining
+single-variable candidate in the model predicts a confident above-floor gain
+without a new approach, so this round extends coverage with Q5.
+
+Q5 is a six-table query over customer, orders, lineitem, supplier, nation
+and region restricted to ASIA customers and shipments in 1994.
+
+The plan encodes the customer-nation = supplier-nation condition directly in
+a composite sorted-merge key `orderkey * 32 + nationkey`: orders are
+filtered to ASIA in 1994, lineitems are ordered by orderkey and supplier
+
+nation, and exact scale-10000 revenue atoms are summed per (order, nation)
+and folded by the low five-bit nation code in the formatter.
+
+Because only 46,008 of 1,500,000 SF1 orders pass the build predicates
 (3.07%), the existing dynamic admission selects the sparse skip-block native
-path (`probe_skip_block=16`, binary tail, match prefetch) instead of the dense
-mask path.
+path (`probe_skip_block=16`, binary tail, match prefetch) instead of
+
+the dense mask path.
 
 ### Exploration 1 (accepted): post-0124 model and data check
 
@@ -117,7 +123,13 @@ Q5 paired receipts at digest `8c6cb7e7ac88ff0060a0d9a3817d95249a137c3592162253b0
 | SF1      | 3.447 ms      | 55.370 ms  | 0.062255 | 16.06x  | 46008  | 7243        | yes   |
 | SF2      | 8.270 ms      | 106.685 ms | 0.077521 | 12.90x  | 91368  | 14666       | yes   |
 
-The refreshed 30-scenario suite has zero unresolved items, 14 complete queries, geometric-mean ratio 0.125708 (7.95x), 30 wins and worst case 0.398255. Parquet read receipts are 28.315/60.384 ms (ratios 0.233967/0.262315); write compare receipts are 125.853/259.121 ms (ratios 0.279113/0.285060). `general_sota` stays false.
+The refreshed 30-scenario suite has zero unresolved items, 14 complete
+queries, geometric-mean ratio 0.125708 (7.95x), 30 wins and worst case
+0.398255.
+
+Parquet read receipts are 28.315/60.384 ms (ratios 0.233967/0.262315); write
+compare receipts are 125.853/259.121 ms (ratios 0.279113/0.285060).
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

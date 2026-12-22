@@ -14,19 +14,26 @@ compat: "Join kernel ABI and exactness are unchanged; adaptive runtime filter ha
 
 ## Summary
 
-Three join-direction experiments were run as alternating paired grids with the
-predeclared 1% margin and relMAD at most 10%. First, the parallel slot-partition
-grid compared the existing `low_hash` (`slot = key & mask`) candidate with the
-multiply-shift control. Sequential-looking slot assignment was slower at both
-scales: SF1 28.849 vs 27.106 ms (+6.43% for `low_hash`), SF2 57.304 vs
-55.756 ms (+2.78%). Build order alone is not locality; sparse/wrapped keys and
-four slot-partition owners make the low-hash distribution worse, so
-`shared4_slots_c32_defer_entry` is carried and `low_hash` stays as a rejected
-control.
+Three join-direction experiments were run as alternating paired grids with
+the predeclared 1% margin and relMAD at most 10%.
+
+First, the parallel slot-partition grid compared the existing `low_hash`
+(`slot = key & mask`) candidate with the multiply-shift control.
+
+Sequential-looking slot assignment was slower at both scales: SF1 28.849 vs
+27.106 ms (+6.43% for `low_hash`), SF2 57.304 vs 55.756 ms (+2.78%).
+
+Build order alone is not locality; sparse/wrapped keys and four
+slot-partition owners make the low-hash distribution worse, so
+`shared4_slots_c32_defer_entry` is carried and `low_hash` stays as a
+
+rejected control.
 
 Second, runtime filter is not a global win. A ten-point grid swept build
 cardinality (orders date cutoff) and table capacity for SF1, plus SF2 at 4M
-capacity. We derive `load = build_groups / capacity` and
+capacity.
+
+We derive `load = build_groups / capacity` and
 `reject = 1 - build_groups / build_rows`, then `score = load * reject`. The
 default policy enables `runtime_filter` when `score >= 0.23`:
 
@@ -37,12 +44,15 @@ default policy enables `runtime_filter` when `score >= 0.23`:
 - SF1 capacity 2M and SF2 capacity 4M: scores 0.1787 down to 0.0646 select off,
   and every forced-on arm was slower (+10.99% to +26.37%).
 
-Third, parallel Q3 now aligns resource counts: ai-gen workers and DuckDB threads
-are both 4, both engines are pinned to the same four physical cores (16-19), and
-`auto_plan` rejects receipts where workers, DuckDB threads, or affinity size
-disagree. Grid candidates now expose their top-10 answer and compact flags, so
-`compare_q3.py` verifies the parallel answer key-by-key against DuckDB rather
-than only checking the single-partition baseline.
+Third, parallel Q3 now aligns resource counts: ai-gen workers and DuckDB
+threads are both 4, both engines are pinned to the same four physical cores
+(16-19), and `auto_plan` rejects receipts where workers, DuckDB
+
+threads, or affinity size disagree.
+
+Grid candidates now expose their top-10 answer and compact flags, so
+`compare_q3.py` verifies the parallel answer key-by-key against DuckDB
+rather than only checking the single-partition baseline.
 
 ## Architecture / Flow
 
@@ -64,15 +74,22 @@ graph: flat
 
 `aigen_join_bench` computes `load`, `reject` and `score` after the reference
 join and records the adaptive decision in every bench receipt;
-`--runtime-filter` and `--no-runtime-filter` force either arm for sweeps. The
-grid continues to control `runtime_filter` per candidate and emits the selected
-candidate's `answer`, `compact_sums` and `compact_counts`. `compare_q3.py`
-accepts a core range sized to `--threads`, waits for every pinned core to be
-quiet before and after, records the aligned thread/affinity configuration, and
-checks the DuckDB top-10 answer for both baseline and grid arms. `auto_plan.py`
-requires receipt threads to match the manifest, workers and DuckDB threads to
-match protocol threads, affinity length to match threads, and all scenarios to
-share host model/logical CPUs/kernel in the suite.
+`--runtime-filter` and `--no-runtime-filter` force either arm for sweeps.
+
+The grid continues to control `runtime_filter` per candidate and emits the
+selected candidate's `answer`, `compact_sums` and `compact_counts`.
+
+`compare_q3.py` accepts a core range sized to `--threads`, waits for every
+pinned core to be quiet before and after, records the aligned
+thread/affinity configuration, and checks the DuckDB top-10 answer for both
+
+baseline and grid arms.
+
+`auto_plan.py` requires receipt threads to match the manifest, workers and
+DuckDB threads to match protocol threads, affinity length to match threads,
+and all scenarios to share host model/logical CPUs/kernel in the
+
+suite.
 
 ## Code targets
 
@@ -110,11 +127,12 @@ Runtime filter cardinality/load sweep (filter on vs off, both compact c32):
 | SF1 cap2M cut10200 | 1349500      | 0.6435 | 0.1003 | 0.0646 | 100.113      | 79.223        | +26.37%      | off      |
 | SF2 cap4M cut9203  | 1455819      | 0.3471 | 0.5147 | 0.1787 | 131.021      | 106.967       | +22.49%      | off      |
 
-The 0.23 threshold separates the smallest building case (cut8500, where filter
-cannot repay its probe overhead) from cut8600, and keeps every high-capacity or
-SF2 case off; it is a score on admitted quantities, not a query-name switch.
-Grid receipts keep all ten pairs, including the SF1 cap1M cut8500 unresolved
-result.
+The 0.23 threshold separates the smallest building case (cut8500, where
+filter cannot repay its probe overhead) from cut8600, and keeps every
+high-capacity or SF2 case off; it is a score on admitted quantities, not a
+
+query-name switch. Grid receipts keep all ten pairs, including the SF1 cap1M
+cut8500 unresolved result.
 
 Final eight-scenario aligned suite (same host, shared source digest, zero
 unresolved, all quiet/eligible, all answers checked against DuckDB):
@@ -132,25 +150,34 @@ unresolved, all quiet/eligible, all answers checked against DuckDB):
 
 `auto_plan.py --suite` reports geometric-mean ratio 0.202830 (4.93x), eight
 wins, worst ratio 0.911381 (Q3 SF2 t4), `matches_tree: true` and verdict
-**bounded-specialized-suite**. `general_sota` remains false: only 3 of 22 TPC-H
-queries are represented, Q3 lacks the customer mktsegment predicate, ai-gen
-times the join/aggregate kernel while DuckDB timing includes SQL
-grouping/order/limit, and both arms exclude parsing, loading, compilation and
-warmup.
+**bounded-specialized-suite**.
+
+`general_sota` remains false: only 3 of 22 TPC-H queries are represented, Q3
+lacks the customer mktsegment predicate, ai-gen times the join/aggregate
+kernel while DuckDB timing includes SQL grouping/order/limit, and
+
+both arms exclude parsing, loading, compilation and warmup.
 
 ## Verification gates
 
 All grid candidates are exact and eligible with zero mismatched groups; grid
-receipts retain both kept and rejected arms. The suite manifest declares thread
-counts for each scenario, `auto_plan.py` verifies workers, DuckDB threads and
-affinity size all align, and the four-thread receipts use cores 16-19 with
-compact sums/counts recorded as true. `make test-suite-tools` (11 auto-plan
-tests and compare_q3 security/affinity tests), `make test-flow-tools`,
-`make test`, `make test-filc`, `make test-asan`, `make test-lane`,
-`make check-policy`, `make verify`, `make release-flow`, md-lint, code-lint and
-`scripts/check-public-tree.py` are required before commit. Existing join formal
-models still cover compact count admission and timed-clear phase contracts; the
-kernel codegen is unchanged.
+receipts retain both kept and rejected arms.
+
+The suite manifest declares thread counts for each scenario, `auto_plan.py`
+verifies workers, DuckDB threads and affinity size all align, and the
+four-thread receipts use cores 16-19 with compact sums/counts recorded
+
+as true.
+
+`make test-suite-tools` (11 auto-plan tests and compare_q3 security/affinity
+tests), `make test-flow-tools`, `make test`, `make test-filc`,
+`make test-asan`, `make test-lane`, `make check-policy`, `make verify`,
+
+`make release-flow`, md-lint, code-lint and `scripts/check-public-tree.py`
+are required before commit.
+
+Existing join formal models still cover compact count admission and
+timed-clear phase contracts; the kernel codegen is unchanged.
 
 ## Decision log
 

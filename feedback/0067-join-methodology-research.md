@@ -14,13 +14,17 @@ compat: "Documentation-only note; no kernel or plan change."
 
 ## Summary
 
-The join work reached a useful plateau with the hash kernel: Q3 single-thread
-SF1 is 48.518 ms (0.6754x DuckDB) and the eight-scenario geometric mean is
-0.194351 (5.15x), while the table probes and build random accesses still
-dominate. The next gains are unlikely to come from tuning the same hash loop.
+The join work reached a useful plateau with the hash kernel: Q3
+single-thread SF1 is 48.518 ms (0.6754x DuckDB) and the eight-scenario
+geometric mean is 0.194351 (5.15x), while the table probes and build random
+
+accesses still dominate. The next gains are unlikely to come from tuning the
+same hash loop.
+
 This note records the method the project is committing to and the ordered
 research directions, grounded in the user's guidance: learn from industry
 architecture, use mathematical theory to prune designs, and let paired
+
 measurements decide.
 
 Three method rules anchor the work:

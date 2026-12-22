@@ -12,11 +12,15 @@ compat: "Grid gains shared4_slots_d1: a diagnostic that keeps the slot load and 
 
 ## Summary
 
-`scripts/auto_plan.py` keeps offering `vector_probe` (8-16 probe rows per iteration
-with their slots resolved together). Two earlier attempts in that family already
-lost -- `batch8` at +40% (`feedback/0026`) and `prefetch` at scale-dependent
-`-7.5%..+10%` (`feedback/0015`). Before building a third, measure the ceiling: how
-much of the kernel is the chain walk at all?
+`scripts/auto_plan.py` keeps offering `vector_probe` (8-16 probe rows per
+iteration with their slots resolved together).
+
+Two earlier attempts in that family already lost -- `batch8` at +40%
+(`feedback/0026`) and `prefetch` at scale-dependent `-7.5%..+10%`
+(`feedback/0015`).
+
+Before building a third, measure the ceiling: how much of the kernel is the
+chain walk at all?
 
 The diagnostic keeps everything except the walk: load the entry at the key's first
 slot, compare it, and stop (hit or miss). Results are wrong by construction, so it is

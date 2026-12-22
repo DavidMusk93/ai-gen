@@ -15,23 +15,32 @@ compat: "Adds declarative optimization_patterns catalog and auto-plan plan field
 ## Summary
 
 The 0131 suite model has zero above-margin optimization candidates and emits
-`next_action=extend_coverage(q16)`, so this round extends Q16 rather than forcing
-a low-confidence micro-optimization. It also makes the optimization method
-durable: `scripts/optimization_patterns.py` stores declarative per-case rules
-over normalized auto-bench facts, `docs/optimization-patterns.md` documents
+`next_action=extend_coverage(q16)`, so this round extends Q16 rather than
+forcing a low-confidence micro-optimization.
+
+It also makes the optimization method durable:
+`scripts/optimization_patterns.py` stores declarative per-case rules over
+normalized auto-bench facts, `docs/optimization-patterns.md` documents
+
 rule-backed and static patterns, and two bounded TLA models are checked with
 `tla-ts` for per-case admission diversity and Q16 distinct-pair closure.
 
-Q16 exports 18,314/24,623 dense brand/type/size groups carrying rank labels and
-118,250/236,900 distinct (group, supplier) probe pairs after the bad-supplier
-anti-join. The generic sorted-merge COUNT kernel counts pairs per group, and the
-formatter orders by count descending then brand/type/size. Raw part, supplier
-and partsupp Parquet mirrors remain the independent standard SQL oracle.
+Q16 exports 18,314/24,623 dense brand/type/size groups carrying rank labels
+and 118,250/236,900 distinct (group, supplier) probe pairs after the
+bad-supplier anti-join.
 
-The refreshed suite has 40 scenarios and 19 of 22 complete TPC-H queries with
-zero unresolved, still bounded-specialized-suite and `general_sota=false`.
-The suite plan advances `next_action` to `extend_coverage(q21)` with 6 per-case
-patterns matched and 0 measured above-margin candidates.
+The generic sorted-merge COUNT kernel counts pairs per group, and the
+formatter orders by count descending then brand/type/size.
+
+Raw part, supplier and partsupp Parquet mirrors remain the independent
+standard SQL oracle.
+
+The refreshed suite has 40 scenarios and 19 of 22 complete TPC-H queries
+with zero unresolved, still bounded-specialized-suite and
+`general_sota=false`.
+
+The suite plan advances `next_action` to `extend_coverage(q21)` with 6
+per-case patterns matched and 0 measured above-margin candidates.
 
 ### Exploration 1 (accepted): optimization rules are per-case patterns
 
@@ -128,7 +137,26 @@ patterns matched and 0 measured above-margin candidates.
 
 ## Results
 
-Refreshed suite at digest `083f8e13ba16d2b6ef1c3859ef5f95cbb201a8561045c9fc76e34c4c4e50c9f6`: 40 scenarios, zero unresolved, 19 complete queries, geometric-mean ratio 0.070142 (14.26x), 40 wins, worst 0.408001; auto-plan next_action=`extend_coverage` (q21) with 38 scenarios carrying hardware counters, 6 declarative pattern rules, 6 matched patterns, 1 candidate hypotheses and 0 measured above-margin candidates. Q16 suite receipts are 0.430/0.664 ms vs DuckDB 58.564/99.319 ms (ratios 0.007341/0.006687), groups 18314/24623, joined rows 118250/236900, exact answer rows 18314/24623, answer SHA-256 `43bdd620f5b928025959fbfbc7c0396133fa9fc2e47c751f96f07f71dffcdf2d`/`1331facf947b2e906ad5f72c367954b3f900a252b956b7d86558db90cab083ab`; all rows match the standard DuckDB Q16 SQL exactly. Parquet read receipts are 28.426/56.741 ms (ratios 0.233210/0.254742); write compare are 125.052/256.310 ms (ratios 0.279844/0.283616). `general_sota` stays false.
+Refreshed suite at digest
+`083f8e13ba16d2b6ef1c3859ef5f95cbb201a8561045c9fc76e34c4c4e50c9f6`: 40
+scenarios, zero unresolved, 19 complete queries, geometric-mean ratio
+
+0.070142 (14.26x), 40 wins, worst 0.408001; auto-plan
+next_action=`extend_coverage` (q21) with 38 scenarios carrying hardware
+counters, 6 declarative pattern rules, 6 matched patterns, 1 candidate
+
+hypotheses and 0 measured above-margin candidates.
+
+Q16 suite receipts are 0.430/0.664 ms vs DuckDB 58.564/99.319 ms (ratios
+0.007341/0.006687), groups 18314/24623, joined rows 118250/236900, exact
+answer rows 18314/24623, answer SHA-256
+
+`43bdd620f5b928025959fbfbc7c0396133fa9fc2e47c751f96f07f71dffcdf2d`/`1331facf947b2e906ad5f72c367954b3f900a252b956b7d86558db90cab083ab`;
+all rows match the standard DuckDB Q16 SQL exactly.
+
+Parquet read receipts are 28.426/56.741 ms (ratios 0.233210/0.254742); write
+compare are 125.052/256.310 ms (ratios 0.279844/0.283616). `general_sota`
+stays false.
 
 ## Remaining Unknowns
 

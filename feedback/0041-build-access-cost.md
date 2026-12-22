@@ -12,10 +12,12 @@ compat: "plan gains build_seq_slots (diagnostic); the bench exposes AIGEN_BUILD_
 
 ## Summary
 
-`feedback/0040` showed prefetch does not help the build, and named layout as the
-remaining lever. Before writing a three-pass radix build, measure what it can win: run
-the **build phase alone** (the bench's phase split) with hash slots and with sequential
-slots.
+`feedback/0040` showed prefetch does not help the build, and named layout as
+the remaining lever.
+
+Before writing a three-pass radix build, measure what it can win: run the
+**build phase alone** (the bench's phase split) with hash slots and with
+sequential slots.
 
 | SF1, bench phase split, 3 runs each          | build phase              |
 | -------------------------------------------- | -----------------------: |
@@ -47,10 +49,12 @@ easily the added instructions eat the saved misses.
 
 ## The grid arm says the same thing, noisily
 
-`shared4_slots_buildseq` (whole-run diagnostic) measured 74.04 vs 77.86 ms and 46.15 vs
-55.60 ms in two rounds -- the direction agrees, the magnitudes do not, and it conflates
-the build win with the probe no longer finding its keys. That is why the phase split
-above is the number this decision rests on.
+`shared4_slots_buildseq` (whole-run diagnostic) measured 74.04 vs 77.86 ms
+and 46.15 vs 55.60 ms in two rounds -- the direction agrees, the magnitudes
+do not, and it conflates the build win with the probe no longer
+
+finding its keys. That is why the phase split above is the number this
+decision rests on.
 
 ## Decision log
 

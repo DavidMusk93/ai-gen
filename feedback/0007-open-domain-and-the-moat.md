@@ -12,14 +12,17 @@ compat: "Adds AIGEN_STRATEGY_HASH_GROUP, open group keys (value_count == 0), a k
 
 ## Summary
 
-Every result so far rested on an assumption stated in feedback/0001: the generated
-kernel wins because the group domain is closed at compile time, so a row's group
-is an index computation and not a hash. That assumption is now measured, and it is
-**wrong in the interesting way**.
+Every result so far rested on an assumption stated in feedback/0001: the
+generated kernel wins because the group domain is closed at compile time, so
+a row's group is an index computation and not a hash.
 
-The plan schema accepts group keys with no declared domain. A row's key is packed
-into a 32-bit value and linear-probed in a 62-slot table carried in the ABI
-struct. `q1x_open` is the same query as `q1x` with the domains undeclared, so the
+That assumption is now measured, and it is **wrong in the interesting way**.
+
+The plan schema accepts group keys with no declared domain. A row's key is
+packed into a 32-bit value and linear-probed in a 62-slot table carried in
+the ABI struct.
+
+`q1x_open` is the same query as `q1x` with the domains undeclared, so the
 two kernels differ only in how a row finds its accumulator.
 
 | Side                   | Accumulation      | ns/row (SF0.1, 21 rounds) |
@@ -28,10 +31,11 @@ two kernels differ only in how a row finds its accumulator.
 | `q1x_open` open domain | scalar            | 16.005                    |
 | difference             | hashing + probing | **+0.2%**                 |
 
-Hashing costs essentially nothing at this cardinality (16 observed groups, load
-factor 0.26, so about 1.3 probes per row). The 15-20% wins reported in 0005 and
-0006 came from **how the accumulator is laid out** (`vec4`), not from the group
-domain being closed.
+Hashing costs essentially nothing at this cardinality (16 observed groups,
+load factor 0.26, so about 1.3 probes per row).
+
+The 15-20% wins reported in 0005 and 0006 came from **how the accumulator is
+laid out** (`vec4`), not from the group domain being closed.
 
 That changes the boundary claim: the generator is not limited to closed domains.
 It is limited to *plans whose accumulator shape it can choose*, which is a much
@@ -39,11 +43,14 @@ weaker and more useful restriction.
 
 ## The honest caveat in this number
 
-The comparison had to be fixed before it meant anything. The first version
-compared `q1x_open` (hash, scalar accumulation) against `q1x`'s **winner**
-(`vec4`), and reported hashing as *12.7% faster* -- a strategy difference wearing
-a domain label. The split now compares against `q1x` measured with the *same*
-accumulation style, and the difference is 0.2%.
+The comparison had to be fixed before it meant anything.
+
+The first version compared `q1x_open` (hash, scalar accumulation) against
+`q1x`'s **winner** (`vec4`), and reported hashing as *12.7% faster* -- a
+strategy difference wearing a domain label.
+
+The split now compares against `q1x` measured with the *same* accumulation
+style, and the difference is 0.2%.
 
 Recorded because the mistake is the default one: subtracting two numbers that
 were produced by two different changes.

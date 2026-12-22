@@ -34,9 +34,12 @@ schema `aigen_autobench` writes, and `scripts/auto_plan.py` deciding.
 | filter+prefetch2                 | 210.39 ms | 0.011  | +31.8%, dropped                     |
 | filter+prefetch4                 | 228.02 ms | 0.025  | +43.4%, dropped                     |
 
-The verdicts agree with the ad-hoc rounds, which is the point: they now come from a
-protocol that rejects unstable numbers instead of from a single arm on a loaded
-host. Every candidate was stable this time (relMAD <= 0.08), so the round resolved.
+The verdicts agree with the ad-hoc rounds, which is the point: they now come
+from a protocol that rejects unstable numbers instead of from a single arm
+on a loaded host.
+
+Every candidate was stable this time (relMAD <= 0.08), so the round
+resolved.
 
 ## What the loop decided, and what it did not
 

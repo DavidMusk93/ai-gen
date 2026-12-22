@@ -12,10 +12,11 @@ compat: "First milestone. Plan surface, dataset format and kernel ABI are frozen
 
 ## Summary
 
-Q1 is the first plan the generator has to earn. It has a predicate on an `i32`
-date column, two `i8` group keys with declared domains 3 and 2, and eight
-aggregates -- two of them expression trees (`price*(1-discount)` and
-`price*(1-discount)*(1+tax)`).
+Q1 is the first plan the generator has to earn.
+
+It has a predicate on an `i32` date column, two `i8` group keys with
+declared domains 3 and 2, and eight aggregates -- two of them expression
+trees (`price*(1-discount)` and `price*(1-discount)*(1+tax)`).
 
 The generated kernel matches the plain-C oracle and DuckDB slot by slot on
 600,572 rows, and costs 12.24 ns/row (7.35 ms) against DuckDB 1.1.3's 75.97 ns/row
@@ -43,11 +44,13 @@ compile time, the kernel needs a hash table and the advantage narrows.
 
 ## The bug this milestone found
 
-The generated filter address was computed with an element-index GEP on a typed
-column, so the `i32` date column was read at byte offset `i` instead of `4*i`. The
-kernel then passed ~38% of rows in a way that looked plausible: four groups, no
-crash, steady sums. The oracle comparison caught it immediately because counts
-are compared exactly, before any timing is printed.
+The generated filter address was computed with an element-index GEP on a
+typed column, so the `i32` date column was read at byte offset `i` instead
+of `4*i`.
+
+The kernel then passed ~38% of rows in a way that looked plausible: four
+groups, no crash, steady sums. The oracle comparison caught it immediately
+because counts are compared exactly, before any timing is printed.
 
 Lesson, recorded because the shape recurs: **a generator's addressing bug does not
 look like a bug, it looks like a slightly different query.** The oracle has to be

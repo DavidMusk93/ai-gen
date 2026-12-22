@@ -28,10 +28,11 @@ Against rn's round (baseline 146.52, parallel2 86.94, parallel4 90.41):
 | rn (3 cores)         | 1.69x             | 1.62x, stable                    |
 | cc (4 cores, shared) | 1.51x             | fastest median, but relMAD 0.154 |
 
-The sign and the winner agree; the magnitude differs by 12% and `parallel4` is
-unstable on cc because the machine has other services on the same cores. That is
-the expected difference between a 3-core box running nothing else and a 4-core box
-running a desktop.
+The sign and the winner agree; the magnitude differs by 12% and `parallel4`
+is unstable on cc because the machine has other services on the same cores.
+
+That is the expected difference between a 3-core box running nothing else
+and a 4-core box running a desktop.
 
 Decision: **cc is the measurement host** again -- one host for gates and for
 numbers, with `rn` kept as a cross-check. The rule that matters is not which host,

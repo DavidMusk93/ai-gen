@@ -15,19 +15,24 @@ compat: "Adds p_q19_match and l_q19_qualifies export flags, a combined Q19 plan 
 ## Summary
 
 After 0128, no new single-variable kernel candidate was modeled above the 1%
-floor, but the Q19 receipt exposed a different cost model: the three mutually
-exclusive OR branches each scan all 6,001,215 SF1 / 11,997,996 SF2 lineitems,
-so one Q19 visit pays three full probe scans (18,003,645 / 35,993,988 rows)
-while only 121 / 225 lineitems qualify.
+floor, but the Q19 receipt exposed a different cost model: the three
+mutually exclusive OR branches each scan all 6,001,215 SF1 / 11,997,996
+
+SF2 lineitems, so one Q19 visit pays three full probe scans (18,003,645 /
+35,993,988 rows) while only 121 / 225 lineitems qualify.
 
 The exporter now folds the complete exact Q19 predicate closure into
 `p_q19_match` (disjoint brand/container/size union) and `l_q19_qualifies`
 (per-row branch-correct quantity/shipmode/shipinstruct closure), while raw
-Parquet mirrors stay unchanged for standard DuckDB SQL. One combined plan runs
-one generic SUM over one probe scan; dynamic admission selects block16 native
-sparse merge with match_mask, binary tail and prefetch from the 0.24% build
-selectivity and one probe predicate — no Q19 kernel special case. Legacy
-three-branch plans remain selectable through `--q19-branch 1|2|3`.
+
+Parquet mirrors stay unchanged for standard DuckDB SQL.
+
+One combined plan runs one generic SUM over one probe scan; dynamic
+admission selects block16 native sparse merge with match_mask, binary tail
+and prefetch from the 0.24% build selectivity and one probe predicate — no
+
+Q19 kernel special case. Legacy three-branch plans remain selectable through
+`--q19-branch 1|2|3`.
 
 ### Exploration 1 (accepted): data/model check and predicted gain
 
@@ -128,7 +133,17 @@ Paired A/B at digest
 | Q19 SF1  | 7.253 ms  | 2.534 ms  | 0.349455 | -65.05% | 0.00914/0.01655 | yes      |
 | Q19 SF2  | 14.661 ms | 5.284 ms  | 0.360395 | -63.96% | 0.00480/0.01395 | yes      |
 
-Refreshed suite at digest `272415d8da4f97e161be13096e600071ec465e4c588f41efe6b97674aa496114`: 34 scenarios, zero unresolved, 16 complete queries, geometric-mean ratio 0.094468 (10.59x), 34 wins, worst 0.405027. Q19 suite receipts are 2.536/5.241 ms vs DuckDB 115.809/226.275 ms (ratios 0.021901/0.023161), groups 485/966. Parquet read receipts are 28.282/56.603 ms (ratios 0.234181/0.254849); write compare are 128.042/255.716 ms (ratios 0.281967/0.282561). `general_sota` stays false.
+Refreshed suite at digest
+`272415d8da4f97e161be13096e600071ec465e4c588f41efe6b97674aa496114`: 34
+scenarios, zero unresolved, 16 complete queries, geometric-mean ratio
+
+0.094468 (10.59x), 34 wins, worst 0.405027. Q19 suite receipts are
+2.536/5.241 ms vs DuckDB 115.809/226.275 ms (ratios 0.021901/0.023161),
+groups 485/966.
+
+Parquet read receipts are 28.282/56.603 ms (ratios 0.234181/0.254849); write
+compare are 128.042/255.716 ms (ratios 0.281967/0.282561). `general_sota`
+stays false.
 
 ## Remaining Unknowns
 

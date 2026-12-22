@@ -15,26 +15,34 @@ compat: "Adds Q20 exporter/kernel/compare_q20/tests, docs/models/q20-threshold-c
 ## Summary
 
 The 0133 suite model reported zero measured above-margin optimization
-candidates and emitted `next_action=extend_coverage(q20)`, so this round extends
-Q20 rather than promoting a low-confidence micro-optimization. Q20's nested
-`forest%` part filter and `ps_availqty > 0.5 * sum(l_quantity)` threshold over
-1994 lineitems are closed into distinct qualifying supplier keys. The kernel
-joins those keys to 412/818 Canadian supplier build rows carrying lexicographic
-supplier-name and supplier-address ranks, counts membership with the generic
-sorted-merge COUNT aggregate, and the formatter emits exact
-`name_rank:address_rank` rows ordered by supplier name. Raw part, supplier,
-nation, partsupp and lineitem Parquet mirrors preserve the standard Q20 SQL
-oracle.
+candidates and emitted `next_action=extend_coverage(q20)`, so this round
+extends Q20 rather than promoting a low-confidence micro-optimization.
 
-The round sediments the threshold closure shape with a bounded `tla-ts` model
-`docs/models/q20-threshold-closure`, four named mutations and generalized
-`rare_dimension_closure_count` evidence in
+Q20's nested `forest%` part filter and `ps_availqty > 0.5 * sum(l_quantity)`
+threshold over 1994 lineitems are closed into distinct qualifying supplier
+keys.
+
+The kernel joins those keys to 412/818 Canadian supplier build rows carrying
+lexicographic supplier-name and supplier-address ranks, counts membership
+with the generic sorted-merge COUNT aggregate, and the formatter
+
+emits exact `name_rank:address_rank` rows ordered by supplier name. Raw
+part, supplier, nation, partsupp and lineitem Parquet mirrors preserve the
+standard Q20 SQL oracle.
+
+The round sediments the threshold closure shape with a bounded `tla-ts`
+model `docs/models/q20-threshold-closure`, four named mutations and
+generalized `rare_dimension_closure_count` evidence in
+
 `scripts/optimization_patterns.py`. Rule matches remain hypotheses separate
 from measured candidates.
 
-The refreshed suite has 44 scenarios and 21 of 22 complete TPC-H queries with
-zero unresolved, still bounded-specialized-suite and `general_sota=false`.
-The suite plan's next action is `extend_coverage(q2)` with 7 per-case patterns matched and 0 measured above-margin candidates.
+The refreshed suite has 44 scenarios and 21 of 22 complete TPC-H queries
+with zero unresolved, still bounded-specialized-suite and
+`general_sota=false`.
+
+The suite plan's next action is `extend_coverage(q2)` with 7 per-case
+patterns matched and 0 measured above-margin candidates.
 
 ### Exploration 1 (accepted): exact nested threshold closure
 
@@ -135,7 +143,26 @@ graph: flat
 
 ## Results
 
-Refreshed suite at digest `625abc4ed0d108d0b04d251e0f0da2a157ae36333ff5a41baddd32716c3b96b3`: 44 scenarios, zero unresolved, 21 complete queries, geometric-mean ratio 0.040826 (24.49x), 44 wins, worst 0.404552; auto-plan next_action=`extend_coverage` (q2) with 42 scenarios carrying hardware counters, 7 declarative pattern rules, 7 matched patterns, 1 candidate hypotheses and 0 measured above-margin candidates. Q20 suite receipts are 0.011/0.020 ms vs DuckDB 49.654/100.265 ms (ratios 0.000218/0.000204), groups 412/818, joined rows 186/367, exact answer rows 186/367, answer SHA-256 `2b5d44f8ea7a420224f762e8d5d73d579cca3c0f37aacd5680616aebd603548b`/`6626785ca8db0a4f016a660056a162611c59b7ec6789a04a341d8493cdde4cc2`; all rows match the standard DuckDB Q20 SQL exactly. Parquet read receipts are 28.368/56.674 ms (ratios 0.231691/0.254760); write compare are 123.749/254.447 ms (ratios 0.277638/0.280788). `general_sota` stays false.
+Refreshed suite at digest
+`625abc4ed0d108d0b04d251e0f0da2a157ae36333ff5a41baddd32716c3b96b3`: 44
+scenarios, zero unresolved, 21 complete queries, geometric-mean ratio
+
+0.040826 (24.49x), 44 wins, worst 0.404552; auto-plan
+next_action=`extend_coverage` (q2) with 42 scenarios carrying hardware
+counters, 7 declarative pattern rules, 7 matched patterns, 1 candidate
+
+hypotheses and 0 measured above-margin candidates.
+
+Q20 suite receipts are 0.011/0.020 ms vs DuckDB 49.654/100.265 ms (ratios
+0.000218/0.000204), groups 412/818, joined rows 186/367, exact answer rows
+186/367, answer SHA-256
+
+`2b5d44f8ea7a420224f762e8d5d73d579cca3c0f37aacd5680616aebd603548b`/`6626785ca8db0a4f016a660056a162611c59b7ec6789a04a341d8493cdde4cc2`;
+all rows match the standard DuckDB Q20 SQL exactly.
+
+Parquet read receipts are 28.368/56.674 ms (ratios 0.231691/0.254760); write
+compare are 123.749/254.447 ms (ratios 0.277638/0.280788). `general_sota`
+stays false.
 
 ## Remaining Unknowns
 

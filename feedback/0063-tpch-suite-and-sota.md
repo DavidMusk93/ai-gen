@@ -15,11 +15,14 @@ compat: "Existing single-receipt auto_plan, flow/Q6/Q3 grid tools and historical
 ## Summary
 
 The previous comparisons were concentrated on two single-table flow queries
-(Q1 and Q6). This note moves the comparison unit to a multi-scenario TPC-H
-subset with one shared identity and host contract: Q1 (multi-aggregate group-by),
-Q6 (selective filter plus exact sum/count) and Q3 (two-table join, per-order
-aggregation and top-10 answer check), at SF1 and SF2 on the physical host with
-one pinned core, threads=1, LLVM 14.0.6 and DuckDB 2.0.1.
+(Q1 and Q6).
+
+This note moves the comparison unit to a multi-scenario TPC-H subset with
+one shared identity and host contract: Q1 (multi-aggregate group-by), Q6
+(selective filter plus exact sum/count) and Q3 (two-table join,
+
+per-order aggregation and top-10 answer check), at SF1 and SF2 on the
+physical host with one pinned core, threads=1, LLVM 14.0.6 and DuckDB 2.0.1.
 
 | Scenario | ai-gen ms | DuckDB 2.0.1 ms | ai-gen / DuckDB | Interpretation                  |
 | -------- | --------: | --------------: | --------------: | ------------------------------- |
@@ -32,8 +35,9 @@ one pinned core, threads=1, LLVM 14.0.6 and DuckDB 2.0.1.
 
 All six receipts are quiet-host and stability eligible. The geometric mean
 ratio is 0.133193 (7.51x) over the five winning scenarios and one losing
-scenario; the worst ratio is 1.010008. The tooling verdict is
-`bounded-specialized-suite`, not general SOTA.
+scenario; the worst ratio is 1.010008.
+
+The tooling verdict is `bounded-specialized-suite`, not general SOTA.
 
 ## Architecture / Flow
 
@@ -52,20 +56,27 @@ graph: flat
      [geometric mean + best/worst + bounded verdict + general SOTA gate]
 ```
 
-`scripts/source_identity.py` hashes all C sources, headers, Python tools, tests
-and Makefile into one `repo_digest`; flow, Q6 and Q3 comparison receipts carry
-the same digest. The suite planner refuses missing or stale source identity,
-host or lane mismatches, unquiet/ineligible receipts, unbound Q3 answers and
-inconsistent protocols. `general_sota` remains false until all 22 TPC-H queries
-are represented with complete semantics; `within_declared_suite` only certifies
-the declared subset.
+`scripts/source_identity.py` hashes all C sources, headers, Python tools,
+tests and Makefile into one `repo_digest`; flow, Q6 and Q3 comparison
+receipts carry the same digest.
 
-`compare_q3.py` now pins to the selected core, samples the core/sibling quiet
-gate before and after, records source/lane/binary identity, requires the
-single-partition top-10 answer to match DuckDB, and emits the same protocol
-fields (`order`, `threads`, `live_lanes`, `median_ns`, `relative_mad`) as the
-flow comparisons. The selected single-partition arm is used because the grid arm
-does not compare its top-10 answer against DuckDB; its boundary is explicit.
+The suite planner refuses missing or stale source identity, host or lane
+mismatches, unquiet/ineligible receipts, unbound Q3 answers and inconsistent
+protocols.
+
+`general_sota` remains false until all 22 TPC-H queries are represented with
+complete semantics; `within_declared_suite` only certifies the declared
+subset.
+
+`compare_q3.py` now pins to the selected core, samples the core/sibling
+quiet gate before and after, records source/lane/binary identity, requires
+the single-partition top-10 answer to match DuckDB, and emits the same
+
+protocol fields (`order`, `threads`, `live_lanes`, `median_ns`,
+`relative_mad`) as the flow comparisons.
+
+The selected single-partition arm is used because the grid arm does not
+compare its top-10 answer against DuckDB; its boundary is explicit.
 
 ## Code targets
 
@@ -84,13 +95,18 @@ does not compare its top-10 answer against DuckDB; its boundary is explicit.
 ## Verification gates
 
 `make test-suite-tools` runs the new suite contracts plus the Q3 comparison
-guards; `make test-flow-tools` keeps the flow export/compare contracts. All six
-suite receipts carry the same `repo_digest` and host identity, pass `eligible`,
-and are linked through `manifest.json`; `plan-suite.json` reports zero unresolved
-items and `general_sota: false`. Local md-lint checks the README and all feedback
-notes; code-lint checks every changed Python source. Existing C gates
-(`make test`, `make test-filc`, `make test-asan`, `make test-lane`,
-`make check-policy`, `make release-flow`) remain required before commit.
+guards; `make test-flow-tools` keeps the flow export/compare contracts.
+
+All six suite receipts carry the same `repo_digest` and host identity, pass
+`eligible`, and are linked through `manifest.json`; `plan-suite.json`
+reports zero unresolved items and `general_sota: false`.
+
+Local md-lint checks the README and all feedback notes; code-lint checks
+every changed Python source.
+
+Existing C gates (`make test`, `make test-filc`, `make test-asan`,
+`make test-lane`, `make check-policy`, `make release-flow`) remain required
+before commit.
 
 ## Decision log
 

@@ -12,10 +12,12 @@ compat: "io gains epochs/epoch; plan gains epoch_slots; gate covers epoch mode a
 
 ## Summary
 
-The grid clears `keys + counts + sums` before every timed round -- 28 MB at SF1,
-88 MB at SF2 -- inside the region it measures. The obvious fix is an epoch per slot:
-a slot is occupied iff `epochs[slot] == epoch`, so a round starts by incrementing one
-integer instead of writing the table.
+The grid clears `keys + counts + sums` before every timed round -- 28 MB at
+SF1, 88 MB at SF2 -- inside the region it measures.
+
+The obvious fix is an epoch per slot: a slot is occupied iff
+`epochs[slot] == epoch`, so a round starts by incrementing one integer
+instead of writing the table.
 
 It does not pay, and the reason is a swap of access patterns:
 
@@ -35,10 +37,12 @@ two scales**, not as a ruled margin.
 
 ## Why the trade is the wrong way round
 
-A clear is *sequential* over a table that will be written next anyway (so its lines
-are warm), while the epoch test adds a *random* load per probe row: 6M at SF1, 12M at
-SF2. Sequential megabytes are cheap; random 4-byte loads on the probe's critical path
-are not.
+A clear is *sequential* over a table that will be written next anyway (so
+its lines are warm), while the epoch test adds a *random* load per probe
+row: 6M at SF1, 12M at SF2.
+
+Sequential megabytes are cheap; random 4-byte loads on the probe's critical
+path are not.
 
 ## The variant that would keep the win, and why it is not obvious
 

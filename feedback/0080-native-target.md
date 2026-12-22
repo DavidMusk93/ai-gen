@@ -16,17 +16,21 @@ compat: "native_target requires sorted_merge; bench tries it in the sorted-merge
 
 After feedback 0079, perf showed the generic kernel at ~80M instructions and
 ~56M cycles on Q3 SF1: explicit `<8 x i32>` masks were lowered to SSE2
-`pcmpeqd`/`pcmpgtd` plus `packssdw`/`packsswb`/`pmovmskb` sequences of ~15-18
-instructions per mask. The flow pipeline already compiles with native target
-specialization; this round adds the same explicit target choice to the join
-kernel.
+`pcmpeqd`/`pcmpgtd` plus `packssdw`/`packsswb`/`pmovmskb` sequences of
+
+~15-18 instructions per mask. The flow pipeline already compiles with native
+target specialization; this round adds the same explicit target choice to
+the join kernel.
 
 `native_target` calls `jitkit_target_host` and passes `host.cpu` and
 `host.features` in `jitkit_config`. On the measurement host this selects
-`icelake-server` with AVX-512F/BW/VL/DQ. The same explicit `<8 x i32>` IR then
-lowers to AVX-512 mask register operations (`vpcmpeqd`/`vpcmpltd`/`kmovd`)
-instead of SSE2 pack sequences, cutting generated instructions without changing
-the join algorithm or output order.
+`icelake-server` with AVX-512F/BW/VL/DQ.
+
+The same explicit `<8 x i32>` IR then lowers to AVX-512 mask register
+operations (`vpcmpeqd`/`vpcmpltd`/`kmovd`) instead of SSE2 pack sequences,
+cutting generated instructions without changing the join algorithm or
+
+output order.
 
 Paired 21-round grids (predeclared 1% margin, all exact and eligible):
 

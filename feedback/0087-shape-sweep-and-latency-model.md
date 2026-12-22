@@ -16,14 +16,17 @@ compat: "Diagnostic model and rejected candidates only. Kernel source, grid prot
 
 The previous rounds left Q3 at a local plateau: SF1 single-thread kernel is
 about 13.5 ms, the promoted blockpass arm has skip 41.9%, fused predicate
-20.5%, flush 12.6%, init/record 8.0% and build mask 5.0% of cycle samples, and
-several local branch/init/cache candidates failed. This round measured the
-shape surface first instead of another micro-transformation.
+20.5%, flush 12.6%, init/record 8.0% and build mask 5.0% of cycle
+
+samples, and several local branch/init/cache candidates failed. This round
+measured the shape surface first instead of another micro-transformation.
 
 Using the kernel-only attribution harness on SF1 with the promoted blockpass
-flags (clean main, capacity 2M, pinned core 8, 8 loops, median of three), the
-build cutoff `o_orderdate < B` and probe cutoff `l_shipdate > P` were swept over
-six points each. Baseline Q3 is `B = P = 9203`.
+flags (clean main, capacity 2M, pinned core 8, 8 loops, median of three),
+the build cutoff `o_orderdate < B` and probe cutoff
+
+`l_shipdate > P` were swept over six points each. Baseline Q3 is
+`B = P = 9203`.
 
 | B \ P (ms) | 8337   | 8699   | 9203   | 9901   | 10261  | 10560  |
 | ---------: | -----: | -----: | -----: | -----: | -----: | -----: |
@@ -69,12 +72,14 @@ pinned core 16) and rejected before any 21-round grid:
 The common result is more useful than either number: the Q3 kernel is
 loop-carried latency bound on the merge position chain
 `p -> probe key load/compare -> ctz advance -> run length -> next p`, plus
+
 pipelined probe/aggregate column work. Removing 2M instructions from the
 predicate mask did not lower cycles because those instructions are off the
-position chain and the front end has slack. At the same time, the flush
-candidate showed that instruction and load reductions inside the pass path are
-overlapped by out-of-order execution unless they shorten the group dependency
-or memory latency.
+position chain and the front end has slack.
+
+At the same time, the flush candidate showed that instruction and load
+reductions inside the pass path are overlapped by out-of-order execution
+unless they shorten the group dependency or memory latency.
 
 ## Architecture / Flow
 

@@ -36,9 +36,11 @@ the median direction is against the change.
 
 ## Why the real design is different, and what it must do
 
-The three-pass radix build does not read columns in a permuted order: it **scatters**
-into a contiguous scratch (keys + carried), so pass 3 reads sequentially *and* writes
-locally. The permutation array only buys the second half, which is why it loses.
+The three-pass radix build does not read columns in a permuted order: it
+**scatters** into a contiguous scratch (keys + carried), so pass 3 reads
+sequentially *and* writes locally.
+
+The permutation array only buys the second half, which is why it loses.
 
 | Pass                                | Reads                     | Writes                                         |
 | ----------------------------------- | ------------------------- | ---------------------------------------------- |

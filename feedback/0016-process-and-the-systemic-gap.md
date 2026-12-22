@@ -22,10 +22,12 @@ built around:
 | one variable at a time                                         | I changed the hash, the phase split, and the comparison code in the same commit                            |
 | receipts are the evidence                                      | some numbers live only in the transcript; the same binary measured 127 ms and 311 ms in one session        |
 
-The measured spread is the proof: at SF1 the same kernel produced 127, 143, 150,
-157, 163, 175 and 311 ms across runs today. Any "X% faster" claim from that data is
-noise dressed as a result. The loop exists to reject exactly this, and I bypassed
-it because the join had no candidate grid yet.
+The measured spread is the proof: at SF1 the same kernel produced 127, 143,
+150, 157, 163, 175 and 311 ms across runs today. Any "X% faster" claim from
+that data is noise dressed as a result.
+
+The loop exists to reject exactly this, and I bypassed it because the join
+had no candidate grid yet.
 
 ## What the numbers said anyway (with the caveat above)
 
@@ -41,9 +43,11 @@ irrelevant, because the kernel's problem is not the chain.
 
 ## The structural gap
 
-DuckDB answers this query in 130 ms; the generated kernel answers it in ~150 ms on
-one core. Per core we are competitive; DuckDB is not faster because its hash table
-is cleverer, it is faster because it runs the probe side **in parallel** and
+DuckDB answers this query in 130 ms; the generated kernel answers it in ~150
+ms on one core.
+
+Per core we are competitive; DuckDB is not faster because its hash table is
+cleverer, it is faster because it runs the probe side **in parallel** and
 processes rows in **vectors**, not one at a time.
 
 | Lever                         | Ours today          | DuckDB                               | Class      |
@@ -53,12 +57,15 @@ processes rows in **vectors**, not one at a time.
 | partitioned build             | one 52 MB table     | per-thread partitions that fit cache | structural |
 | chain length, prefetch, bloom | tuned and measured  | also tuned                           | local      |
 
-No amount of the fourth row closes a gap that is made of the first three. The next
-candidate is a **parallel partitioned join**: partition by key hash, one table per
-thread (each small enough for cache), probe in parallel, merge by partition. That
-belongs in the plan space as `parallel_degree`, and the auto-bench decides it like
-any other candidate -- including the possibility that on 4 shared vCPUs it does not
-pay.
+No amount of the fourth row closes a gap that is made of the first three.
+
+The next candidate is a **parallel partitioned join**: partition by key
+hash, one table per thread (each small enough for cache), probe in parallel,
+merge by partition.
+
+That belongs in the plan space as `parallel_degree`, and the auto-bench
+decides it like any other candidate -- including the possibility that on 4
+shared vCPUs it does not pay.
 
 ## The rules this note adds
 

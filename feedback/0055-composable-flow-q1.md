@@ -16,9 +16,11 @@ compat: "Existing Q1/Q3 and independent encoded Q6 APIs remain available"
 
 `aigen_flow` composes encoded loads, predicates, unsigned expression DAGs,
 fixed-domain groups, multiple exact sums/counts and strict means in one
-generated row loop. Q1, Q6 and a custom addition plan use the same generator.
-The generator contains no query-specific branch; jitkit remains the LLVM C
-compilation and native-code ownership layer.
+generated row loop.
+
+Q1, Q6 and a custom addition plan use the same generator. The generator
+contains no query-specific branch; jitkit remains the LLVM C compilation and
+native-code ownership layer.
 
 The final complete Q1 comparisons use DuckDB2.0.1, one thread on the same
 physical core, eleven alternating pairs and immutable real TPC-H data.
@@ -29,11 +31,15 @@ physical core, eleven alternating pairs and immutable real TPC-H data.
 | DuckDB Q1              | 248.624529 | 489.862703 |
 | ai-gen / DuckDB        | 0.073578   | 0.074506   |
 
-Integer SUM/COUNT values match exactly. C and generated IR means match exactly.
-DuckDB DOUBLE averages meet the predeclared relative/absolute1e-12 comparator;
-maximum observed absolute deltas are6.938894e-18/7.275958e-12. The second delta
-is admitted by the relative bound, not by silently widening the absolute bound.
-All final timing, quiet-host and energy stability gates pass.
+Integer SUM/COUNT values match exactly. C and generated IR means match
+exactly.
+
+DuckDB DOUBLE averages meet the predeclared relative/absolute1e-12
+comparator; maximum observed absolute deltas are6.938894e-18/7.275958e-12.
+
+The second delta is admitted by the relative bound, not by silently widening
+the absolute bound. All final timing, quiet-host and energy stability gates
+pass.
 
 | Observed energy, joules | SF1 ai-gen | SF1 DuckDB | SF2 ai-gen | SF2 DuckDB |
 | ----------------------- | ---------- | ---------- | ---------- | ---------- |
@@ -57,14 +63,19 @@ graph: flat
 ```
 
 The API admits24 topologically ordered CONST/COLUMN/ADD/SUB/MUL nodes, eight
-sums, eight groups, two mixed-radix group columns and four means. Unsigned
-subtraction must stay nonnegative; expressions and whole-input reductions must
-fit u64. Schema/domain checks and actual range scans precede lane compilation.
+sums, eight groups, two mixed-radix group columns and four means.
+
+Unsigned subtraction must stay nonnegative; expressions and whole-input
+reductions must fit u64. Schema/domain checks and actual range scans precede
+lane compilation.
+
 Input and plan remain unchanged for the lane lifetime. The host schedules
 complete2048-row batches, including tails; all hot row arithmetic is IR.
 
-Q1 includes its shipdate cutoff, returnflag/linestatus grouping, all six exact
-integer reductions and three means. SF1 has6,001,215 rows; SF2 has11,997,996.
+Q1 includes its shipdate cutoff, returnflag/linestatus grouping, all six
+exact integer reductions and three means. SF1 has6,001,215 rows; SF2
+has11,997,996.
+
 The exporter preserves source order and verifies exact reconstruction of the
 original price, discount, tax, quantity, date and flag values. No generated
 TPC-H data is committed.
@@ -87,24 +98,34 @@ TPC-H data is committed.
 The design-only group model was checked before C implementation. Its correct
 run completes25 states with zero pending states. DropTail violates
 DirectComplete; AliasStride changes radix2 to1 and violates DirectPrefix.
+
 The correct model then passes again. A final implementation-aligned model
-archives source/config hashes and repeats those checks. Its finite scope is
-seven rows, two-row batches, six groups and one owner; it excludes LLVM
-correctness, parsing, memory safety, general expressions and floating means.
+archives source/config hashes and repeats those checks.
+
+Its finite scope is seven rows, two-row batches, six groups and one owner;
+it excludes LLVM correctness, parsing, memory safety, general expressions
+and floating means.
 
 Real generated-code tests cover Q1, Q6, a custom DAG, both strategies, zero
-input and selected tails at2049/4097. The stride mutation modifies the actual
-named LLVM group-stride operand before compilation and demonstrably misgroups
-the result. Overflow/domain/file admission and strict means have separate
-regressions. Pure C, native lane, Fil-C, ASAN/UBSAN, Zig release-flow, Python
-tooling and existing join/policy gates pass. Changed sources pass code-lint;
+input and selected tails at2049/4097.
+
+The stride mutation modifies the actual named LLVM group-stride operand
+before compilation and demonstrably misgroups the result.
+Overflow/domain/file admission and strict means have separate regressions.
+
+Pure C, native lane, Fil-C, ASAN/UBSAN, Zig release-flow, Python tooling and
+existing join/policy gates pass. Changed sources pass code-lint;
 documentation and the staged public tree pass their owning gates.
 
-Measurement uses Xeon Platinum8336C, affinity16 with SMT sibling80, threads1,
-LLVM14.0.6 and the Zig Clang release harness. The copied remote checkout still
-has its original baseline Git metadata; source hashes, lane hash and release
-binary hash identify what was actually measured. Public receipts anonymize
-workspace prefixes while retaining those identities.
+Measurement uses Xeon Platinum8336C, affinity16 with SMT sibling80,
+threads1, LLVM14.0.6 and the Zig Clang release harness.
+
+The copied remote checkout still has its original baseline Git metadata;
+source hashes, lane hash and release binary hash identify what was actually
+measured.
+
+Public receipts anonymize workspace prefixes while retaining those
+identities.
 
 ## Decision log
 
@@ -141,15 +162,19 @@ workspace prefixes while retaining those identities.
    DuckDB2.0.1 in the physical-host Python3.11 environment.
 
 Authoritative raw files are under `docs/receipts/flow-q1-2026-12-17/`: final
-`flow-grid-sf1-r2.json`/`flow-grid-sf2-r2.json`, their `flow-plan-*-r2.json`,
-`flow-compare-sf1.json`/`flow-compare-sf2.json` and both export receipts.
-Initial unstable rounds remain with original filenames. Eight
-`docs/receipts/formal-flow-*-2026-12-17/` directories preserve the design and
-implementation good/mutation/rerun records.
+`flow-grid-sf1-r2.json`/`flow-grid-sf2-r2.json`, their
+`flow-plan-*-r2.json`, `flow-compare-sf1.json`/`flow-compare-sf2.json` and
+
+both export receipts. Initial unstable rounds remain with original
+filenames. Eight `docs/receipts/formal-flow-*-2026-12-17/` directories
+preserve the design and implementation good/mutation/rerun records.
 
 DuckDB executes complete Q1 against an in-memory exact DECIMAL table; ai-gen
-executes complete Q1 against compact encoded SoA. DuckDB SQL dispatch/fetch and
-ai-gen encoded loads/batching are timed. Parsing, loading, compilation, oracle
-and warmup are excluded for both. This establishes bounded plan composition
-and one physical-host Q1 comparison, not an advantage across general schemas,
-open-domain grouping, join workloads or all database engines.
+executes complete Q1 against compact encoded SoA. DuckDB SQL dispatch/fetch
+and ai-gen encoded loads/batching are timed.
+
+Parsing, loading, compilation, oracle and warmup are excluded for both.
+
+This establishes bounded plan composition and one physical-host Q1
+comparison, not an advantage across general schemas, open-domain grouping,
+join workloads or all database engines.

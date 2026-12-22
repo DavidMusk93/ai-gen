@@ -4,11 +4,12 @@ Numbered design notes: one file per decision, proposal, measurement, or rejected
 idea. Each note uses front-matter and a fixed section shape so a reader can see
 what was decided, on what evidence, and what remains open.
 
-Current suite: 46 scenarios, 22 of 22 complete TPC-H queries, zero unresolved,
-`general_sota=false`; latest receipts are under
-`docs/receipts/tpch-suite-writer-reuse-2026-12-22/`. Durable methodology, admission rules
-and negative results live in the nmem core note; this index is a map of the
-decision records.
+Current suite: 46 scenarios, 22 of 22 complete TPC-H queries, zero
+unresolved, claim `general-tpch-sota` (`general_sota=true`); latest receipts
+are under `docs/receipts/tpch-suite-writer-reuse-2026-12-22/`.
+
+Durable methodology, admission rules and negative results live in the nmem
+core note; this index is a map of the decision records.
 
 ## Conventions
 

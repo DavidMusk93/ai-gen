@@ -23,11 +23,13 @@ chain resolutions) is implemented and **rejected by measurement**:
 | parallel4                             | 100.46 ms     | 0.313  | unstable            |
 | parallel4 + batch8                    | 185.50 ms     | 0.295  | unstable            |
 
-The lever was aimed by the cost split (probe is two thirds, latency-bound) and it
-still loses: at a load factor of ~0.7 a chain is one or two slots, so eight lanes of
-lookahead add eight blocks of control flow and register pressure without hiding a
-miss worth hiding. This is the same shape as prefetch (0015) and the runtime filter
-(0014) -- the third measured rejection of a latency lever on this workload.
+The lever was aimed by the cost split (probe is two thirds, latency-bound)
+and it still loses: at a load factor of ~0.7 a chain is one or two slots, so
+eight lanes of lookahead add eight blocks of control flow and
+
+register pressure without hiding a miss worth hiding. This is the same shape
+as prefetch (0015) and the runtime filter (0014) -- the third measured
+rejection of a latency lever on this workload.
 
 ## What made this round cheap instead of expensive
 

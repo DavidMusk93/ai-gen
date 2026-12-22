@@ -12,10 +12,12 @@ compat: "plan gains low_hash (slot = key & mask); the gate runs twice (multiply-
 
 ## Summary
 
-The build input is **sorted by the join key** (the orders export is clustered by
-`o_orderkey`), and the slot function was `(key * 2654435761) >> shift`, which scatters
-consecutive keys across the whole table. Every insert then misses -- 63% of the build
-phase (`feedback/0041`).
+The build input is **sorted by the join key** (the orders export is
+clustered by `o_orderkey`), and the slot function was
+`(key * 2654435761) >> shift`, which scatters consecutive keys across the
+
+whole table. Every insert then misses -- 63% of the build phase
+(`feedback/0041`).
 
 With `slot = key & mask` the slot follows the key's order, so a sorted build side walks
 the table **in order**. No scatter, no scratch, no extra pass: the same columns, read
@@ -26,15 +28,19 @@ once, inserted sequentially.
 | multiply-shift                                        | 144.97 / 183.38 / 117.52 ms  | 169.85 / 196.86 / 91.06 ms   |
 | **low hash (`key & mask`)**                           | **22.50 / 29.05 / 29.63 ms** | **93.80 / 67.43 / 67.16 ms** |
 
-Both arms exact (`mismatched_groups: 0`, and the gate runs the whole slot suite twice,
-once per hash). Whole-run grid at 21 rounds: 90.04 ms vs 71.75 ms, but relMAD 0.10/0.19
-on a loaded host, so the phase split above is the evidence and the whole-run median is
-indicative.
+Both arms exact (`mismatched_groups: 0`, and the gate runs the whole slot
+suite twice, once per hash).
 
-**Build: 4-6x faster.** And the probe got faster too, which the hash change alone does
-not explain -- until you notice the probe file is *also* clustered by `l_orderkey`, so
-slot order follows row order on both sides. The multiply-shift hash was actively
-destroying a locality the data already had.
+Whole-run grid at 21 rounds: 90.04 ms vs 71.75 ms, but relMAD 0.10/0.19 on a
+loaded host, so the phase split above is the evidence and the whole-run
+median is indicative.
+
+**Build: 4-6x faster.** And the probe got faster too, which the hash change
+alone does not explain -- until you notice the probe file is *also*
+clustered by `l_orderkey`, so slot order follows row order on both sides.
+
+The multiply-shift hash was actively destroying a locality the data already
+had.
 
 ## The condition that must hold, and is checked
 

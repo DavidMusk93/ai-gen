@@ -23,10 +23,12 @@ implemented and gated -- and it is **not faster**:
 | parallel2           | 21     | 166.20 ms | 0.266  | host too noisy           |
 | parallel2 + private | 21     | 177.05 ms | 0.191  | host too noisy           |
 
-The two eligible rounds disagree on magnitude but not on order, and the 21-round
-runs cannot decide anything (both above the 0.100 relMAD threshold). Recorded as
-**indicative rejection**, not a margin-qualified one; the grid still refuses to
-rank with `no-winner` when the host is this noisy.
+The two eligible rounds disagree on magnitude but not on order, and the
+21-round runs cannot decide anything (both above the 0.100 relMAD
+threshold).
+
+Recorded as **indicative rejection**, not a margin-qualified one; the grid
+still refuses to rank with `no-winner` when the host is this noisy.
 
 ## Why it loses: the build scan is duplicated too
 
@@ -43,10 +45,11 @@ key partitioning (parallel2)          private tables (parallel2+private)
 | probe rows scanned (per worker)  | 6.0M             | 3.0M                  |
 | post-pass                        | none             | merge 2 x 726k groups |
 
-Build is 1.5M rows against a 6M probe, so duplicating the build costs more than
-halving the probe saves at this ratio (measured phase split: build 54-60 ms,
-probe 91-99 ms single-threaded). The private design moves work from the cheap
-side to the expensive side.
+Build is 1.5M rows against a 6M probe, so duplicating the build costs more
+than halving the probe saves at this ratio (measured phase split: build
+54-60 ms, probe 91-99 ms single-threaded).
+
+The private design moves work from the cheap side to the expensive side.
 
 ## The design this points at
 
@@ -56,11 +59,14 @@ side to the expensive side.
       phase 2: probe over row ranges against ONE read-only table
 ```
 
-A single shared table, built cooperatively, then a row-partitioned probe over a
-read-only table removes both duplications. It costs a barrier and requires the
-probe phase to be lock-free by construction (read-only), which is exactly the
-kind of change that needs its model entry (S4 extended: build partition vs probe
-partition are independent choices) before its code.
+A single shared table, built cooperatively, then a row-partitioned probe
+over a read-only table removes both duplications.
+
+It costs a barrier and requires the probe phase to be lock-free by
+construction (read-only), which is exactly the kind of change that needs its
+model entry (S4 extended: build partition vs probe partition are
+
+independent choices) before its code.
 
 ## Decision log
 

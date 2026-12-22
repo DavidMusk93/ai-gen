@@ -48,10 +48,13 @@ The earlier 0.960 at threads=4 (`feedback/0024`) was measured against the
 | the same query, same data, same cutoff, both timed after loading | our arm's exactness against DuckDB's rows: the grid checks every group against the plan oracle, and `answer_checked_against_duckdb` is false for a grid arm |
 | both arms at the same thread count                               | cold-start compilation: the kernel is compiled before the timed loop in both harnesses                                                                      |
 
-The script's boundary text said "our arm is the generated kernel, single-threaded"
-for every run, which stopped being true once the arm became a grid candidate. It now
-names the candidate and its owner count, and says where the exactness check happens
--- a receipt that misdescribes its own arm is worse than no receipt.
+The script's boundary text said "our arm is the generated kernel,
+single-threaded" for every run, which stopped being true once the arm became
+a grid candidate.
+
+It now names the candidate and its owner count, and says where the exactness
+check happens -- a receipt that misdescribes its own arm is worse than no
+receipt.
 
 ## Decision log
 

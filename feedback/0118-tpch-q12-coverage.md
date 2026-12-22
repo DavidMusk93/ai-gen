@@ -15,9 +15,12 @@ compat: "Adds Q12 orders/lineitem exports, two-pass join plans and high/low coun
 ## Summary
 
 After 0117, single-thread join strategy is admission-driven and local
-micro-headroom is narrow. This round adds complete Q12: two shipmode passes
-(MAIL and SHIP) join pre-1995 orders to date-ordered lineitems with
+micro-headroom is narrow.
+
+This round adds complete Q12: two shipmode passes (MAIL and SHIP) join
+pre-1995 orders to date-ordered lineitems with
 `l_receiptdate >= 1994-01-01`, count joined lineitems per order and fold by
+
 carried order priority into high/low line counts checked against DuckDB.
 
 ### Exploration 1 (accepted): Q12 two-pass counts
@@ -117,19 +120,24 @@ Paired quiet-eligible receipts at digest
 | SF1      | 52.279 ms  | 120.281 ms | 0.434642 | 7391 / 11047  | 7387 / 11073  | 681331  | 1904         |
 | SF2      | 102.484 ms | 237.419 ms | 0.431660 | 14796 / 22007 | 14753 / 22180 | 1365789 | 1904         |
 
-Per-pass medians are 26.153/26.103 ms SF1 and 51.335/51.213 ms SF2; every pass
-matches its plan oracle and the standard SQL count pairs exactly. The refreshed
-20-scenario suite (`docs/receipts/tpch-suite-q12-2026-12-21/`) has zero
-unresolved items, matching tree digest, nine complete queries
-`[q1, q10, q12, q14, q15, q19, q3, q4, q6]`, geomean ratio 0.122075 (8.19x),
-20 wins and worst case 0.434642 (Q12 SF1); the geomean increase versus 0117
-reflects adding the slower Q12 shape rather than old-scenario regression.
+Per-pass medians are 26.153/26.103 ms SF1 and 51.335/51.213 ms SF2; every
+pass matches its plan oracle and the standard SQL count pairs exactly.
+
+The refreshed 20-scenario suite (`docs/receipts/tpch-suite-q12-2026-12-21/`)
+has zero unresolved items, matching tree digest, nine complete queries
+`[q1, q10, q12, q14, q15, q19, q3, q4, q6]`, geomean ratio 0.122075
+
+(8.19x), 20 wins and worst case 0.434642 (Q12 SF1); the geomean increase
+versus 0117 reflects adding the slower Q12 shape rather than old-scenario
+regression.
+
 Refreshed Parquet receipts at the same digest: read 28.533/57.760 ms (ratios
-0.233419/0.253010), eager 127.287/260.593 ms, write compare 126.445/268.122 ms
-(ratios 0.282707/0.296065), write grid turbo 124.12/254.50 ms vs scalar
-139.64/291.47 ms at identical bytes inside the 5% budget (byte ratios
-1.027783/1.027797). TPC-H coverage moves from 8/22 to 9/22; `general_sota`
-stays false.
+0.233419/0.253010), eager 127.287/260.593 ms, write compare 126.445/268.122
+ms (ratios 0.282707/0.296065), write grid turbo 124.12/254.50 ms
+
+vs scalar 139.64/291.47 ms at identical bytes inside the 5% budget (byte
+ratios 1.027783/1.027797). TPC-H coverage moves from 8/22 to 9/22;
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

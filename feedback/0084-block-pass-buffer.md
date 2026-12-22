@@ -16,32 +16,40 @@ compat: "block_pass_buffer requires fused_skip_match, build_mask and build_mask_
 
 The 0083 model left two structural costs: the fused pass loop had 9.14M
 cycles marginal cost and 65.9% of LLC load misses on sparse price/discount
-columns, while a one-group software pipeline (`prefetch_pass`) failed because
-carrying pending state through every group added register pressure and 24%
-instructions. The new design amortizes the defer over the 32-row build block
-that the mask loop already visits.
+columns, while a one-group software pipeline (`prefetch_pass`) failed
 
-At block start the pass-record count is reset. When a fused fast-path group
-has a nonzero `pass_mask`, it records `(out, probe p, pass_mask)` into three
-fixed 32-entry stack arrays and issues prefetches for the aggregate probe
-columns at rows p and p+7. Scanning the remaining groups of the block gives the
-prefetch hundreds of cycles of lead time at negligible register pressure. When
-the current build mask exhausts (`mask_advance`), the buffered entries are
-aggregated in recording order before advancing to the next 32-row block.
+because carrying pending state through every group added register pressure
+and 24% instructions. The new design amortizes the defer over the 32-row
+build block that the mask loop already visits.
+
+At block start the pass-record count is reset.
+
+When a fused fast-path group has a nonzero `pass_mask`, it records
+`(out, probe p, pass_mask)` into three fixed 32-entry stack arrays and
+issues prefetches for the aggregate probe columns at rows p and p+7.
+
+Scanning the remaining groups of the block gives the prefetch hundreds of
+cycles of lead time at negligible register pressure.
+
+When the current build mask exhausts (`mask_advance`), the buffered entries
+are aggregated in recording order before advancing to the next 32-row block.
+
 Fallback groups keep the immediate pass loop; per-group bit order and FP
 addition order are unchanged.
 
-SF1 dynamic basis: 46,875 full build blocks, 726,663 groups and 57,228 groups
-with pass rows, only 1.22 pass groups per full block on average; the 32-entry
-buffer cannot overflow because a 32-row block has at most 32 groups and each
-fast-path group records at most once. Fallback and tail paths remain immediate
-or bounded by the same block.
+SF1 dynamic basis: 46,875 full build blocks, 726,663 groups and 57,228
+groups with pass rows, only 1.22 pass groups per full block on average; the
+32-entry buffer cannot overflow because a 32-row block has at most 32
 
-Perf slopes vs fused+vec (SF1, capacity 1M, core 16): cycles 41.27M -> 38.80M
-(-5.99%), instructions 54.58M -> 56.56M (+3.64%), branches 5.86M -> 6.62M,
-branch misses 263.5k -> 292.3k, LLC load misses 81,463 -> 13,667 (-83.2%).
-Alternating A/B median moved 14.8085 -> 13.7908 ms (-6.87%); object bytes
-4040 -> 4200 and compile CPU ~39.3 -> ~42.5 ms.
+groups and each fast-path group records at most once. Fallback and tail
+paths remain immediate or bounded by the same block.
+
+Perf slopes vs fused+vec (SF1, capacity 1M, core 16): cycles 41.27M ->
+38.80M (-5.99%), instructions 54.58M -> 56.56M (+3.64%), branches 5.86M ->
+6.62M, branch misses 263.5k -> 292.3k, LLC load misses 81,463 -> 13,667
+
+(-83.2%). Alternating A/B median moved 14.8085 -> 13.7908 ms (-6.87%);
+object bytes 4040 -> 4200 and compile CPU ~39.3 -> ~42.5 ms.
 
 Paired 21-round grids (1% margin, all arms exact/eligible) resolve all four
 plans and carry fused+vec+blockpass:
@@ -56,6 +64,7 @@ plans and carry fused+vec+blockpass:
 The refreshed suite (`docs/receipts/tpch-suite-blockpass-2026-12-18`, source
 digest `0665d8dec0c7505762a1f9e165a65e0cd375931df73d8552c8070551d1df3a2c`)
 reaches geomean 0.112282 (8.91x), eight wins, zero unresolved,
+
 `matches_tree: true`, worst 0.258189. Q3 suite times are 16.027 ms SF1 and
 35.591 ms SF2 at t1, and 7.480 ms SF1 and 14.937 ms SF2 at t4. Claim remains
 `bounded-specialized-suite` and `general_sota=false`.

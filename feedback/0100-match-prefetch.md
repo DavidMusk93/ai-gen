@@ -34,10 +34,13 @@ one batch:
 | Q3 full SF1 t4 | 1.967 ms               | 1.961 ms       | -0.29% | 0.005/0.007 |
 | Q3 full SF2 t4 | 4.223 ms               | 4.272 ms       | +1.16% | 0.005/0.022 |
 
-`auto_plan` resolves both single-thread grids to prefetch; at four threads SF2
-resolves to the unprefetched baseline and SF1 is a 0.29% sub-margin tie broken
-by compile CPU. The thread-shape policy keeps prefetch only in the single-thread
-admission; extra parallel prefetch traffic does not pay at four threads.
+`auto_plan` resolves both single-thread grids to prefetch; at four threads
+SF2 resolves to the unprefetched baseline and SF1 is a 0.29% sub-margin tie
+broken by compile CPU.
+
+The thread-shape policy keeps prefetch only in the single-thread admission;
+extra parallel prefetch traffic does not pay at four threads.
+
 Receipts and plans are archived in
 `docs/receipts/join-fullq3-match-prefetch-2026-12-19/`.
 
@@ -68,9 +71,12 @@ Refreshed complete-Q3 suite
 `scripts/auto_plan.py --suite` reports 8 scenarios, zero unresolved,
 `matches_tree: true` at source digest
 `246635f93f57c52661cc83bd4b899cdfc7849cadb9a775fac8687144d8d7d3cf`, eight
+
 wins, geometric mean 0.081925 (12.21x), worst 0.154747, complete queries
 `[q1, q3, q6]`, still **bounded-specialized-suite** with
-`general_sota=false`. The 0099 suite remains archived at
+`general_sota=false`.
+
+The 0099 suite remains archived at
 `docs/receipts/tpch-suite-fullq3-binary-skip-2026-12-19/`.
 
 ## Architecture / Flow

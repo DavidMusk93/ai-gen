@@ -15,14 +15,18 @@ compat: "direct, masked and packed remain available and independently measured"
 ## Summary
 
 Q1 packed still executes about34 instructions per scalar row and spends most
-cycles on vector packing and memory accumulator read-modify-writes. The new
-`vector` strategy treats each2048-row scheduler batch as an L1 cache tile and
-processes eight rows per AVX512 vector. Group×sum accumulators live in zmm
-registers across the tile, grouped into chunks of sums so live state stays
-within32 zmm. A scalar remainder loop handles partial batches. On the physical
-Xeon Platinum8336C host, auto-plan carries `vector` for both Q1 and Q6 at SF1
-and SF2; Q6 improves about3.9-4.4x over direct and Q1 about29.9-30.3% over
-packed.
+cycles on vector packing and memory accumulator read-modify-writes.
+
+The new `vector` strategy treats each2048-row scheduler batch as an L1 cache
+tile and processes eight rows per AVX512 vector.
+
+Group×sum accumulators live in zmm registers across the tile, grouped into
+chunks of sums so live state stays within32 zmm. A scalar remainder loop
+handles partial batches.
+
+On the physical Xeon Platinum8336C host, auto-plan carries `vector` for both
+Q1 and Q6 at SF1 and SF2; Q6 improves about3.9-4.4x over direct and Q1
+about29.9-30.3% over packed.
 
 | Grid median ms | SF1 Q1 | SF2 Q1 | SF1 Q6 | SF2 Q6 |
 | -------------- | ------ | ------ | ------ | ------ |
@@ -31,10 +35,12 @@ packed.
 | vector         | 11.612 | 23.163 | 2.512  | 5.744  |
 
 Vector relative MAD is0.00354/0.00217 for Q1 and0.04528/0.01111 for Q6; all
-final grids are quiet-host eligible. Auto-plan reports packed43.4%/42.6% slower
-than vector on Q1, and direct340.7%/285.2% slower on Q6. The first SF2 Q6 grid
-was unquiet and is retained as `grid-q6-sf2-unquiet.json`; the quiet r2 grid is
-the final source of the SF2 Q6 decision.
+final grids are quiet-host eligible. Auto-plan reports packed43.4%/42.6%
+slower than vector on Q1, and direct340.7%/285.2% slower on Q6.
+
+The first SF2 Q6 grid was unquiet and is retained as
+`grid-q6-sf2-unquiet.json`; the quiet r2 grid is the final source of the SF2
+Q6 decision.
 
 | Complete query comparison | ai-gen ms | DuckDB2.0.1 ms | ratio    |
 | ------------------------- | --------- | -------------- | -------- |
@@ -54,11 +60,14 @@ Q1 exact SUM/COUNT and strict C/IR means pass; maximum external AVG deltas are
 | Q6 package              | 0.396483   | 3.227470   | 0.851378   | 6.344038   |
 | Q6 DRAM                 | 0.050307   | 0.385683   | 0.113557   | 0.765337   |
 
-Q1 package observations are95.14%/95.15% lower and Q6 SF2 package86.58% lower.
-Q6 SF1 energy is ineligible: package/DRAM relative MAD is0.1345/0.1402 on the
-short2.8ms window, so its medians are retained observations only. RAPL includes
-package background, idle and ai-gen IPC; package and DRAM are separate domains
-and are not added.
+Q1 package observations are95.14%/95.15% lower and Q6 SF2 package86.58%
+lower.
+
+Q6 SF1 energy is ineligible: package/DRAM relative MAD is0.1345/0.1402 on
+the short2.8ms window, so its medians are retained observations only.
+
+RAPL includes package background, idle and ai-gen IPC; package and DRAM are
+separate domains and are not added.
 
 ## Architecture / Flow
 
@@ -78,19 +87,28 @@ graph: flat
 ```
 
 The generator computes only nodes needed by the current sum chunk and vector
-loads `<8 x i64>` atoms via `vpmovzx*`. Accumulators are PHIs initialized to
-zero each batch; each row updates only its group's mask and adds selected atoms
-with one merge-masked `vpaddq {%k}`. After the chunk's full-vector loop, each
-accumulator's eight lanes are reduced and added to `io.result`; rows beyond the
-full-vector count are processed by the existing scalar direct loop.
+loads `<8 x i64>` atoms via `vpmovzx*`.
 
-The critical compiler interaction: jitkit's `default<O3>` InstCombine rewrites
-`select(mask, acc+atom, acc)` into `acc + select(mask, atom, 0)`, which lowers
-to a masked zeroing move plus `vpaddq`. Q1 then executed about16.7ms despite
-only85.9M instructions. Using `freeze(acc)` as the select passthru blocks that
-rewrite without semantic change; the backend emits one merge-masked `vpaddq`,
-reducing Q1 to58.9M instructions and11.6ms. Q6 vector uses the same path and is
-near single-core memory bandwidth limits for its48MB input.
+Accumulators are PHIs initialized to zero each batch; each row updates only
+its group's mask and adds selected atoms with one merge-masked
+`vpaddq {%k}`.
+
+After the chunk's full-vector loop, each accumulator's eight lanes are
+reduced and added to `io.result`; rows beyond the full-vector count are
+processed by the existing scalar direct loop.
+
+The critical compiler interaction: jitkit's `default<O3>` InstCombine
+rewrites `select(mask, acc+atom, acc)` into `acc + select(mask, atom, 0)`,
+which lowers to a masked zeroing move plus `vpaddq`.
+
+Q1 then executed about16.7ms despite only85.9M instructions.
+
+Using `freeze(acc)` as the select passthru blocks that rewrite without
+semantic change; the backend emits one merge-masked `vpaddq`, reducing Q1
+to58.9M instructions and11.6ms.
+
+Q6 vector uses the same path and is near single-core memory bandwidth limits
+for its48MB input.
 
 ## Code targets
 
@@ -107,17 +125,24 @@ near single-core memory bandwidth limits for its48MB input.
 The design model added a `VectorBatch` action over four-row batches with
 two-lane vector state plus scalar remainder rows. Correct design and
 implementation runs complete81 distinct states with0 pending states.
+
 `DropVectorTail`, `DropVectorMask` and `MisplaceVectorLane` violate
-`VectorPrefix`; the four historical mutants also still fail. Implementation
-receipts bind source hashes and map `VectorBatch` to `aggregate_vector`,
-`column_vector`, `vector_reduce` and the masked-add select.
+`VectorPrefix`; the four historical mutants also still fail.
+
+Implementation receipts bind source hashes and map `VectorBatch` to
+`aggregate_vector`, `column_vector`, `vector_reduce` and the masked-add
+select.
 
 Kernel tests cover Q1, Q6 and a custom DAG with generic/native
-direct/masked/packed/vector strategies, production tails2049/4097 and15 random
-plans over120 real JIT lanes. The vector mutation replay clears the actual LLVM
-`vector.active` mask for the first chunk before `jitkit_add_module` and observes
-an exact result mismatch. Pure C, native lane, Fil-C, ASAN/UBSAN, Zig
-release-flow, Python tooling, join policy and existing regression gates pass.
+direct/masked/packed/vector strategies, production tails2049/4097 and15
+random plans over120 real JIT lanes.
+
+The vector mutation replay clears the actual LLVM `vector.active` mask for
+the first chunk before `jitkit_add_module` and observes an exact result
+mismatch.
+
+Pure C, native lane, Fil-C, ASAN/UBSAN, Zig release-flow, Python tooling,
+join policy and existing regression gates pass.
 
 ## Decision log
 
@@ -151,11 +176,14 @@ release-flow, Python tooling, join policy and existing regression gates pass.
 
 Authoritative files are under `docs/receipts/flow-vector-2026-12-17/`: final
 grids, plans and DuckDB comparisons for Q1/Q6 at SF1/SF2, plus the retained
-unquiet Q6 SF2 grid/plan. Nine
-`docs/receipts/formal-flow-vector-*-2026-12-17/` directories preserve
+unquiet Q6 SF2 grid/plan.
+
+Nine `docs/receipts/formal-flow-vector-*-2026-12-17/` directories preserve
 implementation good/mutation/rerun evidence.
 
 This establishes cache-tiled row-vector specialization for two complete
-queries on the physical host. It does not establish a universal CPU port model,
-general-schema coverage, multi-thread ai-gen, or memory-allocator improvements;
-the measured TLB counters do not support THP as a query-time lever here.
+queries on the physical host.
+
+It does not establish a universal CPU port model, general-schema coverage,
+multi-thread ai-gen, or memory-allocator improvements; the measured TLB
+counters do not support THP as a query-time lever here.

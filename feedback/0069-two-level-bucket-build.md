@@ -14,10 +14,12 @@ compat: "slot_partition_shift now denotes the bucket shift; bucket ownership is 
 
 ## Summary
 
-ClickHouse 25.1 splits the join hash table into 256 buckets and fills buckets
-concurrently, then probes through the shared table; 25.2 removes build mutex
-contention. This iteration translates that shape into the existing generated
-join ABI without changing the probe/window contract:
+ClickHouse 25.1 splits the join hash table into 256 buckets and fills
+buckets concurrently, then probes through the shared table; 25.2 removes
+build mutex contention.
+
+This iteration translates that shape into the existing generated join ABI
+without changing the probe/window contract:
 
 - hash slot is still the full multiply-shift slot in `[0, capacity)`;
 - the top 8 bits of the slot pick one of 256 buckets, each bucket owning
@@ -30,12 +32,13 @@ join ABI without changing the probe/window contract:
 - because the flat table reserves static bucket slices, no separate merge pass
   is needed (unlike ClickHouse's dynamically sized bucket tables).
 
-`emit_probe_chain` already confines chains to `1 << slot_partition_shift` slots.
-The only codegen change is the build ownership mask:
+`emit_probe_chain` already confines chains to `1 << slot_partition_shift`
+slots. The only codegen change is the build ownership mask:
 `(first_slot >> slot_partition_shift) & (partition_count - 1) == partition_index`.
-For the old slot-range candidates where bucket count equals workers, the mask is
-identity. Grid prepare sets the shift from `capacity / 256` for the two-level
-candidates.
+
+For the old slot-range candidates where bucket count equals workers, the
+mask is identity. Grid prepare sets the shift from `capacity / 256` for the
+two-level candidates.
 
 Paired 21-round grids at the predeclared 1% margin, all arms exact and eligible:
 
@@ -45,14 +48,19 @@ Paired 21-round grids at the predeclared 1% margin, all arms exact and eligible:
 | SF1 t4 cap2M | 23.863        | 22.265           | -6.70% | carry two-level 256        |
 | SF2 t4 cap4M | 49.255        | 46.183           | -6.24% | carry two-level 256        |
 
-Single-thread two-level is slower because linear-probing wrap inside a 4,096-slot
-bucket adds boundary collisions and bucket selection overhead without the
-concurrent-build benefit. Four-thread builds gain because each owner writes a
-dense interleaved set of small bucket ranges instead of one large contiguous
-range; per-bucket working sets also stay small for probe chains. The promoted
-four-thread suite runner uses `shared4_twolevel256_c32_defer_hoist`; single-thread
-Q3 uses the admitted sorted merge from feedback 0068, with plain hash as the
-fallback when ordering is not proven.
+Single-thread two-level is slower because linear-probing wrap inside a
+4,096-slot bucket adds boundary collisions and bucket selection overhead
+without the concurrent-build benefit.
+
+Four-thread builds gain because each owner writes a dense interleaved set of
+small bucket ranges instead of one large contiguous range; per-bucket
+working sets also stay small for probe chains.
+
+The promoted four-thread suite runner uses
+`shared4_twolevel256_c32_defer_hoist`; single-thread Q3 uses the admitted
+sorted merge from feedback 0068, with plain hash as the fallback when
+
+ordering is not proven.
 
 ## Architecture / Flow
 

@@ -1,16 +1,22 @@
 # Optimization patterns and rules
 
 `ai-gen` records optimization knowledge as declarative, per-case patterns
-rather than a global policy. The machine-readable catalog lives in
-`scripts/optimization_patterns.py`; `scripts/auto_plan.py` evaluates its rules
-only against normalized workload and hardware facts from auto-bench receipts.
+rather than a global policy.
+
+The machine-readable catalog lives in `scripts/optimization_patterns.py`;
+`scripts/auto_plan.py` evaluates its rules only against normalized workload
+and hardware facts from auto-bench receipts.
+
 Query names are not inputs to the rules.
 
-A rule match is a falsifiable hypothesis. It does not enter
-`optimization_models.above_margin_candidates`, does not change a plan default,
-and cannot replace a paired grid with the predeclared 1% floor and exact oracle.
-Regime patterns document the path that a measured case currently uses; they are
-audited by receipts, not promoted by naming them.
+A rule match is a falsifiable hypothesis.
+
+It does not enter `optimization_models.above_margin_candidates`, does not
+change a plan default, and cannot replace a paired grid with the predeclared
+1% floor and exact oracle.
+
+Regime patterns document the path that a measured case currently uses; they
+are audited by receipts, not promoted by naming them.
 
 ## Rule-backed patterns
 
@@ -26,16 +32,19 @@ audited by receipts, not promoted by naming them.
 
 The plan JSON contains `optimization_patterns.catalog`, per-scenario matches
 under `scenario_matches`, aggregated `matched_patterns`, and separate
-`candidate_hypotheses`. Tests in `tests/test_auto_plan.py` verify that the same
-facts match the same patterns under different query ids and that a pattern match
-never promotes a candidate without measurement.
+`candidate_hypotheses`.
+
+Tests in `tests/test_auto_plan.py` verify that the same facts match the same
+patterns under different query ids and that a pattern match never promotes a
+candidate without measurement.
 
 ## Documented patterns without a workload-only rule
 
-Some measured patterns depend on plan or expression semantics that auto-bench
-does not encode as scalar facts. They remain in the durable reference and
-feedback record, with their applicability stated explicitly rather than being
-approximated by a rule:
+Some measured patterns depend on plan or expression semantics that
+auto-bench does not encode as scalar facts.
+
+They remain in the durable reference and feedback record, with their
+applicability stated explicitly rather than being approximated by a rule:
 
 - `exact_integer_atom_closure`: export decimal quantities as exact integer atoms
   before a generic SUM; used by Q14, Q15, Q9, Q16 counts and other folds

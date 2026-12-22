@@ -38,11 +38,14 @@ current `blk8bin` loop is already at the useful point. No code was added.
 ### 2. Combined build predicate + semi helper (prototype rejected and reverted)
 
 A runtime-dispatched `aigen_build_filter_mask32` combining one i32 build
-predicate (date compare) with the dense semi membership gather was prototyped
-behind a temporary `build_filter_vec` plan/grid dimension. A scalar-date
-microbench showed the expected 1.876/3.696 ms -> 0.635/1.324 ms gap, but the
-JIT's generic vector date compare was already fast, so kernel grids are the
-arbiter. Final 21-round semi-aware grids on the reverted prototype:
+predicate (date compare) with the dense semi membership gather was
+prototyped behind a temporary `build_filter_vec` plan/grid dimension.
+
+A scalar-date microbench showed the expected 1.876/3.696 ms -> 0.635/1.324
+ms gap, but the JIT's generic vector date compare was already fast, so
+kernel grids are the arbiter.
+
+Final 21-round semi-aware grids on the reverted prototype:
 
 | Scenario       | 0100 baseline | combined helper | change | relMAD      |
 | -------------- | ------------: | --------------: | -----: | ----------: |
@@ -52,19 +55,24 @@ arbiter. Final 21-round semi-aware grids on the reverted prototype:
 | Q3 full SF2 t4 | 4.196 ms      | 4.464 ms        | +6.39% | 0.008/0.009 |
 
 `auto_plan` reports both t1 grids as sub-margin ties (0.22% and 0.68% leads,
-resolved by compile CPU), and resolves both t4 grids to the existing baseline.
+resolved by compile CPU), and resolves both t4 grids to the existing
+baseline.
+
 Inlining the semi gather body into the combined helper did not change the
 verdict: t1 SF1 7.083 -> 7.011 ms (-1.02%, still under 1% with drift) and t4
-SF1 1.940 -> 2.044 ms (+5.36%). The temporary helper symbol, field, grid
-candidates (89 -> 91), telemetry and tests were reverted; receipts and plans are
-archived under
-`docs/receipts/join-fullq3-build-filter-diagnostic-2026-12-19/` (including the
-inline-variant t1/t4 SF1 receipts).
+SF1 1.940 -> 2.044 ms (+5.36%).
+
+The temporary helper symbol, field, grid candidates (89 -> 91), telemetry
+and tests were reverted; receipts and plans are archived under
+`docs/receipts/join-fullq3-build-filter-diagnostic-2026-12-19/` (including
+
+the inline-variant t1/t4 SF1 receipts).
 
 The t1 gain is not robust above the 1% threshold (it ranged 0.2-1.0% across
 runs) and the four-thread regression is consistent, so promoting a split
-t1-only helper would add ABI/config surface for noise-level gain. The round
-keeps the 0100 source and suite results unchanged.
+t1-only helper would add ABI/config surface for noise-level gain.
+
+The round keeps the 0100 source and suite results unchanged.
 
 ## Architecture / Flow
 

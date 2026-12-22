@@ -13,9 +13,12 @@ compat: "Grid gains shared2/4_slots_range (S7): the first passing row is a lower
 ## Summary
 
 The probe spends most of its time on rows that die in `l_shipdate > cutoff`.
-If that column is sorted, the first passing row is a lower bound and everything
-before it can be skipped -- no per-block metadata, no format change, just a binary
-search and the row window the kernel already honours (S4).
+
+If that column is sorted, the first passing row is a lower bound and
+everything before it can be skipped -- no per-block metadata, no format
+change, just a binary search and the row window the kernel already honours
+
+(S4).
 
 | SF1, 15 rounds, cc                    | candidate             | median       | relMAD | exact |
 | ------------------------------------- | --------------------- | -----------: | -----: | ----- |
@@ -43,11 +46,14 @@ column that decides the predicate is not the column that decides the join.
 
 ## Why the earlier run looked like a win
 
-The first pair (96.41 vs 82.68) was taken with relMAD 0.127 on the pruning arm and
-was the only run in which pruning won. Repeating the same pair minutes later
-produced 115.66 vs 145.54 (relMAD 0.165 / 0.298) -- the machine moved, and the
-direction moved with it. One run agreeing with the hypothesis is not evidence; the
-repeat is what turned this into a decision.
+The first pair (96.41 vs 82.68) was taken with relMAD 0.127 on the pruning
+arm and was the only run in which pruning won.
+
+Repeating the same pair minutes later produced 115.66 vs 145.54 (relMAD
+0.165 / 0.298) -- the machine moved, and the direction moved with it.
+
+One run agreeing with the hypothesis is not evidence; the repeat is what
+turned this into a decision.
 
 ## Decision log
 

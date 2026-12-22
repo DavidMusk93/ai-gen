@@ -64,9 +64,12 @@ Refreshed complete-Q3 suite
 `scripts/auto_plan.py --suite` reports 8 scenarios, zero unresolved,
 `matches_tree: true` at source digest
 `0532ccabeb09fbe74cef5d23d8060d6b967362bb80446ab6245f9714ba34ce80`, eight
+
 wins, geometric mean 0.085628 (11.68x), worst 0.172702, complete queries
 `[q1, q3, q6]`, still **bounded-specialized-suite** with
-`general_sota=false`. The 0097 suite remains archived at
+`general_sota=false`.
+
+The 0097 suite remains archived at
 `docs/receipts/tpch-suite-fullq3-skip-block-2026-12-19/`.
 
 ## Architecture / Flow

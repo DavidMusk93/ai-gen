@@ -12,9 +12,11 @@ compat: "No feature added. The 'skip the predicate' diagnostic was built, measur
 
 ## Summary
 
-`prefilter` won 41.7% on Q6 where the predicate kept **4.2%** of rows, and lost on Q1
-where it kept much more. The join's probe predicate keeps **49%** (`l_shipdate >
-cutoff`), which is the case the Q6 result does *not* cover. So: account for it.
+`prefilter` won 41.7% on Q6 where the predicate kept **4.2%** of rows, and
+lost on Q1 where it kept much more.
+
+The join's probe predicate keeps **49%** (`l_shipdate > cutoff`), which is
+the case the Q6 result does *not* cover. So: account for it.
 
 Per probe row, today and with a compaction pass:
 
@@ -23,19 +25,23 @@ Per probe row, today and with a compaction pass:
 | filtered out (49%) | read `l_shipdate` (4 B), branch, skip the table | read `l_shipdate` (4 B), **store index (4 B), load index (4 B)**, gather, skip the table |
 | passing (51%)      | read 4 B + probe the table                      | read 4 B + **store + load index (8 B)** + probe the table                                |
 
-Compaction adds traffic to both classes and removes nothing: the 49% already skip the
-table today because the branch skips them. What it can still buy is the branch
-mispredict at a 49/51 ratio -- the worst possible ratio for a predictor -- and that
-is the only quantity to weigh it against.
+Compaction adds traffic to both classes and removes nothing: the 49% already
+skip the table today because the branch skips them.
+
+What it can still buy is the branch mispredict at a 49/51 ratio -- the worst
+possible ratio for a predictor -- and that is the only quantity to weigh it
+against.
 
 The Q6 case was different in kind: at 4.2% pass, a row that survives is a *rare*
 event, so compaction removes 96% of the downstream work rather than 0%.
 
 ## The instrument I built could not answer the question
 
-`shared4_slots_nopred` (evaluate no predicate, every row reaches the table) measured
-**93.05 ms against 57.47 ms** -- slower, because dropping the predicate doubles the
-table probes. The number therefore mixes the predicate's cost with 2x probe work and
+`shared4_slots_nopred` (evaluate no predicate, every row reaches the table)
+measured **93.05 ms against 57.47 ms** -- slower, because dropping the
+predicate doubles the table probes.
+
+The number therefore mixes the predicate's cost with 2x probe work and
 bounds nothing.
 
 | Instrument                    | What it actually measures                                                           |
