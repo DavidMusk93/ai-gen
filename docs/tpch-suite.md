@@ -85,6 +85,16 @@ Ratios above 1000x come from query-specific encoding, not a general SQL engine
 speedup. Q2, Q20 and Q21 export pre-closed build and probe rows before timing;
 raw Parquet mirrors remain the independent DuckDB SQL oracle.
 
+An input-aligned raw TSV fair arm reads identical full-cardinality files in
+both engines and times source parse, query and sink write.
+
+Its Q2/Q20/Q21 ratios are 1.043x-1.292x of DuckDB time (4.3%-29.2% slower), so
+the table below measures encoded-input advantage, not same-input speed.
+
+See [fair-tpch.md](fair-tpch.md) and
+`docs/receipts/fair-input-aligned-2026-12-22/` for the fair receipts and raw
+manifests.
+
 | Case    | Encoded build / probe rows | Joined rows | ai-gen time | DuckDB SQL | speedup  | Answer rows | Exact |
 | ------- | -------------------------: | ----------: | ----------: | ---------: | -------: | ----------: | ----- |
 | Q2 SF1  | 460 / 460                  | 460         | 0.012 ms    | 12.823 ms  | 1094.51x | 100         | yes   |
@@ -110,6 +120,9 @@ What each timer covers:
   then times only the generic sorted-merge COUNT join and exact formatter.
 - DuckDB times standard SQL execution plus dispatch/fetch over raw in-memory
   mirrors. Both sides exclude loading, parsing, compilation, oracle and warmup.
+- These exclusions describe the encoded suite only; the
+  [input-aligned fair arm](fair-tpch.md) times source parse, query and sink on
+  both sides.
 - Every receipt holds 11 alternating paired rounds, quiet-core checks before
   and after, raw samples, median, relMAD gate <= 0.10, answer digest and
   source digest.

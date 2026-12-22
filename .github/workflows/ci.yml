@@ -33,6 +33,9 @@ jobs:
           python3 -m pip install duckdb==2.0.1 numpy pyarrow
           make test-flow-tools
 
+      - name: Input-aligned fair arm fixtures
+        run: make -C fair clean test
+
       - name: Build the harness against the jitkit lane
         run: |
           git clone --depth 1 https://github.com/DavidMusk93/jitkit.git ../jitkit
