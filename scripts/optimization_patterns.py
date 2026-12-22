@@ -26,6 +26,9 @@ PATTERNS = (
         "evidence": (
             {"round": "0118", "query": "q12", "delta": "-52.3%/-49.0%"},
             {"round": "0129", "query": "q19", "delta": "-65.1%/-64.0%"},
+            {"round": "0137", "query": "q7", "delta": "-5.6%/-6.3%"},
+            {"round": "0137", "query": "q14", "delta": "-1.5%/-1.6%"},
+            {"round": "0137", "query": "q15", "delta": "-7.8%/-8.9%"},
         ),
         "doc": "feedback/0127-q12-predicate-flag.md",
     },

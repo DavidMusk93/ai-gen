@@ -262,7 +262,7 @@ def _extension_plan(complete_queries):
     }
 
 
-def _suite_next_action(complete_queries, unresolved, hardware_models):
+def _suite_next_action(complete_queries, unresolved, hardware_models, patterns):
     if unresolved:
         return {"kind": "resolve_evidence",
                 "reason": "suite has unresolved items; no optimization or extension is authorized"}
@@ -282,10 +282,21 @@ def _suite_next_action(complete_queries, unresolved, hardware_models):
                        "the suite hardware model; extend bounded TPC-H coverage"),
             "providers": [],
         }
+    if patterns["candidate_hypotheses"]:
+        providers = [model.get("scenario_id") or model.get("query") or "unknown"
+                     for model in measured[:8]]
+        return {"kind": "optimize_or_measure",
+                "reason": "all TPC-H queries are covered; measure a falsifiable lever grid",
+                "providers": providers}
+    if patterns["matched_patterns"]:
+        return {"kind": "terminal",
+                "reason": ("all TPC-H queries are covered and no unmeasured pattern "
+                           "hypothesis remains across modeled regimes"),
+                "providers": []}
     providers = [model.get("scenario_id") or model.get("query") or "unknown"
                  for model in measured[:8]]
     return {"kind": "optimize_or_measure",
-            "reason": "all TPC-H queries are covered; measure a falsifiable lever grid",
+            "reason": "all TPC-H queries are covered; measured planes need model facts",
             "providers": providers}
 
 
@@ -488,8 +499,8 @@ def run_suite(args):
                           for row in scenarios),
     }
     extension = _extension_plan(complete_queries)
-    next_action = _suite_next_action(complete_queries, unresolved, hardware_models)
     patterns = summarize_suite(hardware_models)
+    next_action = _suite_next_action(complete_queries, unresolved, hardware_models, patterns)
     plan = {
         "schema": 1,
         "tool": "auto_plan_suite",

@@ -11,13 +11,16 @@ the next action instead of a reviewer choosing candidates by hand.
 
 ## Status
 
-TPC-H **query coverage is complete**: 22 of 22 query shapes at SF1 and SF2,
-46 scenarios, zero unresolved. The model reports `general-tpch-sota` on the
-declared encoded suite and `next_action=optimize_or_measure`.
+TPC-H **coverage and the declared-suite loop are terminal**: 22 of 22 query
+shapes at SF1 and SF2, 46 scenarios, zero unresolved and zero candidate
+hypotheses.
 
-Coverage is terminal; the project loop is not. Query timings still have
-measurement headroom, and the Parquet read/write vertical slices remain active
-work. The claim stays bounded to the declared encoded-suite gates.
+The model reports `general-tpch-sota` on the declared encoded suite and
+`next_action=terminal`.
+
+The claim stays bounded to the declared encoded-suite gates. Parquet read/write
+remain independent vertical slices, and a new measured pattern match reopens
+the TPC-H optimization loop.
 
 ## Values
 
@@ -54,9 +57,9 @@ graph: flat
 
 | Line             | Latest result                                                                               | Evidence                              |
 | ---------------- | ------------------------------------------------------------------------------------------- | ------------------------------------- |
-| TPC-H suite      | 46 scenarios, 22/22 complete, geomean 0.034421 (29.05x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)   |
-| Parquet read Q6  | fused 0.234651 (SF1) / 0.254562 (SF2) of DuckDB; eager compact 4.50x slower                 | [parquet.md](docs/parquet.md)         |
-| Parquet write Q6 | JIT 0.283099 (SF1) / 0.289184 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)         |
+| TPC-H suite      | 46 scenarios, 22/22 complete, geomean 0.034464 (29.02x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)   |
+| Parquet read Q6  | fused 0.234099 (SF1) / 0.253736 (SF2) of DuckDB; eager compact 4.50x slower                 | [parquet.md](docs/parquet.md)         |
+| Parquet write Q6 | JIT 0.285153 (SF1) / 0.285289 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)         |
 | Writer reuse A/B | 1.0454x at both scales, bit-identical output hashes                                         | [parquet.md](docs/parquet.md)         |
 | Q6 encoded flow  | fused native scan with paired DuckDB and RAPL receipts                                      | [q6-pipeline.md](docs/q6-pipeline.md) |
 
@@ -73,17 +76,17 @@ live in [docs/tpch-suite.md](docs/tpch-suite.md) and
 - Flow plans pack present groups and vector accumulators; encoded Q6 and
   Parquet scans use generated decoders and feature kernels.
 - `scripts/auto_plan.py` normalizes auto-bench workload/hardware facts,
-  checks margin/quiet/source gates and emits `optimize` or
-  `extend_coverage`.
+  checks margin/quiet/source gates and emits `optimize_or_measure`,
+  `extend_coverage`, or `terminal`.
 
 | Area                     | Read next                                                                                     |
 | ------------------------ | --------------------------------------------------------------------------------------------- |
 | Flow IR and encoded data | [flow-pipeline.md](docs/flow-pipeline.md), [dataset-format.md](docs/dataset-format.md)        |
-| TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-writer-reuse-2026-12-22/`      |
-| Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-writer-reuse-2026-12-22/`               |
+| TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-predicate-closure-2026-12-22/` |
+| Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-predicate-closure-refresh-2026-12-22/`  |
 | Optimization patterns    | [optimization-patterns.md](docs/optimization-patterns.md), `scripts/optimization_patterns.py` |
 | Formal models            | [models](docs/models/) (admission, Q2/Q16/Q20/Q21 closures, flow allocator)                   |
-| Decision history         | [feedback](feedback/README.md) (0001-0136)                                                    |
+| Decision history         | [feedback](feedback/README.md) (0001-0137)                                                    |
 
 ## Measurement contract
 
@@ -98,6 +101,9 @@ live in [docs/tpch-suite.md](docs/tpch-suite.md) and
   suite coverage/verdict checks. Unresolved candidates are retained.
 - Pattern matches stay hypotheses under `optimization_patterns`; they never
   enter `above_margin_candidates` without paired measurement.
+- Coverage-complete receipts with matched regimes and zero candidate
+  hypotheses emit `next_action=terminal`; missing model facts keep the
+  optimization fallback.
 - Formal checks under `docs/models/` are bounded `tla-ts` models with named
   mutations; they do not replace runtime receipts.
 
@@ -148,6 +154,6 @@ python3 scripts/compare_parquet_write.py --input .tmp/li_sf1.flow \
 | Parquet tools      | `make test-parquet-tools`      | two-row-group read, write roundtrip, DuckDB readback and receipts               |
 | Suite tools        | `make test-suite-tools`        | Q2-Q22 comparison guards and suite source/host/coverage/SOTA gates              |
 | Join policy        | `make check-policy`            | adaptive join policy matches deciding scale receipts                            |
-| Documentation      | `make lint-docs`               | all docs and feedback notes pass md-lint layout and prose density               |
+| Documentation      | `make lint-docs`               | listed docs and feedback notes pass md-lint layout and prose density            |
 | Public tree        | `scripts/check-public-tree.py` | tracked tree contains no private paths or artifacts                             |
 | Formal models      | `docs/models/`                 | bounded TLA+/TLC closure invariants with mutations                              |

@@ -803,7 +803,10 @@ class SuiteContract(unittest.TestCase):
         provided = receipts["q2-sf2"]
         provided["aigen"] = {
             "workload": {"probe_rows": 1000, "build_rows": 100,
-                         "groups": 100, "joined_rows": 1000},
+                         "groups": 100, "joined_rows": 1000,
+                         "sorted_merge": 1, "probe_predicates": 2,
+                         "build_predicates": 0, "carried_columns": 0,
+                         "build_attempts": 100, "capacity": 1024},
             "hardware": {"status": "ok", "cycles": 5000, "instructions": 8000},
         }
         result, plan = self.run_suite(receipts, scenarios=scenarios)
@@ -812,6 +815,19 @@ class SuiteContract(unittest.TestCase):
         self.assertEqual(plan["next_action"]["kind"], "optimize_or_measure")
         self.assertIn("q2-sf2", plan["next_action"]["providers"])
         self.assertTrue(plan["sota"]["general_sota"])
+        self.assertEqual(
+            plan["optimization_patterns"]["candidate_hypotheses"][0]["scenarios"],
+            ["q2-sf2"])
+
+        provided["aigen"]["workload"].update({
+            "probe_predicates": 1, "join_ratio": 0.5,
+            "groups_per_probe": 0.1, "carried_columns": 1,
+        })
+        result, plan = self.run_suite(receipts, scenarios=scenarios)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(plan["optimization_patterns"]["candidate_hypotheses"], [])
+        self.assertEqual(plan["next_action"]["kind"], "terminal")
+        self.assertEqual(plan["next_action"]["providers"], [])
 
     def test_pattern_rules_are_per_case_and_declarative(self):
         import optimization_patterns

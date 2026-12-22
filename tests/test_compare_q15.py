@@ -32,6 +32,17 @@ class ComparisonGuards(unittest.TestCase):
         self.assertIn("ORDER BY s_suppkey", sql)
         self.assertIn("DECIMAL(15,2)", sql)
 
+    def test_export_exposes_row_local_predicate_flag(self):
+        export_path = SCRIPT.parent / "export_tpch.py"
+        export_spec = importlib.util.spec_from_file_location("export_tpch", export_path)
+        export = importlib.util.module_from_spec(export_spec)
+        export_spec.loader.exec_module(export)
+        columns = {name: expr for name, expr, _ in export.Q15_LINEITEM_COLUMNS}
+        self.assertIn("l_q15_qualifies", columns)
+        expr = columns["l_q15_qualifies"]
+        self.assertIn("l_shipdate >= DATE '1996-01-01'", expr)
+        self.assertIn("l_shipdate < DATE '1996-04-01'", expr)
+
 
 if __name__ == "__main__":
     unittest.main()
