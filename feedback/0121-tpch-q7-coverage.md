@@ -89,7 +89,7 @@ Paired quiet-eligible receipts at digest
 
 The refreshed 24-scenario suite (`docs/receipts/tpch-suite-q7-2026-12-21/`)
 has zero unresolved items, matching tree digest, eleven complete queries
-`[q1, q10, q12, q14, q15, q19, q3, q4, q6, q7, q8]`, geomean ratio
+`[q1, q3, q4, q6, q7, q8, q10, q12, q14, q15, q19]`, geomean ratio
 
 0.119012 (8.40x), 24 wins and worst case 0.281284 (Q12 SF2).
 

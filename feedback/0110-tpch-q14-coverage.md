@@ -138,7 +138,7 @@ Q14 revenue atoms match DuckDB exact DECIMAL arithmetic on both scales
 
 The refreshed 12-scenario suite (`docs/receipts/tpch-suite-q14-2026-12-20/`)
 has zero unresolved items, matching tree digest, five complete queries
-`[q1, q14, q3, q4, q6]`, geomean ratio 0.140884 (7.10x), 12 wins and
+`[q1, q3, q4, q6, q14]`, geomean ratio 0.140884 (7.10x), 12 wins and
 
 worst case 0.542479 (Q14 SF1); the geomean increase versus 0109 reflects
 adding the slower-star-join Q14 scenarios rather than regression.

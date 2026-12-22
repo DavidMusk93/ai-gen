@@ -100,7 +100,7 @@ The refreshed 20-scenario suite
 (`docs/receipts/tpch-suite-q12-sp-2026-12-21/`) has zero unresolved items,
 matching tree digest, nine complete queries
 
-`[q1, q10, q12, q14, q15, q19, q3, q4, q6]`, geomean ratio 0.117085 (8.54x),
+`[q1, q3, q4, q6, q10, q12, q14, q15, q19]`, geomean ratio 0.117085 (8.54x),
 20 wins and worst case 0.284663 (Q12 SF2).
 
 Refreshed Parquet receipts at the same digest: read 28.235/56.519 ms (ratios

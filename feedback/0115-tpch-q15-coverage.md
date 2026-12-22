@@ -126,7 +126,7 @@ zero mismatches and 2648 object bytes.
 
 The refreshed 14-scenario suite (`docs/receipts/tpch-suite-q15-2026-12-21/`)
 has zero unresolved items, matching tree digest, six complete queries
-`[q1, q14, q15, q3, q4, q6]`, geomean ratio 0.128997 (7.75x), 14 wins
+`[q1, q3, q4, q6, q14, q15]`, geomean ratio 0.128997 (7.75x), 14 wins
 
 and worst case 0.244359 (Q15 SF1); the geomean increase versus 0114 reflects
 adding the slower Q15 scenarios rather than regression.

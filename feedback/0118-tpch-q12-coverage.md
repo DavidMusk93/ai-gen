@@ -125,7 +125,7 @@ pass matches its plan oracle and the standard SQL count pairs exactly.
 
 The refreshed 20-scenario suite (`docs/receipts/tpch-suite-q12-2026-12-21/`)
 has zero unresolved items, matching tree digest, nine complete queries
-`[q1, q10, q12, q14, q15, q19, q3, q4, q6]`, geomean ratio 0.122075
+`[q1, q3, q4, q6, q10, q12, q14, q15, q19]`, geomean ratio 0.122075
 
 (8.19x), 20 wins and worst case 0.434642 (Q12 SF1); the geomean increase
 versus 0117 reflects adding the slower Q12 shape rather than old-scenario
