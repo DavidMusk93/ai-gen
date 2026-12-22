@@ -1101,6 +1101,44 @@ static void format_q13_answer(const aigen_join_group *groups, size_t capacity,
   free(entries);
 }
 
+/* TPC-H Q17: part build filtered to Brand#23/MED BOX; lineitem carries the
+ * per-part 0.2*avg(quantity) threshold predicate flag and exact price cents.
+ * The generic SUM kernel folds all qualifying groups into one cents total. */
+static aigen_join_plan q17_plan(uint32_t capacity) {
+  static const aigen_expr price = {.kind = AIGEN_EXPR_COLUMN,
+                                   .column = "l_extendedprice_cents"};
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "p_partkey";
+  plan.build.predicates[0].column = "p_q17_match";
+  plan.build.predicates[0].op = AIGEN_CMP_EQ;
+  plan.build.predicates[0].value_int = 1;
+  plan.build.predicate_count = 1;
+  plan.probe.key_column = "l_partkey";
+  plan.probe.predicates[0].column = "l_q17_qualifies";
+  plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[0].value_int = 1;
+  plan.probe.predicate_count = 1;
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &price;
+  plan.aggregate_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static void format_q17_answer(const aigen_join_group *groups, size_t capacity,
+                              char *out, size_t outlen) {
+  unsigned long long total = 0;
+  size_t index;
+  for (index = 0; index < capacity; ++index)
+    if (groups[index].key != 0)
+      total += (unsigned long long)(groups[index].sums[0] + 0.5);
+  if (out != NULL && outlen > 0)
+    snprintf(out, outlen, "%llu", total);
+}
+
 /* Declared in include/aigen_join.h: the semi-aware grid variant. */
 int aigen_join_grid_semi(const aigen_join_plan *base_plan,
                          const aigen_join_layout *layout,
@@ -1224,7 +1262,7 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q5|q7|q8|q10|q11|q12|q13|q14|q15|q18|q19] [--promo 0|1] "
+            "[--query q3|q4|q5|q7|q8|q10|q11|q12|q13|q14|q15|q17|q18|q19] [--promo 0|1] "
             "[--q19-branch 1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
@@ -1235,7 +1273,7 @@ int main(int argc, char **argv) {
       strcmp(query, "q10") != 0 && strcmp(query, "q11") != 0 &&
       strcmp(query, "q12") != 0 && strcmp(query, "q13") != 0 &&
       strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
-      strcmp(query, "q18") != 0 && strcmp(query, "q19") != 0) {
+      strcmp(query, "q17") != 0 && strcmp(query, "q18") != 0 && strcmp(query, "q19") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
     return 2;
   }
@@ -1314,6 +1352,8 @@ int main(int argc, char **argv) {
     plan = q5_plan(capacity);
   else if (strcmp(query, "q13") == 0)
     plan = q13_plan(capacity);
+  else if (strcmp(query, "q17") == 0)
+    plan = q17_plan(capacity);
   else if (strcmp(query, "q18") == 0)
     plan = q18_plan(capacity);
   else if (strcmp(query, "q12") == 0)
@@ -1623,6 +1663,8 @@ int main(int argc, char **argv) {
     format_q5_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q13") == 0)
     format_q13_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q17") == 0)
+    format_q17_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q18") == 0)
     format_q18_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q12") == 0)
@@ -2094,6 +2136,9 @@ int main(int argc, char **argv) {
                            sizeof kernel_answer);
         else if (strcmp(query, "q13") == 0)
           format_q13_answer(copy_kernel, capacity, kernel_answer,
+                            sizeof kernel_answer);
+        else if (strcmp(query, "q17") == 0)
+          format_q17_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer);
         else if (strcmp(query, "q18") == 0)
           format_q18_answer(copy_kernel, capacity, kernel_answer,

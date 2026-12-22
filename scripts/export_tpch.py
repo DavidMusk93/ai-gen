@@ -285,6 +285,21 @@ Q13_ORDERS_COLUMNS = [
      "CAST(CASE WHEN o_comment NOT LIKE '%special%requests%' THEN 1 ELSE 0 END AS INTEGER)", 2),
 ]
 
+# Q17 inputs: part build filtered to Brand#23 / MED BOX; lineitem carries
+# the per-part 0.2*avg(quantity) threshold predicate flag and exact cents.
+Q17_PART_COLUMNS = [
+    ("p_partkey", "CAST(p_partkey AS INTEGER)", 2),
+    ("p_q17_match",
+     "CAST(CASE WHEN p_brand = 'Brand#23' AND p_container = 'MED BOX' "
+     "THEN 1 ELSE 0 END AS INTEGER)", 2),
+]
+
+Q17_LINEITEM_COLUMNS = [
+    ("l_partkey", "CAST(l_partkey AS INTEGER)", 2),
+    ("l_q17_qualifies", "CAST(l_q17_qualifies AS INTEGER)", 2),
+    ("l_extendedprice_cents", "CAST(l_extendedprice_cents AS DOUBLE)", 1),
+]
+
 Q7_ORDERS_COLUMNS = [
     ("o_orderkey", "CAST(o_orderkey AS INTEGER)", 2),
     ("o_cust_side", "CAST(o_cust_side AS INTEGER)", 2),
@@ -450,6 +465,14 @@ def main():
                         help="export Q5 orders with composite order-nation key and ASIA flag")
     parser.add_argument("--q5-lineitem-out", default=None,
                         help="export Q5 lineitem with composite order-nation key and exact revenue atoms")
+    parser.add_argument("--q17-part-out", default=None,
+                        help="export Q17 part keys with Brand#23/MED BOX flag")
+    parser.add_argument("--q17-part-parquet", default=None,
+                        help="raw part mirror (partkey, brand, container) for standard Q17 SQL")
+    parser.add_argument("--q17-lineitem-out", default=None,
+                        help="export Q17 lineitem partkey, threshold flag and price cents")
+    parser.add_argument("--q17-lineitem-parquet", default=None,
+                        help="raw lineitem mirror (partkey, quantity, extendedprice) for standard Q17 SQL")
     parser.add_argument("--q13-customer-out", default=None,
                         help="export Q13 customer keys clustered by c_custkey")
     parser.add_argument("--q13-orders-out", default=None,
@@ -781,6 +804,45 @@ def main():
             cluster_tiebreak=False)
         message += (f" q5_lineitem: {args.q5_lineitem_out} rows={q5_rows} "
                     f"bytes={q5_total[1]}")
+    if args.q17_part_out:
+        q17_rows, q17_total = export_columns(
+            con, args.q17_part_out, Q17_PART_COLUMNS, "part",
+            cluster="p_partkey", cluster_tiebreak=False)
+        message += (f" q17_part: {args.q17_part_out} rows={q17_rows} "
+                    f"bytes={q17_total[1]}")
+    if args.q17_part_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(p_partkey AS INTEGER) AS p_partkey, "
+            f"CAST(p_brand AS VARCHAR) AS p_brand, "
+            f"CAST(p_container AS VARCHAR) AS p_container FROM part) TO "
+            f"'{args.q17_part_parquet}' (FORMAT PARQUET)")
+        message += f" q17_part_parquet: {args.q17_part_parquet}"
+    if args.q17_lineitem_out:
+        con.execute(
+            "CREATE OR REPLACE TEMP TABLE q17_lineitem AS "
+            "SELECT l.l_partkey AS l_partkey, "
+            "l.l_orderkey AS l_orderkey, "
+            "l.l_linenumber AS l_linenumber, "
+            "CAST(CASE WHEN l.l_quantity < 0.2 * "
+            "AVG(l.l_quantity) OVER (PARTITION BY l.l_partkey) "
+            "THEN 1 ELSE 0 END AS INTEGER) AS l_q17_qualifies, "
+            "CAST(ROUND(l.l_extendedprice * 100) AS DOUBLE) "
+            "AS l_extendedprice_cents "
+            "FROM lineitem l")
+        q17_rows, q17_total = export_columns(
+            con, args.q17_lineitem_out, Q17_LINEITEM_COLUMNS, "q17_lineitem",
+            cluster="l_partkey, l_orderkey, l_linenumber",
+            cluster_tiebreak=False)
+        con.execute("DROP TABLE q17_lineitem")
+        message += (f" q17_lineitem: {args.q17_lineitem_out} rows={q17_rows} "
+                    f"bytes={q17_total[1]}")
+    if args.q17_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_partkey AS INTEGER) AS l_partkey, "
+            f"CAST(l_quantity AS DECIMAL(15,2)) AS l_quantity, "
+            f"CAST(l_extendedprice AS DECIMAL(15,2)) AS l_extendedprice "
+            f"FROM lineitem) TO '{args.q17_lineitem_parquet}' (FORMAT PARQUET)")
+        message += f" q17_lineitem_parquet: {args.q17_lineitem_parquet}"
     if args.q13_customer_out:
         q13_rows, q13_total = export_columns(
             con, args.q13_customer_out, Q13_CUSTOMER_COLUMNS, "customer",
