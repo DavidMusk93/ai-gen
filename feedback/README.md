@@ -4,9 +4,9 @@ Numbered design notes: one file per decision, proposal, measurement, or rejected
 idea. Each note uses front-matter and a fixed section shape so a reader can see
 what was decided, on what evidence, and what remains open.
 
-Current suite: 32 scenarios, 15 of 22 complete TPC-H queries, zero unresolved,
+Current suite: 34 scenarios, 16 of 22 complete TPC-H queries, zero unresolved,
 `general_sota=false`; latest receipts are under
-`docs/receipts/tpch-suite-q12-opt-2026-12-22/`. Durable methodology, admission rules
+`docs/receipts/tpch-suite-q17-2026-12-22/`. Durable methodology, admission rules
 and negative results live in the nmem core note; this index is a map of the
 decision records.
 
@@ -112,3 +112,4 @@ decision records.
 | [0125](0125-tpch-q5-coverage.md)                  | Q5 six-table Asia revenue via composite order-nation key 14/22                        | done     |
 | [0126](0126-tpch-q13-coverage.md)                 | Q13 zero-count LEFT JOIN distribution and per-case dynamic admission 15/22            | done     |
 | [0127](0127-q12-predicate-flag.md)                | Q12 row-local predicate flag: 4 predicates to 1 i32 flag, paired -52.3%/-49.0%        | done     |
+| [0128](0128-tpch-q17-coverage.md)                 | Q17 Brand#23/MED BOX correlated threshold via derived flag 16/22                      | done     |
