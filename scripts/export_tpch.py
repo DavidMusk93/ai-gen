@@ -422,6 +422,60 @@ Q16_PROBE_SQL = (
     "AND ps.type_rank = g.type_rank AND ps.p_size = g.p_size"
 )
 
+Q21_BUILD_COLUMNS = [
+    ("g_q21_key", "CAST(g_q21_key AS INTEGER)", 2),
+    ("g_q21_name_rank", "CAST(g_q21_name_rank AS INTEGER)", 2),
+]
+
+Q21_PROBE_COLUMNS = [
+    ("p_q21_suppkey", "CAST(p_q21_suppkey AS INTEGER)", 2),
+]
+
+Q21_BUILD_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q21_build AS "
+    "WITH ranked AS ("
+    "SELECT s_suppkey, s_name, s_nationkey, "
+    "CAST(ROW_NUMBER() OVER (ORDER BY s_name) - 1 AS INTEGER) AS name_rank "
+    "FROM supplier) "
+    "SELECT CAST(r.s_suppkey AS INTEGER) AS g_q21_key, "
+    "CAST(r.name_rank AS INTEGER) AS g_q21_name_rank "
+    "FROM ranked r JOIN nation n ON r.s_nationkey = n.n_nationkey "
+    "WHERE n.n_name = 'SAUDI ARABIA'"
+)
+
+# The correlated EXISTS/NOT EXISTS pair closes per order: a late l1 row
+# qualifies when its order is F with at least two suppliers, and when its
+# supplier is the only supplier with a late lineitem in that order. The
+# duplicate late rows of that supplier each produce one probe row, preserving
+# the standard count(*).
+Q21_PROBE_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q21_probe AS "
+    "WITH base AS ("
+    "SELECT l_orderkey, l_suppkey, "
+    "CASE WHEN l_receiptdate > l_commitdate THEN 1 ELSE 0 END AS is_late "
+    "FROM lineitem), "
+    "order_stats AS ("
+    "SELECT l_orderkey, "
+    "COUNT(DISTINCT l_suppkey) AS supplier_count, "
+    "COUNT(DISTINCT CASE WHEN is_late = 1 THEN l_suppkey END) AS late_supplier_count, "
+    "MIN(CASE WHEN is_late = 1 THEN l_suppkey END) AS late_suppkey "
+    "FROM base GROUP BY l_orderkey), "
+    "saudi AS ("
+    "SELECT s.s_suppkey FROM supplier s "
+    "JOIN nation n ON s.s_nationkey = n.n_nationkey "
+    "WHERE n.n_name = 'SAUDI ARABIA') "
+    "SELECT CAST(l.l_suppkey AS INTEGER) AS p_q21_suppkey "
+    "FROM base l "
+    "JOIN orders o ON o.o_orderkey = l.l_orderkey "
+    "JOIN order_stats os ON os.l_orderkey = l.l_orderkey "
+    "JOIN saudi sa ON sa.s_suppkey = l.l_suppkey "
+    "WHERE o.o_orderstatus = 'F' "
+    "AND l.is_late = 1 "
+    "AND os.supplier_count >= 2 "
+    "AND os.late_supplier_count = 1 "
+    "AND os.late_suppkey = l.l_suppkey"
+)
+
 Q9_LINEITEM_SQL = (
     "CREATE OR REPLACE TEMP TABLE q9_lineitem AS "
     "WITH ranked_nation AS ("
@@ -658,6 +712,18 @@ def main():
                         help="raw supplier mirror (suppkey, comment) for standard Q16 SQL")
     parser.add_argument("--q16-partsupp-parquet", default=None,
                         help="raw partsupp mirror (partkey, suppkey) for standard Q16 SQL")
+    parser.add_argument("--q21-build-out", default=None,
+                        help="export Q21 Saudi supplier build keys with lexicographic name ranks")
+    parser.add_argument("--q21-probe-out", default=None,
+                        help="export Q21 qualifying late lineitem supplier keys")
+    parser.add_argument("--q21-lineitem-parquet", default=None,
+                        help="raw lineitem mirror (orderkey, suppkey, commitdate, receiptdate) for standard Q21 SQL")
+    parser.add_argument("--q21-orders-parquet", default=None,
+                        help="raw orders mirror (orderkey, orderstatus) for standard Q21 SQL")
+    parser.add_argument("--q21-supplier-parquet", default=None,
+                        help="raw supplier mirror (suppkey, name, nationkey) for standard Q21 SQL")
+    parser.add_argument("--q21-nation-parquet", default=None,
+                        help="raw nation mirror (nationkey, name) for standard Q21 SQL")
     parser.add_argument("--q12-orders-out", default=None,
                         help="export orders(orderkey, orderdate days, priority first char) for TPC-H Q12")
     parser.add_argument("--q12-orders-parquet", default=None,
@@ -1165,6 +1231,49 @@ def main():
             f"CAST(ps_suppkey AS INTEGER) AS ps_suppkey FROM partsupp) TO "
             f"'{args.q16_partsupp_parquet}' (FORMAT PARQUET)")
         message += f" q16_partsupp_parquet: {args.q16_partsupp_parquet}"
+    if args.q21_build_out:
+        con.execute(Q21_BUILD_SQL)
+        q21_rows, q21_total = export_columns(
+            con, args.q21_build_out, Q21_BUILD_COLUMNS, "q21_build",
+            cluster="g_q21_key", cluster_tiebreak=False)
+        con.execute("DROP TABLE q21_build")
+        message += (f" q21_build: {args.q21_build_out} rows={q21_rows} "
+                    f"bytes={q21_total[1]}")
+    if args.q21_probe_out:
+        con.execute(Q21_PROBE_SQL)
+        q21_rows, q21_total = export_columns(
+            con, args.q21_probe_out, Q21_PROBE_COLUMNS, "q21_probe",
+            cluster="p_q21_suppkey", cluster_tiebreak=False)
+        con.execute("DROP TABLE q21_probe")
+        message += (f" q21_probe: {args.q21_probe_out} rows={q21_rows} "
+                    f"bytes={q21_total[1]}")
+    if args.q21_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_orderkey AS INTEGER) AS l_orderkey, "
+            f"CAST(l_suppkey AS INTEGER) AS l_suppkey, "
+            f"CAST(l_commitdate AS DATE) AS l_commitdate, "
+            f"CAST(l_receiptdate AS DATE) AS l_receiptdate FROM lineitem) TO "
+            f"'{args.q21_lineitem_parquet}' (FORMAT PARQUET)")
+        message += f" q21_lineitem_parquet: {args.q21_lineitem_parquet}"
+    if args.q21_orders_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(o_orderkey AS INTEGER) AS o_orderkey, "
+            f"CAST(o_orderstatus AS VARCHAR) AS o_orderstatus FROM orders) TO "
+            f"'{args.q21_orders_parquet}' (FORMAT PARQUET)")
+        message += f" q21_orders_parquet: {args.q21_orders_parquet}"
+    if args.q21_supplier_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(s_suppkey AS INTEGER) AS s_suppkey, "
+            f"CAST(s_name AS VARCHAR) AS s_name, "
+            f"CAST(s_nationkey AS INTEGER) AS s_nationkey FROM supplier) TO "
+            f"'{args.q21_supplier_parquet}' (FORMAT PARQUET)")
+        message += f" q21_supplier_parquet: {args.q21_supplier_parquet}"
+    if args.q21_nation_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(n_nationkey AS INTEGER) AS n_nationkey, "
+            f"CAST(n_name AS VARCHAR) AS n_name FROM nation) TO "
+            f"'{args.q21_nation_parquet}' (FORMAT PARQUET)")
+        message += f" q21_nation_parquet: {args.q21_nation_parquet}"
     if args.q22_country_out:
         con.execute(
             "CREATE OR REPLACE TEMP TABLE q22_country AS "

@@ -266,7 +266,8 @@ class SuiteContract(unittest.TestCase):
         elif tool in ("compare_q4", "compare_q5", "compare_q7", "compare_q8",
                       "compare_q10", "compare_q11", "compare_q12", "compare_q13",
                       "compare_q14", "compare_q15", "compare_q17", "compare_q18",
-                      "compare_q19", "compare_q22", "compare_q9", "compare_q16"):
+                      "compare_q19", "compare_q22", "compare_q9", "compare_q16",
+                      "compare_q21"):
             value["answer_checked_against_duckdb"] = True
             value["measurement_status"] = "qualified"
         value.update(overrides)
@@ -697,6 +698,40 @@ class SuiteContract(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(plan["next_action"]["query"], "q21")
 
+    def test_suite_accepts_compare_q21_and_checks_its_answer(self):
+        receipts = self.base_receipts()
+        receipts["q21-sf1"] = self.receipt("compare_q21", "q21", 0.08)
+        result, plan = self.run_suite(receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(plan["sota"]["within_declared_suite"])
+        row = next(item for item in plan["scenarios"] if item["id"] == "q21-sf1")
+        self.assertTrue(row["ok"])
+        self.assertTrue(row["exact"])
+        self.assertEqual(row["tool"], "compare_q21")
+
+        receipts = self.base_receipts()
+        receipts["q21-sf1"] = self.receipt(
+            "compare_q21", "q21", 0.08, answer_checked_against_duckdb=False)
+        result, plan = self.run_suite(receipts)
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+        self.assertTrue(any("Q21 answer" in item["reason"]
+                            for item in plan["unresolved"]))
+
+    def test_suite_next_action_accounts_for_q21_coverage(self):
+        receipts = {"q22-sf1": self.receipt("compare_q22", "q22", 0.20),
+                    "q9-sf1": self.receipt("compare_q9", "q9", 0.30),
+                    "q16-sf1": self.receipt("compare_q16", "q16", 0.08),
+                    "q21-sf1": self.receipt("compare_q21", "q21", 0.08)}
+        scenarios = [
+            {"id": key, "query": value["query"], "scale": "sf1",
+             "complexity": value["query"], "tpch_complete": True,
+             "compare": f"{key}.json"}
+            for key, value in receipts.items()
+        ]
+        result, plan = self.run_suite(receipts, scenarios=scenarios)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(plan["next_action"]["query"], "q20")
+
     def test_pattern_rules_are_per_case_and_declarative(self):
         import optimization_patterns
         ids = [pattern["id"] for pattern in optimization_patterns.PATTERNS]
@@ -711,12 +746,18 @@ class SuiteContract(unittest.TestCase):
                  "groups_per_probe": 0.15}
         small = {"build_rows": 175, "groups": 175,
                  "probe_rows": 6000000}
+        rare = {"sorted_merge": 1, "build_predicates": 0,
+                "probe_predicates": 0, "join_ratio": 1.0,
+                "build_rows": 411, "carried_columns": 1,
+                "groups_per_probe": 0.1}
         sparse_ids = {item["id"]
                       for item in optimization_patterns.evaluate_model(sparse)}
         dense_ids = {item["id"]
                      for item in optimization_patterns.evaluate_model(dense)}
         small_ids = {item["id"]
                      for item in optimization_patterns.evaluate_model(small)}
+        rare_ids = {item["id"]
+                    for item in optimization_patterns.evaluate_model(rare)}
         self.assertIn("row_local_predicate_closure", sparse_ids)
         self.assertIn("sparse_sorted_merge_admission", sparse_ids)
         self.assertNotIn("row_local_predicate_closure", dense_ids)
@@ -724,6 +765,8 @@ class SuiteContract(unittest.TestCase):
         self.assertIn("carried_attribute_fold", dense_ids)
         self.assertIn("distinct_pair_probe_count", dense_ids)
         self.assertIn("small_build_domain_fold", small_ids)
+        self.assertIn("rare_dimension_closure_count", rare_ids)
+        self.assertNotIn("rare_dimension_closure_count", dense_ids)
         for pattern in optimization_patterns.PATTERNS:
             self.assertTrue(pattern["conditions"])
             self.assertTrue(pattern["lever"])

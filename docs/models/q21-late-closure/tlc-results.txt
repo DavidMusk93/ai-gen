@@ -1,0 +1,29 @@
+Tool: tla-ts 0.0.24 (TLC2 rev tla-ts)
+Model: Q21LateClosure.tla
+Command: tla -config <cfg> Q21LateClosure.tla
+
+positive: Q21LateClosure.cfg
+exit: 0
+result: Model checking completed. No error has been found.
+states: 3 generated, 3 distinct, 0 left on queue
+invariants: TypeOK, LateClosureExact, SaudiOnlyProbe, DuplicateLateRowsCounted
+
+mutation-late-uniqueness: Q21LateClosure-drop-late-uniqueness.cfg
+exit: 12
+result: Error: Invariant LateClosureExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-exists: Q21LateClosure-drop-exists.cfg
+exit: 12
+result: Error: Invariant LateClosureExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-nation: Q21LateClosure-drop-nation.cfg
+exit: 12
+result: Error: Invariant SaudiOnlyProbe is violated.
+states: 2 generated, 2 distinct, 0 left on queue
+
+mutation-status: Q21LateClosure-drop-status.cfg
+exit: 12
+result: Error: Invariant LateClosureExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
