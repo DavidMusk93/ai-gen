@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "subject": "Q20 nested forest-part quantity threshold closure and Canadian supplier membership",
+  "claim": "design-only",
+  "bounds": {
+    "suppliers": 5,
+    "canadian_suppliers": 4,
+    "parts": 3,
+    "forest_parts": 2,
+    "raw_partsupp_pairs": 5
+  },
+  "properties": ["TypeOK", "OutputExact", "ProbeKeysAreCanada", "TwoQualifyingSuppliers"],
+  "assumptions": [
+    "Raw partsupp pairs are immutable bounded rows with available quantity and 1994/1995 quantity cents",
+    "The threshold comparison is exact 200*availqty > sum(round(quantity*100))",
+    "The strict > boundary separates equality from qualification",
+    "Export emits distinct Canadian supplier keys; the generic COUNT join keeps Canadian build keys only"
+  ],
+  "excluded": [
+    "File parsing and Parquet encoding",
+    "Production-scale cardinalities",
+    "String collation for supplier names and addresses",
+    "Performance and memory layout"
+  ],
+  "source_files": [
+    "scripts/export_tpch.py",
+    "src/aigen_join_bench.c",
+    "scripts/compare_q20.py",
+    "tests/test_compare_q20.py"
+  ],
+  "action_mapping": [
+    {
+      "action": "Export",
+      "model": "Q20ThresholdClosure.tla:Export",
+      "alignment": "scripts/export_tpch.py Q20_BUILD_SQL builds Canadian suppliers with name/address ranks; Q20_PROBE_SQL applies forest part, 1994 quantity window, exact 200*availqty > qty_cents and distinct Canadian supplier closure"
+    },
+    {
+      "action": "Count",
+      "model": "Q20ThresholdClosure.tla:Count",
+      "alignment": "src/aigen_join_bench.c q20_plan COUNT aggregate keeps qualifying supplier groups; format_q20_answer orders by name rank and emits name-rank:address-rank"
+    }
+  ],
+  "mutations": [
+    {
+      "config": "Q20ThresholdClosure-drop-forest.cfg",
+      "constant": "DropForestFilter=TRUE",
+      "violated": "OutputExact"
+    },
+    {
+      "config": "Q20ThresholdClosure-threshold-ge.cfg",
+      "constant": "ThresholdGE=TRUE",
+      "violated": "OutputExact"
+    },
+    {
+      "config": "Q20ThresholdClosure-include-1995.cfg",
+      "constant": "Include1995=TRUE",
+      "violated": "OutputExact"
+    },
+    {
+      "config": "Q20ThresholdClosure-drop-canada.cfg",
+      "constant": "DropCanadaFilter=TRUE",
+      "violated": "ProbeKeysAreCanada"
+    }
+  ],
+  "tla_tool": "tla-ts 0.0.24 (TLC2 rev tla-ts)"
+}

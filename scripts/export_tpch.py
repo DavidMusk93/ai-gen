@@ -476,6 +476,58 @@ Q21_PROBE_SQL = (
     "AND os.late_suppkey = l.l_suppkey"
 )
 
+Q20_BUILD_COLUMNS = [
+    ("g_q20_key", "CAST(g_q20_key AS INTEGER)", 2),
+    ("g_q20_name_rank", "CAST(g_q20_name_rank AS INTEGER)", 2),
+    ("g_q20_addr_rank", "CAST(g_q20_addr_rank AS INTEGER)", 2),
+]
+
+Q20_PROBE_COLUMNS = [
+    ("p_q20_suppkey", "CAST(p_q20_suppkey AS INTEGER)", 2),
+]
+
+Q20_BUILD_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q20_build AS "
+    "WITH ranked AS ("
+    "SELECT s_suppkey, s_nationkey, "
+    "CAST(ROW_NUMBER() OVER (ORDER BY s_name) - 1 AS INTEGER) AS name_rank, "
+    "CAST(ROW_NUMBER() OVER (ORDER BY s_address, s_suppkey) - 1 AS INTEGER) "
+    "AS addr_rank FROM supplier) "
+    "SELECT CAST(r.s_suppkey AS INTEGER) AS g_q20_key, "
+    "CAST(r.name_rank AS INTEGER) AS g_q20_name_rank, "
+    "CAST(r.addr_rank AS INTEGER) AS g_q20_addr_rank "
+    "FROM ranked r JOIN nation n ON r.s_nationkey = n.n_nationkey "
+    "WHERE n.n_name = 'CANADA'"
+)
+
+# Exact threshold closure: ps_availqty > 0.5 * sum(l_quantity) for 1994
+# lineitems at the same (partkey, suppkey) becomes
+# 200 * ps_availqty > sum(round(l_quantity * 100)) in integer cents. The
+# inner join drops pairs without 1994 lineitems, matching the NULL comparison.
+Q20_PROBE_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q20_probe AS "
+    "WITH forest_parts AS ("
+    "SELECT p_partkey FROM part WHERE p_name LIKE 'forest%'), "
+    "canada AS ("
+    "SELECT s.s_suppkey FROM supplier s "
+    "JOIN nation n ON s.s_nationkey = n.n_nationkey "
+    "WHERE n.n_name = 'CANADA'), "
+    "qty_1994 AS ("
+    "SELECT l_partkey, l_suppkey, "
+    "CAST(SUM(CAST(ROUND(l_quantity * 100) AS BIGINT)) AS BIGINT) "
+    "AS qty_cents FROM lineitem "
+    "WHERE l_shipdate >= DATE '1994-01-01' "
+    "AND l_shipdate < DATE '1995-01-01' "
+    "GROUP BY l_partkey, l_suppkey) "
+    "SELECT DISTINCT CAST(ps.ps_suppkey AS INTEGER) AS p_q20_suppkey "
+    "FROM partsupp ps "
+    "JOIN forest_parts fp ON fp.p_partkey = ps.ps_partkey "
+    "JOIN qty_1994 q ON q.l_partkey = ps.ps_partkey "
+    "AND q.l_suppkey = ps.ps_suppkey "
+    "JOIN canada c ON c.s_suppkey = ps.ps_suppkey "
+    "WHERE CAST(ps.ps_availqty AS BIGINT) * 200 > q.qty_cents"
+)
+
 Q9_LINEITEM_SQL = (
     "CREATE OR REPLACE TEMP TABLE q9_lineitem AS "
     "WITH ranked_nation AS ("
@@ -724,6 +776,20 @@ def main():
                         help="raw supplier mirror (suppkey, name, nationkey) for standard Q21 SQL")
     parser.add_argument("--q21-nation-parquet", default=None,
                         help="raw nation mirror (nationkey, name) for standard Q21 SQL")
+    parser.add_argument("--q20-build-out", default=None,
+                        help="export Q20 Canadian supplier build keys with name and address ranks")
+    parser.add_argument("--q20-probe-out", default=None,
+                        help="export Q20 distinct Canadian supplier keys passing the forest/quantity threshold")
+    parser.add_argument("--q20-part-parquet", default=None,
+                        help="raw part mirror (partkey, name) for standard Q20 SQL")
+    parser.add_argument("--q20-supplier-parquet", default=None,
+                        help="raw supplier mirror (suppkey, name, address, nationkey) for standard Q20 SQL")
+    parser.add_argument("--q20-nation-parquet", default=None,
+                        help="raw nation mirror (nationkey, name) for standard Q20 SQL")
+    parser.add_argument("--q20-partsupp-parquet", default=None,
+                        help="raw partsupp mirror (partkey, suppkey, availqty) for standard Q20 SQL")
+    parser.add_argument("--q20-lineitem-parquet", default=None,
+                        help="raw lineitem mirror (partkey, suppkey, shipdate, quantity) for standard Q20 SQL")
     parser.add_argument("--q12-orders-out", default=None,
                         help="export orders(orderkey, orderdate days, priority first char) for TPC-H Q12")
     parser.add_argument("--q12-orders-parquet", default=None,
@@ -1274,6 +1340,57 @@ def main():
             f"CAST(n_name AS VARCHAR) AS n_name FROM nation) TO "
             f"'{args.q21_nation_parquet}' (FORMAT PARQUET)")
         message += f" q21_nation_parquet: {args.q21_nation_parquet}"
+    if args.q20_build_out:
+        con.execute(Q20_BUILD_SQL)
+        q20_rows, q20_total = export_columns(
+            con, args.q20_build_out, Q20_BUILD_COLUMNS, "q20_build",
+            cluster="g_q20_key", cluster_tiebreak=False)
+        con.execute("DROP TABLE q20_build")
+        message += (f" q20_build: {args.q20_build_out} rows={q20_rows} "
+                    f"bytes={q20_total[1]}")
+    if args.q20_probe_out:
+        con.execute(Q20_PROBE_SQL)
+        q20_rows, q20_total = export_columns(
+            con, args.q20_probe_out, Q20_PROBE_COLUMNS, "q20_probe",
+            cluster="p_q20_suppkey", cluster_tiebreak=False)
+        con.execute("DROP TABLE q20_probe")
+        message += (f" q20_probe: {args.q20_probe_out} rows={q20_rows} "
+                    f"bytes={q20_total[1]}")
+    if args.q20_part_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(p_partkey AS INTEGER) AS p_partkey, "
+            f"CAST(p_name AS VARCHAR) AS p_name FROM part) TO "
+            f"'{args.q20_part_parquet}' (FORMAT PARQUET)")
+        message += f" q20_part_parquet: {args.q20_part_parquet}"
+    if args.q20_supplier_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(s_suppkey AS INTEGER) AS s_suppkey, "
+            f"CAST(s_name AS VARCHAR) AS s_name, "
+            f"CAST(s_address AS VARCHAR) AS s_address, "
+            f"CAST(s_nationkey AS INTEGER) AS s_nationkey FROM supplier) TO "
+            f"'{args.q20_supplier_parquet}' (FORMAT PARQUET)")
+        message += f" q20_supplier_parquet: {args.q20_supplier_parquet}"
+    if args.q20_nation_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(n_nationkey AS INTEGER) AS n_nationkey, "
+            f"CAST(n_name AS VARCHAR) AS n_name FROM nation) TO "
+            f"'{args.q20_nation_parquet}' (FORMAT PARQUET)")
+        message += f" q20_nation_parquet: {args.q20_nation_parquet}"
+    if args.q20_partsupp_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(ps_partkey AS INTEGER) AS ps_partkey, "
+            f"CAST(ps_suppkey AS INTEGER) AS ps_suppkey, "
+            f"CAST(ps_availqty AS INTEGER) AS ps_availqty FROM partsupp) TO "
+            f"'{args.q20_partsupp_parquet}' (FORMAT PARQUET)")
+        message += f" q20_partsupp_parquet: {args.q20_partsupp_parquet}"
+    if args.q20_lineitem_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(l_partkey AS INTEGER) AS l_partkey, "
+            f"CAST(l_suppkey AS INTEGER) AS l_suppkey, "
+            f"CAST(l_shipdate AS DATE) AS l_shipdate, "
+            f"CAST(l_quantity AS DECIMAL(15,2)) AS l_quantity FROM lineitem) TO "
+            f"'{args.q20_lineitem_parquet}' (FORMAT PARQUET)")
+        message += f" q20_lineitem_parquet: {args.q20_lineitem_parquet}"
     if args.q22_country_out:
         con.execute(
             "CREATE OR REPLACE TEMP TABLE q22_country AS "

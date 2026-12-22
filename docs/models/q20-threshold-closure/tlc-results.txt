@@ -1,0 +1,29 @@
+Tool: tla-ts 0.0.24 (TLC2 rev tla-ts)
+Model: Q20ThresholdClosure.tla
+Command: tla -config <cfg> Q20ThresholdClosure.tla
+
+positive: Q20ThresholdClosure.cfg
+exit: 0
+result: Model checking completed. No error has been found.
+states: 3 generated, 3 distinct, 0 left on queue
+invariants: TypeOK, OutputExact, ProbeKeysAreCanada, TwoQualifyingSuppliers
+
+mutation-drop-forest: Q20ThresholdClosure-drop-forest.cfg
+exit: 12
+result: Error: Invariant OutputExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-threshold-ge: Q20ThresholdClosure-threshold-ge.cfg
+exit: 12
+result: Error: Invariant OutputExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-include-1995: Q20ThresholdClosure-include-1995.cfg
+exit: 12
+result: Error: Invariant OutputExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-drop-canada: Q20ThresholdClosure-drop-canada.cfg
+exit: 12
+result: Error: Invariant ProbeKeysAreCanada is violated.
+states: 2 generated, 2 distinct, 0 left on queue
