@@ -129,7 +129,7 @@ and kernel groups match the reference oracle with zero mismatches.
 
 The refreshed 16-scenario suite (`docs/receipts/tpch-suite-q10-2026-12-21/`)
 has zero unresolved items, matching tree digest, seven complete queries
-`[q1, q10, q14, q15, q3, q4, q6]`, geomean ratio 0.112442 (8.89x), 16
+`[q1, q3, q4, q6, q10, q14, q15]`, geomean ratio 0.112442 (8.89x), 16
 
 wins and worst case 0.243348 (Q15 SF2); the geomean improvement versus 0115
 reflects adding fast Q10 scenarios rather than old-scenario regression.

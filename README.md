@@ -67,6 +67,10 @@ Detailed 46-row timing tables, oracle boundaries and reproduction commands
 live in [docs/tpch-suite.md](docs/tpch-suite.md) and
 [docs/parquet.md](docs/parquet.md).
 
+Ratios above 1000x (Q2 SF1, Q20, Q21) compare encoded pre-closed inputs with
+full standard SQL; see the
+[high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-is-credible).
+
 ## How it works
 
 - Plans are admitted only when key order, ranges, overflow and allocator

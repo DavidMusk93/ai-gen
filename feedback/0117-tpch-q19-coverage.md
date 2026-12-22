@@ -126,7 +126,7 @@ DuckDB's standard Q19 SQL on both scales.
 
 The refreshed 18-scenario suite (`docs/receipts/tpch-suite-q19-2026-12-21/`)
 has zero unresolved items, matching tree digest, eight complete queries
-`[q1, q10, q14, q15, q19, q3, q4, q6]`, geomean ratio 0.104975
+`[q1, q3, q4, q6, q10, q14, q15, q19]`, geomean ratio 0.104975
 
 (9.53x), 18 wins and worst case 0.244843 (Q15 SF1).
 

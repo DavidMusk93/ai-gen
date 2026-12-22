@@ -110,7 +110,7 @@ The refreshed 28-scenario suite
 (`docs/receipts/tpch-suite-defer-accum-2026-12-21/`) has zero unresolved
 items, matching source digest, thirteen complete queries
 
-`[q1, q10, q11, q12, q14, q15, q18, q19, q3, q4, q6, q7, q8]`,
+`[q1, q3, q4, q6, q7, q8, q10, q11, q12, q14, q15, q18, q19]`,
 geometric-mean ratio 0.129216 (7.74x), 28 wins and worst case 0.398902.
 
 Refreshed Parquet receipts at the same digest: read 28.432/56.521 ms (ratios

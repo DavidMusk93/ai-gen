@@ -53,7 +53,7 @@ They remain in the durable reference and feedback record, with their
 applicability stated explicitly rather than being approximated by a rule:
 
 - `exact_integer_atom_closure`: export decimal quantities as exact integer atoms
-  before a generic SUM; used by Q14, Q15, Q9, Q16 counts and other folds
+  before a generic SUM; used by Q9, Q14, Q15, Q16 counts and other folds
   (feedback 0110, 0115, 0131).
 - `join_elimination`: prove a PK/FK join is row-preserving and eliminate it in
   the flow plan (feedback 0112).
@@ -86,21 +86,21 @@ machines checked with `tla-ts` (the `tla` CLI, TLC2 revision `tla-ts`):
 - [optimization-admission](models/optimization-admission/README.md): two
   divergent cases choose different patterns; mutations for a global winner and
   unmeasured promotion fail the named invariants.
-- [q16-distinct](models/q16-distinct/README.md): anti-join and distinct-pair
-  closure for Q16; mutations for a bad supplier, duplicate pair counting and a
-  dropped part filter fail the exactness invariants.
-- [q21-late-closure](models/q21-late-closure/README.md): correlated
-  EXISTS/NOT EXISTS late-delivery closure and supplier count for Q21; mutations
-  dropping late-supplier uniqueness, supplier existence, nation filter or order
-  status fail `LateClosureExact` or `SaudiOnlyProbe`.
-- [q20-threshold-closure](models/q20-threshold-closure/README.md): nested
-  forest-part and exact strict quantity threshold closure for Q20; mutations
-  dropping the forest filter, using `>=`, including 1995 quantities or dropping
-  the Canada filter fail `OutputExact` or `ProbeKeysAreCanada`.
 - [q2-argmin-closure](models/q2-argmin-closure/README.md): per-part European
   argmin with tie preservation and top-100 output ordering for Q2; mutations
   dropping type/size filters, including non-Europe, picking max, dropping ties
   or breaking sort order fail `OutputExact`.
+- [q16-distinct](models/q16-distinct/README.md): anti-join and distinct-pair
+  closure for Q16; mutations for a bad supplier, duplicate pair counting and a
+  dropped part filter fail the exactness invariants.
+- [q20-threshold-closure](models/q20-threshold-closure/README.md): nested
+  forest-part and exact strict quantity threshold closure for Q20; mutations
+  dropping the forest filter, using `>=`, including 1995 quantities or dropping
+  the Canada filter fail `OutputExact` or `ProbeKeysAreCanada`.
+- [q21-late-closure](models/q21-late-closure/README.md): correlated
+  EXISTS/NOT EXISTS late-delivery closure and supplier count for Q21; mutations
+  dropping late-supplier uniqueness, supplier existence, nation filter or order
+  status fail `LateClosureExact` or `SaudiOnlyProbe`.
 
 These models are bounded projections, not proofs of machine code, file parsing
 or production-scale performance. Their scope files map actions to source and
