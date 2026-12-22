@@ -55,13 +55,17 @@ further 1.95% / 3.15%:
 
 Before the block loop, the single-thread skip was 61% of kernel time and the
 four-thread arm was probe-bandwidth dominated; the block removes the serial
-skip bottleneck enough that the branchless match compaction now pays in the
-parallel arm as well. `auto_plan` resolves t1 SF2 and both t4 grids to
-`matchmask_blk8`. On t1 SF1, block 4 and block 8 lead by 0.10%, below the 1%
-margin, and the compile-CPU tie-break picks block 4; block 8 wins the SF2 grid
-by 1.38% over block 4 and wins the microbenchmark, so the cross-scale promotion
-uses N=8 consistently for both thread shapes. Receipts and plans are archived in
-`docs/receipts/join-fullq3-skip-block-2026-12-19/`.
+skip bottleneck enough that the branchless match compaction now
+
+pays in the parallel arm as well. `auto_plan` resolves t1 SF2 and both t4
+grids to `matchmask_blk8`.
+
+On t1 SF1, block 4 and block 8 lead by 0.10%, below the 1% margin, and the
+compile-CPU tie-break picks block 4; block 8 wins the SF2 grid by 1.38% over
+block 4 and wins the microbenchmark, so the cross-scale promotion
+
+uses N=8 consistently for both thread shapes. Receipts and plans are
+archived in `docs/receipts/join-fullq3-skip-block-2026-12-19/`.
 
 Refreshed complete-Q3 suite
 `docs/receipts/tpch-suite-fullq3-skip-block-2026-12-19/manifest.json`:
@@ -79,9 +83,12 @@ Refreshed complete-Q3 suite
 
 `scripts/auto_plan.py --suite` reports 8 scenarios, zero unresolved,
 `matches_tree: true` at source digest
-`fb46a9c0f074e2c482bd1aa70e281012079e25a7e5cfef3755de27a37e4ccff6`, eight wins,
-geometric mean 0.093351 (10.71x), worst 0.206162, complete queries
-`[q1, q3, q6]`, still **bounded-specialized-suite** with `general_sota=false`.
+`fb46a9c0f074e2c482bd1aa70e281012079e25a7e5cfef3755de27a37e4ccff6`, eight
+
+wins, geometric mean 0.093351 (10.71x), worst 0.206162, complete queries
+`[q1, q3, q6]`, still **bounded-specialized-suite** with
+`general_sota=false`.
+
 The 0096 suite remains archived at
 `docs/receipts/tpch-suite-fullq3-semi-sse2-2026-12-19/`.
 

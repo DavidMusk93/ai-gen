@@ -12,10 +12,12 @@ compat: "AIGEN_JOIN_HASH_MULT is now shared by the kernel and any harness that p
 
 ## Summary
 
-`feedback/0042` showed a permutation array trades random writes for random column
-reads. This is the other shape: materialise key + build predicate + carried columns in
-bucket order, so the kernel reads sequentially *and* writes within one bucket's ~16K-slot
-span.
+`feedback/0042` showed a permutation array trades random writes for random
+column reads.
+
+This is the other shape: materialise key + build predicate + carried columns
+in bucket order, so the kernel reads sequentially *and* writes within one
+bucket's ~16K-slot span.
 
 | SF1, phase split, repeats=3 | build phase                          | scatter cost                     |
 | --------------------------- | -----------------------------------: | -------------------------------: |

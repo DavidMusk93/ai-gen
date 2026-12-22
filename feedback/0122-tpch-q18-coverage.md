@@ -16,8 +16,10 @@ compat: "Extends AIGEN_JOIN_MAX_CARRIED from 2 to 4, adds Q18 exports/plan/forma
 
 After 0121, the shared sparse policy remains unchanged: the Q8 sweep kept
 block16 because block32 was within noise and dense/hash/native alternatives
-lost. This round extends complete Q18 coverage with a dense full-orders build,
-one quantity SUM per order, three carried order attributes, a sum-above-300
+lost.
+
+This round extends complete Q18 coverage with a dense full-orders build, one
+quantity SUM per order, three carried order attributes, a sum-above-300
 filter and an exact top-100 totalprice fold.
 
 ### Exploration 1 (accepted): headroom check before structural coverage
@@ -122,12 +124,16 @@ Paired quiet-eligible receipts at digest
 
 The refreshed 26-scenario suite (`docs/receipts/tpch-suite-q18-2026-12-21/`)
 has zero unresolved items, matching tree digest, twelve complete queries
-`[q1, q10, q12, q14, q15, q18, q19, q3, q4, q6, q7, q8]`, geomean ratio
-0.123661 (8.09x), 26 wins and worst case 0.274272. Refreshed Parquet receipts
-at the same digest: read 28.279/57.167 ms (ratios 0.233707/0.254734), eager
-127.263/257.557 ms, write compare 131.709/263.892 ms (ratios
-0.292408/0.286310), write grid turbo 122.36/251.98 ms vs scalar 139.83/286.56
-ms at identical bytes inside the 5% budget. `general_sota` stays false.
+`[q1, q10, q12, q14, q15, q18, q19, q3, q4, q6, q7, q8]`, geomean
+
+ratio 0.123661 (8.09x), 26 wins and worst case 0.274272.
+
+Refreshed Parquet receipts at the same digest: read 28.279/57.167 ms (ratios
+0.233707/0.254734), eager 127.263/257.557 ms, write compare 131.709/263.892
+ms (ratios 0.292408/0.286310), write grid turbo 122.36/251.98 ms
+
+vs scalar 139.83/286.56 ms at identical bytes inside the 5% budget.
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

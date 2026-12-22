@@ -14,17 +14,22 @@ compat: "direct and masked remain available and independently measured"
 
 ## Summary
 
-Q1's predicate selects98.59% of rows, so filtering is not the bottleneck. The
-direct kernel spends most of its budget on per-row instructions and scalar
-accumulator updates. The new `packed` strategy keeps the same row order,
-predicate, expression DAG and group radix, but splits each group's eight sum
-lanes into power-of-two vector chunks (4+2 for Q1), applies one branchless
-vector predicate mask, and performs one load/add/store per chunk. Unused lanes
+Q1's predicate selects98.59% of rows, so filtering is not the bottleneck.
+The direct kernel spends most of its budget on per-row instructions and
+scalar accumulator updates.
+
+The new `packed` strategy keeps the same row order, predicate, expression
+DAG and group radix, but splits each group's eight sum lanes into
+power-of-two vector chunks (4+2 for Q1), applies one branchless vector
+
+predicate mask, and performs one load/add/store per chunk. Unused lanes
 remain zero.
 
 On the physical Xeon Platinum8336C host, final21-round paired grids carry
-`packed` at both scales; auto-plan resolves both decisions at the predeclared1%
-margin. Complete Q1 comparisons against DuckDB2.0.1 pass exact SUM/COUNT and the
+`packed` at both scales; auto-plan resolves both decisions at the
+predeclared1% margin.
+
+Complete Q1 comparisons against DuckDB2.0.1 pass exact SUM/COUNT and the
 predeclared external AVG bound.
 
 | Measurement, median ms | SF1        | SF2        |
@@ -68,21 +73,30 @@ graph: flat
                   [11 DuckDB pairs -> time + region perf + RAPL]
 ```
 
-The generator emits vector insert chains and one `splat_bool` mask per chunk.
-The mask is built by inserting the scalar predicate into a `<width x i1>`
-vector and splatting it with a zero-index shuffle. Each chunk selects raw atoms
-against zero, adds to the existing lane vector, and stores it back. For Q1 the
-chunks are four lanes (quantity, price, discounted price, charge) and two lanes
-(discount, count); sums beyond `p->sums` are zero and remain zero. `aigen_flow_io.result` is
-64-byte aligned so the vector lanes do not cross cache-line boundaries.
+The generator emits vector insert chains and one `splat_bool` mask per
+chunk. The mask is built by inserting the scalar predicate into a
+`<width x i1>` vector and splatting it with a zero-index shuffle.
+
+Each chunk selects raw atoms against zero, adds to the existing lane vector,
+and stores it back.
+
+For Q1 the chunks are four lanes (quantity, price, discounted price, charge)
+and two lanes (discount, count); sums beyond `p->sums` are zero and remain
+zero.
+
+`aigen_flow_io.result` is 64-byte aligned so the vector lanes do not cross
+cache-line boundaries.
 
 The important finding is that jitkit's native `default<O3>` already
 SLP-vectorizes the scalar direct IR into the same 4+2 chunk shape as a
 scalar-select packed variant: both emit the same1936-byte object and hash.
+
 The explicit packed candidate therefore uses the branchless vector mask to
-avoid duplicate compare/select instructions and reduce the hot loop to about35
-instructions per row. This is a compiler-pipeline interaction, not a claim that
-the packed strategy changes arithmetic semantics.
+avoid duplicate compare/select instructions and reduce the hot loop to
+about35 instructions per row.
+
+This is a compiler-pipeline interaction, not a claim that the packed
+strategy changes arithmetic semantics.
 
 ## Code targets
 
@@ -96,20 +110,26 @@ the packed strategy changes arithmetic semantics.
 
 ## Verification gates
 
-The finite model now tracks `packedPos` and eight-lane `packed` values beside
-direct and masked. Design and implementation runs both complete125 distinct
-states with0 pending states. `DropMask` accumulates ineligible row6 and
-`MisplaceLane` swaps price/count lanes; both violate `PackedPrefix`. The correct
-model reruns and passes. Implementation receipts bind exact source hashes and
-map `PackedBatch` to `aggregate FLOW_PACKED + splat_bool`.
+The finite model now tracks `packedPos` and eight-lane `packed` values
+beside direct and masked. Design and implementation runs both complete125
+distinct states with0 pending states.
+
+`DropMask` accumulates ineligible row6 and `MisplaceLane` swaps price/count
+lanes; both violate `PackedPrefix`. The correct model reruns and passes.
+
+Implementation receipts bind exact source hashes and map `PackedBatch` to
+`aggregate FLOW_PACKED + splat_bool`.
 
 Kernel tests cover generic/native direct, masked and packed for Q1, Q6 and a
-custom DAG at0/1/7/2047/2048/2049/4096/4097 rows. They replay the selected tail
-mutation and mutate the actual LLVM `packed.lane` insert index from0 to1 before
-`jitkit_add_module`; the exact output changes. The existing group-stride
-mutation is replayed for both direct and packed. Pure C, native lane, Fil-C,
-ASAN/UBSAN, Zig release-flow, Python tooling, join policy and existing
-regression gates pass.
+custom DAG at0/1/7/2047/2048/2049/4096/4097 rows.
+
+They replay the selected tail mutation and mutate the actual LLVM
+`packed.lane` insert index from0 to1 before `jitkit_add_module`; the exact
+output changes.
+
+The existing group-stride mutation is replayed for both direct and packed.
+Pure C, native lane, Fil-C, ASAN/UBSAN, Zig release-flow, Python tooling,
+join policy and existing regression gates pass.
 
 ## Decision log
 
@@ -147,14 +167,18 @@ regression gates pass.
 
 Authoritative files are under `docs/receipts/flow-packed-q1-2026-12-17/`:
 final `flow-grid-sf1.json`/`flow-grid-sf2.json`, their `flow-plan-*.json`,
-final `flow-compare-sf1.json`/`flow-compare-sf2.json` and the retained
-unresolved `flow-compare-sf2-unquiet.json`. Eight
+final `flow-compare-sf1.json`/`flow-compare-sf2.json` and the
+
+retained unresolved `flow-compare-sf2-unquiet.json`. Eight
 `docs/receipts/formal-flow-packed-*-2026-12-17/` directories preserve design
 and implementation good/mutation/rerun evidence.
 
 DuckDB executes complete Q1 over an in-memory exact DECIMAL table; ai-gen
-executes complete Q1 over compact encoded SoA. SQL dispatch/fetch and encoded
-loads/batching are timed; parsing, loading, compilation, oracle and warmup are
-excluded for both. This establishes one bounded Q1 specialization, not an
-advantage across general schemas, open-domain grouping, join workloads or all
-database engines.
+executes complete Q1 over compact encoded SoA.
+
+SQL dispatch/fetch and encoded loads/batching are timed; parsing, loading,
+compilation, oracle and warmup are excluded for both.
+
+This establishes one bounded Q1 specialization, not an advantage across
+general schemas, open-domain grouping, join workloads or all database
+engines.

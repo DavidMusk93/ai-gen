@@ -14,12 +14,13 @@ compat: "Extends the Parquet read/write modules with admission-validated fast de
 
 ## Summary
 
-Motivation: the 0103/0104 Parquet vertical slices proved exact end-to-end paths,
-but read profiling showed Snappy decompression (55%) and scalar RLE index
-decode (25%) dominated, with the JIT filter kernel around 6%; write profiling
-showed the scalar Snappy compressor and repeated dictionary scans dominated.
-This round attacks those measured bottlenecks while keeping the same evidence
-and exactness contract.
+Motivation: the 0103/0104 Parquet vertical slices proved exact end-to-end
+paths, but read profiling showed Snappy decompression (55%) and scalar RLE
+index decode (25%) dominated, with the JIT filter kernel around 6%;
+
+write profiling showed the scalar Snappy compressor and repeated dictionary
+scans dominated. This round attacks those measured bottlenecks while keeping
+the same evidence and exactness contract.
 
 ### Read path: admission-validated fast decode plus JIT RLE decoders
 
@@ -54,13 +55,17 @@ Paired receipts at source digest `a2b6918872f5f15f87218c10ed19d83a48042feba63f28
 | SF1      | 96.571 ms -> 74.253 ms (-23%)   | 0.802706 -> 0.629073 | 401.900 ms -> 277.198 ms (-31%) | 0.905496 -> 0.614266       | 0.993916                |
 | SF2      | 193.013 ms -> 149.308 ms (-23%) | 0.854130 -> 0.661063 | 819.905 ms -> 561.761 ms (-31%) | 0.900399 -> 0.625284       | 0.993897                |
 
-Read-only region perf on the timed SF1 path measured 358,498,490 instructions
-and 216,260,605 cycles after JIT decode, versus 729,034,890 instructions and
-276,671,515 cycles for the rejected branchless Snappy experiment. The write
-grid auto-plan selects `adaptive_snappy` under the 5% byte budget on both
-scales; the refreshed suite (10 scenarios) is quiet-eligible, exact, zero
-unresolved, matching tree digest, geometric-mean ratio 0.104551 (9.56x) with
-10 wins and worst case 0.257911.
+Read-only region perf on the timed SF1 path measured 358,498,490
+instructions and 216,260,605 cycles after JIT decode, versus 729,034,890
+instructions and 276,671,515 cycles for the rejected branchless Snappy
+
+experiment.
+
+The write grid auto-plan selects `adaptive_snappy` under the 5% byte budget
+on both scales; the refreshed suite (10 scenarios) is quiet-eligible, exact,
+zero unresolved, matching tree digest, geometric-mean ratio
+
+0.104551 (9.56x) with 10 wins and worst case 0.257911.
 
 ## Architecture / Flow
 

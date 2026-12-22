@@ -14,10 +14,11 @@ compat: "sorted_merge now admits partition_count > 1 with per-window capacity va
 
 ## Summary
 
-The single-thread sorted merge (feedback 0068) already beat the hash kernel by
-about 1.8x, and the four-thread Q3 arm was still paying hash-table random access
-through the two-level layout (feedback 0069). This round parallelizes sorted
-merge by key range:
+The single-thread sorted merge (feedback 0068) already beat the hash kernel
+by about 1.8x, and the four-thread Q3 arm was still paying hash-table random
+access through the two-level layout (feedback 0069).
+
+This round parallelizes sorted merge by key range:
 
 - each worker owns a contiguous raw build-row window
   `[build_rows*p/P, build_rows*(p+1)/P)` so every build row (and every passing
@@ -44,11 +45,13 @@ relMAD <= 10%):
 | SF1 t4 | 22.190            | 10.185                   | -54.10% | carry `sorted_merge_parallel4_c32_hoist` |
 | SF2 t4 | 46.173            | 20.377                   | -55.89% | carry `sorted_merge_parallel4_c32_hoist` |
 
-All arms are exact and eligible (relMAD 0.019 / 0.005). The four-thread suite
-runner now uses `sorted_merge_parallel4_c32_hoist`; the single-thread arm keeps
-the admitted sorted-merge benchmark path. The two-level hash implementation and
-its receipts remain in the tree as a measured fallback/candidate for unordered
-inputs, but it is superseded at the t4 sorted-merge scenario.
+All arms are exact and eligible (relMAD 0.019 / 0.005). The four-thread
+suite runner now uses `sorted_merge_parallel4_c32_hoist`; the single-thread
+arm keeps the admitted sorted-merge benchmark path.
+
+The two-level hash implementation and its receipts remain in the tree as a
+measured fallback/candidate for unordered inputs, but it is superseded at
+the t4 sorted-merge scenario.
 
 ## Architecture / Flow
 
@@ -67,15 +70,19 @@ graph: flat
 [auto-plan carries sorted_merge_parallel4_c32_hoist; suite rerun uses it]
 ```
 
-`emit_sorted_merge` in `src/aigen_join_codegen.c` now emits `merge.bounds` and
-`merge.bounds.keys` blocks plus `emit_probe_bound` binary searches when
-`partition_count > 1`; the build loop starts at `b_begin`, ends at `b_end`, and
-all probe loops bound by `probe_high`. The single-thread path stays the same
-except for the shared start/done plumbing. `src/aigen_join.c` admits
-partitioned sorted merge with per-window capacity checks.
-`src/aigen_join_grid.c` adds `sorted_merge_parallel4_c32_hoist`; `scripts/compare_q3.py`
-maps `sorted_merge_parallel[24]` to the matching worker count; `tests/test_join_kernel.c`
-runs the sorted-merge gate at both 1 and 4 partitions.
+`emit_sorted_merge` in `src/aigen_join_codegen.c` now emits `merge.bounds`
+and `merge.bounds.keys` blocks plus `emit_probe_bound` binary searches when
+`partition_count > 1`; the build loop starts at `b_begin`, ends at
+
+`b_end`, and all probe loops bound by `probe_high`. The single-thread path
+stays the same except for the shared start/done plumbing. `src/aigen_join.c`
+admits partitioned sorted merge with per-window capacity checks.
+
+`src/aigen_join_grid.c` adds `sorted_merge_parallel4_c32_hoist`;
+`scripts/compare_q3.py` maps `sorted_merge_parallel[24]` to the matching
+worker count; `tests/test_join_kernel.c` runs the sorted-merge gate at both
+
+1 and 4 partitions.
 
 ## Code targets
 

@@ -15,18 +15,24 @@ compat: "direct, masked and packed keep full fixed-domain groups"
 ## Summary
 
 The fixed-domain Q1 plan has six groups, but the admitted raw data contains
-rows for only four: groups1 and5 never occur. Generating accumulators and group
-masks for absent groups does dead work every row. During prepare, the vector
-code generator now scans the immutable admitted raw group columns, records the
-present group indices, and emits accumulators and masks only for them. The scan
-cost is included in prepare/startup wall, not query execution. This is a
-data-dependent JIT specialization on schema/domain presence, not a precomputed
-aggregate: every row is still decoded, filtered and reduced in timed execution.
+rows for only four: groups1 and5 never occur. Generating accumulators and
+group masks for absent groups does dead work every row.
+
+During prepare, the vector code generator now scans the immutable admitted
+raw group columns, records the present group indices, and emits accumulators
+and masks only for them.
+
+The scan cost is included in prepare/startup wall, not query execution.
+
+This is a data-dependent JIT specialization on schema/domain presence, not a
+precomputed aggregate: every row is still decoded, filtered and reduced in
+timed execution.
 
 On the physical host, Q1 falls from about11.6ms to6.75/13.47ms on the paired
 grid, with instructions per row from9.811 to5.686 and package observations
-about97% lower than DuckDB. Q6 has one group and remains at its cache-tiled
-vector performance.
+about97% lower than DuckDB.
+
+Q6 has one group and remains at its cache-tiled vector performance.
 
 | Grid median ms | SF1 Q1 | SF2 Q1 | SF1 Q6 | SF2 Q6 |
 | -------------- | ------ | ------ | ------ | ------ |
@@ -45,10 +51,11 @@ at both scales.
 | Q6 SF1 vector             | 2.794853  | 23.860378      | 0.117134 |
 | Q6 SF2 vector             | 5.818700  | 45.938372      | 0.126663 |
 
-Q1 exact SUM/COUNT and strict C/IR means pass; maximum external AVG deltas are
-6.938894e-18/7.275958e-12. Q6 exact revenue atoms/count remain
-1,231,410,782,283/114,160 and 2,460,935,814,185/227,679. All four comparisons
-are quiet-host and timing-stable eligible.
+Q1 exact SUM/COUNT and strict C/IR means pass; maximum external AVG deltas
+are 6.938894e-18/7.275958e-12. Q6 exact revenue atoms/count remain
+1,231,410,782,283/114,160 and 2,460,935,814,185/227,679.
+
+All four comparisons are quiet-host and timing-stable eligible.
 
 | Observed energy, joules | SF1 ai-gen | SF1 DuckDB | SF2 ai-gen | SF2 DuckDB |
 | ----------------------- | ---------- | ---------- | ---------- | ---------- |
@@ -58,9 +65,10 @@ are quiet-host and timing-stable eligible.
 | Q6 DRAM                 | 0.052051   | 0.389309   | 0.110833   | 0.751077   |
 
 Q1 package observations are97.11%/97.03% lower; Q6 package observations are
-87.15%/86.57% lower. All four energy stability gates are eligible. RAPL includes
-package background, idle and ai-gen IPC; package and DRAM are separate domains
-and are not added.
+87.15%/86.57% lower. All four energy stability gates are eligible.
+
+RAPL includes package background, idle and ai-gen IPC; package and DRAM are
+separate domains and are not added.
 
 ## Architecture / Flow
 
@@ -80,11 +88,16 @@ graph: flat
 ```
 
 `collect_groups` scans only the raw group columns (fast path for two byte
-columns; generic fallback otherwise) during code generation. It records the
-present group indices and builds accumulators and masks only for them. For Q1
-the scan finds groups0,2,3,4; the single sum chunk uses four groups×six sums=24
-accumulators within32 zmm registers and no spills. Length5 fixtures and
-randomized plans exercise absent groups against the C oracle.
+columns; generic fallback otherwise) during code generation.
+
+It records the present group indices and builds accumulators and masks only
+for them.
+
+For Q1 the scan finds groups0,2,3,4; the single sum chunk uses four
+groups×six sums=24 accumulators within32 zmm registers and no spills.
+
+Length5 fixtures and randomized plans exercise absent groups against the C
+oracle.
 
 ## Code targets
 
@@ -99,17 +112,23 @@ randomized plans exercise absent groups against the C oracle.
 
 ## Verification gates
 
-The finite model adds `SkipPresentGroup`: omitting a group whose raw rows exist
-must violate `VectorPrefix`. Design and implementation good runs complete81
-states with0 pending; `SkipPresentGroup`, `DropVectorTail`, `DropVectorMask`,
-`MisplaceVectorLane`, `DropTail`, `AliasStride`, `DropMask` and
-`MisplaceLane` all fail their intended invariants and the correct model reruns.
+The finite model adds `SkipPresentGroup`: omitting a group whose raw rows
+exist must violate `VectorPrefix`.
 
-Kernel tests cover lengths0/1/5/7/2047/2048/2049/4096/4097 (length5 omits raw
-groups), generic/native direct/masked/packed/vector, 15 randomized plans over
-120 JIT lanes, production tail mutation and actual LLVM vector.active replay.
-Pure C, native lane, Fil-C, ASAN/UBSAN, Zig release-flow, Python tooling, join
-policy and existing regression gates pass.
+Design and implementation good runs complete81 states with0 pending;
+`SkipPresentGroup`, `DropVectorTail`, `DropVectorMask`,
+`MisplaceVectorLane`, `DropTail`, `AliasStride`, `DropMask` and
+
+`MisplaceLane` all fail their intended invariants and the correct model
+reruns.
+
+Kernel tests cover lengths0/1/5/7/2047/2048/2049/4096/4097 (length5 omits
+raw groups), generic/native direct/masked/packed/vector, 15 randomized plans
+over 120 JIT lanes, production tail mutation and actual LLVM
+
+vector.active replay. Pure C, native lane, Fil-C, ASAN/UBSAN, Zig
+release-flow, Python tooling, join policy and existing regression gates
+pass.
 
 ## Decision log
 
@@ -135,11 +154,14 @@ policy and existing regression gates pass.
    Q6 SF1 energy is now eligible (relMAD0.0697/0.0879) unlike the prior run.
 
 Authoritative files are under `docs/receipts/flow-presence-2026-12-18/`:
-final grids, plans, DuckDB comparisons and startup data. Ten
-`docs/receipts/formal-flow-presence-*-2026-12-18/` directories preserve
+final grids, plans, DuckDB comparisons and startup data.
+
+Ten `docs/receipts/formal-flow-presence-*-2026-12-18/` directories preserve
 design/implementation good/mutation/rerun evidence.
 
 This advances the cache-tile and CPU-pipeline specialization for the two
-measured queries. It does not establish general-schema coverage, multi-thread
-ai-gen, or an end-to-end startup advantage; mem allocator work remains a
-separate next iteration.
+measured queries.
+
+It does not establish general-schema coverage, multi-thread ai-gen, or an
+end-to-end startup advantage; mem allocator work remains a separate next
+iteration.

@@ -15,11 +15,14 @@ compat: "Plan gains bitmap_filter; requires runtime_filter and bloom_bits, rejec
 ## Summary
 
 The fidx/pidx lesson is to start from a closed-form cost model and the
-information-theoretic bound instead of tuning a proxy. For a join key that is
-an integer in a known range, a static bitmap is the direct-address membership
-structure: one bit per possible key, exact membership, no false positives, and
-one word load plus a mask per probe. The plan admits it only when the build key
-domain range fits the caller-allocated filter bits.
+information-theoretic bound instead of tuning a proxy.
+
+For a join key that is an integer in a known range, a static bitmap is the
+direct-address membership structure: one bit per possible key, exact
+membership, no false positives, and one word load plus a mask per probe.
+
+The plan admits it only when the build key domain range fits the
+caller-allocated filter bits.
 
 Closed-form comparison for Q3 SF1 (`bloom_bits = 8,388,608` bits = 1 MiB,
 build groups N = 726,663, key range R = 6,000,000 bits = 0.716 MiB):
@@ -32,9 +35,10 @@ build groups N = 726,663, key range R = 6,000,000 bits = 0.716 MiB):
 | Information lower bound | `log2 C(U,N)` | ~3.26M bits (~408 KiB) at U=6M, N=726k; bitmap is 1.84x bound but O(1) direct address |
 
 The bitmap is not a derived payload field and does not require rank/select
-structures (Elias-Fano lost to pointer overhead in the fidx experience). It is
-a direct membership summary over the admitted key domain, built in the same
-build pass as the hash table and probed before touching the table.
+structures (Elias-Fano lost to pointer overhead in the fidx experience).
+
+It is a direct membership summary over the admitted key domain, built in the
+same build pass as the hash table and probed before touching the table.
 
 Paired 21-round grid at SF1 capacity 1M (predeclared 1% margin, filter on):
 
@@ -45,17 +49,20 @@ Paired 21-round grid at SF1 capacity 1M (predeclared 1% margin, filter on):
 | `baseline_compact_c32_bitmap_filter_hoist`  | 41.996    | 0.017  | -12.00%          | carried by plan |
 
 At SF2 with the same 8M-bit budget, the build key range is 12,000,000 bits >
-8,388,608 bits, so validation rejects the bitmap candidate
-(`bitmap filter key range exceeds bloom_bits`), leaving bloom as the fallback.
-Forcing the bloom on at SF2 capacity 4M measured 117.935 ms against the filter-off
-baseline near 95 ms; the adaptive policy keeps the filter off there. This is a
-scenario boundary, not a universal win.
+8,388,608 bits, so validation rejects the bitmap candidate (`bitmap filter
+key range exceeds bloom_bits`), leaving bloom as the fallback.
 
-`aigen_join_bench` now promotes the rule: after the adaptive filter decision, if
-the filter is on and the plan is not sorted merge, it validates a
-`bitmap_filter` variant and adopts it only when the range fits `bloom_bits`;
-otherwise the blocked-bloom path remains. `AIGEN_GATE_BITMAP_FILTER=1` exercises
-the reference and generated kernel on the synthetic gate.
+Forcing the bloom on at SF2 capacity 4M measured 117.935 ms against the
+filter-off baseline near 95 ms; the adaptive policy keeps the filter off
+there. This is a scenario boundary, not a universal win.
+
+`aigen_join_bench` now promotes the rule: after the adaptive filter
+decision, if the filter is on and the plan is not sorted merge, it validates
+a `bitmap_filter` variant and adopts it only when the range fits
+
+`bloom_bits`; otherwise the blocked-bloom path remains.
+`AIGEN_GATE_BITMAP_FILTER=1` exercises the reference and generated kernel on
+the synthetic gate.
 
 ## Architecture / Flow
 
@@ -76,12 +83,13 @@ graph: flat
 [bench auto-admits bitmap; SF2 range > budget falls back to bloom]
 ```
 
-`include/aigen_join.h` adds `bitmap_filter` and layout range/admission fields;
-`src/aigen_join.c` validates the mode, scans build key min/max and mirrors the
-bitmap in the reference; `src/aigen_join_codegen.c` emits `emit_bitmap_set` and
-`emit_bitmap_maybe` (range guard, word index and mask); `src/aigen_join_grid.c`
-adds the bitmap candidate and receipt field; `tests/test_join_kernel.c` and
-`Makefile` add the bitmap gate.
+`include/aigen_join.h` adds `bitmap_filter` and layout range/admission
+fields; `src/aigen_join.c` validates the mode, scans build key min/max and
+mirrors the bitmap in the reference; `src/aigen_join_codegen.c` emits
+
+`emit_bitmap_set` and `emit_bitmap_maybe` (range guard, word index and
+mask); `src/aigen_join_grid.c` adds the bitmap candidate and receipt field;
+`tests/test_join_kernel.c` and `Makefile` add the bitmap gate.
 
 ## Code targets
 

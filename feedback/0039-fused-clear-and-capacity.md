@@ -16,10 +16,12 @@ Two experiments, one positive and one that overturns an intuition.
 
 ### 1. Fused clear: 7.7% at SF1
 
-The count phase already walks every slot, so it clears as it counts and the round
-needs no `memset` at all. The contract: after a run with `clear_on_count` set, the
-table is empty and the caller must not read it -- which is exactly why timed rounds
-use it and the exactness pass does not.
+The count phase already walks every slot, so it clears as it counts and the
+round needs no `memset` at all.
+
+The contract: after a run with `clear_on_count` set, the table is empty and
+the caller must not read it -- which is exactly why timed rounds use it and
+the exactness pass does not.
 
 | SF1, 15 rounds, cc | shared4_slots_compact | shared4_slots_fused | relMAD        | verdict                        |
 | ------------------ | --------------------: | ------------------: | ------------: | ------------------------------ |
@@ -30,9 +32,11 @@ The saving is proportional to how much of the run the clear was: 28 MB of 1M slo
 SF1 against a 54 ms kernel, versus 88 MB at SF2 against a 113 ms kernel -- the table
 grows with the data, so the fraction does not.
 
-The gate found a real bug before the measurement did: with epoch mode on, clearing
-the key alone leaves the slot *occupied*, because emptiness is epoch-defined. The
-fused clear now invalidates the epoch too, and the case asserts both
+The gate found a real bug before the measurement did: with epoch mode on,
+clearing the key alone leaves the slot *occupied*, because emptiness is
+epoch-defined.
+
+The fused clear now invalidates the epoch too, and the case asserts both
 `groups_seen == gathered groups` and `zero slots left`.
 
 ### 2. A bigger table is slower, not faster
@@ -44,11 +48,13 @@ would halve the chains. Measured on the same data and candidate:
 | --------------------- | ----------------------------: | ----------------------------: |
 | shared4_slots_compact | **53.81 ms** (relMAD 0.059)   | 65.11 ms (relMAD 0.063)       |
 
-**21% slower.** Shorter chains do not pay for doubling the random-access footprint:
-the probe's cost is dominated by touching a table that no longer fits where it did.
-The policy's 1.3x capacity margin (`feedback/0036`) is therefore not conservative --
-it is close to the right place, and "just add memory" is the wrong reflex for this
-kernel.
+**21% slower.** Shorter chains do not pay for doubling the random-access
+footprint: the probe's cost is dominated by touching a table that no longer
+fits where it did.
+
+The policy's 1.3x capacity margin (`feedback/0036`) is therefore not
+conservative -- it is close to the right place, and "just add memory" is the
+wrong reflex for this kernel.
 
 ## Decision log
 

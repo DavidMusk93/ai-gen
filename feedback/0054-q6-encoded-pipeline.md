@@ -15,9 +15,11 @@ compat: "Existing Q1/Q3 and legacy Q6 remain independent"
 ## Summary
 
 The new path specializes storage widths, all Q6 predicates and exact decimal
-reduction in LLVM IR. It removes a materialized decode stage, then separately
-selects the physical host CPU. auto-plan carries `fused_native` at both scales.
-The latest paired comparison with DuckDB2.0.1 passes exact SUM and audit COUNT.
+reduction in LLVM IR. It removes a materialized decode stage, then
+separately selects the physical host CPU.
+
+auto-plan carries `fused_native` at both scales. The latest paired
+comparison with DuckDB2.0.1 passes exact SUM and audit COUNT.
 
 | Measurement, median ms      | SF1    | SF2    |
 | --------------------------- | ------ | ------ |
@@ -37,10 +39,11 @@ rounds pass the predeclared1% floor, relMAD<=0.10 and quiet-host gates.
 | selected CPU package    | 0.489928   | 3.234611   | 0.951596   | 6.217941   |
 | its DRAM domain         | 0.059808   | 0.395337   | 0.125811   | 0.761589   |
 
-Package energy is84.85%/84.70% lower in these observation windows. RAPL includes
-background and idle energy on package0, plus ai-gen IPC. The domains are
-reported separately without subtraction or addition. It is not task-exclusive
-energy or a claim about all database workloads.
+Package energy is84.85%/84.70% lower in these observation windows. RAPL
+includes background and idle energy on package0, plus ai-gen IPC. The
+domains are reported separately without subtraction or addition.
+
+It is not task-exclusive energy or a claim about all database workloads.
 
 ## Architecture / Flow
 
@@ -55,13 +58,19 @@ graph: flat
 ```
 
 The host owns load, admission, scratch and batch orchestration. Generated IR
-owns every decode/filter/product/reduction operation. jitkit owns compilation,
-target snapshots, object identity and executable mappings. One lane is live
-per measurement visit; preparation, oracle, warmup and teardown are excluded.
+owns every decode/filter/product/reduction operation. jitkit owns
+compilation, target snapshots, object identity and executable mappings.
 
-Data retains real Parquet order. SF1 has6,001,215 rows and SF2 has11,997,996.
-The exporter proves decoded dates, quantities, prices and discounts equal the
-original values, rejects NULL and lossy values, and archives both SHA256s.
+One lane is live per measurement visit; preparation, oracle, warmup and
+teardown are excluded.
+
+Data retains real Parquet order. SF1 has6,001,215 rows and SF2
+has11,997,996.
+
+The exporter proves decoded dates, quantities, prices and discounts equal
+the original values, rejects NULL and lossy values, and archives both
+SHA256s.
+
 The new complete query includes quantity<24; the historical Q6 plan did not.
 
 ## Code targets
@@ -78,18 +87,28 @@ The new complete query includes quantity<24; the historical Q6 plan did not.
 
 ## Verification gates
 
-Pure-C tests, native LLVM lane suite, Fil-C, ASAN/UBSAN and the existing join
-policy gates pass. The finite implementation model completes288 states with
-zero pending states; DropTail violates FusedComplete, then the correct model
-passes again. Real JIT replay truncates4097 to4096 and loses one selected row
-and its exact revenue. Byte-load bounds, zero input and both batch boundaries
-also have real tests. Source/model/config hashes accompany the formal record.
+Pure-C tests, native LLVM lane suite, Fil-C, ASAN/UBSAN and the existing
+join policy gates pass.
+
+The finite implementation model completes288 states with zero pending
+states; DropTail violates FusedComplete, then the correct model passes
+again.
+
+Real JIT replay truncates4097 to4096 and loses one selected row and its
+exact revenue. Byte-load bounds, zero input and both batch boundaries also
+have real tests.
+
+Source/model/config hashes accompany the formal record.
 
 The physical measurement uses Xeon Platinum8336C, affinity16, threads1,
-LLVM14 and a Zig Clang release harness. The remote checkout's Git metadata
-still names its original baseline; source hashes, lane hash and release binary
-hash identify the copied source actually measured. Public receipts anonymize
-workspace prefixes while preserving hashes. No generated TPC-H data is in Git.
+LLVM14 and a Zig Clang release harness.
+
+The remote checkout's Git metadata still names its original baseline; source
+hashes, lane hash and release binary hash identify the copied source
+actually measured.
+
+Public receipts anonymize workspace prefixes while preserving hashes. No
+generated TPC-H data is in Git.
 
 ## Decision log
 
@@ -116,13 +135,19 @@ workspace prefixes while preserving hashes. No generated TPC-H data is in Git.
    calling that a complete end-to-end break-even measurement.
 
 Authoritative files are under `docs/receipts/q6-2026-12-17/`: final fusion
-SF1-r3/SF2-r2, native-r2, DuckDB-r2, their auto-plans, real data export records
-and the final good/mutation/rerun formal evidence. Earlier and unresolved
-receipts remain available with their original protocol.
+SF1-r3/SF2-r2, native-r2, DuckDB-r2, their auto-plans, real data export
+records and the final good/mutation/rerun formal evidence.
 
-This establishes a concrete storage/decode/aggregate specialization capability.
-DuckDB uses an exact DECIMAL in-memory table; ai-gen uses compact encoded SoA.
-SQL dispatch/fetch is timed for DuckDB and encoded decoding/batching is timed
-for ai-gen. Parsing and loading are excluded for both. Further work should
-generalize plan composition and measure more queries and representations;
-this result does not establish a universal database advantage.
+Earlier and unresolved receipts remain available with their original
+protocol.
+
+This establishes a concrete storage/decode/aggregate specialization
+capability. DuckDB uses an exact DECIMAL in-memory table; ai-gen uses
+compact encoded SoA.
+
+SQL dispatch/fetch is timed for DuckDB and encoded decoding/batching is
+timed for ai-gen. Parsing and loading are excluded for both.
+
+Further work should generalize plan composition and measure more queries and
+representations; this result does not establish a universal database
+advantage.

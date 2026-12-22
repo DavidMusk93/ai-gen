@@ -14,11 +14,12 @@ compat: "Adds aigen_parquet_write core, write bench, writer tests, bench/compare
 
 ## Summary
 
-Motivation first: ai-gen's core is JIT dynamic orchestration over workload and
-data features, with CPU, memory and IO as one evidence surface. After the
-Parquet read slice in feedback 0103, this round adds the write slice and makes
-IO explicit in encoding selection and receipts: bytes written, file size,
-bytes per row and write throughput.
+Motivation first: ai-gen's core is JIT dynamic orchestration over workload
+and data features, with CPU, memory and IO as one evidence surface.
+
+After the Parquet read slice in feedback 0103, this round adds the write
+slice and makes IO explicit in encoding selection and receipts: bytes
+written, file size, bytes per row and write throughput.
 
 ### Writer and feature probe
 
@@ -68,17 +69,24 @@ DuckDB COPY comparison on core 47 (11 alternating pairs, exact Q6 readback):
 
 Both receipts are quiet-eligible and exact against DuckDB readback (SF1
 1231410782283 atoms / 114160 count; SF2 2460935814185 atoms / 227679 count).
+
 The timed ai-gen scope starts from preloaded compact columns and includes
 dictionary build, page encoding, Snappy compression and buffered file
-write/close; DuckDB COPY times in-memory table scan, encode, compression and
-file write; process startup, input load, feature probe, warmup and read-back
-verification are excluded for both. Receipts are archived under
-`docs/receipts/parquet-write-io-2026-12-19/`. The refreshed ten-scenario TPC-H
-suite under `docs/receipts/tpch-suite-write-2026-12-19/` binds source digest
-`8980bca63a9d4b93d855573fecdc8cf47a0712e2a47b50af9a6a82f1058ef995` and reports
-zero unresolved items, ten wins, geometric mean 0.105073 (9.52x), worst
-0.223197, complete queries `[q1, q3, q4, q6]`, still bounded-specialized-suite
-with `general_sota=false`; quiet cores are recorded per receipt.
+write/close; DuckDB COPY times in-memory table scan, encode, compression
+
+and file write; process startup, input load, feature probe, warmup and
+read-back verification are excluded for both. Receipts are archived under
+`docs/receipts/parquet-write-io-2026-12-19/`.
+
+The refreshed ten-scenario TPC-H suite under
+`docs/receipts/tpch-suite-write-2026-12-19/` binds source digest
+`8980bca63a9d4b93d855573fecdc8cf47a0712e2a47b50af9a6a82f1058ef995` and
+
+reports zero unresolved items, ten wins, geometric mean 0.105073 (9.52x),
+worst 0.223197, complete queries `[q1, q3, q4, q6]`, still
+bounded-specialized-suite with `general_sota=false`; quiet cores are
+
+recorded per receipt.
 
 ## Architecture / Flow
 

@@ -15,11 +15,15 @@ compat: "wide_skip requires skip_mask; bench enables it with native_target in th
 ## Summary
 
 Feedback 0080 made the join kernel host-native, turning 8-lane masks into
-AVX-512 mask-register compares. Q3 SF1 still has 3.09M skipped probe rows with
-374,729 nonzero-gap groups averaging 8.25 rows; 147,570 groups have gaps of at
-least 8 and average ~14.4 rows. A 16-lane `<16 x i32>` full skip block fits one
-ZMM compare and a 16-bit mask, cutting full skip blocks by roughly half and
-reducing continuation branches.
+AVX-512 mask-register compares.
+
+Q3 SF1 still has 3.09M skipped probe rows with 374,729 nonzero-gap groups
+averaging 8.25 rows; 147,570 groups have gaps of at least 8 and average
+~14.4 rows.
+
+A 16-lane `<16 x i32>` full skip block fits one ZMM compare and a 16-bit
+mask, cutting full skip blocks by roughly half and reducing continuation
+branches.
 
 Paired 21-round grids (predeclared 1% margin, all exact and eligible):
 
@@ -30,18 +34,23 @@ Paired 21-round grids (predeclared 1% margin, all exact and eligible):
 | SF1 t4 cap2M | 8.040       | 7.912   | -1.60%      | 0.0207 / 0.0143      | carry `sorted_merge_parallel4_buildmaskfast_matchmask_skipmask_native_wideskip_c32_hoist` |
 | SF2 t4 cap4M | 16.164      | 15.803  | -2.23%      | 0.0026 / 0.0052      | carry `sorted_merge_parallel4_buildmaskfast_matchmask_skipmask_native_wideskip_c32_hoist` |
 
-All arms stayed exact and eligible with relMAD <= 0.0207. The generated object
-stays 4608 bytes and compile CPU stays ~48 ms. Compact single-i64 match-mask
-lowering was measured in the same iteration on native (both 64-bit and 32-bit
-combined masks) and regressed ~4% in smoke; it was reverted rather than kept.
+All arms stayed exact and eligible with relMAD <= 0.0207. The generated
+object stays 4608 bytes and compile CPU stays ~48 ms.
+
+Compact single-i64 match-mask lowering was measured in the same iteration on
+native (both 64-bit and 32-bit combined masks) and regressed ~4% in smoke;
+it was reverted rather than kept.
 
 The refreshed eight-scenario suite
 (`docs/receipts/tpch-suite-wide-2026-12-18`, source digest
 `c860bfa647f78b6be34aab15a1118505a186fce4c5039a0d462d68e555b9bf4a`) reaches
+
 geomean 0.116541 (8.58x), eight wins, zero unresolved, `matches_tree: true`,
-worst 0.274104. Compared with feedback 0080's suite 0.116402 (8.59x), the suite
-geomean is flat/slightly higher because Q1/Q6 and t4 DuckDB times moved with
-host noise while Q3 t1 fell ~6%; the paired grids are the decision evidence.
+worst 0.274104.
+
+Compared with feedback 0080's suite 0.116402 (8.59x), the suite geomean is
+flat/slightly higher because Q1/Q6 and t4 DuckDB times moved with host noise
+while Q3 t1 fell ~6%; the paired grids are the decision evidence.
 
 ## Architecture / Flow
 

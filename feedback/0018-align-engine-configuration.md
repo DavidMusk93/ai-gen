@@ -12,9 +12,11 @@ compat: "compare_q3.py gains --threads/--memory-limit and paired cross-engine ro
 
 ## Summary
 
-Every cross-engine number in this repository compared a **single-threaded kernel**
-with **DuckDB at its default configuration**, which on this host means four threads.
-That measures the thread count, not the kernel. With the configurations aligned:
+Every cross-engine number in this repository compared a **single-threaded
+kernel** with **DuckDB at its default configuration**, which on this host
+means four threads. That measures the thread count, not the kernel.
+
+With the configurations aligned:
 
 TPC-H Q3 at SF1, paired rounds (each round runs both arms once, order alternating),
 7 rounds, zero mismatches in both:
@@ -31,18 +33,23 @@ TPC-H Q1 (`q1_noavg/vec4`) at SF1, medians per arm (this script is not paired ye
 | threads = 1   | 61.1 ms       | 596.1 ms | 9.75x   |
 | threads = 4   | 51.8 ms       | 176.3 ms | 3.40x   |
 
-The join verdict changes completely: feedback/0012 recorded "we lose to DuckDB by
-1.155x at SF1" from a 1-thread kernel against a 4-thread engine. Per core the
-kernel is ahead; the system-level gap is the parallelism, which is exactly the
-structural lever feedback/0016 named.
+The join verdict changes completely: feedback/0012 recorded "we lose to
+DuckDB by 1.155x at SF1" from a 1-thread kernel against a 4-thread engine.
+
+Per core the kernel is ahead; the system-level gap is the parallelism, which
+is exactly the structural lever feedback/0016 named.
 
 ## Why the Q1 numbers are less trustworthy, and what to do about it
 
-The same DuckDB Q1 query at one thread measured 240 ms in an ad-hoc session and
-596 ms through the script. The script still takes one median per arm from separate
-runs; the join script now alternates both arms inside one loop precisely to remove
-that difference. **The single-table comparison needs the same treatment before its
-1-thread number is quoted.** Recorded here rather than quietly using the better
+The same DuckDB Q1 query at one thread measured 240 ms in an ad-hoc session
+and 596 ms through the script.
+
+The script still takes one median per arm from separate runs; the join
+script now alternates both arms inside one loop precisely to remove that
+difference.
+
+**The single-table comparison needs the same treatment before its 1-thread
+number is quoted.** Recorded here rather than quietly using the better
 number.
 
 ## What "aligned" has to include

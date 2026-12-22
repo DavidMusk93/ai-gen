@@ -15,8 +15,9 @@ compat: "Two-table hash and sorted-merge protocols are unchanged when plan.semi_
 ## Summary
 
 TPC-H Q3 has a third input that the measured two-table arm left out:
-`customer.c_mktsegment = 'BUILDING'` semi-joined with `orders.o_custkey`.  This
-round adds that bounded multi-table execution path without changing the
+`customer.c_mktsegment = 'BUILDING'` semi-joined with `orders.o_custkey`.
+
+This round adds that bounded multi-table execution path without changing the
 two-table kernel or grid protocol:
 
 - `scripts/export_tpch.py` now exports `orders(o_orderkey, o_custkey,
@@ -45,25 +46,36 @@ paired rounds, 1% margin):
 | Q3 full SF1 t1 | 149,998        | 0.532 ms   | 12.000 ms   | 12.451 ms    | 48.835 ms | 0.254958 | 3.92x   | 146,996 / 30,538 |
 | Q3 full SF2 t1 | 299,996        | 1.077 ms   | 24.342 ms   | 25.261 ms    | 96.506 ms | 0.261755 | 3.82x   | 294,143 / 61,366 |
 
-Both receipts are exact (`mismatched_groups = 0`, top-10 answer checked against
-DuckDB, `eligible = true`, quiet host verified).  The first generic scalar
-semi fill measured 1.19 ms at SF1 and 2.33 ms at SF2; a typed single-predicate
-fast path cut that phase to 0.53 ms and 1.08 ms.  The semi filter reduces the
-merge input from 726,663 to 146,996 groups at SF1 and from 1,455,819 to 294,143
-at SF2 while the probe scan still reads all 6.0M/12.0M lineitem rows.
+Both receipts are exact (`mismatched_groups = 0`, top-10 answer checked
+against DuckDB, `eligible = true`, quiet host verified).
+
+The first generic scalar semi fill measured 1.19 ms at SF1 and 2.33 ms at
+SF2; a typed single-predicate fast path cut that phase to 0.53 ms and 1.08
+ms.
+
+The semi filter reduces the merge input from 726,663 to 146,996 groups at
+SF1 and from 1,455,819 to 294,143 at SF2 while the probe scan still reads
+all 6.0M/12.0M lineitem rows.
 
 The suite manifest
-`docs/receipts/tpch-suite-fullq3-2026-12-19/manifest.json` refreshes the eight
-two-table scenarios on the same source digest and adds the two full Q3
-scenarios.  `scripts/auto_plan.py --suite` reports zero unresolved items,
-`matches_tree: true`, 10 wins, worst 0.261755, geometric mean 0.108860 (9.19x),
-and verdict **bounded-specialized-suite** with `general_sota = false`.  The
-original eight-scenario two-table subset is unchanged within noise: geometric
-mean 0.087708 (11.40x) versus 0.087523 (11.43x) in 0085; Q3 t1 moves from
-13.641/27.251 ms to 13.614/27.194 ms and t4 measures 3.542/7.020 ms.  Q3 is still
-not marked complete across every scenario because four-thread Q3 has no
-customer semi-join arm yet, and complete TPC-H coverage remains 3 of 22 query
-shapes.
+`docs/receipts/tpch-suite-fullq3-2026-12-19/manifest.json` refreshes the
+eight two-table scenarios on the same source digest and adds the two full Q3
+
+scenarios.
+
+`scripts/auto_plan.py --suite` reports zero unresolved items,
+`matches_tree: true`, 10 wins, worst 0.261755, geometric mean 0.108860
+(9.19x), and verdict **bounded-specialized-suite** with
+
+`general_sota = false`.
+
+The original eight-scenario two-table subset is unchanged within noise:
+geometric mean 0.087708 (11.40x) versus 0.087523 (11.43x) in 0085; Q3 t1
+moves from 13.641/27.251 ms to 13.614/27.194 ms and t4 measures
+
+3.542/7.020 ms. Q3 is still not marked complete across every scenario
+because four-thread Q3 has no customer semi-join arm yet, and complete TPC-H
+coverage remains 3 of 22 query shapes.
 
 ## Architecture / Flow
 

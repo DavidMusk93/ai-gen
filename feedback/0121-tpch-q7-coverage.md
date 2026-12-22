@@ -15,10 +15,11 @@ compat: "Adds Q7 export flags, plan/formatter, compare_q7 tool, auto_plan/suite 
 ## Summary
 
 After 0120, Q8 strategy sweep confirmed the shared sparse block16 policy
-(block32 ~1% noise, dense +34%, hash 4.9x slower). This round extends complete
-Q7 coverage: orders carry France/Germany customer side, lineitems carry
-supplier scope and four exact revenue slices by supplier nation and ship year,
-folded by carried customer side.
+(block32 ~1% noise, dense +34%, hash 4.9x slower).
+
+This round extends complete Q7 coverage: orders carry France/Germany
+customer side, lineitems carry supplier scope and four exact revenue slices
+by supplier nation and ship year, folded by carried customer side.
 
 ### Exploration 1 (accepted): Q7 nation sides and four revenue slices
 
@@ -88,13 +89,16 @@ Paired quiet-eligible receipts at digest
 
 The refreshed 24-scenario suite (`docs/receipts/tpch-suite-q7-2026-12-21/`)
 has zero unresolved items, matching tree digest, eleven complete queries
-`[q1, q10, q12, q14, q15, q19, q3, q4, q6, q7, q8]`, geomean ratio 0.119012
-(8.40x), 24 wins and worst case 0.281284 (Q12 SF2). Refreshed Parquet receipts
-at the same digest: read 28.304/56.616 ms (ratios 0.231894/0.254584), eager
-127.172/253.958 ms, write compare 133.466/262.810 ms (ratios
-0.292782/0.288537), write grid turbo 122.87/255.33 ms vs scalar
-138.88/289.62 ms at identical bytes inside the 5% budget. `general_sota`
-stays false.
+`[q1, q10, q12, q14, q15, q19, q3, q4, q6, q7, q8]`, geomean ratio
+
+0.119012 (8.40x), 24 wins and worst case 0.281284 (Q12 SF2).
+
+Refreshed Parquet receipts at the same digest: read 28.304/56.616 ms (ratios
+0.231894/0.254584), eager 127.172/253.958 ms, write compare 133.466/262.810
+ms (ratios 0.292782/0.288537), write grid turbo 122.87/255.33 ms
+
+vs scalar 138.88/289.62 ms at identical bytes inside the 5% budget.
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

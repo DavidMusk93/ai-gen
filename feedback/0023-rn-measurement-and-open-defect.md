@@ -39,9 +39,11 @@ does not work:
 | grid (`src/aigen_join_grid.c`) | exact, stable                | exact, stable   |
 | bench (`JOIN_PARTITIONS`)      | **72,620 mismatched groups** | does not return |
 
-The bench's partitioned arm is therefore **disabled**: it exits 2 with a pointer to
-the verified path. Shipping a partitioned measurement from an arm that disagrees
-with the reference would be worse than having no number at all, and the grid already
+The bench's partitioned arm is therefore **disabled**: it exits 2 with a
+pointer to the verified path.
+
+Shipping a partitioned measurement from an arm that disagrees with the
+reference would be worse than having no number at all, and the grid already
 provides the verified one.
 
 ## What this round did not do

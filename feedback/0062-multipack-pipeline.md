@@ -14,11 +14,14 @@ compat: "The dynamic vector strategy gains the packing rule; vector_singlepack k
 
 ## Summary
 
-The previous dynamic vector implementation packed only one sum pair using the
-whole-input bound. After the first CPU pipeline round it still spent 20 masked
-adds per 8 rows on Q1 (4 present groups × 5 atoms), and the Q1 counter still
-showed the vector ports as the limiting resource. The admitted input bounds and
-the scheduler contract allow a stronger rule:
+The previous dynamic vector implementation packed only one sum pair using
+the whole-input bound.
+
+After the first CPU pipeline round it still spent 20 masked adds per 8 rows
+on Q1 (4 present groups × 5 atoms), and the Q1 counter still showed the
+vector ports as the limiting resource.
+
+The admitted input bounds and the scheduler contract allow a stronger rule:
 
 - each lane accumulates at most `ceil(min(rows, AIGEN_FLOW_BATCH) / 8)` rows
   per batch; for 2048 rows that is 256 rows per lane;
@@ -33,12 +36,16 @@ the scheduler contract allow a stronger rule:
 
 Twenty-one paired rounds on the physical host: Q1 dynamic `vector` fell from
 6.263 ms to 5.745 ms at SF1 (-8.27%) and from 12.614 ms to 11.569 ms at SF2
-(-8.29%) against `vector_singlepack`. The first Q1 SF2 ablation visit was
-unquiet and is retained as `ablation-q1-sf2-unquiet`; the quiet rerun decides.
+(-8.29%) against `vector_singlepack`.
+
+The first Q1 SF2 ablation visit was unquiet and is retained as
+`ablation-q1-sf2-unquiet`; the quiet rerun decides.
+
 Q6 emits the same object hash for both strategies (`7d101d61f096ee40`) and
-stays inside its memory-bound noise band. The official
-`direct,masked,packed,vector` grid selects `vector` at all four scenarios;
-final DuckDB 2.0.1 paired ratios are 0.023482/0.023568 for Q1 and
+stays inside its memory-bound noise band.
+
+The official `direct,masked,packed,vector` grid selects `vector` at all four
+scenarios; final DuckDB 2.0.1 paired ratios are 0.023482/0.023568 for Q1 and
 0.117017/0.123446 for Q6, all quiet and stability eligible.
 
 ## Architecture / Flow
@@ -60,12 +67,16 @@ graph: flat
 
 `vector_sum_fits_u32` accepts the batch-lane bound only for the dynamic
 multi-pair path; the older explicit `vector_pack` and `vector_singlepack`
-ablations keep their conservative whole-input bound. `vector_atoms` now packs
-every fitting pair instead of one pair. `aggregate_vector` masks and shifts
-each packed accumulator into two `<8 x i64>` vectors before `vector_reduce`,
-so carry from the low half cannot enter the high half during horizontal
-reduction; each vector lane itself was already bounded below 2^32 by the
-per-lane admission rule. No branch is query-name specific.
+ablations keep their conservative whole-input bound.
+
+`vector_atoms` now packs every fitting pair instead of one pair.
+
+`aggregate_vector` masks and shifts each packed accumulator into two
+`<8 x i64>` vectors before `vector_reduce`, so carry from the low half
+cannot enter the high half during horizontal reduction; each vector lane
+
+itself was already bounded below 2^32 by the per-lane admission rule. No
+branch is query-name specific.
 
 ## Code targets
 
@@ -80,16 +91,23 @@ per-lane admission rule. No branch is query-name specific.
 ## Verification gates
 
 The role split keeps the existing nine implementations plus the new
-`vector_singlepack` ablation: all ten pass Q1/Q6, custom DAG, lengths 0..4097,
-270 plus 30 randomized generic/native lanes (300 total), tail replays and LLVM
-mask/stride/lane mutation replays. The group model was re-run for this source:
-good and rerun pass with 217 generated and 81 distinct states, 0 pending; the
-eight named mutations violate their intended invariants. Final grids,
-ablations and comparisons are quiet and eligible; Q6 hashes are identical
-between the two vector variants. `make test`, `make test-filc`,
-`make test-asan`, `make test-lane`, `make test-flow-tools`,
-`make check-policy`, `make release-flow`, `make lint-docs`, code-lint and
-`scripts/check-public-tree.py` are required before commit.
+`vector_singlepack` ablation: all ten pass Q1/Q6, custom DAG, lengths
+0..4097, 270 plus 30 randomized generic/native lanes (300 total), tail
+
+replays and LLVM mask/stride/lane mutation replays.
+
+The group model was re-run for this source: good and rerun pass with 217
+generated and 81 distinct states, 0 pending; the eight named mutations
+violate their intended invariants.
+
+Final grids, ablations and comparisons are quiet and eligible; Q6 hashes are
+identical between the two vector variants.
+
+`make test`, `make test-filc`, `make test-asan`, `make test-lane`,
+`make test-flow-tools`, `make check-policy`, `make release-flow`,
+`make lint-docs`, code-lint and `scripts/check-public-tree.py` are required
+
+before commit.
 
 ## Decision log
 

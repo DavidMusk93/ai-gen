@@ -33,10 +33,11 @@ aggregates):
 | SF2 unclustered (12M rows) | 80.39 ms | 70.12 ms     | **0.87x -- we lose** |
 
 The second row is the point of this note. On a selective predicate over an
-unclustered layout, both engines scan everything, and DuckDB's filtered scan plus
-aggregate is faster than the generated kernel's. Reporting only the first row
-would have been a benchmark that measures the data layout and calls it the
-kernel.
+unclustered layout, both engines scan everything, and DuckDB's filtered scan
+plus aggregate is faster than the generated kernel's.
+
+Reporting only the first row would have been a benchmark that measures the
+data layout and calls it the kernel.
 
 ## Why pruning is worth nothing on the unclustered data
 
@@ -49,10 +50,12 @@ unclustered SF1:  conjunction 100.0% of blocks
 clustered SF1:    conjunction  15.2% of blocks
 ```
 
-TPC-H `lineitem` is ordered by `orderkey`, and order dates are spread over seven
-years, so a 1,024-row block covers nearly the whole date range: its `[min,max]`
-overlaps any predicate. Sorting by `l_shipdate` makes the same bounds
-discriminating, and the kernel skips 85% of the blocks without touching a row.
+TPC-H `lineitem` is ordered by `orderkey`, and order dates are spread over
+seven years, so a 1,024-row block covers nearly the whole date range: its
+`[min,max]` overlaps any predicate.
+
+Sorting by `l_shipdate` makes the same bounds discriminating, and the kernel
+skips 85% of the blocks without touching a row.
 
 | Predicate shape                      | Per-block bounds useful?                             |
 | ------------------------------------ | ---------------------------------------------------- |

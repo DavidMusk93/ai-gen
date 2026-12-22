@@ -114,7 +114,25 @@ scale scenarios (36 scenarios total), still bounded-specialized-suite with
 
 ## Results
 
-Refreshed suite at digest `47644bf9e410319086e4076cc4d4e04c584705273bdecb8f4479673be36ed0a6`: 36 scenarios, zero unresolved, 17 complete queries, geometric-mean ratio 0.080748 (12.38x), 36 wins, worst 0.399288; auto-plan next_action=`extend_coverage` (q9) with 34 scenarios carrying hardware counters and 0 measured above-margin candidates. Q22 suite receipts are 0.168/0.361 ms vs DuckDB 29.009/57.300 ms (ratios 0.005787/0.006309), groups 7/7, joined rows 8031/16219; exact answers are 13:1102:833707270 17:1077:804994729 18:1207:909296115 23:1126:846404532 29:1195:898727890 30:1164:870896851 31:1160:859068948 and 13:2179:1643012314 17:2283:1712660876 18:2430:1824080446 23:2276:1710523375 29:2346:1755020747 30:2368:1774973656 31:2337:1738414102. Parquet read receipts are 28.234/56.950 ms (ratios 0.233127/0.256080); write compare are 123.383/256.221 ms (ratios 0.278337/0.286150). `general_sota` stays false.
+Refreshed suite at digest
+`47644bf9e410319086e4076cc4d4e04c584705273bdecb8f4479673be36ed0a6`: 36
+scenarios, zero unresolved, 17 complete queries, geometric-mean ratio
+
+0.080748 (12.38x), 36 wins, worst 0.399288; auto-plan
+next_action=`extend_coverage` (q9) with 34 scenarios carrying hardware
+counters and 0 measured above-margin candidates.
+
+Q22 suite receipts are 0.168/0.361 ms vs DuckDB 29.009/57.300 ms (ratios
+0.005787/0.006309), groups 7/7, joined rows 8031/16219; exact answers are
+13:1102:833707270 17:1077:804994729 18:1207:909296115 23:1126:846404532
+
+29:1195:898727890 30:1164:870896851 31:1160:859068948 and 13:2179:1643012314
+17:2283:1712660876 18:2430:1824080446 23:2276:1710523375 29:2346:1755020747
+30:2368:1774973656 31:2337:1738414102.
+
+Parquet read receipts are 28.234/56.950 ms (ratios 0.233127/0.256080); write
+compare are 123.383/256.221 ms (ratios 0.278337/0.286150). `general_sota`
+stays false.
 
 ## Remaining Unknowns
 

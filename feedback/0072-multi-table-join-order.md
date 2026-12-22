@@ -15,12 +15,15 @@ compat: "New development tool scripts/join_order.py and tests; no kernel or meas
 ## Summary
 
 The suite still covers only 3 of 22 TPC-H queries and one two-table join
-shape, so `general_sota` remains false. ClickHouse 26.11 uses a DPsub
-cost-based join optimizer, and the algorithm family around it (hash,
-parallel_hash, grace_hash, full_sorting_merge, partial_merge, direct) shows
-that multi-way join order and physical algorithm choice are first-class
-decisions. Following the fidx rule of writing the closed-form model before
-coding the executor, this iteration adds a reusable development planner:
+shape, so `general_sota` remains false.
+
+ClickHouse 26.11 uses a DPsub cost-based join optimizer, and the algorithm
+family around it (hash, parallel_hash, grace_hash, full_sorting_merge,
+partial_merge, direct) shows that multi-way join order and physical
+
+algorithm choice are first-class decisions. Following the fidx rule of
+writing the closed-form model before coding the executor, this iteration
+adds a reusable development planner:
 
 - `scripts/join_order.py` reads a JSON statistics document (table rows, filter
   selectivity, optional ordered join-key columns, join edges with selectivity);
@@ -32,11 +35,12 @@ coding the executor, this iteration adds a reusable development planner:
   coefficients calibrated from the measured SF1 Q3 shape;
 - output is a deterministic plan tree with cost, cardinality and signature.
 
-`tests/test_join_order.py` covers ordered Q3 choosing `sorted_merge`, unordered
-Q3 choosing `hash`, a three-way star using bushy DP to isolate the expensive
-lineitem scan behind a filtered dimension join, disconnected-graph rejection,
-and selectivity bound rejection. `scripts/join_order.py` is wired into
-`make test-suite-tools`.
+`tests/test_join_order.py` covers ordered Q3 choosing `sorted_merge`,
+unordered Q3 choosing `hash`, a three-way star using bushy DP to isolate the
+expensive lineitem scan behind a filtered dimension join,
+
+disconnected-graph rejection, and selectivity bound rejection.
+`scripts/join_order.py` is wired into `make test-suite-tools`.
 
 The model receipt `docs/receipts/join-architecture-2026-12-18/join-order-model.json`
 contains:

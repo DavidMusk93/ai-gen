@@ -14,14 +14,19 @@ compat: "Adds Q9 exporter group/lineitem/raw mirrors, q9_plan formatter dispatch
 
 ## Summary
 
-The 0130 suite hardware model reports zero measured above-margin optimization
-candidates and sets `next_action=extend_coverage(q9)`, so this round extends
-coverage rather than forcing a low-confidence micro-optimization. Q9 groups
-profit by supplier nation and order year over six tables with a green-part
-filter. Export computes 175 nation-rank/year group keys and exact scale-10000
-profit atoms for lineitem rows; the generic sorted-merge SUM kernel joins the
-group build to the probe rows and the formatter emits nation rank, year and
-exact atoms. Raw six-table Parquet mirrors stay standard-SQL verifiable.
+The 0130 suite hardware model reports zero measured above-margin
+optimization candidates and sets `next_action=extend_coverage(q9)`, so this
+round extends coverage rather than forcing a low-confidence
+
+micro-optimization. Q9 groups profit by supplier nation and order year over
+six tables with a green-part filter.
+
+Export computes 175 nation-rank/year group keys and exact scale-10000 profit
+atoms for lineitem rows; the generic sorted-merge SUM kernel joins the group
+build to the probe rows and the formatter emits nation rank,
+
+year and exact atoms. Raw six-table Parquet mirrors stay standard-SQL
+verifiable.
 
 The refreshed suite has 38 scenarios and 18 of 22 complete TPC-H queries with
 zero unresolved, still bounded-specialized-suite and `general_sota=false`.
@@ -103,7 +108,21 @@ The suite plan's next action advances to `extend_coverage(q16)`.
 
 ## Results
 
-Refreshed suite at digest `c057def1b09bce17aef8f5a259ca9f070054965ebd7d996bae04062c69766623`: 38 scenarios, zero unresolved, 18 complete queries, geometric-mean ratio 0.079101 (12.64x), 38 wins, worst 0.405606; auto-plan next_action=`extend_coverage` (q16) with 36 scenarios carrying hardware counters and 0 measured above-margin candidates. Q9 suite receipts are 9.674/19.528 ms vs DuckDB 177.433/375.849 ms (ratios 0.054524/0.051958), groups 175/175, joined rows 319404/651847, digest `0aef9a798927eaf3`/`0f1ed418113a69cb`; all 175 nation/year groups match the standard six-table DuckDB SQL exactly. Parquet read receipts are 28.485/57.190 ms (ratios 0.233700/0.255987); write compare are 128.613/256.717 ms (ratios 0.284602/0.283366). `general_sota` stays false.
+Refreshed suite at digest
+`c057def1b09bce17aef8f5a259ca9f070054965ebd7d996bae04062c69766623`: 38
+scenarios, zero unresolved, 18 complete queries, geometric-mean ratio
+
+0.079101 (12.64x), 38 wins, worst 0.405606; auto-plan
+next_action=`extend_coverage` (q16) with 36 scenarios carrying hardware
+counters and 0 measured above-margin candidates.
+
+Q9 suite receipts are 9.674/19.528 ms vs DuckDB 177.433/375.849 ms (ratios
+0.054524/0.051958), groups 175/175, joined rows 319404/651847, digest
+`0aef9a798927eaf3`/`0f1ed418113a69cb`; all 175 nation/year groups match
+
+the standard six-table DuckDB SQL exactly. Parquet read receipts are
+28.485/57.190 ms (ratios 0.233700/0.255987); write compare are
+128.613/256.717 ms (ratios 0.284602/0.283366). `general_sota` stays false.
 
 ## Remaining Unknowns
 

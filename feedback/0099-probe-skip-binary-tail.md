@@ -15,11 +15,13 @@ compat: "Adds plan.probe_skip_binary requiring probe_skip_block to be a power of
 ## Summary
 
 Round 0099 explored the stop condition of the sorted-merge probe skip block.
-Before this round, once the block loop stopped on a full block whose last key
-was `>= build key`, the kernel fell back to a scalar row loop until the first
-key `>= build key`; that tail loop costs a mispredicted exit branch per build
-group. Three tail shapes were compared in one batch on the actual orders /
-lineitem / customer data:
+
+Before this round, once the block loop stopped on a full block whose last
+key was `>= build key`, the kernel fell back to a scalar row loop until the
+first key `>= build key`; that tail loop costs a mispredicted exit
+
+branch per build group. Three tail shapes were compared in one batch on the
+actual orders / lineitem / customer data:
 
 1. **Branchless binary tail** (promoted): binary-search the stopped block with
    branchless selects (`block/2`, ..., 1) instead of scanning rows. Microbench
@@ -40,12 +42,16 @@ lineitem / customer data:
 | Q3 full SF1 t4 | 2.048 ms                | 1.969 ms          | **1.948 ms**      | -4.88%         |
 | Q3 full SF2 t4 | 4.373 ms                | 4.224 ms          | **4.202 ms**      | -3.91%         |
 
-`auto_plan` resolves t1 SF1/SF2 and t4 SF1 to blk8bin; t4 SF2 is a sub-margin
-tie between blk8bin (4.202 ms) and blk4bin (4.224 ms), broken by compile CPU
-to blk4bin. The promotion uses block8 + binary consistently for both thread
-shapes because it has the best median in all four formats and resolves three
-of four plans; the tie is kept in the receipt plan. Receipts and plans are
-archived in `docs/receipts/join-fullq3-binary-skip-2026-12-19/`.
+`auto_plan` resolves t1 SF1/SF2 and t4 SF1 to blk8bin; t4 SF2 is a
+sub-margin tie between blk8bin (4.202 ms) and blk4bin (4.224 ms), broken by
+compile CPU to blk4bin.
+
+The promotion uses block8 + binary consistently for both thread shapes
+because it has the best median in all four formats and resolves three of
+four plans; the tie is kept in the receipt plan.
+
+Receipts and plans are archived in
+`docs/receipts/join-fullq3-binary-skip-2026-12-19/`.
 
 Refreshed complete-Q3 suite
 `docs/receipts/tpch-suite-fullq3-binary-skip-2026-12-19/manifest.json`:
@@ -64,9 +70,12 @@ Refreshed complete-Q3 suite
 `scripts/auto_plan.py --suite` reports 8 scenarios, zero unresolved,
 `matches_tree: true` at source digest
 `d365dc54a1c6e86db6933ad78abf98568d19cdd989a33caffade2526f20529ae`, eight
+
 wins, geometric mean 0.082881 (12.07x), worst 0.159155, complete queries
 `[q1, q3, q6]`, still **bounded-specialized-suite** with
-`general_sota=false`. The 0098 suite remains archived at
+`general_sota=false`.
+
+The 0098 suite remains archived at
 `docs/receipts/tpch-suite-fullq3-semi-vector-2026-12-19/`.
 
 ## Architecture / Flow

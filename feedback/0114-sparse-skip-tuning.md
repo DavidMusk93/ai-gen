@@ -15,10 +15,11 @@ compat: "Refines 0113 sparse strategy selection using already validated layout R
 ## Summary
 
 Motivation: 0113 admitted skip-block=8 for every sparse build but swept only
-one width/target combination. Data and predicate shape matter: Q4 has a
-column-to-column RHS predicate while Q14 promo has two scalar shipdate bounds.
-A sweep of block widths 4/8/16/32/64, prefetch on/off and native target shows
-different winners.
+one width/target combination.
+
+Data and predicate shape matter: Q4 has a column-to-column RHS predicate
+while Q14 promo has two scalar shipdate bounds. A sweep of block widths
+4/8/16/32/64, prefetch on/off and native target shows different winners.
 
 ### Exploration 1 (accepted): scalar-only probes prefer 16-row native blocks
 
@@ -98,13 +99,19 @@ Paired quiet-eligible receipts at digest
 | Q14 hybrid SF1     | 7.537 ms     | 8.361 ms   | 34.927 ms | 0.215785  | 0.233842    |
 | Q14 hybrid SF2     | 15.711 ms    | 17.245 ms  | 69.756 ms | 0.225225  | 0.233333    |
 
-Q4 improves 3.3%/1.8% and Q14 hybrid 9.9%/8.9%; dense Q14 single-pass
-stays fused. The refreshed 12-scenario suite
+Q4 improves 3.3%/1.8% and Q14 hybrid 9.9%/8.9%; dense Q14 single-pass stays
+fused.
+
+The refreshed 12-scenario suite
 (`docs/receipts/tpch-suite-sparse-2026-12-20/`) has zero unresolved items,
-five complete queries, geomean ratio 0.116949 (8.55x), 12 wins and worst case
-0.225225. Refreshed Parquet receipts at the same digest: read 28.163/56.462 ms
-(ratios 0.233524/0.254693), write compare 121.568/254.525 ms (ratios
+five complete queries, geomean ratio 0.116949 (8.55x), 12 wins and worst
+
+case 0.225225.
+
+Refreshed Parquet receipts at the same digest: read 28.163/56.462 ms (ratios
+0.233524/0.254693), write compare 121.568/254.525 ms (ratios
 0.276326/0.282549), write grid turbo 120.15/259.00 ms vs scalar
+
 136.20/284.04 ms at identical bytes inside the 5% budget. TPC-H coverage
 remains 5/22; `general_sota` stays false.
 

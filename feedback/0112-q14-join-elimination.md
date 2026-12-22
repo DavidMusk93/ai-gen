@@ -15,11 +15,14 @@ compat: "Adds a Q14 flow plan and hybrid Q14 comparison (flow total + promo join
 ## Summary
 
 Motivation: after 0111 Q14 is 12.698/25.501 ms (ratios 0.3495/0.3380) in one
-gated sorted-merge pass, but it still scans all 6.0M/12.0M lineitem rows for a
-total sum that does not depend on any part column. Under TPC-H PK/FK
-semantics (`part.p_partkey` unique, every `lineitem.l_partkey` present), the
-inner join preserves lineitem rows, so total revenue is a single-table scan;
-only promo revenue needs the part dimension filter.
+gated sorted-merge pass, but it still scans all 6.0M/12.0M lineitem rows for
+a total sum that does not depend on any part column.
+
+Under TPC-H PK/FK semantics (`part.p_partkey` unique, every
+`lineitem.l_partkey` present), the inner join preserves lineitem rows, so
+total revenue is a single-table scan; only promo revenue needs the part
+
+dimension filter.
 
 ### Exploration 1 (accepted): admitted join elimination plus promo-only join
 
@@ -99,14 +102,19 @@ Paired quiet-eligible receipts at digest
 | SF2      | 18.272 ms         | 5.143 ms   | 13.096 ms  | 25.501 ms         | 72.889 ms | 0.250689     |
 
 Hybrid Q14 is 28.3%/28.3% faster than the single-pass gated join while both
-exact scale-10000 atoms still match DuckDB DECIMAL; PK/FK admission passed on
-both scales. The refreshed 12-scenario suite
+exact scale-10000 atoms still match DuckDB DECIMAL; PK/FK admission passed
+on both scales.
+
+The refreshed 12-scenario suite
 (`docs/receipts/tpch-suite-total-join-2026-12-20/`) has zero unresolved
-items, five complete queries, geomean ratio 0.125003 (8.00x), 12 wins and worst
-case 0.250689; geomean improves from 0.131513 and worst from 0.349518.
+items, five complete queries, geomean ratio 0.125003 (8.00x), 12 wins and
+
+worst case 0.250689; geomean improves from 0.131513 and worst from 0.349518.
+
 Refreshed Parquet receipts at the same digest: read 28.307/56.567 ms (ratios
 0.232870/0.254912), write compare 120.785/246.275 ms (ratios
 0.272496/0.275018), write grid turbo 120.48/251.51 ms vs scalar
+
 140.07/286.32 ms at identical bytes inside the 5% budget. TPC-H coverage
 remains 5/22; `general_sota` stays false.
 

@@ -34,25 +34,34 @@ ablation variants and dynamic path statistics (SF1, capacity 1M, core 16):
   zero/full mask and average 15.5 passing bits.
 
 The skip block already loads 16 contiguous probe keys and compares them with
-the build key. Q3 has 726,663 groups and every group runs both a 16-lane skip
-block (64 B) and an 8-lane match equality load (32 B): 49.7 MB + 23.3 MB of
-key load requests for a 24 MB probe-key column. `fused_skip_match` reuses the
-same 16-lane loaded vector to compute equality bits, derives the match run
-inside the block and falls back to the existing 8-lane match loop whenever the
-run reaches the 8-lane or block boundary. In SF1, 679,973 groups (93.6%) take
-the fused fast path and 46,690 (6.4%) take the fallback.
+the build key.
 
-A second candidate, `prefetch_pass`, was tested and rejected in the same round:
-it pipelined pass aggregation one match block behind and prefetched the probe
-aggregate columns for the current pass rows. It cut LLC load misses from
-81,183 to 6,009 (-92.6%) and stayed exact, but cycles moved 45.06M -> 45.28M
-(+0.50%) while instructions grew 51.46M -> 63.78M (+24%) from pipeline state
-and register pressure. The prefetch experiment proves LLC miss latency was
-overlapped and not on the critical path; the candidate was reverted.
+Q3 has 726,663 groups and every group runs both a 16-lane skip block (64 B)
+and an 8-lane match equality load (32 B): 49.7 MB + 23.3 MB of key load
+requests for a 24 MB probe-key column.
+
+`fused_skip_match` reuses the same 16-lane loaded vector to compute equality
+bits, derives the match run inside the block and falls back to the existing
+8-lane match loop whenever the run reaches the 8-lane or block
+
+boundary. In SF1, 679,973 groups (93.6%) take the fused fast path and 46,690
+(6.4%) take the fallback.
+
+A second candidate, `prefetch_pass`, was tested and rejected in the same
+round: it pipelined pass aggregation one match block behind and prefetched
+the probe aggregate columns for the current pass rows.
+
+It cut LLC load misses from 81,183 to 6,009 (-92.6%) and stayed exact, but
+cycles moved 45.06M -> 45.28M (+0.50%) while instructions grew 51.46M ->
+63.78M (+24%) from pipeline state and register pressure.
+
+The prefetch experiment proves LLC miss latency was overlapped and not on
+the critical path; the candidate was reverted.
 
 Fused skip/match kernel-only slopes on SF1: cycles 45.06M -> 42.06M
 (-6.65%), instructions 51.46M -> 57.38M (+11.5%), branches 8.48M -> 5.86M
 (-31%), branch misses 214,932 -> 260,842, while L1 and LLC misses stayed
+
 flat. The extra ALU work is cheaper than the removed key load dependency and
 branches.
 
@@ -68,11 +77,15 @@ Paired 21-round grids (predeclared 1% margin, all arms exact and eligible):
 The refreshed eight-scenario suite
 (`docs/receipts/tpch-suite-fused-2026-12-18`, source digest
 `5f7cb21ccf8c7c9d7a4c68e9df4fcb0b1fb7eae72aa16ce32a4b5ee90d0dc461`) reaches
+
 geomean 0.115833 (8.63x), eight wins, zero unresolved, `matches_tree: true`,
-worst 0.272543. Q3 single-thread is 17.258 ms SF1 and 40.806 ms SF2; Q3
-four-thread keeps the wide-skip arm at 7.991 ms SF1 and 16.013 ms SF2. The
-suite's Q3 SF2 single-thread sample was noisier than its paired grid; the
-paired grids remain the decision evidence. The claim remains
+worst 0.272543.
+
+Q3 single-thread is 17.258 ms SF1 and 40.806 ms SF2; Q3 four-thread keeps
+the wide-skip arm at 7.991 ms SF1 and 16.013 ms SF2.
+
+The suite's Q3 SF2 single-thread sample was noisier than its paired grid;
+the paired grids remain the decision evidence. The claim remains
 `bounded-specialized-suite` and `general_sota=false`.
 
 ## Architecture / Flow

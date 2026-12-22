@@ -14,19 +14,22 @@ compat: "Membership bits, key range and all join results are unchanged. The semi
 
 ## Summary
 
-Round 0089 exposed the single-threaded semi-join membership rebuild as a real
-share of full Q3: about 0.54/1.05 ms at SF1/SF2 single-thread and about
-0.54 ms of the 3.81 ms SF1 four-thread candidate total, because the grid timed
-visit rebuilds the membership bits once per candidate visit while four workers
-parallelize only the kernel.
+Round 0089 exposed the single-threaded semi-join membership rebuild as a
+real share of full Q3: about 0.54/1.05 ms at SF1/SF2 single-thread and about
+0.54 ms of the 3.81 ms SF1 four-thread candidate total, because the
+
+grid timed visit rebuilds the membership bits once per candidate visit while
+four workers parallelize only the kernel.
 
 The old single-predicate fill had two costs on every qualifying row: a
-data-dependent branch on the segment comparison, and read-modify-write into a
-18.75 KB bitset whose words are updated consecutively when `c_custkey` is
-dense/sequential, creating a store-forwarding chain. A standalone diagnostic
-measured scalar bitset fill 0.440/0.894 ms, branchless bitset 0.316/0.633 ms,
-and a branchless byte staging buffer 0.126/0.253 ms at SF1/SF2 for the same
-150k/300k-row customer table.
+data-dependent branch on the segment comparison, and read-modify-write into
+a 18.75 KB bitset whose words are updated consecutively when
+
+`c_custkey` is dense/sequential, creating a store-forwarding chain.
+
+A standalone diagnostic measured scalar bitset fill 0.440/0.894 ms,
+branchless bitset 0.316/0.633 ms, and a branchless byte staging buffer
+0.126/0.253 ms at SF1/SF2 for the same 150k/300k-row customer table.
 
 The promoted implementation keeps the kernel-facing dense bitset exactly as
 before, but stages one 0/1 byte per key in a padded `scratch` buffer owned by
@@ -73,9 +76,12 @@ The refreshed complete-Q3 suite
 
 `scripts/auto_plan.py --suite` reports 8 scenarios, zero unresolved,
 `matches_tree: true` at source digest
-`a23be14836f320ec39b2474042f07f6bbbaaa9e29df6f74f6016ee1790e14d8c`, eight wins,
-geometric mean 0.104897 (9.53x), worst 0.252025, complete queries
-`[q1, q3, q6]`, still **bounded-specialized-suite** with `general_sota=false`.
+`a23be14836f320ec39b2474042f07f6bbbaaa9e29df6f74f6016ee1790e14d8c`, eight
+
+wins, geometric mean 0.104897 (9.53x), worst 0.252025, complete queries
+`[q1, q3, q6]`, still **bounded-specialized-suite** with
+`general_sota=false`.
+
 The previous 0089 suite receipts remain archived at
 `docs/receipts/tpch-suite-fullq3-complete-2026-12-19/`; the 0088 two-table
 receipts remain at `docs/receipts/tpch-suite-fullq3-2026-12-19/`.

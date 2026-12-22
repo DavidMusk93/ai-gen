@@ -18,10 +18,12 @@ Two changes, one measurement story.
 98.6%-selective predicate, six or eight aggregates, a closed group domain. That
 is one point in the space, and every strategy was being judged at that point.
 
-The plan now supports a **conjunctive predicate list** (up to four, integer or
-f64 columns) and **no group keys** (a plain aggregate), and the space gained two
-shapes: `q6` (a date range, a discount band, one aggregate, about 4.2% of rows)
-and `probe_scan` (the cost probe). The result:
+The plan now supports a **conjunctive predicate list** (up to four, integer
+or f64 columns) and **no group keys** (a plain aggregate), and the space
+gained two shapes: `q6` (a date range, a discount band, one
+
+aggregate, about 4.2% of rows) and `probe_scan` (the cost probe). The
+result:
 
 | Plan       | Rows kept | Winner             | Margin over next strategy | Why                           |
 | ---------- | --------: | ------------------ | ------------------------: | ----------------------------- |
@@ -30,10 +32,15 @@ and `probe_scan` (the cost probe). The result:
 | `q1_noavg` | 98.6%     | `vec4/O2`          | 20.56%                    | same, fewer aggregates        |
 | **`q6`**   | **4.2%**  | **`prefilter/O3`** | **41.71%**                | selective: compaction pays    |
 
-The prefilter strategy, **rejected for Q1 in feedback/0004**, wins Q6 by 41.7%.
-That is the model from 0004 being tested rather than assumed: it said prefilter
-pays when the predicate is selective, and it does, by a wide margin. The candidate
-was not deleted when it lost; that decision is what made this one recoverable.
+The prefilter strategy, **rejected for Q1 in feedback/0004**, wins Q6 by
+41.7%.
+
+That is the model from 0004 being tested rather than assumed: it said
+prefilter pays when the predicate is selective, and it does, by a wide
+margin.
+
+The candidate was not deleted when it lost; that decision is what made this
+one recoverable.
 
 21 rounds, 8 candidates, all 8 eligible, 4 of 4 plans resolved.
 
@@ -51,12 +58,15 @@ found by widening the space, not by reviewing the code.
 
 ## Rounds versus host noise
 
-Under the same host load, 15 rounds left 5 of 8 candidates above relMAD 0.10 and
-the run resolved nothing; 21 rounds on the same candidates resolved all four
-plans. The harness behaved correctly in both cases (it refused to rank unstable
-numbers), but the lesson is reusable: on this shared 4 vCPU host with services
-resident, a confirmation round needs 21 rounds or fewer candidates. Recorded in
-the receipts, not just here.
+Under the same host load, 15 rounds left 5 of 8 candidates above relMAD 0.10
+and the run resolved nothing; 21 rounds on the same candidates resolved all
+four plans.
+
+The harness behaved correctly in both cases (it refused to rank unstable
+numbers), but the lesson is reusable: on this shared 4 vCPU host with
+services resident, a confirmation round needs 21 rounds or fewer
+
+candidates. Recorded in the receipts, not just here.
 
 ## Architecture / Flow
 

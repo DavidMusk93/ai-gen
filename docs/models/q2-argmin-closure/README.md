@@ -1,20 +1,28 @@
 # Q2 argmin closure model
 
-`Q2ArgminClosure.tla` checks the export-and-format projection for TPC-H Q2 over
-four suppliers, three parts and seven raw partsupp pairs. Export applies the
-size-15 and BRASS part filter, the European supplier restriction, the per-part
-minimum supplycost argmin with tie preservation and a deterministic winner key.
-The generic COUNT keeps winner rows and the formatter emits the top-100 ordered
-by supplier account balance descending, nation name, supplier name and part
-key, with account-balance cents and packed name/nation/manufacturer ranks
-carried on the build side.
+`Q2ArgminClosure.tla` checks the export-and-format projection for TPC-H Q2
+over four suppliers, three parts and seven raw partsupp pairs.
 
-`Q2ArgminClosure.cfg` passes `TypeOK`, `OutputExact` and `TwoWinners`. The six
-mutation configurations fail `OutputExact`: `Q2ArgminClosure-drop-type.cfg`
-admits a non-BRASS part, `Q2ArgminClosure-drop-size.cfg` admits a non-size-15
-part, `Q2ArgminClosure-non-europe.cfg` lets a non-European supplier win,
+Export applies the size-15 and BRASS part filter, the European supplier
+restriction, the per-part minimum supplycost argmin with tie preservation
+and a deterministic winner key.
+
+The generic COUNT keeps winner rows and the formatter emits the top-100
+ordered by supplier account balance descending, nation name, supplier name
+and part key, with account-balance cents and packed
+
+name/nation/manufacturer ranks carried on the build side.
+
+`Q2ArgminClosure.cfg` passes `TypeOK`, `OutputExact` and `TwoWinners`.
+
+The six mutation configurations fail `OutputExact`:
+`Q2ArgminClosure-drop-type.cfg` admits a non-BRASS part,
+`Q2ArgminClosure-drop-size.cfg` admits a non-size-15 part,
+
+`Q2ArgminClosure-non-europe.cfg` lets a non-European supplier win,
 `Q2ArgminClosure-pick-max.cfg` picks the maximum instead of minimum cost,
 `Q2ArgminClosure-keep-first-tie.cfg` drops a tied minimum winner, and
+
 `Q2ArgminClosure-sort-wrong.cfg` breaks the output order. The positive
 configuration is rerun after mutation checks.
 
@@ -35,11 +43,14 @@ graph: flat
 ```
 
 This is a bounded closure projection, not a proof of Parquet parsing, LLVM
-codegen, production-scale cardinalities or performance. `scope.json` maps
-Export and Format to `scripts/export_tpch.py`, `src/aigen_join_bench.c` and
-`scripts/compare_q2.py`; real-code exactness is checked by the Q2 comparison
-receipts. The model was checked with `tla-ts` 0.0.24 (`tla` CLI, TLC2 rev
-`tla-ts`); `tlc-results.txt` records normalized outcomes.
+codegen, production-scale cardinalities or performance.
+
+`scope.json` maps Export and Format to `scripts/export_tpch.py`,
+`src/aigen_join_bench.c` and `scripts/compare_q2.py`; real-code exactness is
+checked by the Q2 comparison receipts.
+
+The model was checked with `tla-ts` 0.0.24 (`tla` CLI, TLC2 rev `tla-ts`);
+`tlc-results.txt` records normalized outcomes.
 
 ```sh
 cd docs/models/q2-argmin-closure

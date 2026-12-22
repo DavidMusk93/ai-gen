@@ -51,11 +51,13 @@ The four accumulator slots of a group are adjacent in memory, so the row's four
 values can be merged with one memory round trip. That cuts the dominant traffic,
 which is exactly what the cost split said to attack.
 
-`pipelined` attacked a different hypothesis -- that consecutive rows sharing a
-group serialise through store-to-load forwarding -- and lost: the extra parity
-arithmetic is per row, the footprint doubles, and the chain it breaks was not the
-binding constraint. Both results are kept; the rejected one tells the next agent
-that forwarding latency is not the bottleneck here.
+`pipelined` attacked a different hypothesis -- that consecutive rows sharing
+a group serialise through store-to-load forwarding -- and lost: the extra
+parity arithmetic is per row, the footprint doubles, and the chain
+
+it breaks was not the binding constraint. Both results are kept; the
+rejected one tells the next agent that forwarding latency is not the
+bottleneck here.
 
 ## A margin rule this round had to fix
 
@@ -80,11 +82,12 @@ largest win -- a harness bug that hides exactly the result it exists to report.
 | accumulation          | 7.84 ns/row  | 7.27 ns/row (r8)  | 4.48 ns/row    |
 | full plan             | 11.88 ns/row | 11.12 ns/row (r8) | 8.67 ns/row    |
 
-The SF1 split was measured with `vec4` in place, so the accumulation share drops
-from 65% to 52%: the lever worked, and the remaining cost is now split more
-evenly between scanning and accumulating. The next gap is the same lever applied
-to the wider plan: `vec8_accumulate` (two vector updates per row for the
-eight-aggregate `q1`).
+The SF1 split was measured with `vec4` in place, so the accumulation share
+drops from 65% to 52%: the lever worked, and the remaining cost is now split
+more evenly between scanning and accumulating.
+
+The next gap is the same lever applied to the wider plan: `vec8_accumulate`
+(two vector updates per row for the eight-aggregate `q1`).
 
 ## Verification gates
 

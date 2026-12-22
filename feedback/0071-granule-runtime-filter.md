@@ -38,22 +38,32 @@ boundary:
 | Standard Q3 SF1 cutoff 9203 (build keys span 1..6,000,000)  | 65.279      | 71.950     | +10.21% | 0.009 / 0.007      | reject for broad keys |
 | Clustered build keys (`o_orderkey < 300000`, 74,999 groups) | 23.335      | 6.694      | -71.32% | 0.021 / 0.048      | carried by auto-plan  |
 
-In standard Q3 the date predicate passes 726,663 of 1.5M orders spread across the
-whole 1..6M orderkey domain, so every probe granule overlaps the build key range
-and the extra granule header check is pure overhead (+10.2%). With clustered
-build keys the 256-row probe granules beyond the last passing build key are
-skipped wholesale: probe time drops from 23.335 ms to 6.694 ms with exact results.
-The first clustered run measured granule relMAD 0.113 (above the 0.10 gate) and
-was retried with the same 21-round protocol; the retried receipt is stable at
-0.048. A copy of the run is not promoted; only the stable receipt is carried.
+In standard Q3 the date predicate passes 726,663 of 1.5M orders spread
+across the whole 1..6M orderkey domain, so every probe granule overlaps the
+build key range and the extra granule header check is pure overhead
+
+(+10.2%). With clustered build keys the 256-row probe granules beyond the
+last passing build key are skipped wholesale: probe time drops from 23.335
+ms to 6.694 ms with exact results.
+
+The first clustered run measured granule relMAD 0.113 (above the 0.10 gate)
+and was retried with the same 21-round protocol; the retried receipt is
+stable at 0.048.
+
+A copy of the run is not promoted; only the stable receipt is carried.
 
 `aigen_join_bench` exposes `--build-key-cutoff` to run the clustered-key
-experiment (build predicate on `o_orderkey < cutoff`) and `AIGEN_GRANULE=1` for
-direct diagnostics. The grid candidate `baseline_compact_c32_granule_hoist`
-records `granule_filter` in the receipt. Auto-plan keeps the plain baseline for
-standard Q3 and carries granule pruning for the clustered scenario; the kernel
-does not auto-enable granule mode on the standard suite because the admitted
-key range there is too broad.
+experiment (build predicate on `o_orderkey < cutoff`) and `AIGEN_GRANULE=1`
+for direct diagnostics.
+
+The grid candidate `baseline_compact_c32_granule_hoist` records
+`granule_filter` in the receipt.
+
+Auto-plan keeps the plain baseline for standard Q3 and carries granule
+pruning for the clustered scenario; the kernel does not auto-enable granule
+mode on the standard suite because the admitted key range there is too
+
+broad.
 
 ## Architecture / Flow
 

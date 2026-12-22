@@ -27,10 +27,11 @@ SF1 (1.5M orders x 6M line items, 726,663 groups, capacity 2^20):
 | build chain, extra steps per insert | 0.84                        |
 | DuckDB 1.1.3, same query            | 130.06 ms                   |
 
-Probe is about two thirds of the kernel, and the chain number says why: at a load
-factor of 0.69 the *unsuccessful* lookups (line items whose order is outside the
-date bound) walk an average of 4.7 extra slots each, because linear probing has to
-reach an empty slot to prove absence.
+Probe is about two thirds of the kernel, and the chain number says why: at a
+load factor of 0.69 the *unsuccessful* lookups (line items whose order is
+outside the date bound) walk an average of 4.7 extra slots each,
+
+because linear probing has to reach an empty slot to prove absence.
 
 ## The capacity trade, measured
 
@@ -39,17 +40,22 @@ reach an empty slot to prove absence.
 | 2^20     | 0.69        | 4.67        | 54.5-59.7 ms | 91.0-98.8 ms | 144.7-172.7 ms |
 | 2^21     | 0.35        | **0.11**    | 81-171 ms    | 60-157 ms    | 160-353 ms     |
 
-Growing the table does exactly what the model says: chains disappear (4.67 -> 0.11)
-and the probe phase gets faster. But the working set doubles, the build phase pays
-for it, and the total becomes *unstable* (three runs of the same binary spanned
-160-353 ms on this host). On a memory-constrained machine, shrinking the table wins.
+Growing the table does exactly what the model says: chains disappear (4.67
+-> 0.11) and the probe phase gets faster.
+
+But the working set doubles, the build phase pays for it, and the total
+becomes *unstable* (three runs of the same binary spanned 160-353 ms on this
+host). On a memory-constrained machine, shrinking the table wins.
 
 ## What this changes about the next candidate
 
-feedback/0012 assumed the chain was long because the hash was `key & mask` and that
-multiply-shift would fix it. Multiply-shift is now in both the kernel and the
-reference (identical, and exactness still holds), and the chain at a fixed capacity
-is a property of the **load factor**, not of the mixing: 4.67 extra steps at 0.69 is
+feedback/0012 assumed the chain was long because the hash was `key & mask`
+and that multiply-shift would fix it.
+
+Multiply-shift is now in both the kernel and the reference (identical, and
+exactness still holds), and the chain at a fixed capacity is a property of
+the **load factor**, not of the mixing: 4.67 extra steps at 0.69 is
+
 what linear probing does for misses.
 
 So the next lever is not "a better hash" but one of:

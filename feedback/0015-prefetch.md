@@ -12,10 +12,12 @@ compat: "Adds a prefetch flag to the join plan and the harness; default off at S
 
 ## Summary
 
-feedback/0013 measured probe as two thirds of the join and attributed it to memory
-latency (chains ~1.4 steps at SF1). The cheapest lever for latency is a software
-prefetch of the next probe row's slot, which the kernel can compute one iteration
-early. It is implemented, and the sign depends on the scale:
+feedback/0013 measured probe as two thirds of the join and attributed it to
+memory latency (chains ~1.4 steps at SF1).
+
+The cheapest lever for latency is a software prefetch of the next probe
+row's slot, which the kernel can compute one iteration early. It is
+implemented, and the sign depends on the scale:
 
 | Scale                             | prefetch off | prefetch on | effect         |
 | --------------------------------- | -----------: | ----------: | -------------: |

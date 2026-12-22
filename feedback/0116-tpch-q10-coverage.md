@@ -15,12 +15,16 @@ compat: "Adds Q10 customer/nation/lineitem export flags, join benchmark plan and
 ## Summary
 
 Motivation: after 0115 completed Q15, the remaining Q15/Q4/Q14 single-thread
-micro-headroom is narrow: dense/sparse strategy, block width/native target and
-exact winner folding are admission-driven, and further gains would require
-shared-policy structural rewrites. This round extends complete TPC-H query
-coverage with Q10: orders in one quarter joined to `R`-returnflag lineitems,
-per-order exact revenue atoms folded by carried `o_custkey`, and the top-20
-customer revenue winners checked against DuckDB's standard four-table SQL.
+micro-headroom is narrow: dense/sparse strategy, block width/native target
+and exact winner folding are admission-driven, and further gains
+
+would require shared-policy structural rewrites.
+
+This round extends complete TPC-H query coverage with Q10: orders in one
+quarter joined to `R`-returnflag lineitems, per-order exact revenue atoms
+folded by carried `o_custkey`, and the top-20 customer revenue winners
+
+checked against DuckDB's standard four-table SQL.
 
 ### Exploration 1 (accepted): complete Q10 join with carried-key top-20
 
@@ -118,20 +122,25 @@ Paired quiet-eligible receipts at digest
 
 Q10 top-20 customer keys and exact scale-10000 revenue atoms match DuckDB's
 standard four-table DECIMAL SQL on both scales (`compare-q10-sf1/2.json`);
-customer/nation attributes are checked from the same winning keys (SF1
-`Customer#000057040` / `JAPAN`, SF2 `Customer#000104737` / `RUSSIA`), and
-kernel groups match the reference oracle with zero mismatches. The refreshed
-16-scenario suite (`docs/receipts/tpch-suite-q10-2026-12-21/`) has zero
-unresolved items, matching tree digest, seven complete queries
-`[q1, q10, q14, q15, q3, q4, q6]`, geomean ratio 0.112442 (8.89x), 16 wins and
-worst case 0.243348 (Q15 SF2); the geomean improvement versus 0115 reflects
-adding fast Q10 scenarios rather than old-scenario regression. Refreshed
-Parquet receipts at the same digest: read 28.231/56.583 ms (ratios
-0.234203/0.254140), eager 127.398/254.169 ms, write compare 120.865/252.907 ms
-(ratios 0.273856/0.281308), write grid turbo 121.33/248.46 ms vs scalar
-137.44/290.51 ms at identical bytes inside the 5% budget (byte ratios
-1.027783/1.027797). TPC-H coverage moves from 6/22 to 7/22; `general_sota`
-stays false.
+customer/nation attributes are checked from the same winning keys
+
+(SF1 `Customer#000057040` / `JAPAN`, SF2 `Customer#000104737` / `RUSSIA`),
+and kernel groups match the reference oracle with zero mismatches.
+
+The refreshed 16-scenario suite (`docs/receipts/tpch-suite-q10-2026-12-21/`)
+has zero unresolved items, matching tree digest, seven complete queries
+`[q1, q10, q14, q15, q3, q4, q6]`, geomean ratio 0.112442 (8.89x), 16
+
+wins and worst case 0.243348 (Q15 SF2); the geomean improvement versus 0115
+reflects adding fast Q10 scenarios rather than old-scenario regression.
+
+Refreshed Parquet receipts at the same digest: read 28.231/56.583 ms (ratios
+0.234203/0.254140), eager 127.398/254.169 ms, write compare 120.865/252.907
+ms (ratios 0.273856/0.281308), write grid turbo 121.33/248.46 ms
+
+vs scalar 137.44/290.51 ms at identical bytes inside the 5% budget (byte
+ratios 1.027783/1.027797). TPC-H coverage moves from 6/22 to 7/22;
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

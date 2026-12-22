@@ -14,7 +14,21 @@ compat: "Adds defer_group_accum plan flag and admission, grid candidates, and ke
 
 ## Summary
 
-After 0123, Q18/Q12 headroom diagnostics pointed at per-row group RMW in the sorted-merge match loop. Perf counters showed Q18 at about 17.1 cycles per probe row, 154.6M instructions and 102.7M cycles for 6,001,215 probe rows across 1,500,000 groups. The analytic model and paired grid predict a gain only when match density $R/G$ exceeds the write-back break-even. A naive register-accumulator candidate regressed Q18 by about 3.5% because LLVM O3 runtime-unrolled the shorter loop, adding popcount and remainder branches; adding a self-referential `llvm.loop.unroll.disable` node to the match loop latches turned the candidate into a win.
+After 0123, Q18/Q12 headroom diagnostics pointed at per-row group RMW in the
+sorted-merge match loop.
+
+Perf counters showed Q18 at about 17.1 cycles per probe row, 154.6M
+instructions and 102.7M cycles for 6,001,215 probe rows across 1,500,000
+groups.
+
+The analytic model and paired grid predict a gain only when match density
+$R/G$ exceeds the write-back break-even.
+
+A naive register-accumulator candidate regressed Q18 by about 3.5% because
+LLVM O3 runtime-unrolled the shorter loop, adding popcount and remainder
+branches; adding a self-referential `llvm.loop.unroll.disable` node to
+
+the match loop latches turned the candidate into a win.
 
 ### Exploration 1 (accepted): model and paired measurement
 
@@ -92,13 +106,16 @@ Paired grid SF1 kernels (quiet core 60, 9 rounds, exact):
 | Q15 SF1 | 10.532 ms | 10.327 ms | 0.9806 | -1.94%  | 0.0084/0.0067 |
 | Q12 SF1 | 33.158 ms | 32.913 ms | 0.9926 | -0.74%  | 0.0023/0.0044 |
 
-The refreshed 28-scenario suite (`docs/receipts/tpch-suite-defer-accum-2026-12-21/`)
-has zero unresolved items, matching source digest, thirteen complete queries
-`[q1, q10, q11, q12, q14, q15, q18, q19, q3, q4, q6, q7, q8]`, geometric-mean
-ratio 0.129216 (7.74x), 28 wins and worst case 0.398902. Refreshed
-Parquet receipts at the same digest: read 28.432/56.521 ms
-(ratios 0.233102/0.255426); write compare 123.343/255.010 ms
-(ratios 0.276262/0.284046). `general_sota` stays false.
+The refreshed 28-scenario suite
+(`docs/receipts/tpch-suite-defer-accum-2026-12-21/`) has zero unresolved
+items, matching source digest, thirteen complete queries
+
+`[q1, q10, q11, q12, q14, q15, q18, q19, q3, q4, q6, q7, q8]`,
+geometric-mean ratio 0.129216 (7.74x), 28 wins and worst case 0.398902.
+
+Refreshed Parquet receipts at the same digest: read 28.432/56.521 ms (ratios
+0.233102/0.255426); write compare 123.343/255.010 ms (ratios
+0.276262/0.284046). `general_sota` stays false.
 
 ## Remaining Unknowns
 

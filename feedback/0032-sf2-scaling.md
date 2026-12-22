@@ -47,12 +47,17 @@ does not survive the same way, and at SF2 the host cannot settle a design margin
 
 ## Data note
 
-The SF2 lineitem parquet that was already in `.tmp` was exported for a different
-query shape and **has no `l_orderkey`** -- the join could not use it. SF2 was
-regenerated from `dbgen(sf=2)`: 11,997,996 lineitem rows, 3,000,000 orders, and the
-orders parquet now carries only the three columns this query needs. The stale file
-was removed rather than left to trap the next run (it did trap this one: the bench
-answered `dataset .tmp/li_sf2.aigen has no column l_orderkey`).
+The SF2 lineitem parquet that was already in `.tmp` was exported for a
+different query shape and **has no `l_orderkey`** -- the join could not use
+it.
+
+SF2 was regenerated from `dbgen(sf=2)`: 11,997,996 lineitem rows, 3,000,000
+orders, and the orders parquet now carries only the three columns this query
+needs.
+
+The stale file was removed rather than left to trap the next run (it did
+trap this one: the bench answered
+`dataset .tmp/li_sf2.aigen has no column l_orderkey`).
 
 ## Decision log
 

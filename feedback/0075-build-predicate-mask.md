@@ -15,10 +15,11 @@ compat: "build_mask requires sorted_merge and merge_clean (nonzero build keys); 
 ## Summary
 
 Feedback 0074 established from perf counters that the single-thread sorted
-merge loop was branch-bound (2.02M branch misses per SF1 kernel) and that the
-build predicate (`o_orderdate < cutoff`) passes about half the rows, so its
-branch is intrinsically hard to predict. This round replaces that branch with
-block compaction in the generated kernel:
+merge loop was branch-bound (2.02M branch misses per SF1 kernel) and that
+the build predicate (`o_orderdate < cutoff`) passes about half the
+
+rows, so its branch is intrinsically hard to predict. This round replaces
+that branch with block compaction in the generated kernel:
 
 - each build block of 32 rows computes a 32-bit passing mask branchlessly
   (clamped by `b_end` and ANDed with the existing build predicates);
@@ -39,8 +40,9 @@ Paired 21-round grids (predeclared 1% margin, all arms exact/eligible):
 
 Against the previous non-clean parallel champion, build-mask wins **-4.61%**
 (SF1 t4) and **-3.51%** (SF2 t4), reversing the clean parallel regression
-(+1.3-1.5%) that feedback 0074 rejected. The single-thread path also improves
-by -2.60% / -2.07% over clean alone.
+(+1.3-1.5%) that feedback 0074 rejected.
+
+The single-thread path also improves by -2.60% / -2.07% over clean alone.
 
 ## Architecture / Flow
 

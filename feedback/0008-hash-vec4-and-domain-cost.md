@@ -12,11 +12,15 @@ compat: "Adds AIGEN_STRATEGY_HASH_VEC4 and aigen_strategy_is_hash; the open-doma
 
 ## Summary
 
-feedback/0007 measured open-domain grouping against the *scalar* closed-domain
-kernel and found +0.2%. That comparison was honest but incomplete: the closed
-plan's winner accumulates four aggregates per vector operation, and the hash
-kernel was still summing scalars. The gap auto-plan named was exactly this
-(`hash_group_vec4`), so it was implemented and measured.
+feedback/0007 measured open-domain grouping against the *scalar*
+closed-domain kernel and found +0.2%.
+
+That comparison was honest but incomplete: the closed plan's winner
+accumulates four aggregates per vector operation, and the hash kernel was
+still summing scalars.
+
+The gap auto-plan named was exactly this (`hash_group_vec4`), so it was
+implemented and measured.
 
 | Candidate                                 | median (SF0.1, 21 rounds) | ns/row |
 | ----------------------------------------- | ------------------------: | -----: |
@@ -32,11 +36,15 @@ With the lever applied on both sides, the domain comparison becomes:
 | vec4         | 12.640 ns/row | 13.117 ns/row | **+3.8%**        |
 
 The two signs disagree and the magnitudes are a few percent: **hashing costs
-about nothing at this cardinality**. The honest summary is the one 0007 arrived
-at and this round confirms: the generator's advantage is the accumulator layout
-plus what the plan knows, not the domain being closed. And the number that matters
-— 3.8% — is now measured with the rest of the kernel held constant, which is the
-only way that sentence is allowed to be printed.
+about nothing at this cardinality**.
+
+The honest summary is the one 0007 arrived at and this round confirms: the
+generator's advantage is the accumulator layout plus what the plan knows,
+not the domain being closed.
+
+And the number that matters — 3.8% — is now measured with the rest of the
+kernel held constant, which is the only way that sentence is allowed to be
+printed.
 
 ## r16: five plans, five decisions
 
@@ -54,11 +62,15 @@ does less work by construction.
 
 ## The bug that made the first attempt look like a data bug
 
-`hash_vec4` produced correct `io` contents and a completely wrong comparison:
-every group reported `key=0`. The kernel was fine; the *harness* canonicalised
-results with two checks written as `strategy == AIGEN_STRATEGY_HASH_GROUP`, and
-the new strategy was not in either. Counts and sums matched, group numbering did
-not, and the output looked like the kernel had lost its keys.
+`hash_vec4` produced correct `io` contents and a completely wrong
+comparison: every group reported `key=0`.
+
+The kernel was fine; the *harness* canonicalised results with two checks
+written as `strategy == AIGEN_STRATEGY_HASH_GROUP`, and the new strategy was
+not in either.
+
+Counts and sums matched, group numbering did not, and the output looked like
+the kernel had lost its keys.
 
 | Rule                                        | Detail                                                                                                            |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |

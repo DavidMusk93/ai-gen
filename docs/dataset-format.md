@@ -59,9 +59,13 @@ identical order.
 
 ## Full Q3 tables
 
-The full three-table Q3 comparison additionally uses `--full-orders-out` (and
-`--full-orders-parquet`) for `orders(o_orderkey, o_custkey, o_orderdate,
-o_shippriority)`, with the same key order, and `--customer-out` (and
-`--customer-parquet`) for `customer(c_custkey, c_mktsegment)`. `c_mktsegment`
-uses the same first-byte i8 convention as lineitem VARCHAR columns; the dense
-semi-join membership set covers the qualifying `c_custkey` range.
+The full three-table Q3 comparison additionally uses `--full-orders-out`
+(and `--full-orders-parquet`) for
+`orders(o_orderkey, o_custkey, o_orderdate, o_shippriority)`, with the same
+
+key order, and `--customer-out` (and `--customer-parquet`) for
+`customer(c_custkey, c_mktsegment)`.
+
+`c_mktsegment` uses the same first-byte i8 convention as lineitem VARCHAR
+columns; the dense semi-join membership set covers the qualifying
+`c_custkey` range.

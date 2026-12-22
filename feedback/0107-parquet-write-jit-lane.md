@@ -15,13 +15,19 @@ compat: "Adds a JIT write lane and encoder interface to Parquet write; scalar C 
 ## Summary
 
 Motivation: 0106 brought fused read to 34.136 ms with compiled decode plans,
-but the writer was still scalar C. Profiling timed turbo write showed
-`encode_dict_body` around 15%, `encode_plain_body` around 5%, literal
-emission about 7% and `snappy_compress` around 25-32%; `write_q6` also
-included dictionary-map scans and buffered IO. This round adds a native JIT
-write lane symmetric to the read lane while keeping the writer API abstract and
-falling back to scalar C for every codec/encoding, then records several
-micro-variants as measured decisions rather than assumptions.
+but the writer was still scalar C.
+
+Profiling timed turbo write showed `encode_dict_body` around 15%,
+`encode_plain_body` around 5%, literal emission about 7% and
+`snappy_compress` around 25-32%; `write_q6` also included dictionary-map
+
+scans and buffered IO.
+
+This round adds a native JIT write lane symmetric to the read lane while
+keeping the writer API abstract and falling back to scalar C for every
+codec/encoding, then records several micro-variants as measured decisions
+
+rather than assumptions.
 
 ### Write JIT encode lane
 
@@ -55,28 +61,39 @@ Paired receipts at source digest
 | SF1      | 156.861 ms -> 142.951 ms (-8.9%)  | 158.15 -> 144.06 ms (-8.9%)  | 0.319106                | 1.027783              |
 | SF2      | 326.961 ms -> 293.828 ms (-10.1%) | 324.38 -> 288.55 ms (-11.0%) | 0.325618                | 1.027797              |
 
-Read receipts refreshed at the same digest: SF1 33.487 ms (0.276820 of DuckDB),
-SF2 66.788 ms (0.302427). Write grid details: SF1 plain 425.61 ms / 75.991 MB,
-adaptive_snappy 207.24 / 51.533 MB (min bytes), adaptive_raw 93.80 / 65.017 MB,
-adaptive_mixed 201.19 / 51.548 MB, mixed_fast 176.53 / 53.311 MB, mixed_turbo
-144.06 / 53.301 MB, mixed_max 171.88 / 61.684 MB, mixed_turbo_scalar 158.15 /
-53.301 MB; SF2 plain 857.65 / 151.925 MB, adaptive_snappy 422.50 / 103.027 MB,
-adaptive_raw 199.17 / 129.986 MB, adaptive_mixed 408.84 / 103.059 MB,
-mixed_fast 364.27 / 106.587 MB, mixed_turbo 288.55 / 106.565 MB, mixed_max
-349.91 / 123.322 MB, mixed_turbo_scalar 324.38 / 106.565 MB. Both grids used 3
-paired rounds (24 candidate writes per scale) to keep shared-host writeback
-inside the whole-host 95% quiet gate; auto-plan rejects plain, raw and max on
-byte budget and carries `adaptive_mixed_turbo`. The refreshed suite
-(`docs/receipts/tpch-suite-write-jit-2026-12-20/`) is quiet-eligible, exact,
-zero unresolved, matching tree digest, geometric-mean ratio 0.108256 (9.24x)
-with ten wins and worst case 0.234007.
+Read receipts refreshed at the same digest: SF1 33.487 ms (0.276820 of
+DuckDB), SF2 66.788 ms (0.302427).
+
+Write grid details: SF1 plain 425.61 ms / 75.991 MB, adaptive_snappy 207.24
+/ 51.533 MB (min bytes), adaptive_raw 93.80 / 65.017 MB, adaptive_mixed
+201.19 / 51.548 MB, mixed_fast 176.53 / 53.311 MB, mixed_turbo 144.06
+
+/ 53.301 MB, mixed_max 171.88 / 61.684 MB, mixed_turbo_scalar 158.15 /
+53.301 MB; SF2 plain 857.65 / 151.925 MB, adaptive_snappy 422.50 / 103.027
+MB, adaptive_raw 199.17 / 129.986 MB, adaptive_mixed 408.84 / 103.059
+
+MB, mixed_fast 364.27 / 106.587 MB, mixed_turbo 288.55 / 106.565 MB,
+mixed_max 349.91 / 123.322 MB, mixed_turbo_scalar 324.38 / 106.565 MB.
+
+Both grids used 3 paired rounds (24 candidate writes per scale) to keep
+shared-host writeback inside the whole-host 95% quiet gate; auto-plan
+rejects plain, raw and max on byte budget and carries
+
+`adaptive_mixed_turbo`.
+
+The refreshed suite (`docs/receipts/tpch-suite-write-jit-2026-12-20/`) is
+quiet-eligible, exact, zero unresolved, matching tree digest, geometric-mean
+ratio 0.108256 (9.24x) with ten wins and worst case 0.234007.
 
 Microbenchmark after pointer-induction codegen: `pack12` 0.054 ms vs scalar
-0.091 ms per 131,072-row chunk (1.7x faster) with bit-identical output. Naive
-JIT pack with per-lane address arithmetic was slower (0.141 ms vs 0.091 ms).
-Plan-runner unroll-2 was slower on SF1 read (38.4 ms vs 33.5 ms) and reverted;
-two-pass range dictionary map did not improve scalar write (162-166 ms vs
-157-160 ms) and was reverted.
+0.091 ms per 131,072-row chunk (1.7x faster) with bit-identical output.
+
+Naive JIT pack with per-lane address arithmetic was slower (0.141 ms vs
+0.091 ms).
+
+Plan-runner unroll-2 was slower on SF1 read (38.4 ms vs 33.5 ms) and
+reverted; two-pass range dictionary map did not improve scalar write
+(162-166 ms vs 157-160 ms) and was reverted.
 
 ## Architecture / Flow
 

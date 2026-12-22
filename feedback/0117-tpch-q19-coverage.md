@@ -14,13 +14,16 @@ compat: "Adds Q19 export encodings, three-branch join plans and atom formatter, 
 
 ## Summary
 
-Motivation: after 0116 completed Q10, single-thread Q4/Q10/Q14/Q15 strategy is
-already admission-driven and local micro-headroom is narrow. This round extends
-complete TPC-H query coverage with Q19: its three OR branches are decomposed
-into three conjunctive branch plans over disjoint brands (`Brand#12`, `#23`,
-`#34`), exact scale-10000 revenue atoms and timed kernels are summed, and the
-result is checked against DuckDB's standard Q19 SQL. The new four-predicate
-scalar probe shape also exposed and resolved a shared sparse-width rule.
+Motivation: after 0116 completed Q10, single-thread Q4/Q10/Q14/Q15 strategy
+is already admission-driven and local micro-headroom is narrow.
+
+This round extends complete TPC-H query coverage with Q19: its three OR
+branches are decomposed into three conjunctive branch plans over disjoint
+brands (`Brand#12`, `#23`, `#34`), exact scale-10000 revenue atoms and
+
+timed kernels are summed, and the result is checked against DuckDB's
+standard Q19 SQL. The new four-predicate scalar probe shape also exposed and
+resolved a shared sparse-width rule.
 
 ### Exploration 1 (accepted): Q19 branch encodings and exact container membership
 
@@ -119,17 +122,21 @@ Paired quiet-eligible receipts at digest
 
 Q19 per-branch medians are 2.427/2.478/2.486 ms SF1 and 4.860/4.881/4.970 ms
 SF2; every branch kernel matches its plan oracle and the summed atom matches
-DuckDB's standard Q19 SQL on both scales. The refreshed 18-scenario suite
-(`docs/receipts/tpch-suite-q19-2026-12-21/`) has zero unresolved items,
-matching tree digest, eight complete queries
-`[q1, q10, q14, q15, q19, q3, q4, q6]`, geomean ratio 0.104975 (9.53x),
-18 wins and worst case 0.244843 (Q15 SF1). Refreshed Parquet receipts at the
-same digest: read 28.273/56.548 ms (ratios 0.232147/0.254344), eager
-126.921/253.889 ms, write compare 120.842/253.469 ms (ratios
-0.276766/0.282982), write grid turbo 122.58/249.04 ms vs scalar
-136.59/286.24 ms at identical bytes inside the 5% budget (byte ratios
-1.027783/1.027797). TPC-H coverage moves from 7/22 to 8/22; `general_sota`
-stays false.
+DuckDB's standard Q19 SQL on both scales.
+
+The refreshed 18-scenario suite (`docs/receipts/tpch-suite-q19-2026-12-21/`)
+has zero unresolved items, matching tree digest, eight complete queries
+`[q1, q10, q14, q15, q19, q3, q4, q6]`, geomean ratio 0.104975
+
+(9.53x), 18 wins and worst case 0.244843 (Q15 SF1).
+
+Refreshed Parquet receipts at the same digest: read 28.273/56.548 ms (ratios
+0.232147/0.254344), eager 126.921/253.889 ms, write compare 120.842/253.469
+ms (ratios 0.276766/0.282982), write grid turbo 122.58/249.04 ms
+
+vs scalar 136.59/286.24 ms at identical bytes inside the 5% budget (byte
+ratios 1.027783/1.027797). TPC-H coverage moves from 7/22 to 8/22;
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

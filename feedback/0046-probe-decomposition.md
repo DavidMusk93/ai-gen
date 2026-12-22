@@ -77,36 +77,48 @@ under the old hash, and only an order-preserving slot made it express itself.
 
 ## Addendum: what it takes to reproduce the batched conflict, and why it was not done here
 
-The refusal is the shipped behaviour. Reproducing the defect deliberately needs the
-validation bypassed *after* the plan is laid out (`aigen_join_validate` runs on the
-multiply-shift plan, then the flag is flipped for codegen and the oracle), because the
+The refusal is the shipped behaviour.
+
+Reproducing the defect deliberately needs the validation bypassed *after*
+the plan is laid out (`aigen_join_validate` runs on the multiply-shift plan,
+then the flag is flipped for codegen and the oracle), because the
+
 validator is what stops the combination reaching the kernel.
 
-That is not a patch, it is a state-machine change: the batched probe resolves a batch's
-lanes in one emitted block chain, so the fix is a per-batch duplicate-slot check whose
-behaviour has to be modelled (which lanes serialise, what happens when a batch's last
-lane duplicates its first) before it can be measured. It belongs behind the same rule as
-every other state change here: **model entry first** (an S8 for batch/duplicate-slot
-resolution), then the gate, then the grid.
+That is not a patch, it is a state-machine change: the batched probe
+resolves a batch's lanes in one emitted block chain, so the fix is a
+per-batch duplicate-slot check whose behaviour has to be modelled (which
+
+lanes serialise, what happens when a batch's last lane duplicates its first)
+before it can be measured.
+
+It belongs behind the same rule as every other state change here: **model
+entry first** (an S8 for batch/duplicate-slot resolution), then the gate,
+then the grid.
 
 First attempts at a quick reproduction were reverted rather than left half-done: a gate
 edited to bypass its own validator is a gate that can no longer be trusted to say no.
 
 ## Addendum 2: the order-preserving slot at full pass rate
 
-The same sweep run with the multiply-shift hash at `--cutoff-days 2000` (every row
-passes, 6,001,215 attempts) gives **221.18 ms** against **89.93 ms** for the
-order-preserving slot on the same work. Independent confirmation that the probe's win in
-`feedback/0045` is the access order, not the reduced work.
+The same sweep run with the multiply-shift hash at `--cutoff-days 2000`
+(every row passes, 6,001,215 attempts) gives **221.18 ms** against **89.93
+ms** for the order-preserving slot on the same work.
+
+Independent confirmation that the probe's win in `feedback/0045` is the
+access order, not the reduced work.
 
 ## Addendum 3: the mechanism is not identified yet, and S8 was withdrawn
 
-An attempt to write the model entry (S8: "a batched probe must resolve its lanes one
-after another") **failed its own mutation check**: the staged resolver in the model did
-not lose an aggregate, because with an empty table every lane of a duplicate-slot batch
-simply inserts. So the model did not describe the observed defect, and an invariant that
-cannot reproduce its own symptom is worse than no invariant -- it would have been quoted
-as an explanation.
+An attempt to write the model entry (S8: "a batched probe must resolve its
+lanes one after another") **failed its own mutation check**: the staged
+resolver in the model did not lose an aggregate, because with an empty
+
+table every lane of a duplicate-slot batch simply inserts.
+
+So the model did not describe the observed defect, and an invariant that
+cannot reproduce its own symptom is worse than no invariant -- it would have
+been quoted as an explanation.
 
 Withdrawn rather than weakened. What is actually known:
 

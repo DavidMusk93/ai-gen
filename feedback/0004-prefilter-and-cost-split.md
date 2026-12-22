@@ -12,10 +12,11 @@ compat: "Adds AIGEN_STRATEGY_PREFILTER and AIGEN_PLAN_PROBE_SCAN; auto-bench mar
 
 ## Summary
 
-The gap auto-plan named in round 2 was `prefilter_twopass`: compact surviving
-(rows, group) pairs into a stack buffer, then accumulate densely. It was
-implemented, measured, and rejected -- but the round produced a more valuable
-result than the candidate itself.
+The gap auto-plan named in round 2 was `prefilter_twopass`: compact
+surviving (rows, group) pairs into a stack buffer, then accumulate densely.
+
+It was implemented, measured, and rejected -- but the round produced a more
+valuable result than the candidate itself.
 
 | Round                               | Candidates                                                            | Outcome                                                                               |
 | ----------------------------------- | --------------------------------------------------------------------: | ------------------------------------------------------------------------------------- |
@@ -41,10 +42,11 @@ agent does not re-derive it.
 
 ## The cost split (the actual product of this round)
 
-`probe_scan` is a diagnostic plan: the same scan, predicate and group index as
-`q1_noavg`, with COUNT as the only aggregate. Subtracting it from the full plan
-gives the cost of the accumulation side, on the same host and the same data,
-without a profiler:
+`probe_scan` is a diagnostic plan: the same scan, predicate and group index
+as `q1_noavg`, with COUNT as the only aggregate.
+
+Subtracting it from the full plan gives the cost of the accumulation side,
+on the same host and the same data, without a profiler:
 
 | Component                   | SF0.1       | SF1         |
 | --------------------------- | ----------: | ----------: |
@@ -53,9 +55,10 @@ without a profiler:
 | share of accumulation       | 66%         | 64%         |
 
 The next candidate is therefore on the accumulation side, not the scan side:
-`pipelined_accumulators` (two alternating accumulator blocks, merged at the end)
-targets the store-to-load forwarding chain that serialises when consecutive rows
-share a group.
+`pipelined_accumulators` (two alternating accumulator blocks, merged at the
+end) targets the store-to-load forwarding chain that serialises
+
+when consecutive rows share a group.
 
 ## A decision-quality fix this round forced
 

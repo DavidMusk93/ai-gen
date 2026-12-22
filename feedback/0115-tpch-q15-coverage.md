@@ -15,13 +15,17 @@ compat: "Adds Q15 supplier/lineitem export flags, join benchmark plan and winner
 ## Summary
 
 Motivation: after 0114 tuned sparse skip paths by probe predicate shape, the
-remaining Q4/Q14 micro-headroom is narrow: selectivity admission, block width,
-binary tail and target codegen are already chosen from validated layout shape;
-further gains would need structural layout/scan changes with low expected
-return. We therefore expanded complete TPC-H scenario coverage instead, adding
-Q15: the lineitem revenue view over 1996-01-01..1996-04-01 grouped by supplier,
-joined to the supplier dimension, and folded to the maximum-revenue supplier
-ordered by `s_suppkey`.
+remaining Q4/Q14 micro-headroom is narrow: selectivity admission, block
+width, binary tail and target codegen are already chosen from
+
+validated layout shape; further gains would need structural layout/scan
+changes with low expected return.
+
+We therefore expanded complete TPC-H scenario coverage instead, adding Q15:
+the lineitem revenue view over 1996-01-01..1996-04-01 grouped by supplier,
+joined to the supplier dimension, and folded to the maximum-revenue
+
+supplier ordered by `s_suppkey`.
 
 ### Exploration 1 (accepted): complete Q15 supplier revenue join
 
@@ -116,18 +120,24 @@ Paired quiet-eligible receipts at digest
 
 Q15 winner keys, scale-10000 revenue atoms and key-determined supplier
 attributes match DuckDB exact DECIMAL arithmetic on both scales
-(`compare-q15-sf1/2.json`); kernel groups match the reference oracle with zero
-mismatches and 2648 object bytes. The refreshed 14-scenario suite
-(`docs/receipts/tpch-suite-q15-2026-12-21/`) has zero unresolved items,
-matching tree digest, six complete queries `[q1, q14, q15, q3, q4, q6]`,
-geomean ratio 0.128997 (7.75x), 14 wins and worst case 0.244359 (Q15 SF1); the
-geomean increase versus 0114 reflects adding the slower Q15 scenarios rather
-than regression. Refreshed Parquet receipts at the same digest: read
-28.270/56.623 ms (ratios 0.234273/0.255888), eager 127.051/254.312 ms, write
-compare 122.029/249.142 ms (ratios 0.275041/0.277627), write grid turbo
-122.57/253.57 ms vs scalar 136.81/285.71 ms at identical bytes inside the 5%
-budget (byte ratios 1.027783/1.027797). TPC-H coverage moves from 5/22 to
-6/22; `general_sota` stays false.
+(`compare-q15-sf1/2.json`); kernel groups match the reference oracle with
+
+zero mismatches and 2648 object bytes.
+
+The refreshed 14-scenario suite (`docs/receipts/tpch-suite-q15-2026-12-21/`)
+has zero unresolved items, matching tree digest, six complete queries
+`[q1, q14, q15, q3, q4, q6]`, geomean ratio 0.128997 (7.75x), 14 wins
+
+and worst case 0.244359 (Q15 SF1); the geomean increase versus 0114 reflects
+adding the slower Q15 scenarios rather than regression.
+
+Refreshed Parquet receipts at the same digest: read 28.270/56.623 ms (ratios
+0.234273/0.255888), eager 127.051/254.312 ms, write compare 122.029/249.142
+ms (ratios 0.275041/0.277627), write grid turbo 122.57/253.57 ms
+
+vs scalar 136.81/285.71 ms at identical bytes inside the 5% budget (byte
+ratios 1.027783/1.027797). TPC-H coverage moves from 5/22 to 6/22;
+`general_sota` stays false.
 
 ## Remaining Unknowns
 

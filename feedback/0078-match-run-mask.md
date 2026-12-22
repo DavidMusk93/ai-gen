@@ -14,11 +14,13 @@ compat: "match_mask requires sorted_merge and i32 probe predicates; bench tries 
 
 ## Summary
 
-Feedback 0077 left sorted merge at 24.3 ms SF1 t1, with perf counters showing
-~1.7M branch misses and 20M branches per kernel; most misses come from the
-variable-trip match loop exit at every group. Q3 SF1 has 726,663 groups, 2.91M
-matched probe rows, 3.09M skipped rows, and match run lengths uniformly
-distributed over 1..7; only 57,228 groups (7.9%) have any predicate-passing row.
+Feedback 0077 left sorted merge at 24.3 ms SF1 t1, with perf counters
+showing ~1.7M branch misses and 20M branches per kernel; most misses come
+from the variable-trip match loop exit at every group.
+
+Q3 SF1 has 726,663 groups, 2.91M matched probe rows, 3.09M skipped rows, and
+match run lengths uniformly distributed over 1..7; only 57,228 groups (7.9%)
+have any predicate-passing row.
 
 This round replaces the scalar match loop with a mask run:
 
@@ -45,13 +47,17 @@ the vector compare and fallback paths; the faster runtime pays for the size.
 
 ## Gate defect fixed
 
-While adding validation for `match_mask`, the sorted gate exposed a latent test
-defect: `g_sorted_merge_gate` was reset after the parallel4 case, so the clean,
-build-mask and fast build-mask cases after it were running the hash path with
-unused flags. The reset is now placed after all sorted cases, and the synthetic
-probe side appends eight extra rows to the last kept order so one match run is
-12 rows long and exercises the `0xFF` continuation loop. The gate now has nine
-real sorted-merge exact cases.
+While adding validation for `match_mask`, the sorted gate exposed a latent
+test defect: `g_sorted_merge_gate` was reset after the parallel4 case, so
+the clean, build-mask and fast build-mask cases after it were running
+
+the hash path with unused flags.
+
+The reset is now placed after all sorted cases, and the synthetic probe side
+appends eight extra rows to the last kept order so one match run is 12 rows
+long and exercises the `0xFF` continuation loop.
+
+The gate now has nine real sorted-merge exact cases.
 
 ## Architecture / Flow
 

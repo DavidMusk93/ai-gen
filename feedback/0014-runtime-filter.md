@@ -12,11 +12,14 @@ compat: "Adds a runtime filter (bloom over build keys) to the join io and both a
 
 ## Summary
 
-feedback/0013 said probe is two thirds of the join and that unsuccessful lookups
-walk 4.7 slots at a load factor of 0.69. The classical answer is a runtime filter:
-build a bloom filter over the build keys and let a probe row that cannot match stop
-after two bit tests. It is implemented in both arms and measured at two bitmap
-sizes. **It loses.**
+feedback/0013 said probe is two thirds of the join and that unsuccessful
+lookups walk 4.7 slots at a load factor of 0.69.
+
+The classical answer is a runtime filter: build a bloom filter over the
+build keys and let a probe row that cannot match stop after two bit tests.
+It is implemented in both arms and measured at two bitmap sizes.
+
+**It loses.**
 
 | Scale | Bitmap   | filter on | filter off | filtered rows | verdict          |
 | ----- | -------: | --------: | ---------: | ------------: | ---------------- |
@@ -34,14 +37,19 @@ before the table is touched. It still costs more than it saves.
 | a table probe whose chain is already ~1 step after multiply-shift (0.04 steps at SF0.1, 1.36 at SF1) | two random accesses into a bitmap that does not fit in L1 |
 
 The filter trades one cheap cache miss (a small table entry) for two bitmap
-accesses plus the build-phase writes. It pays only when the per-probe cost is much
-larger than a bitmap hit -- a bigger table, wider rows, or a chain measured in the
-plural. On this data at this capacity it is not.
+accesses plus the build-phase writes.
 
-This is the same shape as feedback/0009 (block pruning): an optimisation that adds
-memory traffic loses when the thing it removes is not the binding constraint. Both
-were predicted by their own diagnostic and both were still worth measuring, because
-"not the binding constraint" is a claim about this data, not a law.
+It pays only when the per-probe cost is much larger than a bitmap hit -- a
+bigger table, wider rows, or a chain measured in the plural. On this data at
+this capacity it is not.
+
+This is the same shape as feedback/0009 (block pruning): an optimisation
+that adds memory traffic loses when the thing it removes is not the binding
+constraint.
+
+Both were predicted by their own diagnostic and both were still worth
+measuring, because "not the binding constraint" is a claim about this data,
+not a law.
 
 ## What stays
 

@@ -12,9 +12,11 @@ compat: "Adds a diagnostic `row_begin`/`row_end` scan window to the join io and 
 
 ## Summary
 
-Key partitioning makes every worker scan **all** probe rows and throw away the ones
-it does not own. A diagnostic measures that duplication directly: the same kernel
-with a disjoint `[row_begin, row_end)` window per worker, which covers every row
+Key partitioning makes every worker scan **all** probe rows and throw away
+the ones it does not own.
+
+A diagnostic measures that duplication directly: the same kernel with a
+disjoint `[row_begin, row_end)` window per worker, which covers every row
 exactly once but produces wrong results by construction.
 
 | Candidate (SF1, 21 rounds, cc; host noisy, relMAD in the table) | median       | relMAD |
@@ -37,10 +39,12 @@ recorded as indicative, and nothing was promoted on the strength of it.
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | a plan-level split of the probe input is the next lever: it removes ~half of the parallel arm's time | that a private-table design will *realise* that gain: the merge, the extra memory (P tables) and the loss of the closed-domain key locality all cost something |
 
-The private-table candidate was implemented (one full table per worker, row-range
-scan, merge by key) and **failed exactness** (28,360-42,780 groups disagreed with
-the reference), so it is **not in the grid**. It has no gate yet, and an unverified
-candidate in a grid is exactly what feedback/0023 removed once already.
+The private-table candidate was implemented (one full table per worker,
+row-range scan, merge by key) and **failed exactness** (28,360-42,780 groups
+disagreed with the reference), so it is **not in the grid**.
+
+It has no gate yet, and an unverified candidate in a grid is exactly what
+feedback/0023 removed once already.
 
 ## Decision log
 
@@ -53,10 +57,12 @@ candidate in a grid is exactly what feedback/0023 removed once already.
 
 ## Addendum: the first implementation attempt, and what the model now says
 
-The private-table design (one full table per worker, disjoint row window, merge by
-key) was implemented and **failed its own gate at four workers**: two workers were
-exact, four disagreed, and the debug counters showed workers 1..3 accumulating
-nothing. The cause is a single design error, now encoded as invariant **S4**:
+The private-table design (one full table per worker, disjoint row window,
+merge by key) was implemented and **failed its own gate at four workers**:
+two workers were exact, four disagreed, and the debug counters showed
+
+workers 1..3 accumulating nothing. The cause is a single design error, now
+encoded as invariant **S4**:
 
 | Design                    | Window                                                 | What happens                                                                               |
 | ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
@@ -64,11 +70,14 @@ nothing. The cause is a single design error, now encoded as invariant **S4**:
 | start-at-window           | scan starts at the window's first row                  | the union of the workers' windows tiles the input exactly once                             |
 
 The model enumerates both and reports the head-start variant as a defect
-(`S4-head-start`), so the next implementation starts from a checked design instead
-of from a guess. The uncommitted attempt was reverted; the tree is green again and
-the grid still contains only verified candidates.
+(`S4-head-start`), so the next implementation starts from a checked design
+instead of from a guess.
 
-**Rule restated**: an optimisation that changes *which rows a worker sees* is a
-state-machine change, and it needs its model entry before its code. The split_scan
-diagnostic (S4's motivation) remains in the grid, wrong by construction and never
-ranked.
+The uncommitted attempt was reverted; the tree is green again and the grid
+still contains only verified candidates.
+
+**Rule restated**: an optimisation that changes *which rows a worker sees*
+is a state-machine change, and it needs its model entry before its code.
+
+The split_scan diagnostic (S4's motivation) remains in the grid, wrong by
+construction and never ranked.

@@ -42,10 +42,12 @@ answer is compared key by key with DuckDB.
 
 ## The harness change that made it possible
 
-The bench's own partitioned arm never worked (72,620 mismatched groups at SF0.1, no
-return at SF1) and has been **deleted**. `compare_q3.py --kernel-candidate parallel2`
-drives the verified grid instead: one grid round per pairing step, median over the
-paired rounds, exactness from the grid's own comparison to the reference.
+The bench's own partitioned arm never worked (72,620 mismatched groups at
+SF0.1, no return at SF1) and has been **deleted**.
+
+`compare_q3.py --kernel-candidate parallel2` drives the verified grid
+instead: one grid round per pairing step, median over the paired rounds,
+exactness from the grid's own comparison to the reference.
 
 ## Decision log
 

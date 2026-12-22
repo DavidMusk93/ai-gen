@@ -36,19 +36,23 @@ At SF1 the picture inverts but is not yet a decision:
 | baseline                                       | 149.51 ms | 0.032     | stable         |
 | parallel4                                      | 125.86 ms | **0.280** | **no verdict** |
 
-parallel4 is ~1.19x faster than baseline on the quiet part of the run, but relMAD
-0.28 means the numbers cannot be ranked. A 4-core box that is also running other
-services will not show clean 4x scaling, and this harness refuses to pretend it
-does.
+parallel4 is ~1.19x faster than baseline on the quiet part of the run, but
+relMAD 0.28 means the numbers cannot be ranked.
+
+A 4-core box that is also running other services will not show clean 4x
+scaling, and this harness refuses to pretend it does.
 
 ## The bug worth remembering
 
-The first parallel grid run crashed inside JIT code at a low address (0x4cda2).
-ASan cannot instrument generated code, so the report said only "unknown module".
-The cause: `aigen_join_grid` set `io->runtime_filter` but never `io->bloom`, so the
-runtime filter dereferenced a null bitmap. `JOIN_SERIAL=1` (run the partitions one
-after another) isolated partitioning from threading in one run, which is now a
-permanent diagnostic.
+The first parallel grid run crashed inside JIT code at a low address
+(0x4cda2). ASan cannot instrument generated code, so the report said only
+"unknown module".
+
+The cause: `aigen_join_grid` set `io->runtime_filter` but never `io->bloom`,
+so the runtime filter dereferenced a null bitmap.
+
+`JOIN_SERIAL=1` (run the partitions one after another) isolated partitioning
+from threading in one run, which is now a permanent diagnostic.
 
 ## Harness additions
 

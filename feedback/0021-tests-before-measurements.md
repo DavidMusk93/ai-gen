@@ -12,11 +12,12 @@ compat: "Adds tests/test_join_kernel.c to test-lane; bounded probes in both the 
 
 ## Summary
 
-Three defects in a row were found by running a measurement and waiting for it:
-a missing basic-block terminator, a null bloom pointer read inside JIT code, and a
-probe loop with no empty slot to find. Each cost a timeout or an unreadable crash.
-The join now has a gate that runs in **0.24 seconds** and turns the last class into
-a failing assertion.
+Three defects in a row were found by running a measurement and waiting for
+it: a missing basic-block terminator, a null bloom pointer read inside JIT
+code, and a probe loop with no empty slot to find.
+
+Each cost a timeout or an unreadable crash. The join now has a gate that
+runs in **0.24 seconds** and turns the last class into a failing assertion.
 
 | Case                                | What it proves                                                                |
 | ----------------------------------- | ----------------------------------------------------------------------------- |
@@ -30,15 +31,20 @@ Every case runs under `SIGALRM`: a kernel that does not return prints
 
 ## The bug that made this necessary
 
-`aigen_join_codegen` probed until it found an empty slot. With a table smaller than
-the key set there is no empty slot, so the loop never ends, and the same is true of
-the C reference -- which runs *first*, which is why the timeout looked like a
-harness problem. Both now bound the walk (`steps > mask` means "treat as full"),
-which converts a mis-sized experiment into a visible wrong answer.
+`aigen_join_codegen` probed until it found an empty slot.
+
+With a table smaller than the key set there is no empty slot, so the loop
+never ends, and the same is true of the C reference -- which runs *first*,
+which is why the timeout looked like a harness problem.
+
+Both now bound the walk (`steps > mask` means "treat as full"), which
+converts a mis-sized experiment into a visible wrong answer.
 
 The gate also proved an earlier assumption wrong: with 1,500 groups and 4
-partitions, capacity 4096 is *not* undersized, because each slice only sees about
-375 groups. The validator's per-slice floor of 1024 makes a hung partitioned run
+partitions, capacity 4096 is *not* undersized, because each slice only sees
+about 375 groups.
+
+The validator's per-slice floor of 1024 makes a hung partitioned run
 unreachable through that path, and the gate now asserts exactly that.
 
 ## Decision log

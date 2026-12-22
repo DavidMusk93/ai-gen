@@ -15,16 +15,21 @@ compat: "Only plan.semi_filter=1 build_mask_vec path changes; two-table plans ne
 ## Summary
 
 Round 0092 selected the buildmaskfast sorted merge for full Q3 but kept the
-scalar build-mask builder (`build_mask_vec=0`). Testing the vector build-mask
-candidate with the old ctz semi-filter loop was 11-17% slower than scalar.
-Profiling the IR showed why: the semi filter was emitted as a loop with a
-carried result phi and `ctz`-driven branch per set bit, which was slower than
-the straight-line scalar lane checks despite testing fewer lanes.
+scalar build-mask builder (`build_mask_vec=0`).
 
-The vector path now emits all 32 lane membership tests straight-line and ANDs
-their mask with the vector predicate mask. The independent bitset loads no
-longer sit behind a loop-carried dependency; the predicate mask still discards
-lanes that failed the vector build compare.
+Testing the vector build-mask candidate with the old ctz semi-filter loop
+was 11-17% slower than scalar.
+
+Profiling the IR showed why: the semi filter was emitted as a loop with a
+carried result phi and `ctz`-driven branch per set bit, which was slower
+than the straight-line scalar lane checks despite testing fewer lanes.
+
+The vector path now emits all 32 lane membership tests straight-line and
+ANDs their mask with the vector predicate mask.
+
+The independent bitset loads no longer sit behind a loop-carried dependency;
+the predicate mask still discards lanes that failed the vector build
+compare.
 
 Two new grid candidates exercise this: `sorted_merge_buildmaskfast_vec_c32_hoist`
 and its `parallel4` variant. Clean 21-round, 1% margin semi-aware grids:
@@ -60,9 +65,11 @@ Refreshed complete-Q3 suite
 
 `scripts/auto_plan.py --suite` reports 8 scenarios, zero unresolved,
 `matches_tree: true` at source digest
-`1b38e5292ea1e583d490fe3eb94b760fb81f00393f3f40f2f7859e1ce259e381`, eight wins,
-geometric mean 0.098398 (10.16x), worst 0.224018, complete queries
-`[q1, q3, q6]`, still **bounded-specialized-suite** with `general_sota=false`.
+`1b38e5292ea1e583d490fe3eb94b760fb81f00393f3f40f2f7859e1ce259e381`, eight
+
+wins, geometric mean 0.098398 (10.16x), worst 0.224018, complete queries
+`[q1, q3, q6]`, still **bounded-specialized-suite** with
+`general_sota=false`.
 
 ## Architecture / Flow
 

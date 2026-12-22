@@ -15,11 +15,14 @@ compat: "Flow plans, result semantics and the direct/masked/packed strategies ar
 ## Summary
 
 The flow vector loop was port-bound on Q1: user-region counters for SF1
-showed `uops_dispatched.port_0` 16.2M and `port_5` 18.9M against 19.1M cycles,
-while `port_1` was nearly idle. The loop spent 24 masked vector adds per
-8 rows (4 present groups × 6 sums), mostly for sums whose admitted whole-input
-bound fits in 32 bits. The generator now chooses the vector implementation
-from the admitted plan and data bounds instead of using one fixed loop:
+showed `uops_dispatched.port_0` 16.2M and `port_5` 18.9M against 19.1M
+cycles, while `port_1` was nearly idle.
+
+The loop spent 24 masked vector adds per 8 rows (4 present groups × 6 sums),
+mostly for sums whose admitted whole-input bound fits in 32 bits.
+
+The generator now chooses the vector implementation from the admitted plan
+and data bounds instead of using one fixed loop:
 
 - pair two 32-bit-safe sums into one 64-bit accumulator when the whole-input
   bound fits `UINT32_MAX`; Q1 packs `count` (constant high half) with
@@ -29,13 +32,16 @@ from the admitted plan and data bounds instead of using one fixed loop:
 - keep the existing `freeze` passthru masked add, now through jitkit's
   `jitkit_ir_masked_add` so the pattern lives in the shared lane.
 
-Twenty-one paired rounds on the physical host: Q1 `vector` fell from 6.705 ms
-to 6.292 ms at SF1 (-6.16%) and from 13.447 ms to 12.586 ms at SF2 (-6.40%)
-against `vector_base`. Q6 stayed in its memory-bound noise band (about 2.39-2.50
-ms SF1, 5.53-5.58 ms SF2, no resolved difference). The official flow grid with
-`direct,masked,packed,vector` still selects `vector` at all four scenarios;
-final DuckDB 2.0.1 paired ratios are 0.025699/0.025758 for Q1 and
-0.114571/0.122154 for Q6, all eligible.
+Twenty-one paired rounds on the physical host: Q1 `vector` fell from 6.705
+ms to 6.292 ms at SF1 (-6.16%) and from 13.447 ms to 12.586 ms at SF2
+(-6.40%) against `vector_base`.
+
+Q6 stayed in its memory-bound noise band (about 2.39-2.50 ms SF1, 5.53-5.58
+ms SF2, no resolved difference).
+
+The official flow grid with `direct,masked,packed,vector` still selects
+`vector` at all four scenarios; final DuckDB 2.0.1 paired ratios are
+0.025699/0.025758 for Q1 and 0.114571/0.122154 for Q6, all eligible.
 
 ## Architecture / Flow
 
@@ -51,22 +57,32 @@ graph: flat
 ```
 
 The generator computes node upper bounds from the already-admitted ranges.
-If at least two sums in a chunk satisfy `max_per_row * rows <= UINT32_MAX`,
-it packs the pair (preferring a constant high half so the atom is one OR) and
-unpacks the reduced scalar into two exact slots. If a multiply node's range
-fits `UINT32_MAX`, it truncates operands to 32-bit vector lanes, multiplies,
-and widens the exact product; otherwise it keeps 64-bit multiply. Present-group
-scanning remains the source of the mask count. No branch is query-name specific:
-Q1 and Q6 use the same rules on different admitted bounds and groups.
 
-Batching remains 2048 rows. A separate paired probe changed the batch to 4096:
-Q1 improved about 1.2-1.3%, but Q6 SF1 did not improve and the change would
-couple a harness constant to plan features; it is left out of this single
-variable commit rather than silently mixed in. Q6 is memory-bound (about
-1.0-1.3 cycles/row with 25-27% first-touch line misses); manual unroll four
-vectors gave no resolved gain over the compiler's two-vector unroll, and
-byte-lane group masks were slower because they did not reduce the dominant
-masked-add count.
+If at least two sums in a chunk satisfy `max_per_row * rows <= UINT32_MAX`,
+it packs the pair (preferring a constant high half so the atom is one OR)
+and unpacks the reduced scalar into two exact slots.
+
+If a multiply node's range fits `UINT32_MAX`, it truncates operands to
+32-bit vector lanes, multiplies, and widens the exact product; otherwise it
+keeps 64-bit multiply.
+
+Present-group scanning remains the source of the mask count. No branch is
+query-name specific: Q1 and Q6 use the same rules on different admitted
+bounds and groups.
+
+Batching remains 2048 rows.
+
+A separate paired probe changed the batch to 4096: Q1 improved about
+1.2-1.3%, but Q6 SF1 did not improve and the change would couple a harness
+constant to plan features; it is left out of this single variable commit
+
+rather than silently mixed in.
+
+Q6 is memory-bound (about 1.0-1.3 cycles/row with 25-27% first-touch line
+misses); manual unroll four vectors gave no resolved gain over the
+compiler's two-vector unroll, and byte-lane group masks were slower because
+
+they did not reduce the dominant masked-add count.
 
 ## Code targets
 
@@ -80,16 +96,22 @@ masked-add count.
 
 ## Verification gates
 
-All 9 implementations (direct, masked, packed, vector, vector_base, vector_pack,
-vector_mask8, vector_unroll, vector_mul32) pass Q1/Q6 lengths 0..4097, custom
-DAG and 270 randomized generic/native lanes against the C oracle. The existing
-LLVM stride/lane/mask mutation replays still fail the mutated lane. The
-group-pipeline formal model is re-run and archived under
-`docs/receipts/formal-flow-cpu-*`: good and rerun pass with 217 generated and
-81 distinct states, while each named mutation violates its intended invariant.
-Final official grids and comparisons are quiet-host and stability eligible; the
-unquiet Q6 SF2 grid and Q1 SF2 ablation grid are retained but not used for
-decisions. `make test`, `make test-filc`, `make test-asan`, `make test-lane`,
+All 9 implementations (direct, masked, packed, vector, vector_base,
+vector_pack, vector_mask8, vector_unroll, vector_mul32) pass Q1/Q6 lengths
+0..4097, custom DAG and 270 randomized generic/native lanes against the C
+
+oracle. The existing LLVM stride/lane/mask mutation replays still fail the
+mutated lane.
+
+The group-pipeline formal model is re-run and archived under
+`docs/receipts/formal-flow-cpu-*`: good and rerun pass with 217 generated
+and 81 distinct states, while each named mutation violates its intended
+
+invariant. Final official grids and comparisons are quiet-host and stability
+eligible; the unquiet Q6 SF2 grid and Q1 SF2 ablation grid are retained but
+not used for decisions.
+
+`make test`, `make test-filc`, `make test-asan`, `make test-lane`,
 `make test-flow-tools`, `make check-policy`, `make lint-docs`, code-lint and
 `scripts/check-public-tree.py` are required before commit.
 

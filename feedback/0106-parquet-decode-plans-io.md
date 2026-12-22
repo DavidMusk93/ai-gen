@@ -14,14 +14,17 @@ compat: "Extends Parquet read/write with compiled Snappy op plans, plan metadata
 
 ## Summary
 
-Motivation: 0105 moved JIT into Parquet decode and cut fused read to 74.253 ms
-(SF1), but profiling showed 70% of the timed read was still Snappy tag
-processing on the price page, while the writer spent 62% of timed write in
-`snappy_compress`. This round explores multiple extendable points in one
-round rather than a single patch: compile admitted Snappy streams into
-fixed-stride decode plans during prepare, make writer codec policy per-column,
-and expose compressor skip profiles as measured candidates under the 5% byte
-budget.
+Motivation: 0105 moved JIT into Parquet decode and cut fused read to 74.253
+ms (SF1), but profiling showed 70% of the timed read was still Snappy tag
+processing on the price page, while the writer spent 62% of timed
+
+write in `snappy_compress`.
+
+This round explores multiple extendable points in one round rather than a
+single patch: compile admitted Snappy streams into fixed-stride decode plans
+during prepare, make writer codec policy per-column, and expose
+
+compressor skip profiles as measured candidates under the 5% byte budget.
 
 ### Read path: compiled page decode plans
 
@@ -70,21 +73,27 @@ Paired receipts at source digest
 | SF1      | 74.253 ms -> 34.136 ms (-54%)  | 0.284046             | 277.198 ms -> 156.861 ms (-43%) | 0.353219         | 1.027783          |
 | SF2      | 149.308 ms -> 66.956 ms (-55%) | 0.299210             | 561.761 ms -> 326.961 ms (-42%) | 0.365447         | 1.027797          |
 
-Read receipts report 49 plans / 11,956,541 ops / 47,826,164 plan bytes on SF1
-and 98 / 23,904,068 / 95,616,272 on SF2. The SF1 seven-candidate write grid
-(7 paired rounds) measured plain 429.9 ms / 75.991 MB, adaptive_snappy 222.8
-ms / 51.533 MB (min bytes), adaptive_raw 111.3 ms / 65.017 MB,
-adaptive_mixed 222.2 ms / 51.548 MB, adaptive_mixed_fast 192.4 ms / 53.311 MB,
-adaptive_mixed_turbo 157.1 ms / 53.301 MB and adaptive_mixed_max 183.9 ms /
-61.684 MB. The SF2 seven-candidate grid used 3 paired rounds (21 candidate
-writes) to keep shared-host writeback noise inside the quiet gate: plain 867.8
-ms / 151.925 MB, adaptive_snappy 450.4 ms / 103.027 MB, adaptive_raw 228.3 ms
-/ 129.986 MB, adaptive_mixed 461.5 ms / 103.059 MB, adaptive_mixed_fast
+Read receipts report 49 plans / 11,956,541 ops / 47,826,164 plan bytes on
+SF1 and 98 / 23,904,068 / 95,616,272 on SF2.
+
+The SF1 seven-candidate write grid (7 paired rounds) measured plain 429.9 ms
+/ 75.991 MB, adaptive_snappy 222.8 ms / 51.533 MB (min bytes), adaptive_raw
+111.3 ms / 65.017 MB, adaptive_mixed 222.2 ms / 51.548 MB,
+
+adaptive_mixed_fast 192.4 ms / 53.311 MB, adaptive_mixed_turbo 157.1 ms /
+53.301 MB and adaptive_mixed_max 183.9 ms / 61.684 MB.
+
+The SF2 seven-candidate grid used 3 paired rounds (21 candidate writes) to
+keep shared-host writeback noise inside the quiet gate: plain 867.8 ms /
+151.925 MB, adaptive_snappy 450.4 ms / 103.027 MB, adaptive_raw 228.3
+
+ms / 129.986 MB, adaptive_mixed 461.5 ms / 103.059 MB, adaptive_mixed_fast
 403.2 ms / 106.587 MB, adaptive_mixed_turbo 324.9 ms / 106.565 MB and
-adaptive_mixed_max 388.3 ms / 123.322 MB. Auto-plan rejects plain, raw and max
-under the 5% byte budget on both scales (SF1 limit 54.109 MB against 51.533 MB
-minimum; SF2 limit 108.178 MB against 103.027 MB) and carries
-`adaptive_mixed_turbo`.
+adaptive_mixed_max 388.3 ms / 123.322 MB.
+
+Auto-plan rejects plain, raw and max under the 5% byte budget on both scales
+(SF1 limit 54.109 MB against 51.533 MB minimum; SF2 limit 108.178 MB against
+103.027 MB) and carries `adaptive_mixed_turbo`.
 
 The refreshed ten-scenario suite
 (`docs/receipts/tpch-suite-decode-plans-2026-12-20/`) is quiet-eligible, exact,

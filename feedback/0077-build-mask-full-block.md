@@ -15,11 +15,12 @@ compat: "build_mask_fast requires build_mask and merge_clean; bench enables it w
 ## Summary
 
 Feedback 0075 introduced the branchless 32-row build mask, but inspected
-assembly showed the lowering emitted a large unrolled body: every lane carried
-an in-range comparison and a safe-row select, producing hundreds of assembly
-lines and stack spills per 32-row block. Feedback 0076 had already rejected
-probe-side row compaction (+13.8%), so this round stays on the measured
-build-side cost and rewrites only the mask lowering:
+assembly showed the lowering emitted a large unrolled body: every lane
+carried an in-range comparison and a safe-row select, producing hundreds
+
+of assembly lines and stack spills per 32-row block. Feedback 0076 had
+already rejected probe-side row compaction (+13.8%), so this round stays on
+the measured build-side cost and rewrites only the mask lowering:
 
 - build blocks with at least 32 rows emit a bounds-free vector compare over
   contiguous rows (`merge.mask.full`), with no per-lane in-range check or safe

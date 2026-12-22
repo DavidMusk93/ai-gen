@@ -14,13 +14,19 @@ compat: "Adds a new aigen_parquet core/lane/bench, synthetic fixtures, pyarrow t
 
 ## Summary
 
-Motivation first: ai-gen is not a general SQL engine. Its identity is JIT
-dynamic orchestration over admitted workload and data features, and SQL plus
-Parquet read/write is the training and battle ground toward the Quixote-style
-target of unmodified TPC-H SQL over Parquet. This round writes those operating
-values into README and nmem, records the decision here, and adds the first
-Parquet read vertical slice for complete TPC-H Q6 on the real DuckDB-exported
-`li_sf1.parquet` and `li_sf2.parquet` files.
+Motivation first: ai-gen is not a general SQL engine.
+
+Its identity is JIT dynamic orchestration over admitted workload and data
+features, and SQL plus Parquet read/write is the training and battle ground
+toward the Quixote-style target of unmodified TPC-H SQL over
+
+Parquet.
+
+This round writes those operating values into README and nmem, records the
+decision here, and adds the first Parquet read vertical slice for complete
+TPC-H Q6 on the real DuckDB-exported `li_sf1.parquet` and
+
+`li_sf2.parquet` files.
 
 ### Reader, feature probe and strategies
 
@@ -65,15 +71,20 @@ DuckDB 2.0.1 `read_parquet` SQL on core 47 with 11 rounds:
 | Q6 SF1   | 96.571 ms  | 123.389 ms    | 120.306 ms          | 0.802706       | 1.277705      | 0.0023/0.0109       | `docs/receipts/parquet-q6-vertical-slice-2026-12-19/compare-parquet-q6-sf1.json` |
 | Q6 SF2   | 193.013 ms | 246.890 ms    | 225.977 ms          | 0.854130       | 1.279132      | 0.0010/0.0022       | `docs/receipts/parquet-q6-vertical-slice-2026-12-19/compare-parquet-q6-sf2.json` |
 
-Both receipts are quiet-eligible and exact against the DuckDB oracle
-(SF1 revenue atoms 1231410782283, count 114160; SF2 atoms 2460935814185, count
-227679). The fused object is 1360 bytes with hash `96e9b8b4d0310fcf`; the eager
-flow object is 1880 bytes with hash `7d101d61f096ee40`. Timed scope: ai-gen
-includes Snappy decompression, RLE index decode and JIT filter/aggregate over
-preloaded Parquet bytes; DuckDB read_parquet SQL includes scan/decode/filter/
-aggregate and SQL dispatch; process startup, ai-gen compile/oracle/warmup and
-DuckDB connection warmup are excluded for both. This is a plan-driven vertical
-slice, not unmodified SQL text parsing.
+Both receipts are quiet-eligible and exact against the DuckDB oracle (SF1
+revenue atoms 1231410782283, count 114160; SF2 atoms 2460935814185, count
+227679).
+
+The fused object is 1360 bytes with hash `96e9b8b4d0310fcf`; the eager flow
+object is 1880 bytes with hash `7d101d61f096ee40`.
+
+Timed scope: ai-gen includes Snappy decompression, RLE index decode and JIT
+filter/aggregate over preloaded Parquet bytes; DuckDB read_parquet SQL
+includes scan/decode/filter/ aggregate and SQL dispatch; process
+
+startup, ai-gen compile/oracle/warmup and DuckDB connection warmup are
+excluded for both. This is a plan-driven vertical slice, not unmodified SQL
+text parsing.
 
 ### Refreshed multi-scenario TPC-H suite
 
@@ -96,11 +107,13 @@ binds the refreshed suite in `docs/receipts/tpch-suite-parquet-2026-12-19/`
 
 `scripts/auto_plan.py --suite docs/receipts/tpch-suite-parquet-2026-12-19/manifest.json`
 reports 10 scenarios, zero unresolved, matching source digest, ten wins,
-geometric mean 0.109130 (9.16x), worst 0.232395, complete queries
-`[q1, q3, q4, q6]`, still **bounded-specialized-suite** with
-`general_sota=false` (4 of 22). The shifted ratios versus 0102 reflect the
-refreshed host snapshot on the quieter core block; all receipts are eligible
-and exact.
+geometric mean 0.109130 (9.16x), worst 0.232395,
+
+complete queries `[q1, q3, q4, q6]`, still **bounded-specialized-suite**
+with `general_sota=false` (4 of 22).
+
+The shifted ratios versus 0102 reflect the refreshed host snapshot on the
+quieter core block; all receipts are eligible and exact.
 
 ## Architecture / Flow
 

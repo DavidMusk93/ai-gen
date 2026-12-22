@@ -15,21 +15,29 @@ compat: "Adds Q17 exports, plan/formatter, compare_q17 and tests; refreshes 34-s
 ## Summary
 
 After 0127, Q12 improved 32.681/65.342 ms to 15.602/34.761 ms through a
-row-local predicate flag and dynamic admission. Remaining slow shapes are
-group-bound (Q18 about 33.8 ms for 1.5M groups) and no new modeled
-single-variable candidate predicts a clean above-1% win without a new kernel
-mechanism, so this round extends coverage with Q17.
+row-local predicate flag and dynamic admission.
+
+Remaining slow shapes are group-bound (Q18 about 33.8 ms for 1.5M groups)
+and no new modeled single-variable candidate predicts a clean above-1% win
+without a new kernel mechanism, so this round extends coverage with
+
+Q17.
 
 Q17 joins part to lineitem on partkey with `p_brand = 'Brand#23'`,
-`p_container = 'MED BOX'`, and `l_quantity < 0.2 * avg(l_quantity)` per part.
+`p_container = 'MED BOX'`, and `l_quantity < 0.2 * avg(l_quantity)` per
+part.
+
 SF1 has only 204 qualifying parts and 587 qualifying lineitems across
-6,001,215 probe rows; SF2 has 396 parts and 1,094 qualifying lineitems across
-11,997,996 probe rows. Export encodes part filter as `p_q17_match` and the
-per-part threshold predicate as `l_q17_qualifies`, while raw parquet mirrors
-keep original columns for standard DuckDB correlated SQL. Build selectivity is
-about 0.1%, so existing dynamic admission selects the sparse block16 native
-path (`probe_skip_block=16`, binary tail, match prefetch) with no Q17 kernel
-special case.
+6,001,215 probe rows; SF2 has 396 parts and 1,094 qualifying lineitems
+across 11,997,996 probe rows.
+
+Export encodes part filter as `p_q17_match` and the per-part threshold
+predicate as `l_q17_qualifies`, while raw parquet mirrors keep original
+columns for standard DuckDB correlated SQL.
+
+Build selectivity is about 0.1%, so existing dynamic admission selects the
+sparse block16 native path (`probe_skip_block=16`, binary tail, match
+prefetch) with no Q17 kernel special case.
 
 ### Exploration 1 (accepted): data/model check before extension
 
@@ -114,7 +122,13 @@ Q17 paired receipts at digest `5ef600158cd63727f3ef7631433dc0f7959bbb747ea5f1624
 | SF1      | 1.804 ms      | 49.754 ms  | 0.036257 | 27.58x  | 204    | 587         |
 | SF2      | 5.421 ms      | 102.366 ms | 0.052952 | 18.88x  | 396    | 1094        |
 
-Refreshed suite: 34 scenarios, zero unresolved, 16 complete queries, geometric-mean ratio 0.100768 (9.92x), 34 wins, worst 0.406238. Q17 exact cents are 243884238/450595287. Parquet read receipts are 28.234/57.079 ms (ratios 0.234860/0.257152); write compare are 124.706/254.916 ms (ratios 0.277695/0.281636). `general_sota` stays false.
+Refreshed suite: 34 scenarios, zero unresolved, 16 complete queries,
+geometric-mean ratio 0.100768 (9.92x), 34 wins, worst 0.406238. Q17 exact
+cents are 243884238/450595287.
+
+Parquet read receipts are 28.234/57.079 ms (ratios 0.234860/0.257152); write
+compare are 124.706/254.916 ms (ratios 0.277695/0.281636). `general_sota`
+stays false.
 
 ## Remaining Unknowns
 
