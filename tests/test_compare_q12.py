@@ -35,6 +35,19 @@ class ComparisonGuards(unittest.TestCase):
         self.assertIn("o_orderdate < DATE '1995-01-01'", sql)
         self.assertIn("ORDER BY l_shipmode", sql)
 
+    def test_export_exposes_row_local_predicate_flag(self):
+        export_path = SCRIPT.parent / "export_tpch.py"
+        export_spec = importlib.util.spec_from_file_location("export_tpch", export_path)
+        export = importlib.util.module_from_spec(export_spec)
+        export_spec.loader.exec_module(export)
+        columns = {name: expr for name, expr, _ in export.Q12_LINEITEM_COLUMNS}
+        self.assertIn("l_q12_qualifies", columns)
+        expr = columns["l_q12_qualifies"]
+        self.assertIn("l_shipmode IN ('MAIL','SHIP')", expr)
+        self.assertIn("l_receiptdate >= DATE '1994-01-01'", expr)
+        self.assertIn("l_commitdate < l_receiptdate", expr)
+        self.assertIn("l_shipdate < l_commitdate", expr)
+
 
 if __name__ == "__main__":
     unittest.main()

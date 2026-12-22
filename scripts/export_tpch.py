@@ -327,6 +327,11 @@ Q12_LINEITEM_COLUMNS = [
     ("l_shipdate", "CAST(l_shipdate - DATE '1970-01-01' AS INTEGER)", 2),
     ("l_commitdate", "CAST(l_commitdate - DATE '1970-01-01' AS INTEGER)", 2),
     ("l_receiptdate", "CAST(l_receiptdate - DATE '1970-01-01' AS INTEGER)", 2),
+    ("l_q12_qualifies",
+     "CAST(CASE WHEN l_shipmode IN ('MAIL','SHIP') "
+     "AND l_receiptdate >= DATE '1994-01-01' "
+     "AND l_commitdate < l_receiptdate "
+     "AND l_shipdate < l_commitdate THEN 1 ELSE 0 END AS INTEGER)", 2),
 ]
 
 
