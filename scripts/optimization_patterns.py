@@ -129,7 +129,7 @@ PATTERNS = (
         "id": "distinct_pair_probe_count",
         "family": "anti_join_distinct",
         "kind": "regime",
-        "title": "Pre-deduplicated probe pairs count distinct keys via COUNT",
+        "title": "Pre-closed probe rows count exact keys or rows via COUNT",
         "conditions": (
             ("sorted_merge", "==", 1),
             ("build_predicates", "==", 0),
@@ -138,17 +138,48 @@ PATTERNS = (
             ("groups_per_probe", "<=", 0.2),
         ),
         "lever": (
-            "export the anti-join and distinct pair closure, then let the "
-            "generic COUNT aggregate count one row per distinct pair"
+            "export the anti-join or presence closure into pre-closed probe "
+            "rows or distinct pairs, then let the generic COUNT aggregate "
+            "count one row per key"
         ),
         "expected_effect": (
-            "expresses COUNT(DISTINCT ...) after an anti-join without a new "
-            "kernel aggregate; raw mirrors remain the SQL oracle"
+            "expresses COUNT(DISTINCT ...) after an anti-join or exact "
+            "qualifying-row frequency without a new kernel aggregate; raw "
+            "mirrors remain the SQL oracle"
         ),
         "evidence": (
             {"round": "0132", "query": "q16", "delta": "measured-by-compare-q16"},
+            {"round": "0133", "query": "q21", "delta": "measured-by-compare-q21"},
         ),
         "doc": "docs/optimization-patterns.md",
+    },
+    {
+        "id": "rare_dimension_closure_count",
+        "family": "presence_closure",
+        "kind": "regime",
+        "title": "Rare carried dimension counts closed base rows via generic COUNT",
+        "conditions": (
+            ("sorted_merge", "==", 1),
+            ("build_predicates", "==", 0),
+            ("probe_predicates", "==", 0),
+            ("join_ratio", ">=", 0.9),
+            ("build_rows", "<=", 1000),
+            ("carried_columns", ">=", 1),
+        ),
+        "lever": (
+            "fold correlated EXISTS/NOT EXISTS presence predicates into one "
+            "probe row per base row, join a rare carried dimension build, "
+            "count rows per key with generic COUNT and apply exact top-k in "
+            "the formatter"
+        ),
+        "expected_effect": (
+            "keeps correlation closure exact including duplicate qualifying "
+            "rows while reusing sorted-merge COUNT and carried attributes"
+        ),
+        "evidence": (
+            {"round": "0133", "query": "q21", "delta": "measured-by-compare-q21"},
+        ),
+        "doc": "feedback/0133-tpch-q21-coverage.md",
     },
 )
 

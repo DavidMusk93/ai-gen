@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "subject": "Q21 correlated EXISTS/NOT EXISTS late-delivery closure and supplier count",
+  "claim": "design-only",
+  "bounds": {
+    "orders": 5,
+    "suppliers": 3,
+    "saudi_suppliers": 2,
+    "raw_lineitem_rows": 10
+  },
+  "properties": ["TypeOK", "LateClosureExact", "SaudiOnlyProbe", "DuplicateLateRowsCounted"],
+  "assumptions": [
+    "Raw lineitem rows are immutable bounded rows with an order, supplier and late flag",
+    "Order status and supplier nation are exact exported attributes",
+    "Export emits one probe row per qualifying late lineitem row, preserving duplicate suppliers",
+    "The generic COUNT joins probe supplier keys to the Saudi supplier build side"
+  ],
+  "excluded": [
+    "File parsing and Parquet encoding",
+    "Production-scale cardinalities",
+    "Supplier name collation and string formatting",
+    "Performance and memory layout"
+  ],
+  "source_files": [
+    "scripts/export_tpch.py",
+    "src/aigen_join_bench.c",
+    "scripts/compare_q21.py",
+    "tests/test_compare_q21.py"
+  ],
+  "action_mapping": [
+    {
+      "action": "Export",
+      "model": "Q21LateClosure.tla:Export",
+      "alignment": "scripts/export_tpch.py Q21_BUILD_SQL builds Saudi suppliers with name ranks; Q21_PROBE_SQL closes order status, supplier existence and unique late supplier per order into one row per qualifying late lineitem"
+    },
+    {
+      "action": "Count",
+      "model": "Q21LateClosure.tla:Count",
+      "alignment": "src/aigen_join_bench.c q21_plan COUNT aggregate counts probe rows per supplier; format_q21_answer orders count descending then name rank ascending and emits top 100"
+    }
+  ],
+  "mutations": [
+    {
+      "config": "Q21LateClosure-drop-late-uniqueness.cfg",
+      "constant": "DropLateUniqueness=TRUE",
+      "violated": "LateClosureExact"
+    },
+    {
+      "config": "Q21LateClosure-drop-exists.cfg",
+      "constant": "DropOtherSupplier=TRUE",
+      "violated": "LateClosureExact"
+    },
+    {
+      "config": "Q21LateClosure-drop-nation.cfg",
+      "constant": "DropNationFilter=TRUE",
+      "violated": "SaudiOnlyProbe"
+    },
+    {
+      "config": "Q21LateClosure-drop-status.cfg",
+      "constant": "DropOrderStatus=TRUE",
+      "violated": "LateClosureExact"
+    }
+  ],
+  "tla_tool": "tla-ts 0.0.24 (TLC2 rev tla-ts)"
+}
