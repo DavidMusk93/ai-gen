@@ -1,0 +1,459 @@
+{
+  "host": {
+    "hostname": "benchmark-host",
+    "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      60
+    ],
+    "smt_siblings": [
+      60,
+      124
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "engine_config": {
+    "threads": 1,
+    "affinity": [
+      60
+    ],
+    "batch_rows": 2048,
+    "llvm": "14",
+    "opt_level": 3,
+    "exact_integer_atoms": true,
+    "input_schema": "AIGFLOW1",
+    "target": "native",
+    "strict_f64_means": true,
+    "max_groups": 8,
+    "max_sums": 8
+  },
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "repo_digest": "c7a9339e1272d01fc2ce18e84fba7a52074038dd6e3260f47611719f852c7868",
+    "files_sha256": {
+      "Makefile": "9fc67f32b9100b409b2b4768441c869afe6c3b47450b3286751cf0490383de69",
+      "include/aigen_flow.h": "c32176316d5603151461588997311e433d2ad51d3e1e2f231651e1de80752476",
+      "include/aigen_flow_alloc.h": "807762f1b671a818a99f91284c21c51cf56f1ea5aedfce87217c3e15222862c2",
+      "include/aigen_flow_codegen.h": "4917896878e4f4028c060928991c6af3ed8f2559cb653fdc73b8ce60feabecdc",
+      "include/aigen_flow_lane.h": "19b3835e5d6c5acb4c7fd5f4e13e8cda981e8dc66ee5c8c4257b6ce56cf123cb",
+      "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
+      "scripts/auto_plan.py": "6227c9ba560a19bdb176a3e9b9346b126d9703e5a51802da3849802aad087415",
+      "scripts/bench_flow.py": "2c2b3283a4d49bd7e58fcdcde55289a098c35672a11306d66b98469e83418366",
+      "scripts/bench_flow_alloc.py": "af463b89469d8437dad918671d6daeb0fceeee6074466db2f2d6810c0306eecb",
+      "scripts/compare_flow.py": "445cef735e7d46a763b78816281e262c7b051bc5288a19c4e409612026bd0457",
+      "scripts/export_flow.py": "66c2f872cd07d80091c32572141e019e0aa7cbbae32df9b8831b2b1e83291bdd",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/flow_protocol.py": "65e37be26ceede65c64db0b1ae6ee86fd3d8cf54dbc2f148dfb455749539cf9d",
+      "scripts/q6_protocol.py": "3ec7109c6a95200c8fff89f0cc8f1880e087c1f784c13733b9f931bd533c44f9",
+      "src/aigen_flow_alloc.c": "6584c7adab8acc68472837f870d19065f5e0adaf1b51f4a7c8d12a61100a5d22",
+      "src/aigen_flow_bench.c": "61ace6c8ed75f1a364ea5706da2f9e4b136bb9e0911d589645b7ff6de30dfad2",
+      "src/aigen_flow_codegen.c": "5667a5ca3d100214cd00129c175cdbd9e6f4a92131467dafd4abc8dfbc585021",
+      "src/aigen_flow_data.c": "7469ee752f34e6b6b0aff125519c051c05afe167bc3390ad480b66389aa33f4e",
+      "src/aigen_flow_lane.c": "c3fa780412619921dd5f073c4f5ce1722535c8a181cd4755bf88b71752a0e6ab",
+      "src/aigen_flow_plan.c": "126cb5913ae64a772ec36f10f8e7c8ab98907cb9ddbbde0b375dd2208f9b6a87"
+    }
+  },
+  "binary_sha256": "c1362bb2368485c7d79c43609f8c1bd8c46f00631f1046432305e6ea1eef0de8",
+  "lane_sha256": "5fdbe9611194dae6bce12f8a26c286430a1dda64e38f061d97504f0242dd692c",
+  "data_sha256": "f08d1b87f663acc01c19e522cbfd2e83c465fa268516acdbaca1782e8540ba30",
+  "schema_sha256": "c32176316d5603151461588997311e433d2ad51d3e1e2f231651e1de80752476",
+  "plans_sha256": "126cb5913ae64a772ec36f10f8e7c8ab98907cb9ddbbde0b375dd2208f9b6a87",
+  "tool": "compare_flow_q6",
+  "duckdb_version": "2.0.1",
+  "strategy": "vector",
+  "planner": {
+    "schema": 1,
+    "tool": "auto_plan",
+    "receipt": "grid-q6-sf2.json",
+    "rows": 11997996,
+    "protocol": {
+      "rounds": 21,
+      "margin_percent": 1,
+      "relmad_limit": 0.1,
+      "order": "alternating paired",
+      "strategies": [
+        "direct",
+        "masked",
+        "packed",
+        "vector"
+      ],
+      "live_lanes": 1,
+      "batch_rows": 2048,
+      "variable": "accumulator strategy",
+      "native": true,
+      "compile_oracle_warmup_timed": false,
+      "perf_scope": "task user execution including batch orchestration and mean finalization"
+    },
+    "carried_forward": [
+      "q6_flow/vector/O3"
+    ],
+    "per_plan": [
+      {
+        "plan": "q6_flow",
+        "carried_forward": "q6_flow/vector/O3",
+        "median_ns": 5485054,
+        "relative_mad": 0.015,
+        "lead_over_next_strategy_percent": null,
+        "resolved": true,
+        "kept": [
+          {
+            "candidate": "q6_flow/vector/O3",
+            "median_ns": 5485054
+          }
+        ],
+        "dropped": [
+          {
+            "candidate": "q6_flow/masked/O3",
+            "slower_percent": 17.04,
+            "reason": "dominated within its plan beyond the keep band"
+          },
+          {
+            "candidate": "q6_flow/direct/O3",
+            "slower_percent": 303.06,
+            "reason": "dominated within its plan beyond the keep band"
+          },
+          {
+            "candidate": "q6_flow/packed/O3",
+            "slower_percent": 330.6,
+            "reason": "dominated within its plan beyond the keep band"
+          }
+        ]
+      }
+    ],
+    "retry": [],
+    "unresolved": [],
+    "rejected": [],
+    "diagnostics": [],
+    "cost_split": [],
+    "domain_split": [],
+    "gaps": [],
+    "next": {
+      "rounds": 15,
+      "command": "python3 scripts/bench_flow.py --input <dataset> --query q6 --rounds 15 --strategies direct,masked,packed,vector --binary build/release/aigen_flow_bench --core 16 --out <receipt.json>",
+      "reason": "confirm each plan's carried-forward strategy"
+    },
+    "decision_trail": [
+      "4 candidates measured, 4 eligible, 0 unstable, 0 rejected, 0 diagnostic",
+      "1 of 1 plans resolved",
+      "kept 1 candidates within 10% of their plan's winner",
+      "dropped 3 as dominated",
+      "retry 0, unresolved 0"
+    ]
+  },
+  "parquet_sha256": "fd549681e1d9ea971541d69463b276db8f79d7a19c24e97217fe755d28db15ee",
+  "query": "SELECT SUM(price * discount), COUNT(*) FROM q6\nWHERE shipdate >= 8766 AND shipdate < 9131\nAND quantity < 24 AND discount >= 0.05 AND discount <= 0.07",
+  "protocol": {
+    "rounds": 11,
+    "order": "alternating paired",
+    "threads": 1,
+    "live_lanes": 1,
+    "batch_rows": 2048,
+    "load_compile_oracle_warmup_timed": false
+  },
+  "exact_integer_sum_count": true,
+  "revenue_atoms": 2460935814185,
+  "count": 227679,
+  "samples_ns": {
+    "aigen": [
+      6111009,
+      6150037,
+      6135428,
+      6300789,
+      5775444,
+      6032196,
+      6000462,
+      5972096,
+      5823818,
+      5912524,
+      5815350
+    ],
+    "duckdb": [
+      46582864,
+      46500534,
+      46694746,
+      46703798,
+      46633961,
+      46655216,
+      47484066,
+      46655437,
+      46426549,
+      46711504,
+      46698583
+    ]
+  },
+  "median_ns": {
+    "aigen": 6000462,
+    "duckdb": 46655437
+  },
+  "relative_mad": {
+    "aigen": 0.0224926014030253,
+    "duckdb": 0.0010365565753890592
+  },
+  "aigen_over_duckdb": 0.12861227727863742,
+  "host_quiet": {
+    "before": {
+      "idle_fraction": {
+        "cpu": 0.9558481797056545,
+        "cpu60": 1.0,
+        "cpu124": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "11.89 8.56 7.07 6/7978 1835131"
+    },
+    "after": {
+      "idle_fraction": {
+        "cpu": 0.9683098591549296,
+        "cpu60": 1.0,
+        "cpu124": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "11.89 8.56 7.07 4/7976 1835171"
+    },
+    "verified": true
+  },
+  "eligible": true,
+  "aigen_target": {
+    "ready": true,
+    "exact": true,
+    "rows": 11997996,
+    "strategy": "vector",
+    "allocator": "fread_huge",
+    "input_load_ns": 135772708,
+    "oracle_ns": 276606940,
+    "prepare_wall_ns": 26723285,
+    "startup_wall_ns": 451112978,
+    "compile_cpu_ns": 18071605,
+    "object_bytes": 1880,
+    "object_hash": "7d101d61f096ee40",
+    "cpu": "icelake-server",
+    "triple": "x86_64-pc-linux-gnu",
+    "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3",
+    "sums": [
+      [
+        2460935814185,
+        227679
+      ]
+    ],
+    "means": [
+      []
+    ]
+  },
+  "aigen_teardown": {
+    "closed": true,
+    "destroy_mapping_growth": 0
+  },
+  "aigen_region_perf": [
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 17649851,
+      "instructions": 22397229,
+      "time_enabled": 6117813,
+      "time_running": 6117813
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 17674609,
+      "instructions": 22397229,
+      "time_enabled": 6134734,
+      "time_running": 6134734
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 17719049,
+      "instructions": 22397229,
+      "time_enabled": 6139082,
+      "time_running": 6139082
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 18214615,
+      "instructions": 22397228,
+      "time_enabled": 6307657,
+      "time_running": 6307657
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 16676899,
+      "instructions": 22397228,
+      "time_enabled": 5780314,
+      "time_running": 5780314
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 17421875,
+      "instructions": 22397228,
+      "time_enabled": 6039061,
+      "time_running": 6039061
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 17330682,
+      "instructions": 22397228,
+      "time_enabled": 6005589,
+      "time_running": 6005589
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 17259171,
+      "instructions": 22397229,
+      "time_enabled": 5978260,
+      "time_running": 5978260
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 16833633,
+      "instructions": 22397228,
+      "time_enabled": 5829148,
+      "time_running": 5829148
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 17083081,
+      "instructions": 22397228,
+      "time_enabled": 5919767,
+      "time_running": 5919767
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 16800031,
+      "instructions": 22397228,
+      "time_enabled": 5820486,
+      "time_running": 5820486
+    }
+  ],
+  "energy_joules": {
+    "status": "ok",
+    "error": null,
+    "package_id": 1,
+    "scope": "package and DRAM separately; includes background/idle and ai-gen IPC; no subtraction or sum",
+    "samples": {
+      "aigen": [
+        {
+          "package": 1.097592,
+          "dram": 0.131871
+        },
+        {
+          "package": 1.023557,
+          "dram": 0.120349
+        },
+        {
+          "package": 0.992673,
+          "dram": 0.11394
+        },
+        {
+          "package": 0.902036,
+          "dram": 0.097583
+        },
+        {
+          "package": 0.874754,
+          "dram": 0.103106
+        },
+        {
+          "package": 0.988035,
+          "dram": 0.115653
+        },
+        {
+          "package": 0.879636,
+          "dram": 0.103245
+        },
+        {
+          "package": 0.797422,
+          "dram": 0.094431
+        },
+        {
+          "package": 0.655028,
+          "dram": 0.084502
+        },
+        {
+          "package": 0.836363,
+          "dram": 0.096834
+        },
+        {
+          "package": 0.994382,
+          "dram": 0.120824
+        }
+      ],
+      "duckdb": [
+        {
+          "package": 6.87657,
+          "dram": 0.724838
+        },
+        {
+          "package": 6.846601,
+          "dram": 0.722726
+        },
+        {
+          "package": 7.148541,
+          "dram": 0.747573
+        },
+        {
+          "package": 7.170026,
+          "dram": 0.745936
+        },
+        {
+          "package": 6.817182,
+          "dram": 0.746166
+        },
+        {
+          "package": 7.098737,
+          "dram": 0.740076
+        },
+        {
+          "package": 6.949872,
+          "dram": 0.73902
+        },
+        {
+          "package": 6.872175,
+          "dram": 0.74586
+        },
+        {
+          "package": 6.484175,
+          "dram": 0.727439
+        },
+        {
+          "package": 6.672773,
+          "dram": 0.72805
+        },
+        {
+          "package": 6.579268,
+          "dram": 0.718289
+        }
+      ]
+    },
+    "median": {
+      "aigen": {
+        "package": 0.902036,
+        "dram": 0.103245
+      },
+      "duckdb": {
+        "package": 6.872175,
+        "dram": 0.73902
+      }
+    },
+    "relative_mad": {
+      "aigen": {
+        "package": 0.10048046862874661,
+        "dram": 0.10358855150370475
+      },
+      "duckdb": {
+        "package": 0.0290158501493341,
+        "dram": 0.011573435089713448
+      }
+    },
+    "eligible": false
+  },
+  "scope": "complete Q6; source-order encoded11B versus in-memory exact DECIMAL DuckDB table; Q6 revenue atoms and audit COUNT; SQL dispatch/fetch included for DuckDB; loader and startup excluded for both"
+}

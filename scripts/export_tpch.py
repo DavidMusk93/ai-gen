@@ -271,6 +271,20 @@ Q5_LINEITEM_COLUMNS = [
      "CAST(ROUND(l_extendedprice * 100) * (100 - ROUND(l_discount * 100)) AS DOUBLE)", 1),
 ]
 
+# Q13 inputs: all customers sorted by c_custkey build the sorted-merge key
+# domain, so every customer emits a dense group even with zero qualifying
+# orders; orders are clustered by o_custkey with the comment exclusion encoded
+# as an i32 flag and o_orderkey as deterministic tie-breaker.
+Q13_CUSTOMER_COLUMNS = [
+    ("c_custkey", "CAST(c_custkey AS INTEGER)", 2),
+]
+
+Q13_ORDERS_COLUMNS = [
+    ("o_custkey", "CAST(o_custkey AS INTEGER)", 2),
+    ("o_qualifies",
+     "CAST(CASE WHEN o_comment NOT LIKE '%special%requests%' THEN 1 ELSE 0 END AS INTEGER)", 2),
+]
+
 Q7_ORDERS_COLUMNS = [
     ("o_orderkey", "CAST(o_orderkey AS INTEGER)", 2),
     ("o_cust_side", "CAST(o_cust_side AS INTEGER)", 2),
@@ -431,6 +445,12 @@ def main():
                         help="export Q5 orders with composite order-nation key and ASIA flag")
     parser.add_argument("--q5-lineitem-out", default=None,
                         help="export Q5 lineitem with composite order-nation key and exact revenue atoms")
+    parser.add_argument("--q13-customer-out", default=None,
+                        help="export Q13 customer keys clustered by c_custkey")
+    parser.add_argument("--q13-orders-out", default=None,
+                        help="export Q13 orders clustered by o_custkey with comment qualification flag")
+    parser.add_argument("--q13-orders-parquet", default=None,
+                        help="raw orders mirror (orderkey, custkey, comment) for standard Q13 SQL")
     parser.add_argument("--q7-orders-out", default=None,
                         help="export Q7 orders with France/Germany customer side clustered by orderkey")
     parser.add_argument("--q7-lineitem-out", default=None,
@@ -756,6 +776,25 @@ def main():
             cluster_tiebreak=False)
         message += (f" q5_lineitem: {args.q5_lineitem_out} rows={q5_rows} "
                     f"bytes={q5_total[1]}")
+    if args.q13_customer_out:
+        q13_rows, q13_total = export_columns(
+            con, args.q13_customer_out, Q13_CUSTOMER_COLUMNS, "customer",
+            cluster="c_custkey", cluster_tiebreak=False)
+        message += (f" q13_customer: {args.q13_customer_out} rows={q13_rows} "
+                    f"bytes={q13_total[1]}")
+    if args.q13_orders_out:
+        q13_rows, q13_total = export_columns(
+            con, args.q13_orders_out, Q13_ORDERS_COLUMNS, "orders",
+            cluster="o_custkey, o_orderkey", cluster_tiebreak=False)
+        message += (f" q13_orders: {args.q13_orders_out} rows={q13_rows} "
+                    f"bytes={q13_total[1]}")
+    if args.q13_orders_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(o_orderkey AS INTEGER) AS o_orderkey, "
+            f"CAST(o_custkey AS INTEGER) AS o_custkey, "
+            f"CAST(o_comment AS VARCHAR) AS o_comment FROM orders) TO "
+            f"'{args.q13_orders_parquet}' (FORMAT PARQUET)")
+        message += f" q13_orders_parquet: {args.q13_orders_parquet}"
     if args.q7_orders_out:
         q7_table = (
             "(SELECT o.o_orderkey AS o_orderkey, "

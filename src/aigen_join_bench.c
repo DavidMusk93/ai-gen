@@ -1008,6 +1008,89 @@ static void format_q5_answer(const aigen_join_group *groups, size_t capacity,
   }
 }
 
+/* TPC-H Q13: every customer is a sorted-merge build group, so unmatched
+ * customers emit dense groups with count 0 and the generic COUNT aggregate
+ * reproduces the LEFT JOIN distribution; the formatter builds the c_count
+ * histogram and sorts by custdist descending then c_count descending. */
+typedef struct {
+  int32_t c_count;
+  unsigned long long custdist;
+} q13_entry;
+
+static int compare_q13_entries(const void *left, const void *right) {
+  const q13_entry *a = left;
+  const q13_entry *b = right;
+  if (a->custdist != b->custdist)
+    return a->custdist < b->custdist ? 1 : -1;
+  if (a->c_count != b->c_count)
+    return a->c_count < b->c_count ? 1 : -1;
+  return 0;
+}
+
+static aigen_join_plan q13_plan(uint32_t capacity) {
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "c_custkey";
+  plan.probe.key_column = "o_custkey";
+  plan.probe.predicates[0].column = "o_qualifies";
+  plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[0].value_int = 1;
+  plan.probe.predicate_count = 1;
+  plan.aggregates[0].kind = AIGEN_AGG_COUNT;
+  plan.aggregate_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static void format_q13_answer(const aigen_join_group *groups, size_t capacity,
+                              char *out, size_t outlen) {
+  uint32_t max_count = 0;
+  unsigned long long *histogram;
+  q13_entry *entries;
+  size_t count = 0;
+  size_t index;
+  size_t used = 0;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index) {
+    uint32_t value;
+    if (groups[index].key == 0)
+      continue;
+    value = (uint32_t)groups[index].count;
+    if (value > max_count)
+      max_count = value;
+  }
+  histogram = calloc((size_t)max_count + 1, sizeof *histogram);
+  entries = calloc((size_t)max_count + 1, sizeof *entries);
+  if (histogram == NULL || entries == NULL) {
+    free(histogram);
+    free(entries);
+    return;
+  }
+  for (index = 0; index < capacity; ++index) {
+    if (groups[index].key == 0)
+      continue;
+    histogram[groups[index].count] += 1;
+  }
+  for (index = 0; index <= (size_t)max_count; ++index)
+    if (histogram[index] > 0) {
+      entries[count].c_count = (int32_t)index;
+      entries[count].custdist = histogram[index];
+      ++count;
+    }
+  qsort(entries, count, sizeof *entries, compare_q13_entries);
+  for (index = 0; index < count; ++index) {
+    if (out != NULL && outlen > 0 && used + 32 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used, "%s%d:%llu",
+                               index == 0 ? "" : " ", entries[index].c_count,
+                               entries[index].custdist);
+  }
+  free(histogram);
+  free(entries);
+}
+
 /* Declared in include/aigen_join.h: the semi-aware grid variant. */
 int aigen_join_grid_semi(const aigen_join_plan *base_plan,
                          const aigen_join_layout *layout,
@@ -1131,7 +1214,7 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q5|q7|q8|q10|q11|q12|q14|q15|q18|q19] [--promo 0|1] "
+            "[--query q3|q4|q5|q7|q8|q10|q11|q12|q13|q14|q15|q18|q19] [--promo 0|1] "
             "[--q19-branch 1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
@@ -1140,7 +1223,7 @@ int main(int argc, char **argv) {
       strcmp(query, "q5") != 0 && strcmp(query, "q7") != 0 &&
       strcmp(query, "q8") != 0 &&
       strcmp(query, "q10") != 0 && strcmp(query, "q11") != 0 &&
-      strcmp(query, "q12") != 0 &&
+      strcmp(query, "q12") != 0 && strcmp(query, "q13") != 0 &&
       strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
       strcmp(query, "q18") != 0 && strcmp(query, "q19") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
@@ -1187,7 +1270,8 @@ int main(int argc, char **argv) {
        strcmp(query, "q7") == 0 || strcmp(query, "q8") == 0 ||
        strcmp(query, "q10") == 0 ||
        strcmp(query, "q11") == 0 || strcmp(query, "q12") == 0 ||
-       strcmp(query, "q14") == 0 || strcmp(query, "q15") == 0 ||
+       strcmp(query, "q13") == 0 || strcmp(query, "q14") == 0 ||
+       strcmp(query, "q15") == 0 ||
        strcmp(query, "q18") == 0 || strcmp(query, "q19") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
@@ -1218,6 +1302,8 @@ int main(int argc, char **argv) {
     plan = q7_plan(capacity);
   else if (strcmp(query, "q5") == 0)
     plan = q5_plan(capacity);
+  else if (strcmp(query, "q13") == 0)
+    plan = q13_plan(capacity);
   else if (strcmp(query, "q18") == 0)
     plan = q18_plan(capacity);
   else if (strcmp(query, "q12") == 0)
@@ -1525,6 +1611,8 @@ int main(int argc, char **argv) {
     format_q7_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q5") == 0)
     format_q5_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q13") == 0)
+    format_q13_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q18") == 0)
     format_q18_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q12") == 0)
@@ -1994,6 +2082,9 @@ int main(int argc, char **argv) {
         else if (strcmp(query, "q5") == 0)
           format_q5_answer(copy_kernel, capacity, kernel_answer,
                            sizeof kernel_answer);
+        else if (strcmp(query, "q13") == 0)
+          format_q13_answer(copy_kernel, capacity, kernel_answer,
+                            sizeof kernel_answer);
         else if (strcmp(query, "q18") == 0)
           format_q18_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer);
