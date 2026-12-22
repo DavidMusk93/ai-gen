@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "subject": "Q2 per-part European argmin closure, tie preservation and ordered top-100 formatter",
+  "claim": "design-only",
+  "bounds": {
+    "suppliers": 4,
+    "european_suppliers": 3,
+    "parts": 3,
+    "size15_parts": 2,
+    "brass_parts": 2,
+    "raw_partsupp_pairs": 7
+  },
+  "properties": ["TypeOK", "OutputExact", "TwoWinners"],
+  "assumptions": [
+    "Raw partsupp pairs are immutable bounded rows with part, supplier and supplycost",
+    "The part filter is a conjunction of size 15 and BRASS type predicate",
+    "European supplier membership restricts both the argmin and the output",
+    "Ties at the minimum supplycost emit every winning supplier row",
+    "Output ordering is acctbal descending, nation rank, supplier-name rank, part key with top-100 limit"
+  ],
+  "excluded": [
+    "File parsing and Parquet encoding",
+    "Production-scale cardinalities",
+    "String collation for supplier attributes and manufacturer strings",
+    "Performance and memory layout",
+    "Datasets larger than 100 output rows"
+  ],
+  "source_files": [
+    "scripts/export_tpch.py",
+    "src/aigen_join_bench.c",
+    "scripts/compare_q2.py",
+    "tests/test_compare_q2.py"
+  ],
+  "action_mapping": [
+    {
+      "action": "Export",
+      "model": "Q2ArgminClosure.tla:Export",
+      "alignment": "scripts/export_tpch.py Q2_WINNERS_CTE filters parts and European suppliers, computes per-part min supplycost and emits deterministic winner keys; Q2_BUILD_SQL carries acctbal cents and packed name/nation/mfgr ranks"
+    },
+    {
+      "action": "Count",
+      "model": "Q2ArgminClosure.tla:Format",
+      "alignment": "src/aigen_join_bench.c q2_plan COUNT keeps winner rows; format_q2_answer sorts by acctbal desc, nation rank asc, name rank asc, partkey asc and emits top 100"
+    }
+  ],
+  "mutations": [
+    {
+      "config": "Q2ArgminClosure-drop-type.cfg",
+      "constant": "DropTypeFilter=TRUE",
+      "violated": "OutputExact"
+    },
+    {
+      "config": "Q2ArgminClosure-drop-size.cfg",
+      "constant": "DropSizeFilter=TRUE",
+      "violated": "OutputExact"
+    },
+    {
+      "config": "Q2ArgminClosure-non-europe.cfg",
+      "constant": "IncludeNonEurope=TRUE",
+      "violated": "OutputExact"
+    },
+    {
+      "config": "Q2ArgminClosure-pick-max.cfg",
+      "constant": "PickMax=TRUE",
+      "violated": "OutputExact"
+    },
+    {
+      "config": "Q2ArgminClosure-keep-first-tie.cfg",
+      "constant": "KeepFirstTie=TRUE",
+      "violated": "OutputExact"
+    },
+    {
+      "config": "Q2ArgminClosure-sort-wrong.cfg",
+      "constant": "SortWrong=TRUE",
+      "violated": "OutputExact"
+    }
+  ],
+  "tla_tool": "tla-ts 0.0.24 (TLC2 rev tla-ts)"
+}

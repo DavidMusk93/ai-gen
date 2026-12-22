@@ -1,0 +1,508 @@
+{
+  "host": {
+    "hostname": "benchmark-host",
+    "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      60
+    ],
+    "smt_siblings": [
+      60,
+      124
+    ],
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "engine_config": {
+    "threads": 1,
+    "affinity": [
+      60
+    ],
+    "batch_rows": "parquet row group",
+    "llvm": "14",
+    "opt_level": 3,
+    "exact_integer_atoms": true,
+    "input_schema": "Parquet V1 flat required; Snappy/plain/dictionary pages",
+    "target": "native with prepare-compiled decode plans and mapped predicate decoders",
+    "strict_exact_integer_atoms": true
+  },
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "repo_digest": "c53ff927ff0b820bd0a27002dda3bb909e1e2f3a670d3f38bf294a8b80ddc3fd",
+    "files_sha256": {
+      "Makefile": "7798685bdbf995e6c2c5300ac3390f8d76d83d0568bca8268ef4e0839f0aefc2",
+      "include/aigen_flow.h": "c32176316d5603151461588997311e433d2ad51d3e1e2f231651e1de80752476",
+      "include/aigen_flow_alloc.h": "807762f1b671a818a99f91284c21c51cf56f1ea5aedfce87217c3e15222862c2",
+      "include/aigen_flow_codegen.h": "4917896878e4f4028c060928991c6af3ed8f2559cb653fdc73b8ce60feabecdc",
+      "include/aigen_flow_lane.h": "19b3835e5d6c5acb4c7fd5f4e13e8cda981e8dc66ee5c8c4257b6ce56cf123cb",
+      "include/aigen_parquet.h": "48f63668d660442facb84f8e371de8829421c3d205a742b5488a1513825ee659",
+      "include/aigen_parquet_codegen.h": "8700d4e28beeca83dfedbac24e3d74925c62cc92f57738bfb4ee19f018429866",
+      "include/aigen_parquet_lane.h": "649e6eee2292ce60ca4c8d87595591d4cf357c9874e49d13e53a520ef4f7a631",
+      "include/aigen_parquet_plan.h": "182bca7d93cb141363be6da4524b0422c50ff8607d53ba4de674a6b208fc02ad",
+      "include/aigen_parquet_write.h": "e18d21f82180951777923a8771d114917e19dc536063981ff52365333f042035",
+      "include/aigen_parquet_write_codegen.h": "2ea772e7c41445ddd397ac4ff157dc00ccb06733d07ffa7b5b8aa8da44e39954",
+      "include/aigen_parquet_write_lane.h": "928b2cc4422e22bcb99c211fa59a29bb8bc7d3c76b6e4c64c34f0951ebbfc8c2",
+      "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
+      "scripts/auto_plan.py": "b27f25fb41c4828d87f424aa49f3b78ada8c1f2b5a08bb3f474ef06cdf26feda",
+      "scripts/bench_parquet_write.py": "78fe4706ad199f6c82169f83932415c3c30eaf327fd4fc41a1ca2d4992c68397",
+      "scripts/compare_parquet_q6.py": "93a2a9d961a249fda6e9a7c8a18ab3d1e14fb7b99389907310a560e2eba90fc7",
+      "scripts/compare_parquet_write.py": "54d82d028aed81a516d20a59656f53dfca1c4713e9da1dbad8695396f9d11746",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/q6_protocol.py": "3ec7109c6a95200c8fff89f0cc8f1880e087c1f784c13733b9f931bd533c44f9",
+      "src/aigen_flow_alloc.c": "6584c7adab8acc68472837f870d19065f5e0adaf1b51f4a7c8d12a61100a5d22",
+      "src/aigen_flow_bench.c": "61ace6c8ed75f1a364ea5706da2f9e4b136bb9e0911d589645b7ff6de30dfad2",
+      "src/aigen_flow_codegen.c": "5667a5ca3d100214cd00129c175cdbd9e6f4a92131467dafd4abc8dfbc585021",
+      "src/aigen_flow_data.c": "7469ee752f34e6b6b0aff125519c051c05afe167bc3390ad480b66389aa33f4e",
+      "src/aigen_flow_lane.c": "c3fa780412619921dd5f073c4f5ce1722535c8a181cd4755bf88b71752a0e6ab",
+      "src/aigen_flow_plan.c": "126cb5913ae64a772ec36f10f8e7c8ab98907cb9ddbbde0b375dd2208f9b6a87",
+      "src/aigen_parquet.c": "734b1736b2e50330b76f368410096fe6ae31572660a3893dc485a59e97c4251a",
+      "src/aigen_parquet_bench.c": "4afcbf3af29b820cd2e76662ef3b6b56fe90b02cd45232ed019bbc187fc9eb12",
+      "src/aigen_parquet_codegen.c": "17aaab60ab2f99b6498319ec3a699126fefded57e6dddd06a7b2e7130d659c9a",
+      "src/aigen_parquet_lane.c": "e9b42f479e165235ddde26d3251598cf1df5d2234e01c9959c72aa6cdb5d4221",
+      "src/aigen_parquet_plan.c": "0192c09a55839e9b97330ab65168c163e2700fccf34d3a46e65b346832e26034",
+      "src/aigen_parquet_write.c": "d505935bc2a7742f97ed0471fd7c4212aa28151b391a90a080ca3188ccc9f8a2",
+      "src/aigen_parquet_write_bench.c": "2f10568d60ee4b55f4df7f9f08cfd2c8daa588eaecd9fe79c9f0820050ea2455",
+      "src/aigen_parquet_write_codegen.c": "5722daa3f9d782b36f2f4febd5eefd143a2fefb1feaf26524d34918edb62ee36",
+      "src/aigen_parquet_write_lane.c": "671396bc702ae202bc2e90198d135030be42afac946998a0154cc2eae0c2d64e"
+    }
+  },
+  "binary_sha256": "503d8e833ff60643d773a608c8c493a1575d37b222f9eeafef8103117a21e86b",
+  "lane_sha256": "5fdbe9611194dae6bce12f8a26c286430a1dda64e38f061d97504f0242dd692c",
+  "data_sha256": "c7cecc67239e57c3af0328897a3bde23b0df11d51a6c29095c42c87d29721dfb",
+  "tool": "compare_parquet_q6",
+  "duckdb_version": "2.0.1",
+  "query": "SELECT SUM(CAST(l_extendedprice AS DECIMAL(15,2)) * CAST(l_discount AS DECIMAL(4,2))), COUNT(*)\nFROM read_parquet(?)\nWHERE CAST(l_shipdate AS INTEGER) >= 8766 AND CAST(l_shipdate AS INTEGER) < 9131\nAND CAST(l_quantity AS INTEGER) < 24\nAND CAST(l_discount AS DECIMAL(4,2)) >= 0.05 AND CAST(l_discount AS DECIMAL(4,2)) <= 0.07",
+  "parquet_file": "li_sf1.parquet",
+  "features": [
+    {
+      "name": "l_orderkey",
+      "type": 1,
+      "codec": 1,
+      "data_pages": 1,
+      "dict_pages": 0,
+      "values": 6001215,
+      "max_dict_values": 0,
+      "compressed_bytes": 9070875,
+      "uncompressed_bytes": 24005987,
+      "dictionary_encoded": false,
+      "plain_encoded": true
+    },
+    {
+      "name": "l_shipdate",
+      "type": 1,
+      "codec": 1,
+      "data_pages": 1,
+      "dict_pages": 1,
+      "values": 6001215,
+      "max_dict_values": 2525,
+      "compressed_bytes": 9523938,
+      "uncompressed_bytes": 9523080,
+      "dictionary_encoded": true,
+      "plain_encoded": false
+    },
+    {
+      "name": "l_quantity",
+      "type": 5,
+      "codec": 1,
+      "data_pages": 1,
+      "dict_pages": 1,
+      "values": 6001215,
+      "max_dict_values": 50,
+      "compressed_bytes": 4537973,
+      "uncompressed_bytes": 4546589,
+      "dictionary_encoded": true,
+      "plain_encoded": false
+    },
+    {
+      "name": "l_extendedprice",
+      "type": 5,
+      "codec": 1,
+      "data_pages": 1,
+      "dict_pages": 0,
+      "values": 6001215,
+      "max_dict_values": 0,
+      "compressed_bytes": 34540605,
+      "uncompressed_bytes": 48010847,
+      "dictionary_encoded": false,
+      "plain_encoded": true
+    },
+    {
+      "name": "l_discount",
+      "type": 5,
+      "codec": 1,
+      "data_pages": 1,
+      "dict_pages": 1,
+      "values": 6001215,
+      "max_dict_values": 11,
+      "compressed_bytes": 3030155,
+      "uncompressed_bytes": 3030781,
+      "dictionary_encoded": true,
+      "plain_encoded": false
+    },
+    {
+      "name": "l_tax",
+      "type": 5,
+      "codec": 1,
+      "data_pages": 1,
+      "dict_pages": 1,
+      "values": 6001215,
+      "max_dict_values": 9,
+      "compressed_bytes": 3029574,
+      "uncompressed_bytes": 3029992,
+      "dictionary_encoded": true,
+      "plain_encoded": false
+    },
+    {
+      "name": "l_returnflag",
+      "type": 6,
+      "codec": 1,
+      "data_pages": 1,
+      "dict_pages": 1,
+      "values": 6001215,
+      "max_dict_values": 3,
+      "compressed_bytes": 1406928,
+      "uncompressed_bytes": 1525803,
+      "dictionary_encoded": true,
+      "plain_encoded": false
+    },
+    {
+      "name": "l_linestatus",
+      "type": 6,
+      "codec": 1,
+      "data_pages": 1,
+      "dict_pages": 1,
+      "values": 6001215,
+      "max_dict_values": 2,
+      "compressed_bytes": 801750,
+      "uncompressed_bytes": 815703,
+      "dictionary_encoded": true,
+      "plain_encoded": false
+    },
+    {
+      "name": "l_shipinstruct",
+      "type": 6,
+      "codec": 1,
+      "data_pages": 1,
+      "dict_pages": 1,
+      "values": 6001215,
+      "max_dict_values": 4,
+      "compressed_bytes": 1530184,
+      "uncompressed_bytes": 1529743,
+      "dictionary_encoded": true,
+      "plain_encoded": false
+    }
+  ],
+  "recommended_strategy": "fused_dict",
+  "recommendation_reason": "dictionary predicates (max 2525/50/11) with plain double price",
+  "selected_strategy": "fused_dict",
+  "requested_strategy": "auto",
+  "eager_strategy": "eager_compact",
+  "protocol": {
+    "rounds": 11,
+    "order": "alternating paired",
+    "threads": 1,
+    "live_lanes": 1,
+    "load_compile_oracle_warmup_timed": false,
+    "scope": "ai-gen timed path executes prepare-compiled Snappy page plans over compressed literal bytes, materializes all price output bytes, decodes dictionary indices through generated LLVM decoders with dictionary-to-feature maps and runs the feature-only JIT filter/aggregate; DuckDB read_parquet SQL includes scan/decode/filter/aggregate; process startup, ai-gen compile/oracle/warmup and DuckDB connection setup/warmup are excluded"
+  },
+  "exact": true,
+  "revenue_atoms": 1231410782283,
+  "count": 114160,
+  "samples_ns": {
+    "aigen": [
+      78584747,
+      28168235,
+      28401178,
+      28269084,
+      28251082,
+      28326150,
+      28296779,
+      28265249,
+      28325083,
+      28324948,
+      28334174
+    ],
+    "eager": [
+      126959150,
+      127383064,
+      127280241,
+      127463766,
+      126961056,
+      127188419,
+      127267110,
+      127457283,
+      127137301,
+      127315930,
+      127433309
+    ],
+    "duckdb": [
+      122631922,
+      121094395,
+      121627210,
+      122027856,
+      124255658,
+      119821367,
+      122135781,
+      121214354,
+      121369587,
+      119996699,
+      120564384
+    ]
+  },
+  "median_ns": {
+    "aigen": 28324948,
+    "eager": 127280241,
+    "duckdb": 121369587
+  },
+  "relative_mad": {
+    "aigen": 0.0019722542826910044,
+    "eager": 0.0011230337001011806,
+    "duckdb": 0.006312899458082526
+  },
+  "aigen_over_duckdb": 0.23337764179752873,
+  "eager_over_duckdb": 1.048699630163527,
+  "eager_over_aigen": 4.493573686348868,
+  "host_quiet": {
+    "before": {
+      "idle_fraction": {
+        "cpu": 0.9648574775478329,
+        "cpu60": 1.0,
+        "cpu124": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "5.07 5.64 5.85 6/8016 3245188"
+    },
+    "after": {
+      "idle_fraction": {
+        "cpu": 0.9652479500195236,
+        "cpu60": 1.0,
+        "cpu124": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "5.71 5.75 5.88 6/7965 3245586"
+    },
+    "verified": true
+  },
+  "eligible": true,
+  "engines": {
+    "aigen": {
+      "requested": "auto",
+      "strategy": "fused_dict",
+      "recommended": "fused_dict",
+      "reason": "dictionary predicates (max 2525/50/11) with plain double price",
+      "object_hash": "bb8460717bf8fddb",
+      "object_bytes": 11336,
+      "compile_cpu_ns": 161336502,
+      "target": {
+        "cpu": "icelake-server",
+        "triple": "x86_64-pc-linux-gnu",
+        "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+      },
+      "input_load_ns": 36377932,
+      "oracle_ns": 319963365,
+      "prepare_wall_ns": 703409245,
+      "startup_wall_ns": 799088791,
+      "decode_plans": 49,
+      "plan_ops": 11956541,
+      "plan_bytes": 47826164
+    },
+    "eager": {
+      "requested": "eager",
+      "strategy": "eager_compact",
+      "recommended": "fused_dict",
+      "reason": "dictionary predicates (max 2525/50/11) with plain double price",
+      "object_hash": "7d101d61f096ee40",
+      "object_bytes": 1880,
+      "compile_cpu_ns": 18073977,
+      "target": {
+        "cpu": "icelake-server",
+        "triple": "x86_64-pc-linux-gnu",
+        "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
+      },
+      "input_load_ns": 47788747,
+      "oracle_ns": 318223048,
+      "prepare_wall_ns": 714259790,
+      "startup_wall_ns": 1016130626
+    }
+  },
+  "aigen_region_perf": [
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 234614929,
+      "instructions": 375641036,
+      "time_enabled": 78591143,
+      "time_running": 78591143
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 379175964,
+      "instructions": 1207706119,
+      "time_enabled": 126964019,
+      "time_running": 126964019
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 379783861,
+      "instructions": 1207706126,
+      "time_enabled": 127259700,
+      "time_running": 127259700
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 84174307,
+      "instructions": 375640986,
+      "time_enabled": 28174028,
+      "time_running": 28174028
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 84825555,
+      "instructions": 375640986,
+      "time_enabled": 28406218,
+      "time_running": 28406218
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 380072759,
+      "instructions": 1207706121,
+      "time_enabled": 127285325,
+      "time_running": 127285325
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 84454209,
+      "instructions": 375640986,
+      "time_enabled": 28274040,
+      "time_running": 28274040
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 380695175,
+      "instructions": 1207706119,
+      "time_enabled": 127469596,
+      "time_running": 127469596
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 378467687,
+      "instructions": 1207706127,
+      "time_enabled": 126813517,
+      "time_running": 126813517
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 84386751,
+      "instructions": 375640986,
+      "time_enabled": 28256043,
+      "time_running": 28256043
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 84643127,
+      "instructions": 375640986,
+      "time_enabled": 28331454,
+      "time_running": 28331454
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 379785238,
+      "instructions": 1207706119,
+      "time_enabled": 127194232,
+      "time_running": 127194232
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 84552855,
+      "instructions": 375640986,
+      "time_enabled": 28301572,
+      "time_running": 28301572
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 379980154,
+      "instructions": 1207706120,
+      "time_enabled": 127272634,
+      "time_running": 127272634
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 378918079,
+      "instructions": 1207706147,
+      "time_enabled": 127052256,
+      "time_running": 127052256
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 84413168,
+      "instructions": 375640986,
+      "time_enabled": 28270558,
+      "time_running": 28270558
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 84639218,
+      "instructions": 375640986,
+      "time_enabled": 28330733,
+      "time_running": 28330733
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 379545245,
+      "instructions": 1207706120,
+      "time_enabled": 127148704,
+      "time_running": 127148704
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 84634419,
+      "instructions": 375640986,
+      "time_enabled": 28329957,
+      "time_running": 28329957
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 380122164,
+      "instructions": 1207706120,
+      "time_enabled": 127321495,
+      "time_running": 127321495
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 379430109,
+      "instructions": 1207706137,
+      "time_enabled": 127168632,
+      "time_running": 127168632
+    },
+    {
+      "status": "ok",
+      "errno": 0,
+      "cycles": 84462371,
+      "instructions": 375640987,
+      "time_enabled": 28309332,
+      "time_running": 28309332
+    }
+  ],
+  "scope": "TPC-H Q6 plan-driven vertical slice; not unmodified SQL text parsing; TPC-H completeness remains 4/22 and general_sota stays false"
+}

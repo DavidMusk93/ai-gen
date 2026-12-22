@@ -901,6 +901,97 @@ static void format_q20_answer(const aigen_join_group *groups, size_t capacity,
   free(entries);
 }
 
+/* TPC-H Q2: the build side holds per-part European argmin winner rows keyed
+ * by a deterministic winner key; carried columns pack exact supplier account
+ * balance cents, supplier-name rank, nation-name rank, manufacturer rank and
+ * part key. Generic COUNT keeps the winner rows and the formatter emits the
+ * exact top-100 ordered by acctbal descending, nation, supplier name, part. */
+typedef struct {
+  int32_t acctbal_cents;
+  int32_t name_rank;
+  int32_t nation_rank;
+  int32_t partkey;
+  int32_t mfgr_rank;
+} q2_row;
+
+static aigen_join_plan q2_plan(uint32_t capacity) {
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "g_q2_key";
+  plan.probe.key_column = "p_q2_key";
+  plan.aggregates[0].kind = AIGEN_AGG_COUNT;
+  plan.aggregate_count = 1;
+  plan.carried_columns[0] = "g_q2_acctbal_cents";
+  plan.carried_columns[1] = "g_q2_packed";
+  plan.carried_columns[2] = "g_q2_partkey";
+  plan.carried_count = 3;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static int compare_q2_rows(const void *left, const void *right) {
+  const q2_row *a = left;
+  const q2_row *b = right;
+  if (a->acctbal_cents != b->acctbal_cents)
+    return a->acctbal_cents < b->acctbal_cents ? 1 : -1;
+  if (a->nation_rank != b->nation_rank)
+    return a->nation_rank < b->nation_rank ? -1 : 1;
+  if (a->name_rank != b->name_rank)
+    return a->name_rank < b->name_rank ? -1 : 1;
+  if (a->partkey != b->partkey)
+    return a->partkey < b->partkey ? -1 : 1;
+  if (a->mfgr_rank != b->mfgr_rank)
+    return a->mfgr_rank < b->mfgr_rank ? -1 : 1;
+  return 0;
+}
+
+static void format_q2_answer(const aigen_join_group *groups, size_t capacity,
+                             char *out, size_t outlen) {
+  q2_row *rows;
+  size_t count = 0;
+  size_t limit;
+  size_t index;
+  size_t used = 0;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index)
+    if (groups[index].key > 0 && groups[index].count > 0)
+      count += 1;
+  if (count == 0)
+    return;
+  rows = calloc(count, sizeof *rows);
+  if (rows == NULL)
+    return;
+  count = 0;
+  for (index = 0; index < capacity; ++index) {
+    int32_t packed;
+    if (groups[index].key <= 0 || groups[index].count == 0)
+      continue;
+    packed = groups[index].carried[1];
+    rows[count].acctbal_cents = groups[index].carried[0];
+    rows[count].mfgr_rank = packed % 8;
+    rows[count].nation_rank = (packed / 8) % 25;
+    rows[count].name_rank = packed / 200;
+    rows[count].partkey = groups[index].carried[2];
+    count += 1;
+  }
+  qsort(rows, count, sizeof *rows, compare_q2_rows);
+  limit = count < 100 ? count : 100;
+  for (index = 0; index < limit; ++index) {
+    if (out != NULL && outlen > 0 && used + 64 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used,
+                               "%s%d:%d:%d:%d:%d", index == 0 ? "" : " ",
+                               (int)rows[index].acctbal_cents,
+                               (int)rows[index].name_rank,
+                               (int)rows[index].nation_rank,
+                               (int)rows[index].partkey,
+                               (int)rows[index].mfgr_rank);
+  }
+  free(rows);
+}
+
 /* TPC-H Q12: pass 0 is the single-pass dual-indicator plan (SUM of 0/1 mail
  * and ship columns, selected by class >= 1); passes 1/2 are the legacy
  * single-shipmode COUNT passes kept for paired A/B diagnostics. */
@@ -1649,7 +1740,7 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q5|q7|q8|q9|q10|q11|q12|q13|q14|q15|q16|q17|q18|q19|q20|q21|q22] [--promo 0|1] "
+            "[--query q2|q3|q4|q5|q7|q8|q9|q10|q11|q12|q13|q14|q15|q16|q17|q18|q19|q20|q21|q22] [--promo 0|1] "
             "[--q19-branch 0|1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
@@ -1662,6 +1753,7 @@ int main(int argc, char **argv) {
       strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
       strcmp(query, "q17") != 0 && strcmp(query, "q18") != 0 &&
       strcmp(query, "q19") != 0 && strcmp(query, "q22") != 0 &&
+      strcmp(query, "q2") != 0 &&
       strcmp(query, "q9") != 0 && strcmp(query, "q16") != 0 &&
       strcmp(query, "q20") != 0 && strcmp(query, "q21") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
@@ -1714,7 +1806,7 @@ int main(int argc, char **argv) {
        strcmp(query, "q18") == 0 || strcmp(query, "q19") == 0 ||
        strcmp(query, "q22") == 0 || strcmp(query, "q9") == 0 ||
        strcmp(query, "q16") == 0 || strcmp(query, "q20") == 0 ||
-       strcmp(query, "q21") == 0) &&
+       strcmp(query, "q21") == 0 || strcmp(query, "q2") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
@@ -1727,7 +1819,9 @@ int main(int argc, char **argv) {
     fprintf(stderr, "dataset: %s\n", err);
     return 1;
   }
-  if (strcmp(query, "q4") == 0)
+  if (strcmp(query, "q2") == 0)
+    plan = q2_plan(capacity);
+  else if (strcmp(query, "q4") == 0)
     plan = q4_plan(capacity);
   else if (strcmp(query, "q14") == 0)
     plan = q14_single ? q14_single_plan(capacity)
@@ -2056,7 +2150,9 @@ int main(int argc, char **argv) {
   }
   memcpy(copy, groups, capacity * sizeof *copy);
   digest = aigen_join_top_digest(copy, capacity, 10, answer, sizeof answer);
-  if (strcmp(query, "q4") == 0)
+  if (strcmp(query, "q2") == 0)
+    format_q2_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q4") == 0)
     format_q4_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q10") == 0)
     format_q10_answer(groups, capacity, answer, sizeof answer);
@@ -2534,7 +2630,10 @@ int main(int argc, char **argv) {
         kernel_digest = aigen_join_top_digest(copy_kernel, capacity, 10,
                                               kernel_answer,
                                               sizeof kernel_answer);
-        if (strcmp(query, "q4") == 0)
+        if (strcmp(query, "q2") == 0)
+          format_q2_answer(copy_kernel, capacity, kernel_answer,
+                           sizeof kernel_answer);
+        else if (strcmp(query, "q4") == 0)
           format_q4_answer(copy_kernel, capacity, kernel_answer,
                            sizeof kernel_answer);
         else if (strcmp(query, "q10") == 0)

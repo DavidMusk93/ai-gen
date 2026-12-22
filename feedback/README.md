@@ -4,9 +4,9 @@ Numbered design notes: one file per decision, proposal, measurement, or rejected
 idea. Each note uses front-matter and a fixed section shape so a reader can see
 what was decided, on what evidence, and what remains open.
 
-Current suite: 44 scenarios, 21 of 22 complete TPC-H queries, zero unresolved,
+Current suite: 46 scenarios, 22 of 22 complete TPC-H queries, zero unresolved,
 `general_sota=false`; latest receipts are under
-`docs/receipts/tpch-suite-q20-2026-12-22/`. Durable methodology, admission rules
+`docs/receipts/tpch-suite-q2-2026-12-22/`. Durable methodology, admission rules
 and negative results live in the nmem core note; this index is a map of the
 decision records.
 
@@ -119,3 +119,4 @@ decision records.
 | [0132](0132-optimization-patterns-and-q16-coverage.md) | optimization patterns, tla-ts admission models, Q16 -> 19/22                               | done     |
 | [0133](0133-tpch-q21-coverage.md)                      | Q21 late-delivery closure, rare-dimension COUNT rule, tla-ts closure model -> 20/22        | done     |
 | [0134](0134-tpch-q20-coverage.md)                      | Q20 strict threshold closure, rare-dimension closure rule, tla-ts threshold model -> 21/22 | done     |
+| [0135](0135-tpch-q2-coverage.md)                       | Q2 European argmin closure, tla-ts argmin model, complete 22/22 coverage                   | done     |

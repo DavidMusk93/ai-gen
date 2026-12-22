@@ -528,6 +528,74 @@ Q20_PROBE_SQL = (
     "WHERE CAST(ps.ps_availqty AS BIGINT) * 200 > q.qty_cents"
 )
 
+Q2_BUILD_COLUMNS = [
+    ("g_q2_key", "CAST(g_q2_key AS INTEGER)", 2),
+    ("g_q2_acctbal_cents", "CAST(g_q2_acctbal_cents AS INTEGER)", 2),
+    ("g_q2_packed", "CAST(g_q2_packed AS INTEGER)", 2),
+    ("g_q2_partkey", "CAST(g_q2_partkey AS INTEGER)", 2),
+]
+
+Q2_PROBE_COLUMNS = [
+    ("p_q2_key", "CAST(p_q2_key AS INTEGER)", 2),
+]
+
+# Q2 per-part European argmin closure: the filtered BRASS parts keep rows
+# whose supplycost equals the minimum European partsupp cost for that part.
+# The deterministic winner_key is shared by the build and probe exports.
+Q2_WINNERS_CTE = (
+    "filtered_parts AS ("
+    "SELECT p_partkey, p_mfgr FROM part "
+    "WHERE p_size = 15 AND p_type LIKE '%BRASS'), "
+    "eu_suppliers AS ("
+    "SELECT s.s_suppkey FROM supplier s "
+    "JOIN nation n ON s.s_nationkey = n.n_nationkey "
+    "JOIN region r ON n.n_regionkey = r.r_regionkey "
+    "WHERE r.r_name = 'EUROPE'), "
+    "eu_partsupp AS ("
+    "SELECT ps.ps_partkey, ps.ps_suppkey, ps.ps_supplycost "
+    "FROM partsupp ps "
+    "JOIN filtered_parts fp ON fp.p_partkey = ps.ps_partkey "
+    "JOIN eu_suppliers es ON es.s_suppkey = ps.ps_suppkey), "
+    "min_cost AS ("
+    "SELECT ps_partkey, MIN(ps_supplycost) AS min_cost "
+    "FROM eu_partsupp GROUP BY ps_partkey), "
+    "winners AS ("
+    "SELECT ep.ps_partkey, ep.ps_suppkey, fp.p_mfgr, "
+    "CAST(ROW_NUMBER() OVER (ORDER BY ep.ps_partkey, ep.ps_suppkey) "
+    "AS INTEGER) AS winner_key "
+    "FROM eu_partsupp ep "
+    "JOIN min_cost mc ON mc.ps_partkey = ep.ps_partkey "
+    "JOIN filtered_parts fp ON fp.p_partkey = ep.ps_partkey "
+    "WHERE ep.ps_supplycost = mc.min_cost)"
+)
+
+Q2_BUILD_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q2_build AS WITH " + Q2_WINNERS_CTE + ", "
+    "ranked_supplier AS ("
+    "SELECT s_suppkey, "
+    "CAST(ROW_NUMBER() OVER (ORDER BY s_name) - 1 AS INTEGER) AS name_rank "
+    "FROM supplier), "
+    "ranked_nation AS ("
+    "SELECT n_nationkey, "
+    "CAST(ROW_NUMBER() OVER (ORDER BY n_name) - 1 AS INTEGER) AS nation_rank "
+    "FROM nation) "
+    "SELECT CAST(w.winner_key AS INTEGER) AS g_q2_key, "
+    "CAST(ROUND(s.s_acctbal * 100) AS INTEGER) AS g_q2_acctbal_cents, "
+    "CAST(rs.name_rank * 200 + rn.nation_rank * 8 + "
+    "(CAST(replace(w.p_mfgr, 'Manufacturer#', '') AS INTEGER) - 1) "
+    "AS INTEGER) AS g_q2_packed, "
+    "CAST(w.ps_partkey AS INTEGER) AS g_q2_partkey "
+    "FROM winners w "
+    "JOIN supplier s ON s.s_suppkey = w.ps_suppkey "
+    "JOIN ranked_supplier rs ON rs.s_suppkey = s.s_suppkey "
+    "JOIN ranked_nation rn ON rn.n_nationkey = s.s_nationkey"
+)
+
+Q2_PROBE_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q2_probe AS WITH " + Q2_WINNERS_CTE + " "
+    "SELECT CAST(w.winner_key AS INTEGER) AS p_q2_key FROM winners w"
+)
+
 Q9_LINEITEM_SQL = (
     "CREATE OR REPLACE TEMP TABLE q9_lineitem AS "
     "WITH ranked_nation AS ("
@@ -790,6 +858,20 @@ def main():
                         help="raw partsupp mirror (partkey, suppkey, availqty) for standard Q20 SQL")
     parser.add_argument("--q20-lineitem-parquet", default=None,
                         help="raw lineitem mirror (partkey, suppkey, shipdate, quantity) for standard Q20 SQL")
+    parser.add_argument("--q2-build-out", default=None,
+                        help="export Q2 per-part European argmin winner build with packed ranks")
+    parser.add_argument("--q2-probe-out", default=None,
+                        help="export Q2 deterministic winner keys for the generic COUNT join")
+    parser.add_argument("--q2-part-parquet", default=None,
+                        help="raw part mirror (partkey, size, type, mfgr) for standard Q2 SQL")
+    parser.add_argument("--q2-supplier-parquet", default=None,
+                        help="raw supplier mirror (suppkey, name, address, nationkey, phone, acctbal, comment) for standard Q2 SQL")
+    parser.add_argument("--q2-nation-parquet", default=None,
+                        help="raw nation mirror (nationkey, name, regionkey) for standard Q2 SQL")
+    parser.add_argument("--q2-region-parquet", default=None,
+                        help="raw region mirror (regionkey, name) for standard Q2 SQL")
+    parser.add_argument("--q2-partsupp-parquet", default=None,
+                        help="raw partsupp mirror (partkey, suppkey, supplycost) for standard Q2 SQL")
     parser.add_argument("--q12-orders-out", default=None,
                         help="export orders(orderkey, orderdate days, priority first char) for TPC-H Q12")
     parser.add_argument("--q12-orders-parquet", default=None,
@@ -1391,6 +1473,62 @@ def main():
             f"CAST(l_quantity AS DECIMAL(15,2)) AS l_quantity FROM lineitem) TO "
             f"'{args.q20_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q20_lineitem_parquet: {args.q20_lineitem_parquet}"
+    if args.q2_build_out:
+        con.execute(Q2_BUILD_SQL)
+        q2_rows, q2_total = export_columns(
+            con, args.q2_build_out, Q2_BUILD_COLUMNS, "q2_build",
+            cluster="g_q2_key", cluster_tiebreak=False)
+        con.execute("DROP TABLE q2_build")
+        message += (f" q2_build: {args.q2_build_out} rows={q2_rows} "
+                    f"bytes={q2_total[1]}")
+    if args.q2_probe_out:
+        con.execute(Q2_PROBE_SQL)
+        q2_rows, q2_total = export_columns(
+            con, args.q2_probe_out, Q2_PROBE_COLUMNS, "q2_probe",
+            cluster="p_q2_key", cluster_tiebreak=False)
+        con.execute("DROP TABLE q2_probe")
+        message += (f" q2_probe: {args.q2_probe_out} rows={q2_rows} "
+                    f"bytes={q2_total[1]}")
+    if args.q2_part_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(p_partkey AS INTEGER) AS p_partkey, "
+            f"CAST(p_size AS INTEGER) AS p_size, "
+            f"CAST(p_type AS VARCHAR) AS p_type, "
+            f"CAST(p_mfgr AS VARCHAR) AS p_mfgr FROM part) TO "
+            f"'{args.q2_part_parquet}' (FORMAT PARQUET)")
+        message += f" q2_part_parquet: {args.q2_part_parquet}"
+    if args.q2_supplier_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(s_suppkey AS INTEGER) AS s_suppkey, "
+            f"CAST(s_name AS VARCHAR) AS s_name, "
+            f"CAST(s_address AS VARCHAR) AS s_address, "
+            f"CAST(s_nationkey AS INTEGER) AS s_nationkey, "
+            f"CAST(s_phone AS VARCHAR) AS s_phone, "
+            f"CAST(s_acctbal AS DECIMAL(15,2)) AS s_acctbal, "
+            f"CAST(s_comment AS VARCHAR) AS s_comment FROM supplier) TO "
+            f"'{args.q2_supplier_parquet}' (FORMAT PARQUET)")
+        message += f" q2_supplier_parquet: {args.q2_supplier_parquet}"
+    if args.q2_nation_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(n_nationkey AS INTEGER) AS n_nationkey, "
+            f"CAST(n_name AS VARCHAR) AS n_name, "
+            f"CAST(n_regionkey AS INTEGER) AS n_regionkey FROM nation) TO "
+            f"'{args.q2_nation_parquet}' (FORMAT PARQUET)")
+        message += f" q2_nation_parquet: {args.q2_nation_parquet}"
+    if args.q2_region_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(r_regionkey AS INTEGER) AS r_regionkey, "
+            f"CAST(r_name AS VARCHAR) AS r_name FROM region) TO "
+            f"'{args.q2_region_parquet}' (FORMAT PARQUET)")
+        message += f" q2_region_parquet: {args.q2_region_parquet}"
+    if args.q2_partsupp_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(ps_partkey AS INTEGER) AS ps_partkey, "
+            f"CAST(ps_suppkey AS INTEGER) AS ps_suppkey, "
+            f"CAST(ps_supplycost AS DECIMAL(15,2)) AS ps_supplycost "
+            f"FROM partsupp) TO "
+            f"'{args.q2_partsupp_parquet}' (FORMAT PARQUET)")
+        message += f" q2_partsupp_parquet: {args.q2_partsupp_parquet}"
     if args.q22_country_out:
         con.execute(
             "CREATE OR REPLACE TEMP TABLE q22_country AS "
