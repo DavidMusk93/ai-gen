@@ -20,6 +20,8 @@
 #include "jitkit.h"
 #include "jitkit_ir.h"
 
+#define AIGEN_JOIN_ANSWER_BYTES (1u << 20)
+
 /* The lane resolves only published symbols; LLVM lowers clears to memset. */
 static void publish_runtime_symbols(jitkit_engine *engine, char *err,
                                     size_t errlen) {
@@ -666,6 +668,89 @@ static void format_q9_answer(const aigen_join_group *groups, size_t capacity,
                                used == 0 ? "" : " ", rank, year,
                                totals[key]);
   }
+}
+
+/* TPC-H Q16: dense brand/type/size groups carry their rank labels; the probe
+ * side is the exported distinct (group, supplier) pair stream, so generic COUNT
+ * yields COUNT(DISTINCT ps_suppkey) after the bad-supplier anti-join. */
+typedef struct {
+  int32_t key;
+  int32_t brand;
+  int32_t type;
+  int32_t size;
+  unsigned long long count;
+} q16_entry;
+
+static aigen_join_plan q16_plan(uint32_t capacity) {
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "g_q16_key";
+  plan.probe.key_column = "p_q16_group_key";
+  plan.aggregates[0].kind = AIGEN_AGG_COUNT;
+  plan.aggregate_count = 1;
+  plan.carried_columns[0] = "g_q16_brand_rank";
+  plan.carried_columns[1] = "g_q16_type_rank";
+  plan.carried_columns[2] = "g_q16_size";
+  plan.carried_count = 3;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static int compare_q16_entries(const void *left, const void *right) {
+  const q16_entry *a = left;
+  const q16_entry *b = right;
+  if (a->count != b->count)
+    return a->count < b->count ? 1 : -1;
+  if (a->brand != b->brand)
+    return a->brand < b->brand ? -1 : 1;
+  if (a->type != b->type)
+    return a->type < b->type ? -1 : 1;
+  if (a->size != b->size)
+    return a->size < b->size ? -1 : 1;
+  if (a->key != b->key)
+    return a->key < b->key ? -1 : 1;
+  return 0;
+}
+
+static void format_q16_answer(const aigen_join_group *groups, size_t capacity,
+                              char *out, size_t outlen) {
+  q16_entry *entries;
+  size_t count = 0;
+  size_t index;
+  size_t used = 0;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index)
+    if (groups[index].key > 0 && groups[index].count > 0)
+      count += 1;
+  if (count == 0)
+    return;
+  entries = calloc(count, sizeof *entries);
+  if (entries == NULL)
+    return;
+  count = 0;
+  for (index = 0; index < capacity; ++index) {
+    if (groups[index].key <= 0 || groups[index].count == 0)
+      continue;
+    entries[count].key = groups[index].key;
+    entries[count].brand = groups[index].carried[0];
+    entries[count].type = groups[index].carried[1];
+    entries[count].size = groups[index].carried[2];
+    entries[count].count = (unsigned long long)groups[index].count;
+    count += 1;
+  }
+  qsort(entries, count, sizeof *entries, compare_q16_entries);
+  for (index = 0; index < count; ++index) {
+    if (out != NULL && outlen > 0 && used + 64 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used, "%s%d:%d:%d:%llu",
+                               index == 0 ? "" : " ", (int)entries[index].brand,
+                               (int)entries[index].type,
+                               (int)entries[index].size,
+                               entries[index].count);
+  }
+  free(entries);
 }
 
 /* TPC-H Q12: pass 0 is the single-pass dual-indicator plan (SUM of 0/1 mail
@@ -1336,7 +1421,7 @@ int main(int argc, char **argv) {
   aigen_join_stats stats;
   aigen_join_group *copy;
   char err[512] = {0};
-  char answer[65536];
+  static char answer[AIGEN_JOIN_ANSWER_BYTES];
   uint64_t digest = 0;
   uint64_t *samples;
   uint64_t *kernel_samples;
@@ -1416,7 +1501,7 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q5|q7|q8|q9|q10|q11|q12|q13|q14|q15|q17|q18|q19|q22] [--promo 0|1] "
+            "[--query q3|q4|q5|q7|q8|q9|q10|q11|q12|q13|q14|q15|q16|q17|q18|q19|q22] [--promo 0|1] "
             "[--q19-branch 0|1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
@@ -1429,7 +1514,7 @@ int main(int argc, char **argv) {
       strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
       strcmp(query, "q17") != 0 && strcmp(query, "q18") != 0 &&
       strcmp(query, "q19") != 0 && strcmp(query, "q22") != 0 &&
-      strcmp(query, "q9") != 0) {
+      strcmp(query, "q9") != 0 && strcmp(query, "q16") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
     return 2;
   }
@@ -1478,7 +1563,8 @@ int main(int argc, char **argv) {
        strcmp(query, "q13") == 0 || strcmp(query, "q14") == 0 ||
        strcmp(query, "q15") == 0 ||
        strcmp(query, "q18") == 0 || strcmp(query, "q19") == 0 ||
-       strcmp(query, "q22") == 0 || strcmp(query, "q9") == 0) &&
+       strcmp(query, "q22") == 0 || strcmp(query, "q9") == 0 ||
+       strcmp(query, "q16") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
@@ -1523,6 +1609,8 @@ int main(int argc, char **argv) {
     plan = q22_plan(capacity);
   else if (strcmp(query, "q9") == 0)
     plan = q9_plan(capacity);
+  else if (strcmp(query, "q16") == 0)
+    plan = q16_plan(capacity);
   else
     plan = q3_plan(capacity);
   plan.bloom_bits = bloom_bits;
@@ -1844,6 +1932,8 @@ int main(int argc, char **argv) {
     format_q22_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q9") == 0)
     format_q9_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q16") == 0)
+    format_q16_answer(groups, capacity, answer, sizeof answer);
   fprintf(stderr, "reference answer: %s\n", answer);
   fprintf(stderr, "reference digest: %016llx\n", (unsigned long long)digest);
   fprintf(stderr, "filter: plan.runtime_filter=%d bloom_bits=%u filtered=%llu\n",
@@ -1877,7 +1967,7 @@ int main(int argc, char **argv) {
     void *entry = NULL;
     void (*kernel)(aigen_join_io *) = NULL;
     uint64_t kernel_digest = 0;
-    char kernel_answer[65536] = {0};
+    static char kernel_answer[AIGEN_JOIN_ANSWER_BYTES];
     jitkit_ledger ledger = {0};
 
     /* Bucketed build side: materialise key + build predicate + carried columns in
@@ -2331,6 +2421,9 @@ int main(int argc, char **argv) {
         else if (strcmp(query, "q9") == 0)
           format_q9_answer(copy_kernel, capacity, kernel_answer,
                            sizeof kernel_answer);
+        else if (strcmp(query, "q16") == 0)
+          format_q16_answer(copy_kernel, capacity, kernel_answer,
+                            sizeof kernel_answer);
         free(copy_kernel);
       }
     }

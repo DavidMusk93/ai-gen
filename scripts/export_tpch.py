@@ -364,6 +364,64 @@ Q9_GROUP_SQL = (
     "AS g_q9_key FROM ranked_nation rn CROSS JOIN years y"
 )
 
+Q16_GROUP_COLUMNS = [
+    ("g_q16_key", "CAST(g_q16_key AS INTEGER)", 2),
+    ("g_q16_brand_rank", "CAST(g_q16_brand_rank AS INTEGER)", 2),
+    ("g_q16_type_rank", "CAST(g_q16_type_rank AS INTEGER)", 2),
+    ("g_q16_size", "CAST(g_q16_size AS INTEGER)", 2),
+]
+
+Q16_PROBE_COLUMNS = [
+    ("p_q16_group_key", "CAST(p_q16_group_key AS INTEGER)", 2),
+    ("p_q16_suppkey", "CAST(p_q16_suppkey AS INTEGER)", 2),
+]
+
+Q16_GROUPED = (
+    "brand_ranks AS ("
+    "SELECT p_brand, CAST(ROW_NUMBER() OVER (ORDER BY p_brand) - 1 AS INTEGER) "
+    "AS brand_rank FROM (SELECT DISTINCT p_brand FROM part)), "
+    "type_ranks AS ("
+    "SELECT p_type, CAST(ROW_NUMBER() OVER (ORDER BY p_type) - 1 AS INTEGER) "
+    "AS type_rank FROM (SELECT DISTINCT p_type FROM part)), "
+    "bad_suppliers AS (SELECT s_suppkey FROM supplier "
+    "WHERE s_comment LIKE '%Customer%Complaints%'), "
+    "qual AS (SELECT p.p_partkey, br.brand_rank, tr.type_rank, "
+    "CAST(p.p_size AS INTEGER) AS p_size FROM part p "
+    "JOIN brand_ranks br ON p.p_brand = br.p_brand "
+    "JOIN type_ranks tr ON p.p_type = tr.p_type "
+    "WHERE p.p_brand <> 'Brand#45' "
+    "AND p.p_type NOT LIKE 'MEDIUM POLISHED%' "
+    "AND p.p_size IN (49, 14, 23, 45, 19, 3, 36, 9)) "
+)
+
+Q16_GROUP_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q16_group AS "
+    "WITH " + Q16_GROUPED +
+    ", valid_pairs AS (SELECT DISTINCT q.brand_rank, q.type_rank, q.p_size "
+    "FROM qual q JOIN partsupp ps ON ps.ps_partkey = q.p_partkey "
+    "WHERE ps.ps_suppkey NOT IN (SELECT s_suppkey FROM bad_suppliers)), "
+    "ranked AS (SELECT brand_rank, type_rank, p_size, "
+    "CAST(ROW_NUMBER() OVER (ORDER BY brand_rank, type_rank, p_size) AS INTEGER) "
+    "AS g_q16_key FROM valid_pairs) "
+    "SELECT g_q16_key, brand_rank AS g_q16_brand_rank, "
+    "type_rank AS g_q16_type_rank, p_size AS g_q16_size FROM ranked"
+)
+
+Q16_PROBE_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q16_probe AS "
+    "WITH " + Q16_GROUPED +
+    ", pairs AS (SELECT DISTINCT q.brand_rank, q.type_rank, q.p_size, "
+    "CAST(ps.ps_suppkey AS INTEGER) AS p_q16_suppkey "
+    "FROM qual q JOIN partsupp ps ON ps.ps_partkey = q.p_partkey "
+    "WHERE ps.ps_suppkey NOT IN (SELECT s_suppkey FROM bad_suppliers)), "
+    "groups AS (SELECT brand_rank, type_rank, p_size, "
+    "CAST(ROW_NUMBER() OVER (ORDER BY brand_rank, type_rank, p_size) AS INTEGER) "
+    "AS g_q16_key FROM (SELECT DISTINCT brand_rank, type_rank, p_size FROM pairs)) "
+    "SELECT g.g_q16_key AS p_q16_group_key, ps.p_q16_suppkey "
+    "FROM pairs ps JOIN groups g ON ps.brand_rank = g.brand_rank "
+    "AND ps.type_rank = g.type_rank AND ps.p_size = g.p_size"
+)
+
 Q9_LINEITEM_SQL = (
     "CREATE OR REPLACE TEMP TABLE q9_lineitem AS "
     "WITH ranked_nation AS ("
@@ -590,6 +648,16 @@ def main():
                         help="raw orders mirror (orderkey, orderdate) for standard Q9 SQL")
     parser.add_argument("--q9-nation-parquet", default=None,
                         help="raw nation mirror (nationkey, name) for standard Q9 SQL")
+    parser.add_argument("--q16-group-out", default=None,
+                        help="export Q16 dense brand/type/size group rows with carried labels")
+    parser.add_argument("--q16-probe-out", default=None,
+                        help="export Q16 distinct (group, supplier) probe pairs")
+    parser.add_argument("--q16-part-parquet", default=None,
+                        help="raw part mirror (partkey, brand, type, size) for standard Q16 SQL")
+    parser.add_argument("--q16-supplier-parquet", default=None,
+                        help="raw supplier mirror (suppkey, comment) for standard Q16 SQL")
+    parser.add_argument("--q16-partsupp-parquet", default=None,
+                        help="raw partsupp mirror (partkey, suppkey) for standard Q16 SQL")
     parser.add_argument("--q12-orders-out", default=None,
                         help="export orders(orderkey, orderdate days, priority first char) for TPC-H Q12")
     parser.add_argument("--q12-orders-parquet", default=None,
@@ -1061,6 +1129,42 @@ def main():
             f"CAST(n_name AS VARCHAR) AS n_name FROM nation) TO "
             f"'{args.q9_nation_parquet}' (FORMAT PARQUET)")
         message += f" q9_nation_parquet: {args.q9_nation_parquet}"
+    if args.q16_group_out:
+        con.execute(Q16_GROUP_SQL)
+        q16_rows, q16_total = export_columns(
+            con, args.q16_group_out, Q16_GROUP_COLUMNS, "q16_group",
+            cluster="g_q16_key", cluster_tiebreak=False)
+        con.execute("DROP TABLE q16_group")
+        message += (f" q16_group: {args.q16_group_out} rows={q16_rows} "
+                    f"bytes={q16_total[1]}")
+    if args.q16_probe_out:
+        con.execute(Q16_PROBE_SQL)
+        q16_rows, q16_total = export_columns(
+            con, args.q16_probe_out, Q16_PROBE_COLUMNS, "q16_probe",
+            cluster="p_q16_group_key, p_q16_suppkey", cluster_tiebreak=False)
+        con.execute("DROP TABLE q16_probe")
+        message += (f" q16_probe: {args.q16_probe_out} rows={q16_rows} "
+                    f"bytes={q16_total[1]}")
+    if args.q16_part_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(p_partkey AS INTEGER) AS p_partkey, "
+            f"CAST(p_brand AS VARCHAR) AS p_brand, "
+            f"CAST(p_type AS VARCHAR) AS p_type, "
+            f"CAST(p_size AS INTEGER) AS p_size FROM part) TO "
+            f"'{args.q16_part_parquet}' (FORMAT PARQUET)")
+        message += f" q16_part_parquet: {args.q16_part_parquet}"
+    if args.q16_supplier_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(s_suppkey AS INTEGER) AS s_suppkey, "
+            f"CAST(s_comment AS VARCHAR) AS s_comment FROM supplier) TO "
+            f"'{args.q16_supplier_parquet}' (FORMAT PARQUET)")
+        message += f" q16_supplier_parquet: {args.q16_supplier_parquet}"
+    if args.q16_partsupp_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(ps_partkey AS INTEGER) AS ps_partkey, "
+            f"CAST(ps_suppkey AS INTEGER) AS ps_suppkey FROM partsupp) TO "
+            f"'{args.q16_partsupp_parquet}' (FORMAT PARQUET)")
+        message += f" q16_partsupp_parquet: {args.q16_partsupp_parquet}"
     if args.q22_country_out:
         con.execute(
             "CREATE OR REPLACE TEMP TABLE q22_country AS "

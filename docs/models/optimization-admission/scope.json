@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "subject": "Per-case optimization pattern admission across sparse, dense and no-lever cases",
+  "claim": "design-only",
+  "bounds": {
+    "cases": 3,
+    "patterns": 2,
+    "actions": ["Optimize", "Extend"]
+  },
+  "properties": ["TypeOK", "PerCasePattern", "NoUnmeasuredPromotion", "DecisionOutcome"],
+  "assumptions": [
+    "Sparse case requires the row-local predicate-closure pattern",
+    "Dense case requires the dense deferred-accumulation pattern",
+    "The third bounded case has no applicable optimization pattern and must extend",
+    "A paired measurement is required before promotion unless the mutation disables it"
+  ],
+  "excluded": [
+    "Unbounded case spaces",
+    "LLVM code generation and memory safety",
+    "Measured timing, noise and margin enforcement in production receipts",
+    "Floating-point arithmetic and exact SQL answers",
+    "Liveness and fairness"
+  ],
+  "source_files": [
+    "scripts/optimization_patterns.py",
+    "scripts/auto_plan.py",
+    "tests/test_auto_plan.py"
+  ],
+  "action_mapping": [
+    {
+      "action": "Choose",
+      "model": "OptimizationAdmission.tla:Choose",
+      "alignment": "scripts/optimization_patterns.py:evaluate_model selects the pattern whose declarative facts match one case, never a global query-name default"
+    },
+    {
+      "action": "Measure",
+      "model": "OptimizationAdmission.tla:Measure",
+      "alignment": "auto-plan separates pattern hypotheses from measured above-margin candidates; tests/test_auto_plan.py asserts a pattern match does not promote without measurement"
+    },
+    {
+      "action": "Decide",
+      "model": "OptimizationAdmission.tla:Decide",
+      "alignment": "auto_plan._suite_next_action emits extend_coverage when no measured above-margin candidate exists and never promotes a catalog pattern by name"
+    }
+  ],
+  "mutations": [
+    {
+      "config": "OptimizationAdmission-global.cfg",
+      "constant": "GlobalChoice=TRUE",
+      "violated": "PerCasePattern"
+    },
+    {
+      "config": "OptimizationAdmission-unmeasured.cfg",
+      "constant": "SkipMeasure=TRUE",
+      "violated": "NoUnmeasuredPromotion"
+    }
+  ],
+  "tla_tool": "tla-ts 0.0.24 (TLC2 rev tla-ts)"
+}

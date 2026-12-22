@@ -1,0 +1,66 @@
+# Optimization patterns and rules
+
+`ai-gen` records optimization knowledge as declarative, per-case patterns
+rather than a global policy. The machine-readable catalog lives in
+`scripts/optimization_patterns.py`; `scripts/auto_plan.py` evaluates its rules
+only against normalized workload and hardware facts from auto-bench receipts.
+Query names are not inputs to the rules.
+
+A rule match is a falsifiable hypothesis. It does not enter
+`optimization_models.above_margin_candidates`, does not change a plan default,
+and cannot replace a paired grid with the predeclared 1% floor and exact oracle.
+Regime patterns document the path that a measured case currently uses; they are
+audited by receipts, not promoted by naming them.
+
+## Rule-backed patterns
+
+| Pattern                         | Kind      | Rule over normalized facts                                                         | Sedimented lever                                                                                   | Evidence                     |
+| ------------------------------- | --------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `row_local_predicate_closure`   | candidate | `sorted_merge == 1` and `probe_predicates >= 2`                                    | export the row-local closure as one i32 flag, then re-admit mask/skip paths under a paired grid    | Q12 0118, Q19 0129           |
+| `sparse_sorted_merge_admission` | regime    | `sorted_merge == 1`, `build_passing_ratio <= 0.05`, `join_ratio <= 0.01`           | keep sparse skip-block or match-mask admission; do not force dense masks                           | Q5 0125, Q17 0128, Q19 0129  |
+| `dense_deferred_group_accum`    | regime    | `sorted_merge == 1`, `join_ratio >= 0.25`, `groups_per_probe >= 0.05`              | keep dense deferred group accumulation and mask compaction                                         | Q13 0126, Q18 0124           |
+| `small_build_domain_fold`       | regime    | `build_rows <= 1000`, `groups <= 1024`, `probe_rows >= 1000000`                    | encode composite or row-local keys into a small dense build domain and fold after the generic pass | Q22 0130, Q9 0131            |
+| `carried_attribute_fold`        | regime    | `sorted_merge == 1`, `carried_columns >= 1`                                        | carry minimal build attributes for exact top-k, argmin or ordered output in the formatter          | Q10 0116, Q18 0122, Q16 0132 |
+| `distinct_pair_probe_count`     | regime    | `sorted_merge == 1`, no predicates, `join_ratio >= 0.9`, `groups_per_probe <= 0.2` | export anti-join and distinct pair closure so the generic COUNT counts one row per distinct pair   | Q16 0132                     |
+
+The plan JSON contains `optimization_patterns.catalog`, per-scenario matches
+under `scenario_matches`, aggregated `matched_patterns`, and separate
+`candidate_hypotheses`. Tests in `tests/test_auto_plan.py` verify that the same
+facts match the same patterns under different query ids and that a pattern match
+never promotes a candidate without measurement.
+
+## Documented patterns without a workload-only rule
+
+Some measured patterns depend on plan or expression semantics that auto-bench
+does not encode as scalar facts. They remain in the durable reference and
+feedback record, with their applicability stated explicitly rather than being
+approximated by a rule:
+
+- `exact_integer_atom_closure`: export decimal quantities as exact integer atoms
+  before a generic SUM; used by Q14, Q15, Q9, Q16 counts and other folds
+  (feedback 0110, 0115, 0131).
+- `join_elimination`: prove a PK/FK join is row-preserving and eliminate it in
+  the flow plan (feedback 0112).
+- `composite_join_key`: encode two dimension equalities into one ordered key,
+  for example orderkey and nation (feedback 0125).
+- `top_k_formatter_fold`: aggregate all groups in the kernel and apply exact
+  top-k ordering in the formatter (feedback 0116, 0122).
+- `anti_join_row_closure`: fold an anti-join or country/balance closure into a
+  row-local flag while retaining raw mirrors for the independent SQL oracle
+  (feedback 0130, 0131).
+
+## Diverse formal models
+
+The admission and closure patterns are also modeled as bounded finite state
+machines checked with `tla-ts` (the `tla` CLI, TLC2 revision `tla-ts`):
+
+- [optimization-admission](models/optimization-admission/README.md): two
+  divergent cases choose different patterns; mutations for a global winner and
+  unmeasured promotion fail the named invariants.
+- [q16-distinct](models/q16-distinct/README.md): anti-join and distinct-pair
+  closure for Q16; mutations for a bad supplier, duplicate pair counting and a
+  dropped part filter fail the exactness invariants.
+
+These models are bounded projections, not proofs of machine code, file parsing
+or production-scale performance. Their scope files map actions to source and
+point at the real-code replay checks.

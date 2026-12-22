@@ -1,0 +1,24 @@
+Tool: tla-ts 0.0.24 (TLC2 rev tla-ts)
+Model: Q16Distinct.tla
+Command: tla -config <cfg> Q16Distinct.tla
+
+positive: Q16Distinct.cfg
+exit: 0
+result: Model checking completed. No error has been found.
+states: 3 generated, 3 distinct, 0 left on queue
+invariants: TypeOK, DistinctExact, QualifyingGroups, ExportedKeysValid
+
+mutation-pairs: Q16Distinct-pairs.cfg
+exit: 12
+result: Error: Invariant DistinctExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
+
+mutation-badsupplier: Q16Distinct-badsupplier.cfg
+exit: 12
+result: Error: Invariant ExportedKeysValid is violated.
+states: 2 generated, 2 distinct, 0 left on queue
+
+mutation-filter: Q16Distinct-filter.cfg
+exit: 12
+result: Error: Invariant DistinctExact is violated.
+states: 3 generated, 3 distinct, 0 left on queue
