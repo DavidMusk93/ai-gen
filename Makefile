@@ -261,6 +261,7 @@ test-suite-tools:
 	$(PYTHON) tests/test_compare_q17.py
 	$(PYTHON) tests/test_compare_q19.py
 	$(PYTHON) tests/test_compare_q22.py
+	$(PYTHON) tests/test_compare_q9.py
 	$(PYTHON) tests/test_auto_plan.py
 	$(PYTHON) tests/test_join_order.py
 
@@ -504,6 +505,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0128-tpch-q17-coverage.md \
        feedback/0129-q19-predicate-closure.md \
        feedback/0130-q22-coverage-and-module-boundary.md \
+       feedback/0131-tpch-q9-coverage.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

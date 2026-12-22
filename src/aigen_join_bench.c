@@ -609,6 +609,65 @@ static void format_q22_answer(const aigen_join_group *groups, size_t capacity,
   }
 }
 
+/* TPC-H Q9: the exporter joins the six tables over raw mirrors, preserving the
+ * green-part filter and exact scale-10000 profit atoms. The generic kernel
+ * joins 175 nation-rank/year build groups to all lineitem rows filtered by the
+ * green flag and sums profit per group; key ascending is nation asc, year desc. */
+static aigen_join_plan q9_plan(uint32_t capacity) {
+  static const aigen_expr profit = {.kind = AIGEN_EXPR_COLUMN,
+                                    .column = "l_q9_amount_atoms"};
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "g_q9_key";
+  plan.probe.key_column = "l_q9_group_key";
+  plan.probe.predicates[0].column = "l_q9_green";
+  plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[0].value_int = 1;
+  plan.probe.predicate_count = 1;
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &profit;
+  plan.aggregate_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static void format_q9_answer(const aigen_join_group *groups, size_t capacity,
+                             char *out, size_t outlen) {
+  long long totals[256] = {0};
+  int seen[256] = {0};
+  size_t used = 0;
+  size_t index;
+  int key;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index) {
+    double value;
+    if (groups[index].key <= 0 || groups[index].key >= 256 ||
+        groups[index].count == 0)
+      continue;
+    value = groups[index].sums[0];
+    totals[groups[index].key] +=
+        (long long)(value >= 0.0 ? value + 0.5 : value - 0.5);
+    seen[groups[index].key] = 1;
+  }
+  for (key = 1; key < 256; ++key) {
+    int raw;
+    int rank;
+    int year;
+    if (!seen[key])
+      continue;
+    raw = key - 1;
+    rank = raw / 8;
+    year = 1998 - (raw % 8);
+    if (out != NULL && outlen > 0 && used + 64 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used, "%s%d:%d:%lld",
+                               used == 0 ? "" : " ", rank, year,
+                               totals[key]);
+  }
+}
+
 /* TPC-H Q12: pass 0 is the single-pass dual-indicator plan (SUM of 0/1 mail
  * and ship columns, selected by class >= 1); passes 1/2 are the legacy
  * single-shipmode COUNT passes kept for paired A/B diagnostics. */
@@ -1357,7 +1416,7 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q5|q7|q8|q10|q11|q12|q13|q14|q15|q17|q18|q19|q22] [--promo 0|1] "
+            "[--query q3|q4|q5|q7|q8|q9|q10|q11|q12|q13|q14|q15|q17|q18|q19|q22] [--promo 0|1] "
             "[--q19-branch 0|1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
@@ -1369,7 +1428,8 @@ int main(int argc, char **argv) {
       strcmp(query, "q12") != 0 && strcmp(query, "q13") != 0 &&
       strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
       strcmp(query, "q17") != 0 && strcmp(query, "q18") != 0 &&
-      strcmp(query, "q19") != 0 && strcmp(query, "q22") != 0) {
+      strcmp(query, "q19") != 0 && strcmp(query, "q22") != 0 &&
+      strcmp(query, "q9") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
     return 2;
   }
@@ -1418,7 +1478,7 @@ int main(int argc, char **argv) {
        strcmp(query, "q13") == 0 || strcmp(query, "q14") == 0 ||
        strcmp(query, "q15") == 0 ||
        strcmp(query, "q18") == 0 || strcmp(query, "q19") == 0 ||
-       strcmp(query, "q22") == 0) &&
+       strcmp(query, "q22") == 0 || strcmp(query, "q9") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
@@ -1461,6 +1521,8 @@ int main(int argc, char **argv) {
                            : q19_plan(capacity, q19_branch);
   else if (strcmp(query, "q22") == 0)
     plan = q22_plan(capacity);
+  else if (strcmp(query, "q9") == 0)
+    plan = q9_plan(capacity);
   else
     plan = q3_plan(capacity);
   plan.bloom_bits = bloom_bits;
@@ -1780,6 +1842,8 @@ int main(int argc, char **argv) {
     format_q19_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q22") == 0)
     format_q22_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q9") == 0)
+    format_q9_answer(groups, capacity, answer, sizeof answer);
   fprintf(stderr, "reference answer: %s\n", answer);
   fprintf(stderr, "reference digest: %016llx\n", (unsigned long long)digest);
   fprintf(stderr, "filter: plan.runtime_filter=%d bloom_bits=%u filtered=%llu\n",
@@ -2264,6 +2328,9 @@ int main(int argc, char **argv) {
         else if (strcmp(query, "q22") == 0)
           format_q22_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer);
+        else if (strcmp(query, "q9") == 0)
+          format_q9_answer(copy_kernel, capacity, kernel_answer,
+                           sizeof kernel_answer);
         free(copy_kernel);
       }
     }
