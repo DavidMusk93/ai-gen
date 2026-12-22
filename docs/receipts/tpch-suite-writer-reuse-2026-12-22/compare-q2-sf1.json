@@ -1,0 +1,1779 @@
+{
+  "schema": 1,
+  "tool": "compare_q2",
+  "query": "q2",
+  "host": {
+    "hostname": "benchmark-host",
+    "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      60
+    ],
+    "smt_siblings": [
+      60,
+      124
+    ],
+    "kernel": "5.15.152.bsk.15-amd64",
+    "load1_samples": [
+      6.71484375,
+      6.71484375,
+      6.71484375,
+      6.71484375,
+      6.71484375,
+      6.5771484375,
+      6.5771484375,
+      6.5771484375,
+      6.5771484375,
+      6.5771484375,
+      6.5771484375,
+      6.5771484375
+    ]
+  },
+  "host_quiet": {
+    "before": {
+      "quiet": true,
+      "cores": {
+        "60": {
+          "idle_fraction": {
+            "cpu": 0.9722547870261821,
+            "cpu60": 1.0,
+            "cpu124": 1.0
+          },
+          "minimum_idle": 0.95,
+          "quiet": true,
+          "loadavg": "6.71 6.77 6.18 3/7776 3496772"
+        }
+      }
+    },
+    "after": {
+      "quiet": true,
+      "cores": {
+        "60": {
+          "idle_fraction": {
+            "cpu": 0.9597341673182174,
+            "cpu60": 1.0,
+            "cpu124": 1.0
+          },
+          "minimum_idle": 0.95,
+          "quiet": true,
+          "loadavg": "6.58 6.74 6.17 5/8028 3497183"
+        }
+      }
+    },
+    "verified": true
+  },
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "repo_digest": "eae6b446b9c68e2ef26fb24dec3f5dcaf953aea4d8881251ba9ceb62c962e8a7",
+    "files_sha256": {
+      "Makefile": "7798685bdbf995e6c2c5300ac3390f8d76d83d0568bca8268ef4e0839f0aefc2",
+      "include/aigen.h": "13e45de82af00f175b26d97daad358e0d371a88da4c1ab902d87ec65c33670e4",
+      "include/aigen_autobench_metrics.h": "24565fe1731416a9eb560d36bc43768cda517caa5cf792d7215145eb7bf0ef64",
+      "include/aigen_codegen.h": "00c0eec61ccd5f3393f9b3f3d700a3180c45f6348b33db69817f0c6f8c39d1ff",
+      "include/aigen_flow.h": "c32176316d5603151461588997311e433d2ad51d3e1e2f231651e1de80752476",
+      "include/aigen_flow_alloc.h": "807762f1b671a818a99f91284c21c51cf56f1ea5aedfce87217c3e15222862c2",
+      "include/aigen_flow_codegen.h": "4917896878e4f4028c060928991c6af3ed8f2559cb653fdc73b8ce60feabecdc",
+      "include/aigen_flow_lane.h": "19b3835e5d6c5acb4c7fd5f4e13e8cda981e8dc66ee5c8c4257b6ce56cf123cb",
+      "include/aigen_join.h": "66969b1cda2c69e5d61ef3c112f600e35636732c95e0f9556ea47345a998d6dc",
+      "include/aigen_join_codegen.h": "22f9fc91b03007cc51941034155a92c3d019f0dd02ce6003cdb6ea79f3e2344c",
+      "include/aigen_join_policy.h": "0c7bb5999954c766db0409dac36514b5da612117a58bb40f3b64aa4bd9ea43de",
+      "include/aigen_kernel.h": "fae0a898e2347ac70cbaeaefe1e36b0493626dc7783e1c9f4381f7f69ad307e1",
+      "include/aigen_parquet.h": "48f63668d660442facb84f8e371de8829421c3d205a742b5488a1513825ee659",
+      "include/aigen_parquet_codegen.h": "8700d4e28beeca83dfedbac24e3d74925c62cc92f57738bfb4ee19f018429866",
+      "include/aigen_parquet_lane.h": "649e6eee2292ce60ca4c8d87595591d4cf357c9874e49d13e53a520ef4f7a631",
+      "include/aigen_parquet_plan.h": "182bca7d93cb141363be6da4524b0422c50ff8607d53ba4de674a6b208fc02ad",
+      "include/aigen_parquet_write.h": "e18d21f82180951777923a8771d114917e19dc536063981ff52365333f042035",
+      "include/aigen_parquet_write_codegen.h": "2ea772e7c41445ddd397ac4ff157dc00ccb06733d07ffa7b5b8aa8da44e39954",
+      "include/aigen_parquet_write_lane.h": "928b2cc4422e22bcb99c211fa59a29bb8bc7d3c76b6e4c64c34f0951ebbfc8c2",
+      "include/aigen_plans.h": "274ef0aeb29784dc570426cd3f7a4f938b576df36e3c54849ac4b6673b4ef7f9",
+      "include/aigen_q6.h": "b5ab7bf06011dc9883940e533569c2ad0365a40efec5db50bc20a47b8e5dc982",
+      "include/aigen_q6_codegen.h": "c859409136684aa7f6d9469d940c502b03dae99297160632abae56f9abf10dde",
+      "include/aigen_q6_lane.h": "d021e60dec33ba34c576032e9b1f855be3946521468d195920b3eff61dccb8bc",
+      "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
+      "scripts/auto_plan.py": "b27f25fb41c4828d87f424aa49f3b78ada8c1f2b5a08bb3f474ef06cdf26feda",
+      "scripts/bench_flow.py": "2c2b3283a4d49bd7e58fcdcde55289a098c35672a11306d66b98469e83418366",
+      "scripts/bench_flow_alloc.py": "af463b89469d8437dad918671d6daeb0fceeee6074466db2f2d6810c0306eecb",
+      "scripts/bench_parquet_write.py": "f168997c98c72a3faa1e2ce76f987b6dbedebd69438b542565ffeeac6978517a",
+      "scripts/bench_q6.py": "9f1500d80660dd87c7ac85f26fa1bcecfbefcfdc78084e5696b951cba28def62",
+      "scripts/check-public-tree.py": "7f94c7b6922ca35e4c07fa771914cc976ea4bada5d326031dbc470ea65da3890",
+      "scripts/check_policy.py": "9555429d4139afc3a62a6018a56bb2486cc4661d0dd0e5fab2f355e6199971fb",
+      "scripts/compare_duckdb.py": "613faf1106a3952ed8bc3a3400afecefac9b1e070e42bcb7d9b07f0af378a5f9",
+      "scripts/compare_flow.py": "445cef735e7d46a763b78816281e262c7b051bc5288a19c4e409612026bd0457",
+      "scripts/compare_parquet_q6.py": "93a2a9d961a249fda6e9a7c8a18ab3d1e14fb7b99389907310a560e2eba90fc7",
+      "scripts/compare_parquet_write.py": "4e421222f7a22efce180aaedd2e1867f8eb5bfced7dbf8eb019f422fa1df24c9",
+      "scripts/compare_q10.py": "da1f37dfd277f1b5d65a8ee9fbf86ede3273a5478aca07d1b338e3d81fa60725",
+      "scripts/compare_q11.py": "0ec215fc0637ae0685cda4f5b136d8902976ae151ac072b2ca79e2d12c335abb",
+      "scripts/compare_q12.py": "3d761b5940a24f0558e3d106b7c00160772cf9d008a5d66681b3e91481c0e6a4",
+      "scripts/compare_q13.py": "cbde5d7cd217580d7496e7264fc03403058308bf5dc026c0b69b836ea8d34b12",
+      "scripts/compare_q14.py": "c3c75d48a896a3fce6c4d55cf6a91268e717b2c9d5ac7eb8dd3430d6c3c5c521",
+      "scripts/compare_q15.py": "a331f3c710d603a3b426a3d77663fdcea558bf0e51d48317b8f4ebe7ff4e8037",
+      "scripts/compare_q16.py": "f6268fa4424d056ee67d93e07534a11a10dda9d6c507f94da6c9215a3a5dfa6a",
+      "scripts/compare_q17.py": "d8cc304fd4ae55341a5ff638e0046bb2e6127ab960586b0a1afe9f7afe24e054",
+      "scripts/compare_q18.py": "c58e428cb12c220d3b132e295ecd8629cadd4cf43da5151f9aae39b83c5ae877",
+      "scripts/compare_q19.py": "e4f49d3f3736b075f865de1b34581fb71a8f2aa20ab295d10b53a9f42326db50",
+      "scripts/compare_q2.py": "e66bbc5ef2d461a528c118edfd0d42546d5af1643e61370aa7fed4cd506c4e32",
+      "scripts/compare_q20.py": "91c32e6deb2814f920638de34a82d2e0a6d1c133ac837ea48c19dabfdc360f16",
+      "scripts/compare_q21.py": "65a6ca69d6a198ad0e3455200689b407d18f34b598896e56fcb6b824509f0a26",
+      "scripts/compare_q22.py": "b31091be1fc76c55b031fd59394785ff2314e677303729da2e005cb84b332622",
+      "scripts/compare_q3.py": "e361169f7870b9f1eaf9434a855890df3765df36775f13ed5f2cff3094d52a15",
+      "scripts/compare_q4.py": "af1bf0f00f80d76e3ae437a74ad16291f7faefc2099c316bbd01990d27f4544d",
+      "scripts/compare_q5.py": "1dd5018039760597c615b753b255aa6426632f24d52be012796e31b82919ff5c",
+      "scripts/compare_q6.py": "6fd260fe0f73daee1553081359fe4632685e6fb59282fb87d1863e17f437d88c",
+      "scripts/compare_q7.py": "ca884081a865dc2da3814508d6f8b0dbe561809b21f20586b97443b7553ee91f",
+      "scripts/compare_q8.py": "096c40172ddfffd90368d7a0a85af9f4904a7358d0caa66e61e6e1035171d02d",
+      "scripts/compare_q9.py": "4d3dc73617e29f7748fd127ae568385e874d26ea97e64e0039fd24c84107e94f",
+      "scripts/export_flow.py": "66c2f872cd07d80091c32572141e019e0aa7cbbae32df9b8831b2b1e83291bdd",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/export_tpch.py": "20800ec38e5b19f6f52cf66d941bd5ec1a802ca8aec20314417c6de16fd9fdec",
+      "scripts/flow_protocol.py": "65e37be26ceede65c64db0b1ae6ee86fd3d8cf54dbc2f148dfb455749539cf9d",
+      "scripts/formal_join.py": "924ef69f740194c2e030002aca7566ead94e5b79785140a0a12a4228bdf39c2a",
+      "scripts/join_order.py": "7b562bff7d406d25eed97403de67ff06dcae04dfb7dba3ce9f5d7158ce3ea709",
+      "scripts/optimization_patterns.py": "779c909ce7b667b78a8c90d05e17bc5620761362c74d2cf2c6249a7f3c3c60c0",
+      "scripts/q6_protocol.py": "3ec7109c6a95200c8fff89f0cc8f1880e087c1f784c13733b9f931bd533c44f9",
+      "scripts/source_identity.py": "d856207ecb8497788f2af58c723d01c6683be8f65d11de47203e7d0a9f2752ce",
+      "src/aigen_autobench.c": "1324b4cce4c9faacc0c3e5f7634fff24006eae65767e5c6108cb946990e95eb0",
+      "src/aigen_bench.c": "dc21170e33057e8d4564d97547691e1cbb16e5dee17589252143cbe344ec7b79",
+      "src/aigen_codegen.c": "9bd6b00447a406b4d08cc4b60a295e077795eecda21c2c4b40fda2b7c047d572",
+      "src/aigen_data.c": "7b07b85307769ec50bac97ff1d71c4505537d7453637f74aa889fdd3a44dfee2",
+      "src/aigen_flow_alloc.c": "6584c7adab8acc68472837f870d19065f5e0adaf1b51f4a7c8d12a61100a5d22",
+      "src/aigen_flow_bench.c": "61ace6c8ed75f1a364ea5706da2f9e4b136bb9e0911d589645b7ff6de30dfad2",
+      "src/aigen_flow_codegen.c": "5667a5ca3d100214cd00129c175cdbd9e6f4a92131467dafd4abc8dfbc585021",
+      "src/aigen_flow_data.c": "7469ee752f34e6b6b0aff125519c051c05afe167bc3390ad480b66389aa33f4e",
+      "src/aigen_flow_lane.c": "c3fa780412619921dd5f073c4f5ce1722535c8a181cd4755bf88b71752a0e6ab",
+      "src/aigen_flow_plan.c": "126cb5913ae64a772ec36f10f8e7c8ab98907cb9ddbbde0b375dd2208f9b6a87",
+      "src/aigen_join.c": "b9307da2f2ae8661122537a83894d04d3ee9f74a259890c2797bd05dc279d412",
+      "src/aigen_join_bench.c": "971c1f611eabb00f5474b4ea76877ebfad4819e1078a883e8d00665776018f00",
+      "src/aigen_join_codegen.c": "90b6cee4ea8052b41471d4264a2554ba1c813029bc8d60b90ad7883a17ec8804",
+      "src/aigen_join_grid.c": "4a2ab629ee015bdf7f2ba77644c0c3536cccc2c349ca4e4b9f1b11a81fff03f8",
+      "src/aigen_join_policy.c": "77e7fd93301c761d8f991886afec6df02bdcd99a010f766176387f4de5320008",
+      "src/aigen_parquet.c": "734b1736b2e50330b76f368410096fe6ae31572660a3893dc485a59e97c4251a",
+      "src/aigen_parquet_bench.c": "4afcbf3af29b820cd2e76662ef3b6b56fe90b02cd45232ed019bbc187fc9eb12",
+      "src/aigen_parquet_codegen.c": "17aaab60ab2f99b6498319ec3a699126fefded57e6dddd06a7b2e7130d659c9a",
+      "src/aigen_parquet_lane.c": "e9b42f479e165235ddde26d3251598cf1df5d2234e01c9959c72aa6cdb5d4221",
+      "src/aigen_parquet_plan.c": "0192c09a55839e9b97330ab65168c163e2700fccf34d3a46e65b346832e26034",
+      "src/aigen_parquet_write.c": "dd2c55f1a306b0eacd369e8f096fec633ea8531f254c13dacde2f39460ef9b18",
+      "src/aigen_parquet_write_bench.c": "2f10568d60ee4b55f4df7f9f08cfd2c8daa588eaecd9fe79c9f0820050ea2455",
+      "src/aigen_parquet_write_codegen.c": "5722daa3f9d782b36f2f4febd5eefd143a2fefb1feaf26524d34918edb62ee36",
+      "src/aigen_parquet_write_lane.c": "671396bc702ae202bc2e90198d135030be42afac946998a0154cc2eae0c2d64e",
+      "src/aigen_plan.c": "03ac76f754503d84293e730428156f1129a55429f76cb69fabb5c0e5c36ce7e2",
+      "src/aigen_plans.c": "ed680a63a0db4e6a03e69760aff154287beb714806fd38696ef49873c70abbcd",
+      "src/aigen_q6.c": "95655ab90d71f72f9784f5667edd953e711ed7230ee0394b7659379812fa6e6e",
+      "src/aigen_q6_bench.c": "a0373f55f78293431e214c19e8a7892760a66ec3df2c39bcbbbb6830fa04e231",
+      "src/aigen_q6_codegen.c": "eddbb4718d260782e184ba447e7e5e70ebce038e9070e05d1314e36ce9f64ba5",
+      "src/aigen_q6_lane.c": "f9addf673ce3049b985b69832c0ae2f837f658daf4045dfc2e2339aab89f5b36",
+      "tests/test_auto_plan.py": "2f814a66fec46d7bb59405a8f7d81de5d64611b95fec2f7f967b3b98a189c2ba",
+      "tests/test_compare_q10.py": "d3508b93d151d1906c13916da747193d882113ac9db1dc8b77e40dd02d6eae79",
+      "tests/test_compare_q11.py": "9beb95212e3cc903161954f3cbcb3aebad5cf1fcd8a10124b4d4b7131fc90c10",
+      "tests/test_compare_q12.py": "fd3abbdc26894a11b6499b8b83480e81890b38895be3140a6fc979ca495f89ed",
+      "tests/test_compare_q13.py": "9ae1def797a72d08aa8296a2cd00717b4984bc984644e4a35b0614bc989f1982",
+      "tests/test_compare_q15.py": "b08211035a0dc53053d6ee201e78d494c8397e66badca29710d890ce78b9a3fa",
+      "tests/test_compare_q16.py": "11ae2ec1f4dd983675bb1a2b1f6b35d2567762a06fdb09e10febdb12bd730524",
+      "tests/test_compare_q17.py": "91b314983f190fca6eca2f97cf0e023f1707510d18afc7eae6af61ef47cb7ae0",
+      "tests/test_compare_q18.py": "1a1040b44197953354e9305bf6fcaa9eafca10c7fa4e72e74336681660dde835",
+      "tests/test_compare_q19.py": "3c09e8e94afcaccacfb3cd0a341977c7ab86bb1b3f4a73c22eabc5c103873884",
+      "tests/test_compare_q2.py": "08667080dd7d6219d93285cf9add4b7e34a933956365a3ad7e30b7f7aa20445e",
+      "tests/test_compare_q20.py": "87b167301d2212c003271e3d66e7fb2af0849aa269bf7f5d5d90d75daec1b93a",
+      "tests/test_compare_q21.py": "f5d1e2d4a63090ed562a837ea448ab1f5ce1cb78d83bad16da95d714220e32dc",
+      "tests/test_compare_q22.py": "643da80c1957762b804f6909463036ed77b0da27a7d06fd6752a9f6dee8ce911",
+      "tests/test_compare_q3.py": "18dcd2b3a60b4ddb827f54904548b9a44126466a8c2fd777e9078fd1f1d12b96",
+      "tests/test_compare_q5.py": "24ea42a69a0caf443b092069070e0a2ea0a799603101bf11241849377d5eba32",
+      "tests/test_compare_q7.py": "c8d207ab0d4922b2f30476c54968ab39a973cee7e86c54499758be1614351cc2",
+      "tests/test_compare_q8.py": "b8b11b1e8e0e9946f601b557f9d0d8b2b39bf3a8b48f2788078c4524a593d5bf",
+      "tests/test_compare_q9.py": "40a8518f7e810a191c85d169aef88316f392e784e1b3a5a53cc8fd359d174784",
+      "tests/test_flow.c": "f1a03ebd591f3d429a372c62cb791bd02b1e4cd3dec6c293eb67c9afe5548c4a",
+      "tests/test_flow_alloc.c": "6a8efa3d73156c02ac1b2ba8ceaeeea0932d54d3703c4485793b0d352a619221",
+      "tests/test_flow_kernel.c": "83e1f0b46c368a37dfce3281bd5412077ae8f2e76edc415f54451f81a56561e2",
+      "tests/test_flow_tools.py": "222c0540a36a0aa1c55ecde82216d9ee3a33bccc5404ca29774cb963bc374c58",
+      "tests/test_join.c": "d9bf88c19e9ec295707b03d6398d8ce3e709e572091a4eb1f5263440d94a2f93",
+      "tests/test_join_kernel.c": "8563a245bf84c633596772f1c763abfb6093dc715f1452c77b452e7447fc5bf0",
+      "tests/test_join_order.py": "529984a6a5c29e877c33be01309c406f92464d462d253a7526218fc5f31d8b5d",
+      "tests/test_join_policy.c": "6c259631fea67b395d3536b27e23473a8aa15f565054e1cc577a1cabb5f31075",
+      "tests/test_parquet.c": "a354b550deecb3e55f650c870a40de638e6cbc736f8b80e61095b4cee219890d",
+      "tests/test_parquet_kernel.c": "9cf48c61104981a103bcb6357a5d9b79f33cdd57bb04f8ae00fa911e1f40e3ec",
+      "tests/test_parquet_tools.py": "6dd465a3f1e7edf227b6f67544125eefee47c7ea58660fe0c4acf7113b594e80",
+      "tests/test_parquet_write.c": "86c81dc4d4a456d88569120853ccf064826e1db0c39a7d44a13644b6d53a0191",
+      "tests/test_parquet_write_kernel.c": "c61d6d4ca6ee5d45db3fa332465a41aca437ff68ec6003e8e886a33e90dfe24b",
+      "tests/test_plan.c": "e6bda8e6e7c1e50926dfd2c90055b1a06a1ece5ce1e5e25ab2f294a6ce17d010",
+      "tests/test_q6.c": "1acf10b4bbcc2959f9048de468924ede8e877af3ea6775475bfd97267966c8bf",
+      "tests/test_q6_kernel.c": "8afd4ac60e3c6c4d11de057b13c082628bf4583d0f34577328af01f4b8e98ce6",
+      "tests/test_q6_tools.py": "a1427e2a9e273a8b5fc1155cc2624a8c679671f679c4ed68f7104da21f301b9c"
+    }
+  },
+  "binary_sha256": "d9fc7f5f8ff9063e7b91c66e1fded32f6acc92eebe0c7551b45bcded2574e498",
+  "lane_sha256": "5fdbe9611194dae6bce12f8a26c286430a1dda64e38f061d97504f0242dd692c",
+  "engine_config": {
+    "duckdb_version": "2.0.1",
+    "aigen_binary_sha256": "d9fc7f5f8ff9063e7b91c66e1fded32f6acc92eebe0c7551b45bcded2574e498",
+    "aigen_workers": 1,
+    "duckdb_threads": 1,
+    "core": 60,
+    "cores": [
+      60
+    ],
+    "capacity": 1048576,
+    "memory_limit": "4GB",
+    "preserve_insertion_order": false,
+    "llvm": "14",
+    "opt_level": 3,
+    "compact_sums": true,
+    "compact_counts": true,
+    "sorted_merge": true,
+    "build_mask": 0,
+    "build_mask_fast": 0,
+    "build_mask_vec": 0,
+    "skip_mask": 1,
+    "match_mask": 1,
+    "probe_skip_block": 0,
+    "probe_skip_binary": 0,
+    "match_prefetch": 0,
+    "carried_columns": 3,
+    "aggregates": 1,
+    "derived_group_key": "g_q2_key",
+    "layout_policy": "dynamic-compact"
+  },
+  "protocol": {
+    "paired_rounds": 11,
+    "grid_visits_per_arm": 1,
+    "max_relative_mad": 0.1,
+    "margin_percent": 1.0,
+    "order": "alternating paired",
+    "pairing": "forward on even rounds, reversed on odd",
+    "threads": 1,
+    "live_lanes": 1,
+    "cores": [
+      60
+    ],
+    "load_compile_oracle_warmup_timed": false,
+    "quiet_minimum_idle": 0.95
+  },
+  "paired": {
+    "ratios": [
+      0.0008762516343450008,
+      0.0009284496164765384,
+      0.0009676615013432684,
+      0.0009873909046543565,
+      0.0007313274516558991,
+      0.0007966839307887488,
+      0.0008204858093930719,
+      0.0009211086702990631,
+      0.0008517296474234697,
+      0.0008540892780498322,
+      0.0008940374905783702
+    ],
+    "median_ratio": 0.0008625524537275035,
+    "aigen_wins": 11,
+    "aigen_relative_mad": 0.02950296801630194,
+    "duckdb_relative_mad": 0.041404351858736727
+  },
+  "median_ns": {
+    "aigen": 11287,
+    "duckdb": 13085581
+  },
+  "relative_mad": {
+    "aigen": 0.02950296801630194,
+    "duckdb": 0.041404351858736727
+  },
+  "measurement_status": "qualified",
+  "eligible": true,
+  "datasets": {
+    "build": "q2_build_sf1.aigen",
+    "probe": "q2_probe_sf1.aigen",
+    "part_parquet": "q2_part_sf1.parquet",
+    "supplier_parquet": "q2_supplier_sf1.parquet",
+    "nation_parquet": "q2_nation_sf1.parquet",
+    "region_parquet": "q2_region_sf1.parquet",
+    "partsupp_parquet": "q2_partsupp_sf1.parquet"
+  },
+  "aigen": {
+    "arm": "kernel",
+    "workload": {
+      "build_rows": 460,
+      "probe_rows": 460,
+      "groups": 460,
+      "joined_rows": 460,
+      "build_attempts": 460,
+      "probe_attempts": 460,
+      "capacity": 1048576,
+      "build_predicates": 0,
+      "probe_predicates": 0,
+      "sorted_merge": 1,
+      "build_mask": 0,
+      "skip_mask": 1,
+      "match_mask": 1,
+      "probe_skip_block": 0,
+      "probe_skip_binary": 0,
+      "match_prefetch": 0,
+      "carried_columns": 3,
+      "aggregates": 1
+    },
+    "hardware": {
+      "status": "ok",
+      "errno": 0,
+      "events": 4,
+      "cycles": 19752,
+      "instructions": 34953,
+      "branch_misses": 7,
+      "cache_misses": 0,
+      "time_enabled": 10943,
+      "time_running": 10943
+    },
+    "median_ns": 11287,
+    "samples_ns": [
+      11300,
+      10937,
+      12795,
+      11919,
+      11287,
+      11078,
+      10954,
+      11175,
+      11071,
+      11639,
+      11699
+    ],
+    "reference_median_ns": 15081744,
+    "groups": 460,
+    "joined_rows": 460,
+    "digest": "868069ff2912bd4a",
+    "mismatched_groups": 0,
+    "object_bytes": 1528,
+    "answer": "993853:5358:22:185358:3 993784:5968:19:108438:0 993622:5249:22:249:3 992377:2323:8:29821:3 987122:6372:8:43868:4 987078:1285:8:81285:1 987078:1285:8:181285:3 985252:8972:20:18972:1 984783:8096:20:130557:1 984757:6344:7:86344:0 984757:6344:7:173827:1 983693:7341:20:4841:3 981710:2351:20:124815:1 981710:2351:20:152351:2 973986:3383:7:138357:1 972195:8756:22:156241:2 968133:8405:20:78405:0 964355:5147:19:107617:0 962482:1815:7:34306:2 962478:9657:19:189657:0 961294:3227:19:120715:1 961294:3227:19:198189:3 957183:4304:19:179270:1 955810:3531:22:88515:3 949279:5974:8:25974:4 946105:2535:22:20033:0 945301:801:19:175767:0 940865:7771:22:117771:3 935961:4855:19:62349:4 935745:6187:22:138648:0 935204:3438:8:170921:3 931297:7806:20:90279:4 931297:7806:20:100276:4 928027:7193:19:47193:2 927480:8853:20:76346:2 924935:3972:7:26466:0 924935:3972:7:33972:0 920870:7768:19:40256:4 920147:9689:22:67183:4 919210:114:22:85098:2 918998:1225:8:21225:3 912897:4310:20:146768:4 910483:8519:8:150974:3 910100:5790:19:128254:4 909457:4581:20:39575:0 899687:4701:7:102191:4 899614:9813:19:139813:1 896842:9999:19:119999:4 893682:7042:22:109512:0 892942:8769:7:173735:3 892059:3966:19:26460:0 892059:3966:19:173966:1 891396:4602:22:137063:1 887782:7966:7:167966:4 886224:3322:19:73322:2 884159:5749:19:100729:4 878171:3120:19:13120:4 875424:9406:22:179406:3 869106:4428:22:126892:1 865599:6329:20:193810:1 863836:2919:20:75398:0 863836:2919:20:170402:2 860769:6002:22:76002:1 856952:5935:20:5935:4 856412:32:8:110032:0 855382:3978:19:143978:3 851723:9528:20:37025:4 851723:9528:20:59528:1 850370:6829:20:44325:3 845709:9455:22:19455:0 844140:3816:7:141302:1 843289:3989:20:191470:0 843140:2674:19:5174:0 840704:5405:20:162889:3 838608:8517:7:36014:2 837652:5305:22:190267:4 834874:8850:7:66344:3 833858:7268:7:17268:3 832846:1743:19:69237:4 830793:3141:8:18139:0 823161:9557:20:192000:1 815261:2730:19:15227:3 810909:9185:7:99185:0 810262:3346:22:18344:4 804607:8779:7:191222:2 804209:3244:20:135705:3 804209:3244:20:150729:0 799240:6107:7:118574:0 798065:1287:7:13784:3 795037:8100:8:33094:4 793793:9011:19:83995:1 791445:1012:20:125988:1 791291:4210:8:159180:4 791291:4210:8:184210:3 789456:7980:8:85472:3 788708:9791:8:164759:2 787150:7205:20:104695:0 785245:5863:20:8363:3 785066:1517:22:86501:0 784352:6682:7:11680:3",
+    "answer_rows": 100,
+    "answer_sha256": "5911228768fc233f183129553bcf6bdd92a6ad65d826a05bfce795907af1ff2d",
+    "rows": [
+      {
+        "acctbal_cents": 993853,
+        "name_rank": 5358,
+        "nation_rank": 22,
+        "partkey": 185358,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 993784,
+        "name_rank": 5968,
+        "nation_rank": 19,
+        "partkey": 108438,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 993622,
+        "name_rank": 5249,
+        "nation_rank": 22,
+        "partkey": 249,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 992377,
+        "name_rank": 2323,
+        "nation_rank": 8,
+        "partkey": 29821,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 987122,
+        "name_rank": 6372,
+        "nation_rank": 8,
+        "partkey": 43868,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 987078,
+        "name_rank": 1285,
+        "nation_rank": 8,
+        "partkey": 81285,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 987078,
+        "name_rank": 1285,
+        "nation_rank": 8,
+        "partkey": 181285,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 985252,
+        "name_rank": 8972,
+        "nation_rank": 20,
+        "partkey": 18972,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 984783,
+        "name_rank": 8096,
+        "nation_rank": 20,
+        "partkey": 130557,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 984757,
+        "name_rank": 6344,
+        "nation_rank": 7,
+        "partkey": 86344,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 984757,
+        "name_rank": 6344,
+        "nation_rank": 7,
+        "partkey": 173827,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 983693,
+        "name_rank": 7341,
+        "nation_rank": 20,
+        "partkey": 4841,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 981710,
+        "name_rank": 2351,
+        "nation_rank": 20,
+        "partkey": 124815,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 981710,
+        "name_rank": 2351,
+        "nation_rank": 20,
+        "partkey": 152351,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 973986,
+        "name_rank": 3383,
+        "nation_rank": 7,
+        "partkey": 138357,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 972195,
+        "name_rank": 8756,
+        "nation_rank": 22,
+        "partkey": 156241,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 968133,
+        "name_rank": 8405,
+        "nation_rank": 20,
+        "partkey": 78405,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 964355,
+        "name_rank": 5147,
+        "nation_rank": 19,
+        "partkey": 107617,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 962482,
+        "name_rank": 1815,
+        "nation_rank": 7,
+        "partkey": 34306,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 962478,
+        "name_rank": 9657,
+        "nation_rank": 19,
+        "partkey": 189657,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 961294,
+        "name_rank": 3227,
+        "nation_rank": 19,
+        "partkey": 120715,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 961294,
+        "name_rank": 3227,
+        "nation_rank": 19,
+        "partkey": 198189,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 957183,
+        "name_rank": 4304,
+        "nation_rank": 19,
+        "partkey": 179270,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 955810,
+        "name_rank": 3531,
+        "nation_rank": 22,
+        "partkey": 88515,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 949279,
+        "name_rank": 5974,
+        "nation_rank": 8,
+        "partkey": 25974,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 946105,
+        "name_rank": 2535,
+        "nation_rank": 22,
+        "partkey": 20033,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 945301,
+        "name_rank": 801,
+        "nation_rank": 19,
+        "partkey": 175767,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 940865,
+        "name_rank": 7771,
+        "nation_rank": 22,
+        "partkey": 117771,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 935961,
+        "name_rank": 4855,
+        "nation_rank": 19,
+        "partkey": 62349,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 935745,
+        "name_rank": 6187,
+        "nation_rank": 22,
+        "partkey": 138648,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 935204,
+        "name_rank": 3438,
+        "nation_rank": 8,
+        "partkey": 170921,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 931297,
+        "name_rank": 7806,
+        "nation_rank": 20,
+        "partkey": 90279,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 931297,
+        "name_rank": 7806,
+        "nation_rank": 20,
+        "partkey": 100276,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 928027,
+        "name_rank": 7193,
+        "nation_rank": 19,
+        "partkey": 47193,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 927480,
+        "name_rank": 8853,
+        "nation_rank": 20,
+        "partkey": 76346,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 924935,
+        "name_rank": 3972,
+        "nation_rank": 7,
+        "partkey": 26466,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 924935,
+        "name_rank": 3972,
+        "nation_rank": 7,
+        "partkey": 33972,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 920870,
+        "name_rank": 7768,
+        "nation_rank": 19,
+        "partkey": 40256,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 920147,
+        "name_rank": 9689,
+        "nation_rank": 22,
+        "partkey": 67183,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 919210,
+        "name_rank": 114,
+        "nation_rank": 22,
+        "partkey": 85098,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 918998,
+        "name_rank": 1225,
+        "nation_rank": 8,
+        "partkey": 21225,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 912897,
+        "name_rank": 4310,
+        "nation_rank": 20,
+        "partkey": 146768,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 910483,
+        "name_rank": 8519,
+        "nation_rank": 8,
+        "partkey": 150974,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 910100,
+        "name_rank": 5790,
+        "nation_rank": 19,
+        "partkey": 128254,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 909457,
+        "name_rank": 4581,
+        "nation_rank": 20,
+        "partkey": 39575,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 899687,
+        "name_rank": 4701,
+        "nation_rank": 7,
+        "partkey": 102191,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 899614,
+        "name_rank": 9813,
+        "nation_rank": 19,
+        "partkey": 139813,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 896842,
+        "name_rank": 9999,
+        "nation_rank": 19,
+        "partkey": 119999,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 893682,
+        "name_rank": 7042,
+        "nation_rank": 22,
+        "partkey": 109512,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 892942,
+        "name_rank": 8769,
+        "nation_rank": 7,
+        "partkey": 173735,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 892059,
+        "name_rank": 3966,
+        "nation_rank": 19,
+        "partkey": 26460,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 892059,
+        "name_rank": 3966,
+        "nation_rank": 19,
+        "partkey": 173966,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 891396,
+        "name_rank": 4602,
+        "nation_rank": 22,
+        "partkey": 137063,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 887782,
+        "name_rank": 7966,
+        "nation_rank": 7,
+        "partkey": 167966,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 886224,
+        "name_rank": 3322,
+        "nation_rank": 19,
+        "partkey": 73322,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 884159,
+        "name_rank": 5749,
+        "nation_rank": 19,
+        "partkey": 100729,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 878171,
+        "name_rank": 3120,
+        "nation_rank": 19,
+        "partkey": 13120,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 875424,
+        "name_rank": 9406,
+        "nation_rank": 22,
+        "partkey": 179406,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 869106,
+        "name_rank": 4428,
+        "nation_rank": 22,
+        "partkey": 126892,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 865599,
+        "name_rank": 6329,
+        "nation_rank": 20,
+        "partkey": 193810,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 863836,
+        "name_rank": 2919,
+        "nation_rank": 20,
+        "partkey": 75398,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 863836,
+        "name_rank": 2919,
+        "nation_rank": 20,
+        "partkey": 170402,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 860769,
+        "name_rank": 6002,
+        "nation_rank": 22,
+        "partkey": 76002,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 856952,
+        "name_rank": 5935,
+        "nation_rank": 20,
+        "partkey": 5935,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 856412,
+        "name_rank": 32,
+        "nation_rank": 8,
+        "partkey": 110032,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 855382,
+        "name_rank": 3978,
+        "nation_rank": 19,
+        "partkey": 143978,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 851723,
+        "name_rank": 9528,
+        "nation_rank": 20,
+        "partkey": 37025,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 851723,
+        "name_rank": 9528,
+        "nation_rank": 20,
+        "partkey": 59528,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 850370,
+        "name_rank": 6829,
+        "nation_rank": 20,
+        "partkey": 44325,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 845709,
+        "name_rank": 9455,
+        "nation_rank": 22,
+        "partkey": 19455,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 844140,
+        "name_rank": 3816,
+        "nation_rank": 7,
+        "partkey": 141302,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 843289,
+        "name_rank": 3989,
+        "nation_rank": 20,
+        "partkey": 191470,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 843140,
+        "name_rank": 2674,
+        "nation_rank": 19,
+        "partkey": 5174,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 840704,
+        "name_rank": 5405,
+        "nation_rank": 20,
+        "partkey": 162889,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 838608,
+        "name_rank": 8517,
+        "nation_rank": 7,
+        "partkey": 36014,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 837652,
+        "name_rank": 5305,
+        "nation_rank": 22,
+        "partkey": 190267,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 834874,
+        "name_rank": 8850,
+        "nation_rank": 7,
+        "partkey": 66344,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 833858,
+        "name_rank": 7268,
+        "nation_rank": 7,
+        "partkey": 17268,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 832846,
+        "name_rank": 1743,
+        "nation_rank": 19,
+        "partkey": 69237,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 830793,
+        "name_rank": 3141,
+        "nation_rank": 8,
+        "partkey": 18139,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 823161,
+        "name_rank": 9557,
+        "nation_rank": 20,
+        "partkey": 192000,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 815261,
+        "name_rank": 2730,
+        "nation_rank": 19,
+        "partkey": 15227,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 810909,
+        "name_rank": 9185,
+        "nation_rank": 7,
+        "partkey": 99185,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 810262,
+        "name_rank": 3346,
+        "nation_rank": 22,
+        "partkey": 18344,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 804607,
+        "name_rank": 8779,
+        "nation_rank": 7,
+        "partkey": 191222,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 804209,
+        "name_rank": 3244,
+        "nation_rank": 20,
+        "partkey": 135705,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 804209,
+        "name_rank": 3244,
+        "nation_rank": 20,
+        "partkey": 150729,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 799240,
+        "name_rank": 6107,
+        "nation_rank": 7,
+        "partkey": 118574,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 798065,
+        "name_rank": 1287,
+        "nation_rank": 7,
+        "partkey": 13784,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 795037,
+        "name_rank": 8100,
+        "nation_rank": 8,
+        "partkey": 33094,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 793793,
+        "name_rank": 9011,
+        "nation_rank": 19,
+        "partkey": 83995,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 791445,
+        "name_rank": 1012,
+        "nation_rank": 20,
+        "partkey": 125988,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 791291,
+        "name_rank": 4210,
+        "nation_rank": 8,
+        "partkey": 159180,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 791291,
+        "name_rank": 4210,
+        "nation_rank": 8,
+        "partkey": 184210,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 789456,
+        "name_rank": 7980,
+        "nation_rank": 8,
+        "partkey": 85472,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 788708,
+        "name_rank": 9791,
+        "nation_rank": 8,
+        "partkey": 164759,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 787150,
+        "name_rank": 7205,
+        "nation_rank": 20,
+        "partkey": 104695,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 785245,
+        "name_rank": 5863,
+        "nation_rank": 20,
+        "partkey": 8363,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 785066,
+        "name_rank": 1517,
+        "nation_rank": 22,
+        "partkey": 86501,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 784352,
+        "name_rank": 6682,
+        "nation_rank": 7,
+        "partkey": 11680,
+        "mfgr_rank": 3
+      }
+    ]
+  },
+  "duckdb": {
+    "version": "2.0.1",
+    "median_ns": 13085581,
+    "samples_ns": [
+      12895839,
+      11779853,
+      13222599,
+      12071207,
+      15433579,
+      13905138,
+      13350627,
+      12132119,
+      12998256,
+      13627381,
+      13085581
+    ],
+    "threads": 1,
+    "memory_limit": "4GB",
+    "answer_rows": 100,
+    "answer_sha256": "5911228768fc233f183129553bcf6bdd92a6ad65d826a05bfce795907af1ff2d",
+    "rows": [
+      {
+        "acctbal_cents": 993853,
+        "name_rank": 5358,
+        "nation_rank": 22,
+        "partkey": 185358,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 993784,
+        "name_rank": 5968,
+        "nation_rank": 19,
+        "partkey": 108438,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 993622,
+        "name_rank": 5249,
+        "nation_rank": 22,
+        "partkey": 249,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 992377,
+        "name_rank": 2323,
+        "nation_rank": 8,
+        "partkey": 29821,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 987122,
+        "name_rank": 6372,
+        "nation_rank": 8,
+        "partkey": 43868,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 987078,
+        "name_rank": 1285,
+        "nation_rank": 8,
+        "partkey": 81285,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 987078,
+        "name_rank": 1285,
+        "nation_rank": 8,
+        "partkey": 181285,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 985252,
+        "name_rank": 8972,
+        "nation_rank": 20,
+        "partkey": 18972,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 984783,
+        "name_rank": 8096,
+        "nation_rank": 20,
+        "partkey": 130557,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 984757,
+        "name_rank": 6344,
+        "nation_rank": 7,
+        "partkey": 86344,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 984757,
+        "name_rank": 6344,
+        "nation_rank": 7,
+        "partkey": 173827,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 983693,
+        "name_rank": 7341,
+        "nation_rank": 20,
+        "partkey": 4841,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 981710,
+        "name_rank": 2351,
+        "nation_rank": 20,
+        "partkey": 124815,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 981710,
+        "name_rank": 2351,
+        "nation_rank": 20,
+        "partkey": 152351,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 973986,
+        "name_rank": 3383,
+        "nation_rank": 7,
+        "partkey": 138357,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 972195,
+        "name_rank": 8756,
+        "nation_rank": 22,
+        "partkey": 156241,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 968133,
+        "name_rank": 8405,
+        "nation_rank": 20,
+        "partkey": 78405,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 964355,
+        "name_rank": 5147,
+        "nation_rank": 19,
+        "partkey": 107617,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 962482,
+        "name_rank": 1815,
+        "nation_rank": 7,
+        "partkey": 34306,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 962478,
+        "name_rank": 9657,
+        "nation_rank": 19,
+        "partkey": 189657,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 961294,
+        "name_rank": 3227,
+        "nation_rank": 19,
+        "partkey": 120715,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 961294,
+        "name_rank": 3227,
+        "nation_rank": 19,
+        "partkey": 198189,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 957183,
+        "name_rank": 4304,
+        "nation_rank": 19,
+        "partkey": 179270,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 955810,
+        "name_rank": 3531,
+        "nation_rank": 22,
+        "partkey": 88515,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 949279,
+        "name_rank": 5974,
+        "nation_rank": 8,
+        "partkey": 25974,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 946105,
+        "name_rank": 2535,
+        "nation_rank": 22,
+        "partkey": 20033,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 945301,
+        "name_rank": 801,
+        "nation_rank": 19,
+        "partkey": 175767,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 940865,
+        "name_rank": 7771,
+        "nation_rank": 22,
+        "partkey": 117771,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 935961,
+        "name_rank": 4855,
+        "nation_rank": 19,
+        "partkey": 62349,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 935745,
+        "name_rank": 6187,
+        "nation_rank": 22,
+        "partkey": 138648,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 935204,
+        "name_rank": 3438,
+        "nation_rank": 8,
+        "partkey": 170921,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 931297,
+        "name_rank": 7806,
+        "nation_rank": 20,
+        "partkey": 90279,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 931297,
+        "name_rank": 7806,
+        "nation_rank": 20,
+        "partkey": 100276,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 928027,
+        "name_rank": 7193,
+        "nation_rank": 19,
+        "partkey": 47193,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 927480,
+        "name_rank": 8853,
+        "nation_rank": 20,
+        "partkey": 76346,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 924935,
+        "name_rank": 3972,
+        "nation_rank": 7,
+        "partkey": 26466,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 924935,
+        "name_rank": 3972,
+        "nation_rank": 7,
+        "partkey": 33972,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 920870,
+        "name_rank": 7768,
+        "nation_rank": 19,
+        "partkey": 40256,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 920147,
+        "name_rank": 9689,
+        "nation_rank": 22,
+        "partkey": 67183,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 919210,
+        "name_rank": 114,
+        "nation_rank": 22,
+        "partkey": 85098,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 918998,
+        "name_rank": 1225,
+        "nation_rank": 8,
+        "partkey": 21225,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 912897,
+        "name_rank": 4310,
+        "nation_rank": 20,
+        "partkey": 146768,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 910483,
+        "name_rank": 8519,
+        "nation_rank": 8,
+        "partkey": 150974,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 910100,
+        "name_rank": 5790,
+        "nation_rank": 19,
+        "partkey": 128254,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 909457,
+        "name_rank": 4581,
+        "nation_rank": 20,
+        "partkey": 39575,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 899687,
+        "name_rank": 4701,
+        "nation_rank": 7,
+        "partkey": 102191,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 899614,
+        "name_rank": 9813,
+        "nation_rank": 19,
+        "partkey": 139813,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 896842,
+        "name_rank": 9999,
+        "nation_rank": 19,
+        "partkey": 119999,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 893682,
+        "name_rank": 7042,
+        "nation_rank": 22,
+        "partkey": 109512,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 892942,
+        "name_rank": 8769,
+        "nation_rank": 7,
+        "partkey": 173735,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 892059,
+        "name_rank": 3966,
+        "nation_rank": 19,
+        "partkey": 26460,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 892059,
+        "name_rank": 3966,
+        "nation_rank": 19,
+        "partkey": 173966,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 891396,
+        "name_rank": 4602,
+        "nation_rank": 22,
+        "partkey": 137063,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 887782,
+        "name_rank": 7966,
+        "nation_rank": 7,
+        "partkey": 167966,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 886224,
+        "name_rank": 3322,
+        "nation_rank": 19,
+        "partkey": 73322,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 884159,
+        "name_rank": 5749,
+        "nation_rank": 19,
+        "partkey": 100729,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 878171,
+        "name_rank": 3120,
+        "nation_rank": 19,
+        "partkey": 13120,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 875424,
+        "name_rank": 9406,
+        "nation_rank": 22,
+        "partkey": 179406,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 869106,
+        "name_rank": 4428,
+        "nation_rank": 22,
+        "partkey": 126892,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 865599,
+        "name_rank": 6329,
+        "nation_rank": 20,
+        "partkey": 193810,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 863836,
+        "name_rank": 2919,
+        "nation_rank": 20,
+        "partkey": 75398,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 863836,
+        "name_rank": 2919,
+        "nation_rank": 20,
+        "partkey": 170402,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 860769,
+        "name_rank": 6002,
+        "nation_rank": 22,
+        "partkey": 76002,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 856952,
+        "name_rank": 5935,
+        "nation_rank": 20,
+        "partkey": 5935,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 856412,
+        "name_rank": 32,
+        "nation_rank": 8,
+        "partkey": 110032,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 855382,
+        "name_rank": 3978,
+        "nation_rank": 19,
+        "partkey": 143978,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 851723,
+        "name_rank": 9528,
+        "nation_rank": 20,
+        "partkey": 37025,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 851723,
+        "name_rank": 9528,
+        "nation_rank": 20,
+        "partkey": 59528,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 850370,
+        "name_rank": 6829,
+        "nation_rank": 20,
+        "partkey": 44325,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 845709,
+        "name_rank": 9455,
+        "nation_rank": 22,
+        "partkey": 19455,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 844140,
+        "name_rank": 3816,
+        "nation_rank": 7,
+        "partkey": 141302,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 843289,
+        "name_rank": 3989,
+        "nation_rank": 20,
+        "partkey": 191470,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 843140,
+        "name_rank": 2674,
+        "nation_rank": 19,
+        "partkey": 5174,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 840704,
+        "name_rank": 5405,
+        "nation_rank": 20,
+        "partkey": 162889,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 838608,
+        "name_rank": 8517,
+        "nation_rank": 7,
+        "partkey": 36014,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 837652,
+        "name_rank": 5305,
+        "nation_rank": 22,
+        "partkey": 190267,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 834874,
+        "name_rank": 8850,
+        "nation_rank": 7,
+        "partkey": 66344,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 833858,
+        "name_rank": 7268,
+        "nation_rank": 7,
+        "partkey": 17268,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 832846,
+        "name_rank": 1743,
+        "nation_rank": 19,
+        "partkey": 69237,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 830793,
+        "name_rank": 3141,
+        "nation_rank": 8,
+        "partkey": 18139,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 823161,
+        "name_rank": 9557,
+        "nation_rank": 20,
+        "partkey": 192000,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 815261,
+        "name_rank": 2730,
+        "nation_rank": 19,
+        "partkey": 15227,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 810909,
+        "name_rank": 9185,
+        "nation_rank": 7,
+        "partkey": 99185,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 810262,
+        "name_rank": 3346,
+        "nation_rank": 22,
+        "partkey": 18344,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 804607,
+        "name_rank": 8779,
+        "nation_rank": 7,
+        "partkey": 191222,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 804209,
+        "name_rank": 3244,
+        "nation_rank": 20,
+        "partkey": 135705,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 804209,
+        "name_rank": 3244,
+        "nation_rank": 20,
+        "partkey": 150729,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 799240,
+        "name_rank": 6107,
+        "nation_rank": 7,
+        "partkey": 118574,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 798065,
+        "name_rank": 1287,
+        "nation_rank": 7,
+        "partkey": 13784,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 795037,
+        "name_rank": 8100,
+        "nation_rank": 8,
+        "partkey": 33094,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 793793,
+        "name_rank": 9011,
+        "nation_rank": 19,
+        "partkey": 83995,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 791445,
+        "name_rank": 1012,
+        "nation_rank": 20,
+        "partkey": 125988,
+        "mfgr_rank": 1
+      },
+      {
+        "acctbal_cents": 791291,
+        "name_rank": 4210,
+        "nation_rank": 8,
+        "partkey": 159180,
+        "mfgr_rank": 4
+      },
+      {
+        "acctbal_cents": 791291,
+        "name_rank": 4210,
+        "nation_rank": 8,
+        "partkey": 184210,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 789456,
+        "name_rank": 7980,
+        "nation_rank": 8,
+        "partkey": 85472,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 788708,
+        "name_rank": 9791,
+        "nation_rank": 8,
+        "partkey": 164759,
+        "mfgr_rank": 2
+      },
+      {
+        "acctbal_cents": 787150,
+        "name_rank": 7205,
+        "nation_rank": 20,
+        "partkey": 104695,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 785245,
+        "name_rank": 5863,
+        "nation_rank": 20,
+        "partkey": 8363,
+        "mfgr_rank": 3
+      },
+      {
+        "acctbal_cents": 785066,
+        "name_rank": 1517,
+        "nation_rank": 22,
+        "partkey": 86501,
+        "mfgr_rank": 0
+      },
+      {
+        "acctbal_cents": 784352,
+        "name_rank": 6682,
+        "nation_rank": 7,
+        "partkey": 11680,
+        "mfgr_rank": 3
+      }
+    ]
+  },
+  "aigen_over_duckdb": 0.0008625524537275035,
+  "mismatches": [],
+  "answer_checked_against_duckdb": true,
+  "boundary": [
+    "both sides exclude file parsing: parquet is loaded into duckdb tables and our side mmaps its columnar files before timing",
+    "our arm joins per-part European argmin winner build keys carrying exact account-balance cents and packed supplier-name/nation/part ranks to deterministic winner probe keys and counts matches with the generic COUNT aggregate; the formatter emits the exact top-100 ordered by acctbal descending, nation, supplier name and part key",
+    "DuckDB executes the standard Q2 nested MIN/IN correlated SQL over raw part, supplier, nation, region and partsupp parquet mirrors",
+    "both arms are single-thread and pinned to the same core; our arm times the generated sorted-merge COUNT kernel while DuckDB times SQL execution"
+  ]
+}

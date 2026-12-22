@@ -173,19 +173,10 @@ static size_t snappy_match_len(const unsigned char *a,
   return match;
 }
 
-static int snappy_compress(const unsigned char *src, size_t len,
-                           uint32_t skip_start, unsigned char **out_ptr,
-                           size_t *out_len, char *error, size_t cap) {
-  if (len > SIZE_MAX - len / 6 - 64) {
-    snprintf(error, cap, "parquet write: snappy input too large");
-    return 0;
-  }
-  size_t capacity = len + len / 6 + 64;
-  unsigned char *out = malloc(capacity);
-  if (!out) {
-    snprintf(error, cap, "parquet write: snappy output allocation failed");
-    return 0;
-  }
+static int snappy_compress_into(const unsigned char *src, size_t len,
+                                uint32_t skip_start, unsigned char *out,
+                                uint16_t *table, size_t *out_len, char *error,
+                                size_t cap) {
   unsigned char *op = out;
   size_t v = len;
   while (v >= 0x80) {
@@ -194,15 +185,8 @@ static int snappy_compress(const unsigned char *src, size_t len,
   }
   *op++ = (unsigned char)v;
   if (!len) {
-    *out_ptr = out;
     *out_len = (size_t)(op - out);
     return 1;
-  }
-  uint16_t *table = malloc((1u << 16) * sizeof *table);
-  if (!table) {
-    free(out);
-    snprintf(error, cap, "parquet write: snappy table allocation failed");
-    return 0;
   }
   uint32_t skip_reset =
       skip_start >= AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT ? skip_start
@@ -255,8 +239,8 @@ static int snappy_compress(const unsigned char *src, size_t len,
     if (lit < ient)
       op = snappy_emit_literal_raw(op, lit, (size_t)(ient - lit), src + len);
   }
-  free(table);
-  *out_ptr = out;
+  (void)error;
+  (void)cap;
   *out_len = (size_t)(op - out);
   return 1;
 }
@@ -527,22 +511,44 @@ static int page_header(pwrite_buf *out, unsigned type, uint32_t uncompressed,
   return wb_byte(out, 0, error, cap);
 }
 
+typedef struct {
+  pwrite_buf dict_raw;
+  pwrite_buf data_raw;
+  unsigned char *snappy_out;
+  size_t snappy_out_cap;
+  uint16_t *snappy_table;
+  uint32_t *unique;
+  uint32_t *indices;
+} parquet_write_scratch;
+
 static int compress_body(const unsigned char *raw, size_t raw_len,
                          uint32_t codec, uint32_t snappy_skip,
-                         unsigned char **owned, const unsigned char **body,
-                         size_t *body_len, char *error, size_t cap) {
-  *owned = NULL;
+                         parquet_write_scratch *scratch,
+                         const unsigned char **body, size_t *body_len,
+                         char *error, size_t cap) {
   if (codec == 0) {
     *body = raw;
     *body_len = raw_len;
     return 1;
   }
-  if (!snappy_compress(raw, raw_len, snappy_skip, owned, body_len, error,
-                       cap)) {
-    *owned = NULL;
+  if (raw_len > SIZE_MAX - raw_len / 6 - 64) {
+    snprintf(error, cap, "parquet write: snappy input too large");
     return 0;
   }
-  *body = *owned;
+  size_t need = raw_len + raw_len / 6 + 64;
+  if (need > scratch->snappy_out_cap) {
+    unsigned char *grown = realloc(scratch->snappy_out, need);
+    if (!grown) {
+      snprintf(error, cap, "parquet write: snappy output allocation failed");
+      return 0;
+    }
+    scratch->snappy_out = grown;
+    scratch->snappy_out_cap = need;
+  }
+  if (!snappy_compress_into(raw, raw_len, snappy_skip, scratch->snappy_out,
+                            scratch->snappy_table, body_len, error, cap))
+    return 0;
+  *body = scratch->snappy_out;
   return 1;
 }
 
@@ -563,6 +569,7 @@ static int write_full_page(FILE *file, uint64_t *pos, pwrite_buf *header,
 static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
                        const void *keys, unsigned key_bytes, uint32_t rows,
                        int use_dict, uint32_t codec, uint32_t snappy_skip,
+                       parquet_write_scratch *scratch,
                        const aigen_parquet_write_encoders *encoders,
                        uint32_t *jit_pack_chunks, uint32_t *jit_plain_chunks,
                        parquet_write_chunk *chunk, uint64_t *payload,
@@ -573,17 +580,15 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
   memcpy(chunk->name, names[column], strlen(names[column]) + 1);
   chunk->type = column == 0 ? 1u : 5u;
   chunk->codec = codec;
-  uint32_t *unique = NULL, *indices = NULL;
+  uint32_t *unique = scratch->unique;
+  uint32_t *indices = scratch->indices;
   uint32_t unique_count = 0;
-  pwrite_buf dict_raw = {0}, data_raw = {0};
+  scratch->dict_raw.len = 0;
+  scratch->data_raw.len = 0;
+  pwrite_buf *dict_raw = &scratch->dict_raw;
+  pwrite_buf *data_raw = &scratch->data_raw;
   int ok = 0;
   if (use_dict) {
-    unique = malloc((size_t)rows * sizeof *unique);
-    indices = malloc(((size_t)rows + 8) * sizeof *indices);
-    if (!unique || !indices) {
-      snprintf(error, cap, "parquet write: dictionary buffers failed");
-      goto done;
-    }
     int built;
     if (column == 0 && key_bytes == 2)
       built = dictionary_build_u16(keys, rows, unique, &unique_count, indices,
@@ -603,7 +608,7 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
   int jit_used = 0;
   if (use_dict) {
     if (!encode_dict_body(column, unique, unique_count, indices, rows,
-                          &dict_raw, &data_raw, encoders, &jit_used, error,
+                          dict_raw, data_raw, encoders, &jit_used, error,
                           cap))
       goto done;
     if (jit_used)
@@ -612,7 +617,7 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
     chunk->dict_values = unique_count;
     chunk->has_dict = 1;
   } else {
-    if (!encode_plain_body(column, keys, key_bytes, rows, &data_raw, encoders,
+    if (!encode_plain_body(column, keys, key_bytes, rows, data_raw, encoders,
                            &jit_used, error, cap))
       goto done;
     if (jit_used)
@@ -620,17 +625,15 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
     chunk->encoding = 0;
   }
   if (chunk->has_dict) {
-    unsigned char *owned = NULL;
     const unsigned char *body = NULL;
     size_t body_len = 0;
-    if (!compress_body(dict_raw.data, dict_raw.len, codec, snappy_skip, &owned,
-                       &body, &body_len, error, cap))
+    if (!compress_body(dict_raw->data, dict_raw->len, codec, snappy_skip,
+                       scratch, &body, &body_len, error, cap))
       goto done;
     pwrite_buf header = {0};
-    if (!page_header(&header, 2, (uint32_t)dict_raw.len, (uint32_t)body_len,
+    if (!page_header(&header, 2, (uint32_t)dict_raw->len, (uint32_t)body_len,
                      unique_count, 0, 1, error, cap)) {
       free(header.data);
-      free(owned);
       goto done;
     }
     chunk->dict_offset = *pos;
@@ -639,26 +642,23 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
     int wrote = write_full_page(file, pos, &header, body, body_len, &written,
                                 error, cap);
     free(header.data);
-    free(owned);
     if (!wrote)
       goto done;
     chunk->total_compressed += written;
-    chunk->total_uncompressed += header_len + dict_raw.len;
-    *payload += dict_raw.len;
+    chunk->total_uncompressed += header_len + dict_raw->len;
+    *payload += dict_raw->len;
     (*pages)++;
   }
   {
-    unsigned char *owned = NULL;
     const unsigned char *body = NULL;
     size_t body_len = 0;
-    if (!compress_body(data_raw.data, data_raw.len, codec, snappy_skip, &owned,
-                       &body, &body_len, error, cap))
+    if (!compress_body(data_raw->data, data_raw->len, codec, snappy_skip,
+                       scratch, &body, &body_len, error, cap))
       goto done;
     pwrite_buf header = {0};
-    if (!page_header(&header, 0, (uint32_t)data_raw.len, (uint32_t)body_len,
+    if (!page_header(&header, 0, (uint32_t)data_raw->len, (uint32_t)body_len,
                      rows, chunk->encoding, 0, error, cap)) {
       free(header.data);
-      free(owned);
       goto done;
     }
     chunk->data_offset = *pos;
@@ -667,20 +667,15 @@ static int write_chunk(FILE *file, uint64_t *pos, unsigned column,
     int wrote = write_full_page(file, pos, &header, body, body_len, &written,
                                 error, cap);
     free(header.data);
-    free(owned);
     if (!wrote)
       goto done;
     chunk->total_compressed += written;
-    chunk->total_uncompressed += header_len + data_raw.len;
-    *payload += data_raw.len;
+    chunk->total_uncompressed += header_len + data_raw->len;
+    *payload += data_raw->len;
     (*pages)++;
   }
   ok = 1;
 done:
-  free(dict_raw.data);
-  free(data_raw.data);
-  free(unique);
-  free(indices);
   return ok;
 }
 
@@ -887,9 +882,19 @@ int aigen_parquet_write_q6_encoders(
     free(group_rows);
     return 0;
   }
-  char *io_buffer = malloc(1u << 20);
-  if (io_buffer)
-    (void)setvbuf(file, io_buffer, _IOFBF, 1u << 20);
+  if (setvbuf(file, NULL, _IONBF, 0) != 0) {
+    snprintf(error, cap, "parquet write: unbuffered stream setup failed");
+    goto done;
+  }
+  parquet_write_scratch scratch = {0};
+  scratch.unique = malloc((size_t)row_group_rows * sizeof *scratch.unique);
+  scratch.indices =
+      malloc(((size_t)row_group_rows + 8) * sizeof *scratch.indices);
+  scratch.snappy_table = malloc((1u << 16) * sizeof *scratch.snappy_table);
+  if (!scratch.unique || !scratch.indices || !scratch.snappy_table) {
+    snprintf(error, cap, "parquet write: scratch allocation failed");
+    goto done;
+  }
   int ok = 0;
   uint64_t pos = 4, payload = 0;
   uint32_t pages = 0, dictionary_chunks = 0;
@@ -930,7 +935,7 @@ int aigen_parquet_write_q6_encoders(
               ? spec->snappy_skip
               : AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT;
       if (!write_chunk(file, &pos, column, column_keys, key_bytes, rows,
-                       use_dict, column_codec, snappy_skip, encoders,
+                       use_dict, column_codec, snappy_skip, &scratch, encoders,
                        &jit_pack_chunks, &jit_plain_chunks, chunk, &payload,
                        &pages, error, cap))
         goto done;
@@ -1023,7 +1028,12 @@ done:
   if (file && fclose(file))
     ok = 0;
 done_no_close:
-  free(io_buffer);
+  free(scratch.dict_raw.data);
+  free(scratch.data_raw.data);
+  free(scratch.snappy_out);
+  free(scratch.snappy_table);
+  free(scratch.unique);
+  free(scratch.indices);
   free(chunks);
   free(group_rows);
   return ok;

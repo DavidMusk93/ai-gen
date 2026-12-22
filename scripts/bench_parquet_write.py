@@ -37,7 +37,7 @@ def write_identity(binary, input_file, core):
         "input_schema": "AIGFLOW1 compact Q6 columns",
         "output_schema": "Parquet V1 flat required Q6 columns",
         "target": "feature-mixed writer with native JIT encode lane and C fallback",
-        "io_scope": "buffered page writes and close included in timed path",
+        "io_scope": "direct unbuffered page writes from reusable scratch buffers and close included in timed path",
         "row_group_rows": 131072,
     })
     return value
@@ -192,7 +192,7 @@ def main():
                            "strategies": strategies, "live_lanes": 1,
                            "core": args.core, "variable": "write encoding and codec",
                            "load_compile_oracle_warmup_timed": False,
-                           "perf_scope": "timed writer includes dictionary build, width-specialized native or scalar page encoding, Snappy compression and buffered file write/close; JIT compile/probe/load and read-back verification happen outside the timer"})
+                           "perf_scope": "timed writer includes dictionary build, width-specialized native or scalar page encoding, Snappy compression and direct unbuffered file write/close from reusable scratch buffers; JIT compile/probe/load and read-back verification happen outside the timer"})
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(value, indent=2) + "\n")
     print(json.dumps({"quiet": host_quiet["verified"], "candidates": [
