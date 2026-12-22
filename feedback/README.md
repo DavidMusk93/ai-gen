@@ -6,7 +6,7 @@ what was decided, on what evidence, and what remains open.
 
 Current suite: 34 scenarios, 16 of 22 complete TPC-H queries, zero unresolved,
 `general_sota=false`; latest receipts are under
-`docs/receipts/tpch-suite-q19-opt-2026-12-22/`. Durable methodology, admission rules
+`docs/receipts/tpch-suite-q22-2026-12-22/`. Durable methodology, admission rules
 and negative results live in the nmem core note; this index is a map of the
 decision records.
 
@@ -114,3 +114,4 @@ decision records.
 | [0127](0127-q12-predicate-flag.md)                | Q12 row-local predicate flag: 4 predicates to 1 i32 flag, paired -52.3%/-49.0%        | done     |
 | [0128](0128-tpch-q17-coverage.md)                 | Q17 Brand#23/MED BOX correlated threshold via derived flag 16/22                      | done     |
 | [0129](0129-q19-predicate-closure.md)             | Q19 combined OR closure single pass: paired -65.1%/-64.0%                             | done     |
+| [0130](0130-q22-coverage-and-module-boundary.md)  | auto-bench data/hardware metrics, auto-plan models/next_action, Q22 -> 17/22          | done     |

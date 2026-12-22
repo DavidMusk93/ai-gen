@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "aigen_autobench_metrics.h"
 #include "aigen_join_codegen.h"
 #include "jitkit.h"
 #include "jitkit_ir.h"
@@ -554,6 +555,58 @@ static void format_q19_answer(const aigen_join_group *groups, size_t capacity,
       total += groups[index].sums[0];
   if (out != NULL && outlen > 0)
     snprintf(out, outlen, "%llu", (unsigned long long)(total + 0.5));
+}
+
+/* TPC-H Q22: seven country-code build groups joined to customers carrying a
+ * row-local qualification flag that folds the country list, global average
+ * balance threshold and no-orders-in-1993 anti-join. COUNT and SUM balance
+ * cents are emitted per country code in ascending order. */
+static aigen_join_plan q22_plan(uint32_t capacity) {
+  static const aigen_expr balance = {.kind = AIGEN_EXPR_COLUMN,
+                                     .column = "c_acctbal_cents"};
+  static aigen_join_plan plan;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "c_cntrycode";
+  plan.probe.key_column = "c_cntrycode";
+  plan.probe.predicates[0].column = "c_q22_qualifies";
+  plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[0].value_int = 1;
+  plan.probe.predicate_count = 1;
+  plan.aggregates[0].kind = AIGEN_AGG_COUNT;
+  plan.aggregates[1].kind = AIGEN_AGG_SUM;
+  plan.aggregates[1].value = &balance;
+  plan.aggregate_count = 2;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
+static void format_q22_answer(const aigen_join_group *groups, size_t capacity,
+                              char *out, size_t outlen) {
+  unsigned long long counts[100] = {0};
+  unsigned long long totals[100] = {0};
+  size_t used = 0;
+  size_t index;
+  int code;
+  if (out != NULL && outlen > 0)
+    out[0] = '\0';
+  for (index = 0; index < capacity; ++index) {
+    if (groups[index].key <= 0 || groups[index].key >= 100 ||
+        groups[index].count == 0)
+      continue;
+    code = groups[index].key;
+    counts[code] += (unsigned long long)groups[index].count;
+    totals[code] += (unsigned long long)(groups[index].sums[1] + 0.5);
+  }
+  for (code = 0; code < 100; ++code) {
+    if (counts[code] == 0)
+      continue;
+    if (out != NULL && outlen > 0 && used + 64 < outlen)
+      used += (size_t)snprintf(out + used, outlen - used, "%s%d:%llu:%llu",
+                               used == 0 ? "" : " ", code, counts[code],
+                               totals[code]);
+  }
 }
 
 /* TPC-H Q12: pass 0 is the single-pass dual-indicator plan (SUM of 0/1 mail
@@ -1250,6 +1303,8 @@ int main(int argc, char **argv) {
   uint64_t runtime_filtered = 0;
   aigen_join_io io;
   int mismatched_groups = 0;
+  aigen_autobench_hw hardware;
+  aigen_autobench_workload workload;
 
   for (int index = 1; index < argc; ++index) {
     if (strcmp(argv[index], "--query") == 0 && index + 1 < argc)
@@ -1302,7 +1357,7 @@ int main(int argc, char **argv) {
   if (build_path == NULL || probe_path == NULL) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
-            "[--query q3|q4|q5|q7|q8|q10|q11|q12|q13|q14|q15|q17|q18|q19] [--promo 0|1] "
+            "[--query q3|q4|q5|q7|q8|q10|q11|q12|q13|q14|q15|q17|q18|q19|q22] [--promo 0|1] "
             "[--q19-branch 0|1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
@@ -1313,7 +1368,8 @@ int main(int argc, char **argv) {
       strcmp(query, "q10") != 0 && strcmp(query, "q11") != 0 &&
       strcmp(query, "q12") != 0 && strcmp(query, "q13") != 0 &&
       strcmp(query, "q14") != 0 && strcmp(query, "q15") != 0 &&
-      strcmp(query, "q17") != 0 && strcmp(query, "q18") != 0 && strcmp(query, "q19") != 0) {
+      strcmp(query, "q17") != 0 && strcmp(query, "q18") != 0 &&
+      strcmp(query, "q19") != 0 && strcmp(query, "q22") != 0) {
     fprintf(stderr, "unsupported query: %s\n", query);
     return 2;
   }
@@ -1361,7 +1417,8 @@ int main(int argc, char **argv) {
        strcmp(query, "q11") == 0 || strcmp(query, "q12") == 0 ||
        strcmp(query, "q13") == 0 || strcmp(query, "q14") == 0 ||
        strcmp(query, "q15") == 0 ||
-       strcmp(query, "q18") == 0 || strcmp(query, "q19") == 0) &&
+       strcmp(query, "q18") == 0 || strcmp(query, "q19") == 0 ||
+       strcmp(query, "q22") == 0) &&
       customer_path != NULL) {
     fprintf(stderr, "customer semi-join is only defined for q3\n");
     return 2;
@@ -1402,6 +1459,8 @@ int main(int argc, char **argv) {
   else if (strcmp(query, "q19") == 0)
     plan = q19_branch == 0 ? q19_single_plan(capacity)
                            : q19_plan(capacity, q19_branch);
+  else if (strcmp(query, "q22") == 0)
+    plan = q22_plan(capacity);
   else
     plan = q3_plan(capacity);
   plan.bloom_bits = bloom_bits;
@@ -1719,6 +1778,8 @@ int main(int argc, char **argv) {
     format_q11_answer(groups, capacity, answer, sizeof answer);
   else if (strcmp(query, "q19") == 0)
     format_q19_answer(groups, capacity, answer, sizeof answer);
+  else if (strcmp(query, "q22") == 0)
+    format_q22_answer(groups, capacity, answer, sizeof answer);
   fprintf(stderr, "reference answer: %s\n", answer);
   fprintf(stderr, "reference digest: %016llx\n", (unsigned long long)digest);
   fprintf(stderr, "filter: plan.runtime_filter=%d bloom_bits=%u filtered=%llu\n",
@@ -2200,6 +2261,9 @@ int main(int argc, char **argv) {
         else if (strcmp(query, "q19") == 0)
           format_q19_answer(copy_kernel, capacity, kernel_answer,
                             sizeof kernel_answer);
+        else if (strcmp(query, "q22") == 0)
+          format_q22_answer(copy_kernel, capacity, kernel_answer,
+                            sizeof kernel_answer);
         free(copy_kernel);
       }
     }
@@ -2303,6 +2367,42 @@ int main(int argc, char **argv) {
     }
     runtime_filtered = stats.runtime_filtered;
 
+    /* Auto-bench data and hardware metrics: one untimed profile pass after all
+     * timing samples, so PMU setup never enters a reported latency. */
+    if (!plan.sorted_merge) {
+      memset(keys, 0, capacity * sizeof *keys);
+      if (plan.compact_counts)
+        memset(counts32, 0, capacity * sizeof *counts32);
+      else
+        memset(counts, 0, capacity * sizeof *counts);
+      memset(sums, 0,
+             (size_t)capacity * aigen_join_sums_stride(&plan) * sizeof *sums);
+      memset(bloom, 0, plan.bloom_bits / 8);
+    }
+    aigen_autobench_hw_open(&hardware);
+    aigen_autobench_hw_begin(&hardware);
+    kernel(&io);
+    aigen_autobench_hw_end(&hardware);
+    memset(&workload, 0, sizeof workload);
+    workload.build_rows = build.rows;
+    workload.probe_rows = probe.rows;
+    workload.groups = stats.groups;
+    workload.joined_rows = stats.joined_rows;
+    workload.build_attempts = stats.build_attempts;
+    workload.probe_attempts = stats.probe_attempts;
+    workload.capacity = capacity;
+    workload.build_predicates = plan.build.predicate_count;
+    workload.probe_predicates = plan.probe.predicate_count;
+    workload.sorted_merge = plan.sorted_merge;
+    workload.build_mask = plan.build_mask;
+    workload.skip_mask = plan.skip_mask;
+    workload.match_mask = plan.match_mask;
+    workload.probe_skip_block = plan.probe_skip_block;
+    workload.probe_skip_binary = plan.probe_skip_binary;
+    workload.match_prefetch = plan.match_prefetch;
+    workload.carried_columns = plan.carried_count;
+    workload.aggregates = plan.aggregate_count;
+
     printf("{\"schema\":1,\"query\":\"%s\",\"build_rows\":%llu,"
            "\"probe_rows\":%llu,\"capacity\":%u,\"groups\":%llu,"
            "\"joined_rows\":%llu,\"reference_median_ns\":%llu,"
@@ -2328,7 +2428,7 @@ int main(int argc, char **argv) {
            "\"runtime_filter_score\":%.4f,"
            "\"semi_filter\":%d,\"semi_median_ns\":%llu,"
            "\"total_median_ns\":%llu,\"semi_key_count\":%llu,"
-           "\"arm\":\"kernel\"}\n",
+           "\"workload\":",
            query,
            (unsigned long long)build.rows, (unsigned long long)probe.rows,
            capacity, (unsigned long long)stats.groups,
@@ -2364,6 +2464,11 @@ int main(int argc, char **argv) {
            (unsigned long long)semi_median_ns,
            (unsigned long long)total_median_ns,
            (unsigned long long)semi_key_count);
+    aigen_autobench_workload_print_json(stdout, &workload);
+    printf(",\"hardware\":");
+    aigen_autobench_hw_print_json(stdout, &hardware);
+    printf(",\"arm\":\"kernel\"}\n");
+    aigen_autobench_hw_close(&hardware);
     fprintf(stderr,
             "join kernel: median=%.2f ms total=%.2f ms object=%llu B "
             "compile=%.1f ms mismatched_groups=%d\n",

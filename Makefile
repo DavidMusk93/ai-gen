@@ -140,7 +140,7 @@ release-parquet-write: check-env
 build/aigen_join.o: src/aigen_join.c include/aigen_join.h include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-build/aigen_join_bench.o: src/aigen_join_bench.c include/aigen_join.h \
+build/aigen_join_bench.o: src/aigen_join_bench.c include/aigen_join.h include/aigen_autobench_metrics.h \
                           include/aigen_join_codegen.h include/aigen.h | build
 	$(CC) $(CFLAGS) $(INC) -c $< -o $@
 
@@ -172,7 +172,7 @@ build/aigen_bench: build/aigen_bench.o build/aigen_codegen.o build/aigen_plan.o 
 	  echo "missing lane: $(JITKIT_DIR)/build/libjitkit.a"; exit 2; }
 	$(CC) $^ $(LD) -o $@
 
-build/aigen_autobench.o: src/aigen_autobench.c include/aigen.h include/aigen_plans.h include/aigen_codegen.h include/aigen_kernel.h | build
+build/aigen_autobench.o: src/aigen_autobench.c include/aigen.h include/aigen_plans.h include/aigen_codegen.h include/aigen_kernel.h include/aigen_autobench_metrics.h | build
 	$(CC) $(CFLAGS) $(INC) -c $< -o $@
 
 build/aigen_autobench: build/aigen_autobench.o build/aigen_codegen.o \
@@ -260,6 +260,7 @@ test-suite-tools:
 	$(PYTHON) tests/test_compare_q15.py
 	$(PYTHON) tests/test_compare_q17.py
 	$(PYTHON) tests/test_compare_q19.py
+	$(PYTHON) tests/test_compare_q22.py
 	$(PYTHON) tests/test_auto_plan.py
 	$(PYTHON) tests/test_join_order.py
 
@@ -502,6 +503,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0127-q12-predicate-flag.md \
        feedback/0128-tpch-q17-coverage.md \
        feedback/0129-q19-predicate-closure.md \
+       feedback/0130-q22-coverage-and-module-boundary.md \
        feedback/README.md feedback/0054-q6-encoded-pipeline.md \
        docs/q6-pipeline.md docs/models/q6-pipeline/README.md \
        docs/receipts/handoff-2026-12-17.md feedback/README.md \

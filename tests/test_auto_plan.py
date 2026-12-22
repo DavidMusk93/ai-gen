@@ -197,6 +197,45 @@ class MarginContract(unittest.TestCase):
             self.assertEqual(plan["unresolved"][0]["reason"], "host was not quiet")
 
 
+    def test_grid_hardware_model_normalizes_auto_bench_counters(self):
+        receipt = {
+            "tool": "aigen_autobench",
+            "rows": 100,
+            "workload_profile": {"rows": 100, "columns": 3, "column_bytes": 1200},
+            "protocol": {"margin_percent": 1.0},
+            "candidates": [
+                {"plan": "q1", "strategy": "fast", "opt_level": 3,
+                 "prepared": True, "exact": True, "eligible": True,
+                 "median_ns": 2000, "relative_mad": 0.001,
+                 "hardware": {"status": "ok", "cycles": 6000,
+                              "instructions": 9000, "branch_misses": 30,
+                              "cache_misses": 20}},
+                {"plan": "q1", "strategy": "slow", "opt_level": 3,
+                 "prepared": True, "exact": True, "eligible": True,
+                 "median_ns": 4000, "relative_mad": 0.001,
+                 "hardware": {"status": "ok", "cycles": 12000,
+                              "instructions": 18000, "branch_misses": 60,
+                              "cache_misses": 40}},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "receipt.json"
+            output = pathlib.Path(directory) / "plan.json"
+            path.write_text(json.dumps(receipt))
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--receipt", str(path),
+                 "--out", str(output)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(output.read_text())
+        model = plan["hardware_models"][0]
+        self.assertEqual(model["plan"], "q1")
+        self.assertEqual(model["cycles_per_row"], 60.0)
+        self.assertEqual(model["instructions_per_row"], 90.0)
+        self.assertAlmostEqual(model["ipc"], 1.5)
+        self.assertAlmostEqual(model["ns_per_row"], 20.0)
+        self.assertTrue(model["runner_up"]["hardware_supports_timing"])
+
+
 class SuiteContract(unittest.TestCase):
     def receipt(self, tool, query, ratio, **overrides):
         host = {"model": "Test CPU", "logical_cpus": 8, "kernel": "test",
@@ -226,7 +265,8 @@ class SuiteContract(unittest.TestCase):
             value["measurement_status"] = "qualified"
         elif tool in ("compare_q4", "compare_q5", "compare_q7", "compare_q8",
                       "compare_q10", "compare_q11", "compare_q12", "compare_q13",
-                      "compare_q14", "compare_q15", "compare_q17", "compare_q18", "compare_q19"):
+                      "compare_q14", "compare_q15", "compare_q17", "compare_q18",
+                      "compare_q19", "compare_q22"):
             value["answer_checked_against_duckdb"] = True
             value["measurement_status"] = "qualified"
         value.update(overrides)
@@ -554,6 +594,43 @@ class SuiteContract(unittest.TestCase):
         self.assertFalse(plan["sota"]["within_declared_suite"])
         self.assertTrue(any("Q19 answer" in item["reason"]
                             for item in plan["unresolved"]))
+
+    def test_suite_accepts_compare_q22_and_emits_extension_decision(self):
+        receipts = self.base_receipts()
+        receipts["q22-sf1"] = self.receipt("compare_q22", "q22", 0.20)
+        result, plan = self.run_suite(receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(plan["sota"]["within_declared_suite"])
+        row = next(item for item in plan["scenarios"] if item["id"] == "q22-sf1")
+        self.assertTrue(row["ok"])
+        self.assertTrue(row["exact"])
+        self.assertEqual(row["tool"], "compare_q22")
+        self.assertEqual(plan["next_action"]["kind"], "extend_coverage")
+        self.assertEqual(plan["next_action"]["query"], "q22")
+
+        receipts = self.base_receipts()
+        receipts["q22-sf1"] = self.receipt(
+            "compare_q22", "q22", 0.20, answer_checked_against_duckdb=False)
+        result, plan = self.run_suite(receipts)
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+        self.assertTrue(any("Q22 answer" in item["reason"]
+                            for item in plan["unresolved"]))
+
+    def test_suite_next_action_accounts_for_q22_coverage(self):
+        receipts = self.base_receipts()
+        receipts["q22-sf1"] = self.receipt("compare_q22", "q22", 0.20)
+        scenario = {
+            "id": "q22-sf1", "query": "q22", "scale": "sf1",
+            "complexity": "q22", "tpch_complete": True,
+            "compare": "q22-sf1.json",
+        }
+        result, plan = self.run_suite(
+            {key: value for key, value in receipts.items() if key == "q22-sf1"},
+            scenarios=[scenario])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(plan["next_action"]["kind"], "extend_coverage")
+        self.assertEqual(plan["next_action"]["query"], "q9")
+        self.assertIn("q2", plan["coverage_extension"]["uncovered_queries"])
 
     def test_suite_accepts_compare_q15_and_checks_its_answer(self):
         receipts = self.base_receipts()

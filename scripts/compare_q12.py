@@ -331,6 +331,8 @@ def main():
         "aigen": {
             "arm": "kernel",
             "median_ns": ours_ns,
+            "workload": pass_configs.get(0 if single else 2, {}).get("workload"),
+            "hardware": pass_configs.get(0 if single else 2, {}).get("hardware"),
             "samples_ns": ours,
             "passes": passes_report,
             "groups": sum(pass_configs.get(i, {}).get("groups", 0)

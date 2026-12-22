@@ -294,6 +294,8 @@ def main():
         },
         "aigen": {
             "arm": "kernel",
+            "workload": last.get("workload"),
+            "hardware": last.get("hardware"),
             "median_ns": ours_ns,
             "samples_ns": ours,
             "reference_median_ns": last.get("reference_median_ns"),
