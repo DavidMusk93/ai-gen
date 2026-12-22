@@ -257,6 +257,7 @@ test-suite-tools:
 	$(PYTHON) tests/test_compare_q18.py
 	$(PYTHON) tests/test_compare_q12.py
 	$(PYTHON) tests/test_compare_q13.py
+	$(PYTHON) tests/test_compare_q14.py
 	$(PYTHON) tests/test_compare_q15.py
 	$(PYTHON) tests/test_compare_q17.py
 	$(PYTHON) tests/test_compare_q19.py

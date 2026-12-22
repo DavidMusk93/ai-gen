@@ -32,6 +32,18 @@ class ComparisonGuards(unittest.TestCase):
         self.assertIn("GROUP BY supp_nation, cust_nation, l_year", sql)
         self.assertIn("ORDER BY supp_nation, cust_nation, l_year", sql)
 
+    def test_export_exposes_row_local_predicate_flag(self):
+        export_path = SCRIPT.parent / "export_tpch.py"
+        export_spec = importlib.util.spec_from_file_location("export_tpch", export_path)
+        export = importlib.util.module_from_spec(export_spec)
+        export_spec.loader.exec_module(export)
+        columns = {name: expr for name, expr, _ in export.Q7_LINEITEM_COLUMNS}
+        self.assertIn("l_q7_qualifies", columns)
+        expr = columns["l_q7_qualifies"]
+        self.assertIn("l_shipdate >= 9131", expr)
+        self.assertIn("l_shipdate < 9862", expr)
+        self.assertIn("l_supp_in_scope = 1", expr)
+
 
 if __name__ == "__main__":
     unittest.main()

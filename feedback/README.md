@@ -5,8 +5,10 @@ idea. Each note uses front-matter and a fixed section shape so a reader can see
 what was decided, on what evidence, and what remains open.
 
 Current suite: 46 scenarios, 22 of 22 complete TPC-H queries, zero
-unresolved, claim `general-tpch-sota` (`general_sota=true`); latest receipts
-are under `docs/receipts/tpch-suite-writer-reuse-2026-12-22/`.
+unresolved, claim `general-tpch-sota` (`general_sota=true`).
+
+No candidate hypothesis remains and `next_action=terminal`; latest receipts
+are under `docs/receipts/tpch-suite-predicate-closure-2026-12-22/`.
 
 Durable methodology, admission rules and negative results live in the nmem
 core note; this index is a map of the decision records.
@@ -122,3 +124,4 @@ core note; this index is a map of the decision records.
 | [0134](0134-tpch-q20-coverage.md)                      | Q20 strict threshold closure, rare-dimension closure rule, tla-ts threshold model -> 21/22       | done     |
 | [0135](0135-tpch-q2-coverage.md)                       | Q2 European argmin closure, tla-ts argmin model, complete 22/22 coverage                         | done     |
 | [0136](0136-parquet-writer-reuse.md)                   | Parquet writer scratch-buffer reuse and unbuffered page writes, paired -4.5%/-4.5% bit-identical | done     |
+| [0137](0137-tpch-predicate-closure-terminal.md)        | Q7/Q14/Q15 row-local predicate closure and declared TPC-H suite terminal state                   | done     |

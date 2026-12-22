@@ -169,6 +169,9 @@ Q14_LINEITEM_COLUMNS = [
     ("l_shipdate", "CAST(l_shipdate - DATE '1970-01-01' AS INTEGER)", 2),
     ("l_extendedprice", "CAST(ROUND(l_extendedprice * 100) AS DOUBLE)", 1),
     ("l_discount", "CAST(ROUND(l_discount * 100) AS DOUBLE)", 1),
+    ("l_q14_qualifies",
+     "CAST(CASE WHEN l_shipdate >= DATE '1995-09-01' "
+     "AND l_shipdate < DATE '1995-10-01' THEN 1 ELSE 0 END AS INTEGER)", 2),
 ]
 
 # Q15 revenue view inputs: supplier key join, Q1-1996 shipdate range, and the
@@ -183,6 +186,9 @@ Q15_LINEITEM_COLUMNS = [
     ("l_shipdate", "CAST(l_shipdate - DATE '1970-01-01' AS INTEGER)", 2),
     ("l_extendedprice", "CAST(ROUND(l_extendedprice * 100) AS DOUBLE)", 1),
     ("l_discount", "CAST(ROUND(l_discount * 100) AS DOUBLE)", 1),
+    ("l_q15_qualifies",
+     "CAST(CASE WHEN l_shipdate >= DATE '1996-01-01' "
+     "AND l_shipdate < DATE '1996-04-01' THEN 1 ELSE 0 END AS INTEGER)", 2),
 ]
 
 # Q10 reuses the full orders export (orderkey, custkey, orderdate, shippriority)
@@ -676,6 +682,9 @@ Q7_LINEITEM_COLUMNS = [
     ("l_rev_fr_1996", "CAST(l_rev_fr_1996 AS DOUBLE)", 1),
     ("l_rev_de_1995", "CAST(l_rev_de_1995 AS DOUBLE)", 1),
     ("l_rev_de_1996", "CAST(l_rev_de_1996 AS DOUBLE)", 1),
+    ("l_q7_qualifies",
+     "CAST(CASE WHEN l_shipdate >= 9131 AND l_shipdate < 9862 "
+     "AND l_supp_in_scope = 1 THEN 1 ELSE 0 END AS INTEGER)", 2),
 ]
 
 Q8_ORDERS_COLUMNS = [
@@ -771,7 +780,7 @@ def main():
     parser.add_argument("--q14-part-parquet", default=None,
                         help="parquet mirror for --q14-part-out")
     parser.add_argument("--q14-lineitem-out", default=None,
-                        help="export lineitem(partkey, shipdate, price cents, discount percent) for TPC-H Q14")
+                        help="export lineitem(partkey, shipdate, price cents, discount percent, qualification flag) for TPC-H Q14")
     parser.add_argument("--q14-lineitem-parquet", default=None,
                         help="parquet mirror for --q14-lineitem-out")
     parser.add_argument("--q15-supplier-out", default=None,
@@ -779,7 +788,7 @@ def main():
     parser.add_argument("--q15-supplier-parquet", default=None,
                         help="parquet mirror for --q15-supplier-out")
     parser.add_argument("--q15-lineitem-out", default=None,
-                        help="export lineitem(suppkey, shipdate, price cents, discount percent) for TPC-H Q15")
+                        help="export lineitem(suppkey, shipdate, price cents, discount percent, qualification flag) for TPC-H Q15")
     parser.add_argument("--q15-lineitem-parquet", default=None,
                         help="parquet mirror for --q15-lineitem-out")
     parser.add_argument("--q10-customer-parquet", default=None,
@@ -919,7 +928,7 @@ def main():
     parser.add_argument("--q7-orders-out", default=None,
                         help="export Q7 orders with France/Germany customer side clustered by orderkey")
     parser.add_argument("--q7-lineitem-out", default=None,
-                        help="export Q7 lineitem shipdate/supplier flag and four exact revenue columns")
+                        help="export Q7 lineitem shipdate/supplier flag, four exact revenue columns and qualification flag")
     parser.add_argument("--q7-lineitem-parquet", default=None,
                         help="raw lineitem mirror for standard Q7 SQL")
     parser.add_argument("--q8-orders-out", default=None,
@@ -1597,6 +1606,7 @@ def main():
     if args.q7_lineitem_out:
         q7_table = (
             "(SELECT l.l_orderkey AS l_orderkey, "
+            "l.l_linenumber AS l_linenumber, "
             "CAST(l.l_shipdate - DATE '1970-01-01' AS INTEGER) AS l_shipdate, "
             "CAST(CASE WHEN n.n_name IN ('FRANCE','GERMANY') THEN 1 ELSE 0 END "
             "AS INTEGER) AS l_supp_in_scope, "
@@ -1617,7 +1627,7 @@ def main():
         )
         q7_rows, q7_total = export_columns(
             con, args.q7_lineitem_out, Q7_LINEITEM_COLUMNS, q7_table,
-            cluster="l_orderkey", cluster_tiebreak=False)
+            cluster="l_orderkey, l_linenumber", cluster_tiebreak=False)
         message += (f" q7_lineitem: {args.q7_lineitem_out} rows={q7_rows} "
                     f"bytes={q7_total[1]}")
     if args.q7_lineitem_parquet:

@@ -195,13 +195,22 @@ static aigen_join_plan q14_plan(uint32_t capacity, int promo_only) {
     plan.build.predicate_count = 1;
   }
   plan.probe.key_column = "l_partkey";
-  plan.probe.predicates[0].column = "l_shipdate";
-  plan.probe.predicates[0].op = AIGEN_CMP_GE;
-  plan.probe.predicates[0].value_int = 9374; /* 1995-09-01 */
-  plan.probe.predicates[1].column = "l_shipdate";
-  plan.probe.predicates[1].op = AIGEN_CMP_LT;
-  plan.probe.predicates[1].value_int = 9404; /* 1995-10-01 */
-  plan.probe.predicate_count = 2;
+  if (getenv("AIGEN_Q14_RAW_PRED") == NULL) {
+    /* Row-local predicate closure exported as one i32 flag; raw predicates
+     * remain available for paired A/B diagnostics. */
+    plan.probe.predicates[0].column = "l_q14_qualifies";
+    plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+    plan.probe.predicates[0].value_int = 1;
+    plan.probe.predicate_count = 1;
+  } else {
+    plan.probe.predicates[0].column = "l_shipdate";
+    plan.probe.predicates[0].op = AIGEN_CMP_GE;
+    plan.probe.predicates[0].value_int = 9374; /* 1995-09-01 */
+    plan.probe.predicates[1].column = "l_shipdate";
+    plan.probe.predicates[1].op = AIGEN_CMP_LT;
+    plan.probe.predicates[1].value_int = 9404; /* 1995-10-01 */
+    plan.probe.predicate_count = 2;
+  }
   plan.aggregates[0].kind = AIGEN_AGG_SUM;
   plan.aggregates[0].value = &revenue;
   plan.aggregate_count = 1;
@@ -232,13 +241,20 @@ static aigen_join_plan q14_single_plan(uint32_t capacity) {
   memset(&plan, 0, sizeof plan);
   plan.build.key_column = "p_partkey";
   plan.probe.key_column = "l_partkey";
-  plan.probe.predicates[0].column = "l_shipdate";
-  plan.probe.predicates[0].op = AIGEN_CMP_GE;
-  plan.probe.predicates[0].value_int = 9374;
-  plan.probe.predicates[1].column = "l_shipdate";
-  plan.probe.predicates[1].op = AIGEN_CMP_LT;
-  plan.probe.predicates[1].value_int = 9404;
-  plan.probe.predicate_count = 2;
+  if (getenv("AIGEN_Q14_RAW_PRED") == NULL) {
+    plan.probe.predicates[0].column = "l_q14_qualifies";
+    plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+    plan.probe.predicates[0].value_int = 1;
+    plan.probe.predicate_count = 1;
+  } else {
+    plan.probe.predicates[0].column = "l_shipdate";
+    plan.probe.predicates[0].op = AIGEN_CMP_GE;
+    plan.probe.predicates[0].value_int = 9374;
+    plan.probe.predicates[1].column = "l_shipdate";
+    plan.probe.predicates[1].op = AIGEN_CMP_LT;
+    plan.probe.predicates[1].value_int = 9404;
+    plan.probe.predicate_count = 2;
+  }
   plan.aggregates[0].kind = AIGEN_AGG_SUM;
   plan.aggregates[0].value = &revenue;
   plan.aggregates[1].kind = AIGEN_AGG_SUM;
@@ -298,13 +314,20 @@ static aigen_join_plan q15_plan(uint32_t capacity) {
   memset(&plan, 0, sizeof plan);
   plan.build.key_column = "s_suppkey";
   plan.probe.key_column = "l_suppkey";
-  plan.probe.predicates[0].column = "l_shipdate";
-  plan.probe.predicates[0].op = AIGEN_CMP_GE;
-  plan.probe.predicates[0].value_int = 9496; /* 1996-01-01 */
-  plan.probe.predicates[1].column = "l_shipdate";
-  plan.probe.predicates[1].op = AIGEN_CMP_LT;
-  plan.probe.predicates[1].value_int = 9587; /* 1996-04-01 */
-  plan.probe.predicate_count = 2;
+  if (getenv("AIGEN_Q15_RAW_PRED") == NULL) {
+    plan.probe.predicates[0].column = "l_q15_qualifies";
+    plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+    plan.probe.predicates[0].value_int = 1;
+    plan.probe.predicate_count = 1;
+  } else {
+    plan.probe.predicates[0].column = "l_shipdate";
+    plan.probe.predicates[0].op = AIGEN_CMP_GE;
+    plan.probe.predicates[0].value_int = 9496; /* 1996-01-01 */
+    plan.probe.predicates[1].column = "l_shipdate";
+    plan.probe.predicates[1].op = AIGEN_CMP_LT;
+    plan.probe.predicates[1].value_int = 9587; /* 1996-04-01 */
+    plan.probe.predicate_count = 2;
+  }
   plan.aggregates[0].kind = AIGEN_AGG_SUM;
   plan.aggregates[0].value = &revenue;
   plan.aggregate_count = 1;
@@ -1363,16 +1386,23 @@ static aigen_join_plan q7_plan(uint32_t capacity) {
   plan.build.predicates[0].value_int = 1;
   plan.build.predicate_count = 1;
   plan.probe.key_column = "l_orderkey";
-  plan.probe.predicates[0].column = "l_shipdate";
-  plan.probe.predicates[0].op = AIGEN_CMP_GE;
-  plan.probe.predicates[0].value_int = 9131; /* 1995-01-01 */
-  plan.probe.predicates[1].column = "l_shipdate";
-  plan.probe.predicates[1].op = AIGEN_CMP_LT;
-  plan.probe.predicates[1].value_int = 9862; /* 1997-01-01 */
-  plan.probe.predicates[2].column = "l_supp_in_scope";
-  plan.probe.predicates[2].op = AIGEN_CMP_EQ;
-  plan.probe.predicates[2].value_int = 1;
-  plan.probe.predicate_count = 3;
+  if (getenv("AIGEN_Q7_RAW_PRED") == NULL) {
+    plan.probe.predicates[0].column = "l_q7_qualifies";
+    plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+    plan.probe.predicates[0].value_int = 1;
+    plan.probe.predicate_count = 1;
+  } else {
+    plan.probe.predicates[0].column = "l_shipdate";
+    plan.probe.predicates[0].op = AIGEN_CMP_GE;
+    plan.probe.predicates[0].value_int = 9131; /* 1995-01-01 */
+    plan.probe.predicates[1].column = "l_shipdate";
+    plan.probe.predicates[1].op = AIGEN_CMP_LT;
+    plan.probe.predicates[1].value_int = 9862; /* 1997-01-01 */
+    plan.probe.predicates[2].column = "l_supp_in_scope";
+    plan.probe.predicates[2].op = AIGEN_CMP_EQ;
+    plan.probe.predicates[2].value_int = 1;
+    plan.probe.predicate_count = 3;
+  }
   plan.aggregates[0].kind = AIGEN_AGG_SUM;
   plan.aggregates[0].value = &fr95;
   plan.aggregates[1].kind = AIGEN_AGG_SUM;
