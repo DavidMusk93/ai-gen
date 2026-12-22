@@ -27,6 +27,7 @@ import os
 import sys
 from pathlib import Path
 
+from optimization_patterns import summarize_suite
 from source_identity import repository_identity
 
 KEEP_BAND = 0.10
@@ -36,10 +37,11 @@ TPCH_QUERY_COUNT = 22
 SUITE_TOOLS = {"compare_flow_q1", "compare_flow_q6", "compare_q6", "compare_q3",
                "compare_q4", "compare_q5", "compare_q7", "compare_q8", "compare_q10",
                "compare_q11", "compare_q12", "compare_q13", "compare_q14", "compare_q15", "compare_q17",
-               "compare_q18", "compare_q19", "compare_q22", "compare_q9", "compare_parquet_q6"}
+               "compare_q18", "compare_q19", "compare_q22", "compare_q9",
+               "compare_q16", "compare_parquet_q6"}
 ANSWER_TOOLS = {"compare_q3": "Q3 top-10", "compare_q4": "Q4",
                 "compare_q5": "Q5", "compare_q7": "Q7", "compare_q8": "Q8",
-                "compare_q9": "Q9",
+                "compare_q9": "Q9", "compare_q16": "Q16",
                 "compare_q10": "Q10", "compare_q11": "Q11",
                 "compare_q12": "Q12", "compare_q13": "Q13",
                 "compare_q14": "Q14",
@@ -140,6 +142,15 @@ def _hardware_model(receipt, median_ns=None):
         "joined_rows": workload.get("joined_rows"),
         "build_predicates": workload.get("build_predicates"),
         "probe_predicates": workload.get("probe_predicates"),
+        "capacity": workload.get("capacity"),
+        "sorted_merge": workload.get("sorted_merge"),
+        "build_mask": workload.get("build_mask"),
+        "skip_mask": workload.get("skip_mask"),
+        "match_mask": workload.get("match_mask"),
+        "probe_skip_block": workload.get("probe_skip_block"),
+        "match_prefetch": workload.get("match_prefetch"),
+        "carried_columns": workload.get("carried_columns"),
+        "aggregates": workload.get("aggregates"),
         "build_passing_ratio": _safe_ratio(workload.get("build_attempts"),
                                            workload.get("build_rows")),
         "join_ratio": _safe_ratio(workload.get("joined_rows"),
@@ -474,6 +485,7 @@ def run_suite(args):
     }
     extension = _extension_plan(complete_queries)
     next_action = _suite_next_action(complete_queries, unresolved, hardware_models)
+    patterns = summarize_suite(hardware_models)
     plan = {
         "schema": 1,
         "tool": "auto_plan_suite",
@@ -499,6 +511,7 @@ def run_suite(args):
                 1 for model in hardware_models if model.get("probe_rows") is not None),
             "above_margin_candidates": [],
         },
+        "optimization_patterns": patterns,
         "coverage_extension": extension,
         "next_action": next_action,
         "unresolved": unresolved,
@@ -519,6 +532,9 @@ def run_suite(args):
             f"hardware models: {sum(1 for model in hardware_models if model.get('status') == 'ok')} "
             f"scenarios with counters, {sum(1 for model in hardware_models if model.get('probe_rows') is not None)} "
             f"with workload features",
+            f"optimization patterns: {len(patterns['catalog'])} rules, "
+            f"{len(patterns['matched_patterns'])} matched, "
+            f"{len(patterns['candidate_hypotheses'])} candidate hypotheses",
             f"next action: {next_action['kind']}"
             + (f" ({next_action['query']})" if next_action.get("query") else ""),
         ],

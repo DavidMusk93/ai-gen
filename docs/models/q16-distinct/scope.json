@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "subject": "Q16 anti-join membership and distinct supplier-pair closure",
+  "claim": "design-only",
+  "bounds": {
+    "parts": 4,
+    "suppliers": 2,
+    "groups": 2,
+    "raw_part_supplier_pairs": 5
+  },
+  "properties": ["TypeOK", "DistinctExact", "QualifyingGroups", "ExportedKeysValid"],
+  "assumptions": [
+    "Raw parts and suppliers are immutable bounded rows",
+    "Part filter and bad-supplier anti-join are exact exported predicates",
+    "Distinct pair export deduplicates by group and supplier before the generic COUNT",
+    "Counts are exact nonnegative integers within the bounded row domain"
+  ],
+  "excluded": [
+    "File parsing and Parquet encoding",
+    "Production-scale cardinalities (18314/24623 groups)",
+    "Floating point and SQL text parsing",
+    "Performance and memory layout"
+  ],
+  "source_files": [
+    "scripts/export_tpch.py",
+    "src/aigen_join_bench.c",
+    "scripts/compare_q16.py",
+    "tests/test_compare_q16.py"
+  ],
+  "action_mapping": [
+    {
+      "action": "Export",
+      "model": "Q16Distinct.tla:Export",
+      "alignment": "scripts/export_tpch.py Q16_GROUP_SQL and Q16_PROBE_SQL apply the brand/type/size filters, bad-supplier anti-join and distinct group/supplier pairs"
+    },
+    {
+      "action": "Count",
+      "model": "Q16Distinct.tla:Count",
+      "alignment": "src/aigen_join_bench.c q16_plan COUNT aggregate counts one probe row per distinct pair; format_q16_answer orders counts and labels"
+    }
+  ],
+  "mutations": [
+    {
+      "config": "Q16Distinct-pairs.cfg",
+      "constant": "CountPairsNotDistinct=TRUE",
+      "violated": "DistinctExact"
+    },
+    {
+      "config": "Q16Distinct-badsupplier.cfg",
+      "constant": "IncludeBadSupplier=TRUE",
+      "violated": "ExportedKeysValid"
+    },
+    {
+      "config": "Q16Distinct-filter.cfg",
+      "constant": "DropPartFilter=TRUE",
+      "violated": "DistinctExact"
+    }
+  ],
+  "tla_tool": "tla-ts 0.0.24 (TLC2 rev tla-ts)"
+}

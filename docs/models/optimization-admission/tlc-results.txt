@@ -1,0 +1,19 @@
+Tool: tla-ts 0.0.24 (TLC2 rev tla-ts)
+Model: OptimizationAdmission.tla
+Command: tla -config <cfg> OptimizationAdmission.tla
+
+positive: OptimizationAdmission.cfg
+exit: 0
+result: Model checking completed. No error has been found.
+states: 65 generated, 32 distinct, 0 left on queue
+invariants: TypeOK, PerCasePattern, NoUnmeasuredPromotion, DecisionOutcome
+
+mutation-global: OptimizationAdmission-global.cfg
+exit: 12
+result: Error: Invariant PerCasePattern is violated.
+states: 13 generated, 10 distinct, 4 left on queue
+
+mutation-unmeasured: OptimizationAdmission-unmeasured.cfg
+exit: 12
+result: Error: Invariant NoUnmeasuredPromotion is violated.
+states: 7 generated, 6 distinct, 3 left on queue
