@@ -225,7 +225,7 @@ class SuiteContract(unittest.TestCase):
             value["answer_checked_against_duckdb"] = True
             value["measurement_status"] = "qualified"
         elif tool in ("compare_q4", "compare_q5", "compare_q7", "compare_q8",
-                      "compare_q10", "compare_q11", "compare_q12",
+                      "compare_q10", "compare_q11", "compare_q12", "compare_q13",
                       "compare_q14", "compare_q15", "compare_q18", "compare_q19"):
             value["answer_checked_against_duckdb"] = True
             value["measurement_status"] = "qualified"
@@ -427,6 +427,27 @@ class SuiteContract(unittest.TestCase):
         result, plan = self.run_suite(receipts)
         self.assertFalse(plan["sota"]["within_declared_suite"])
         self.assertTrue(any("Q5 answer" in item["reason"]
+                            for item in plan["unresolved"]))
+
+    def test_suite_accepts_compare_q13_and_checks_its_answer(self):
+        receipts = self.base_receipts()
+        receipts["q13-sf1"] = self.receipt("compare_q13", "q13", 0.03)
+        result, plan = self.run_suite(receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(plan["sota"]["within_declared_suite"])
+        self.assertEqual(plan["summary"]["distinct_queries"],
+                         ["q1", "q13", "q3", "q6"])
+        row = next(item for item in plan["scenarios"] if item["id"] == "q13-sf1")
+        self.assertTrue(row["ok"])
+        self.assertTrue(row["exact"])
+        self.assertEqual(row["tool"], "compare_q13")
+
+        receipts = self.base_receipts()
+        receipts["q13-sf1"] = self.receipt(
+            "compare_q13", "q13", 0.03, answer_checked_against_duckdb=False)
+        result, plan = self.run_suite(receipts)
+        self.assertFalse(plan["sota"]["within_declared_suite"])
+        self.assertTrue(any("Q13 answer" in item["reason"]
                             for item in plan["unresolved"]))
 
     def test_suite_accepts_compare_q7_and_checks_its_answer(self):
