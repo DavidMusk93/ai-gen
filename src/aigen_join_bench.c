@@ -505,6 +505,46 @@ static aigen_join_plan q19_plan(uint32_t capacity, int branch) {
   return plan;
 }
 
+/* Q19 combined single-pass plan: the mutually exclusive OR branches are
+ * folded into one exact part union flag and one row-local lineitem
+ * qualification flag by the exporter, so the join scans lineitem once instead
+ * of three times and lets data selectivity choose the sparse admission path. */
+static aigen_join_plan q19_single_plan(uint32_t capacity) {
+  static const aigen_expr price = {.kind = AIGEN_EXPR_COLUMN,
+                                   .column = "l_extendedprice"};
+  static const aigen_expr discount = {.kind = AIGEN_EXPR_COLUMN,
+                                      .column = "l_discount"};
+  static const aigen_expr hundred = {.kind = AIGEN_EXPR_CONST,
+                                     .constant = 100.0};
+  static aigen_expr complement;
+  static aigen_expr revenue;
+  static aigen_join_plan plan;
+  complement.kind = AIGEN_EXPR_SUB;
+  complement.left = &hundred;
+  complement.right = &discount;
+  revenue.kind = AIGEN_EXPR_MUL;
+  revenue.left = &price;
+  revenue.right = &complement;
+  memset(&plan, 0, sizeof plan);
+  plan.build.key_column = "p_partkey";
+  plan.build.predicates[0].column = "p_q19_match";
+  plan.build.predicates[0].op = AIGEN_CMP_EQ;
+  plan.build.predicates[0].value_int = 1;
+  plan.build.predicate_count = 1;
+  plan.probe.key_column = "l_partkey";
+  plan.probe.predicates[0].column = "l_q19_qualifies";
+  plan.probe.predicates[0].op = AIGEN_CMP_EQ;
+  plan.probe.predicates[0].value_int = 1;
+  plan.probe.predicate_count = 1;
+  plan.aggregates[0].kind = AIGEN_AGG_SUM;
+  plan.aggregates[0].value = &revenue;
+  plan.aggregate_count = 1;
+  plan.table_capacity = capacity;
+  plan.phases = AIGEN_JOIN_PHASE_BOTH;
+  plan.hoist_pointers = 1;
+  return plan;
+}
+
 static void format_q19_answer(const aigen_join_group *groups, size_t capacity,
                               char *out, size_t outlen) {
   double total = 0.0;
@@ -1263,7 +1303,7 @@ int main(int argc, char **argv) {
     fprintf(stderr,
             "usage: aigen_join_bench <build.aigen> <probe.aigen> "
             "[--query q3|q4|q5|q7|q8|q10|q11|q12|q13|q14|q15|q17|q18|q19] [--promo 0|1] "
-            "[--q19-branch 1|2|3] [--q12-pass 0|1|2] [--capacity N] "
+            "[--q19-branch 0|1|2|3] [--q12-pass 0|1|2] [--capacity N] "
             "[--repeats N] [--customer <customer.aigen>]\n");
     return 2;
   }
@@ -1293,8 +1333,9 @@ int main(int argc, char **argv) {
   if (strcmp(query, "q19") == 0) {
     if (q19_branch_arg != NULL)
       q19_branch = atoi(q19_branch_arg);
-    if (q19_branch < 1 || q19_branch > 3) {
-      fprintf(stderr, "q19 requires --q19-branch 1|2|3\n");
+    if (q19_branch < 0 || q19_branch > 3) {
+      fprintf(stderr,
+              "q19 requires --q19-branch 0|1|2|3 (0=combined single pass)\n");
       return 2;
     }
   } else if (q19_branch_arg != NULL) {
@@ -1359,7 +1400,8 @@ int main(int argc, char **argv) {
   else if (strcmp(query, "q12") == 0)
     plan = q12_plan(capacity, q12_pass);
   else if (strcmp(query, "q19") == 0)
-    plan = q19_plan(capacity, q19_branch);
+    plan = q19_branch == 0 ? q19_single_plan(capacity)
+                           : q19_plan(capacity, q19_branch);
   else
     plan = q3_plan(capacity);
   plan.bloom_bits = bloom_bits;

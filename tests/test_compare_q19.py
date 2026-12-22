@@ -33,6 +33,26 @@ class ComparisonGuards(unittest.TestCase):
         self.assertIn("DECIMAL(15,2)", sql)
         self.assertEqual(sql.count("OR\n"), 2)
 
+    def test_export_exposes_q19_branch_closure(self):
+        export_path = SCRIPT.parent / "export_tpch.py"
+        export_spec = importlib.util.spec_from_file_location("export_tpch_q19", export_path)
+        export = importlib.util.module_from_spec(export_spec)
+        export_spec.loader.exec_module(export)
+        parts = {name: expr for name, expr, _ in export.Q19_PART_COLUMNS}
+        self.assertIn("p_q19_match", parts)
+        for brand in ("Brand#12", "Brand#23", "Brand#34"):
+            self.assertIn(brand, parts["p_q19_match"])
+        lines = {name: expr for name, expr, _ in export.Q19_LINEITEM_COLUMNS}
+        self.assertIn("l_q19_qualifies", lines)
+        sql = export.Q19_LINEITEM_SQL
+        self.assertIn("FROM lineitem l JOIN part p ON l.l_partkey = p.p_partkey", sql)
+        for brand in ("Brand#12", "Brand#23", "Brand#34"):
+            self.assertIn(f"p.p_brand = '{brand}'", sql)
+        self.assertIn("l.l_quantity >= 10 AND l.l_quantity <= 20", sql)
+        self.assertIn("l.l_quantity >= 20 AND l.l_quantity <= 30", sql)
+        self.assertIn("l.l_shipmode IN ('AIR','AIR REG')", sql)
+        self.assertIn("l.l_shipinstruct = 'DELIVER IN PERSON'", sql)
+
 
 if __name__ == "__main__":
     unittest.main()

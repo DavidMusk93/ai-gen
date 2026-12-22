@@ -209,6 +209,15 @@ Q19_PART_COLUMNS = [
      "WHEN p_container IN ('LG CASE','LG BOX','LG PACK','LG PKG') THEN 3 "
      "ELSE 0 END AS INTEGER)", 2),
     ("p_size", "CAST(p_size AS INTEGER)", 2),
+    ("p_q19_match",
+     "CAST(CASE WHEN "
+     "(p_brand = 'Brand#12' AND p_container IN ('SM CASE','SM BOX','SM PACK','SM PKG') "
+     "AND p_size BETWEEN 1 AND 5) OR "
+     "(p_brand = 'Brand#23' AND p_container IN ('MED BAG','MED BOX','MED PKG','MED PACK') "
+     "AND p_size BETWEEN 1 AND 10) OR "
+     "(p_brand = 'Brand#34' AND p_container IN ('LG CASE','LG BOX','LG PACK','LG PKG') "
+     "AND p_size BETWEEN 1 AND 15) "
+     "THEN 1 ELSE 0 END AS INTEGER)", 2),
 ]
 
 Q19_LINEITEM_COLUMNS = [
@@ -218,7 +227,41 @@ Q19_LINEITEM_COLUMNS = [
     ("l_discount", "CAST(ROUND(l_discount * 100) AS DOUBLE)", 1),
     ("l_shipmode_prefix", "CAST(ASCII(substr(l_shipmode, 1, 1)) AS INTEGER)", 2),
     ("l_shipinstruct_prefix", "CAST(ASCII(substr(l_shipinstruct, 1, 1)) AS INTEGER)", 2),
+    ("l_q19_qualifies", "CAST(l_q19_qualifies AS INTEGER)", 2),
 ]
+
+Q19_LINEITEM_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q19_lineitem AS "
+    "SELECT l.l_partkey AS l_partkey, "
+    "l.l_orderkey AS l_orderkey, "
+    "l.l_linenumber AS l_linenumber, "
+    "l.l_quantity AS l_quantity, "
+    "l.l_extendedprice AS l_extendedprice, "
+    "l.l_discount AS l_discount, "
+    "l.l_shipmode AS l_shipmode, "
+    "l.l_shipinstruct AS l_shipinstruct, "
+    "CAST(CASE WHEN "
+    "(p.p_brand = 'Brand#12' "
+    "AND p.p_container IN ('SM CASE','SM BOX','SM PACK','SM PKG') "
+    "AND l.l_quantity >= 1 AND l.l_quantity <= 11 "
+    "AND p.p_size BETWEEN 1 AND 5 "
+    "AND l.l_shipmode IN ('AIR','AIR REG') "
+    "AND l.l_shipinstruct = 'DELIVER IN PERSON') OR "
+    "(p.p_brand = 'Brand#23' "
+    "AND p.p_container IN ('MED BAG','MED BOX','MED PKG','MED PACK') "
+    "AND l.l_quantity >= 10 AND l.l_quantity <= 20 "
+    "AND p.p_size BETWEEN 1 AND 10 "
+    "AND l.l_shipmode IN ('AIR','AIR REG') "
+    "AND l.l_shipinstruct = 'DELIVER IN PERSON') OR "
+    "(p.p_brand = 'Brand#34' "
+    "AND p.p_container IN ('LG CASE','LG BOX','LG PACK','LG PKG') "
+    "AND l.l_quantity >= 20 AND l.l_quantity <= 30 "
+    "AND p.p_size BETWEEN 1 AND 15 "
+    "AND l.l_shipmode IN ('AIR','AIR REG') "
+    "AND l.l_shipinstruct = 'DELIVER IN PERSON') "
+    "THEN 1 ELSE 0 END AS INTEGER) AS l_q19_qualifies "
+    "FROM lineitem l JOIN part p ON l.l_partkey = p.p_partkey"
+)
 
 # Q12 inputs: orders with orderdate and first priority character (1/2 are
 # high), lineitem with first shipmode character (M/S are the MAIL/SHIP passes)
@@ -432,7 +475,7 @@ def main():
     parser.add_argument("--q19-part-parquet", default=None,
                         help="parquet mirror for --q19-part-out")
     parser.add_argument("--q19-lineitem-out", default=None,
-                        help="export lineitem Q19 branch columns clustered by partkey")
+                        help="export lineitem Q19 branch columns plus row-local qualification flag")
     parser.add_argument("--q19-lineitem-parquet", default=None,
                         help="parquet mirror for --q19-lineitem-out")
     parser.add_argument("--q12-orders-out", default=None,
@@ -660,9 +703,12 @@ def main():
             f"FROM part) TO '{args.q19_part_parquet}' (FORMAT PARQUET)")
         message += f" q19_part_parquet: {args.q19_part_parquet}"
     if args.q19_lineitem_out:
+        con.execute(Q19_LINEITEM_SQL)
         q19_rows, q19_total = export_columns(
-            con, args.q19_lineitem_out, Q19_LINEITEM_COLUMNS, "lineitem",
-            cluster="l_partkey")
+            con, args.q19_lineitem_out, Q19_LINEITEM_COLUMNS, "q19_lineitem",
+            cluster="l_partkey, l_orderkey, l_linenumber",
+            cluster_tiebreak=False)
+        con.execute("DROP TABLE q19_lineitem")
         message += (f" q19_lineitem: {args.q19_lineitem_out} rows={q19_rows} "
                     f"bytes={q19_total[1]}")
     if args.q19_lineitem_parquet:
