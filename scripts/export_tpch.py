@@ -328,6 +328,41 @@ Q13_ORDERS_COLUMNS = [
      "CAST(CASE WHEN o_comment NOT LIKE '%special%requests%' THEN 1 ELSE 0 END AS INTEGER)", 2),
 ]
 
+# Q22 inputs: seven country-code build groups, customer account cents and a
+# row-local qualification flag folding the country list, global balance average
+# and no-orders-in-1993 anti-join. Raw customer/orders mirrors stay standard.
+Q22_COUNTRY_COLUMNS = [
+    ("c_cntrycode", "CAST(c_cntrycode AS INTEGER)", 2),
+]
+
+Q22_CUSTOMER_COLUMNS = [
+    ("c_cntrycode", "CAST(c_cntrycode AS INTEGER)", 2),
+    ("c_acctbal_cents", "CAST(c_acctbal_cents AS DOUBLE)", 1),
+    ("c_q22_qualifies", "CAST(c_q22_qualifies AS INTEGER)", 2),
+]
+
+Q22_CUSTOMER_SQL = (
+    "CREATE OR REPLACE TEMP TABLE q22_customer AS "
+    "WITH base AS ("
+    "SELECT c_custkey, substr(c_phone, 1, 2) AS cntrycode, c_acctbal "
+    "FROM customer), "
+    "avg_row AS ("
+    "SELECT AVG(c_acctbal) AS avg_bal FROM base "
+    "WHERE c_acctbal > 0.00 "
+    "AND cntrycode IN ('13','31','23','29','30','18','17')) "
+    "SELECT c_custkey, "
+    "CAST(cntrycode AS INTEGER) AS c_cntrycode, "
+    "CAST(ROUND(c_acctbal * 100) AS DOUBLE) AS c_acctbal_cents, "
+    "CAST(CASE WHEN cntrycode IN ('13','31','23','29','30','18','17') "
+    "AND c_acctbal > (SELECT avg_bal FROM avg_row) "
+    "AND NOT EXISTS (SELECT 1 FROM orders o "
+    "WHERE o.o_custkey = base.c_custkey "
+    "AND o.o_orderdate >= DATE '1993-01-01' "
+    "AND o.o_orderdate < DATE '1994-01-01') "
+    "THEN 1 ELSE 0 END AS INTEGER) AS c_q22_qualifies "
+    "FROM base"
+)
+
 # Q17 inputs: part build filtered to Brand#23 / MED BOX; lineitem carries
 # the per-part 0.2*avg(quantity) threshold predicate flag and exact cents.
 Q17_PART_COLUMNS = [
@@ -478,6 +513,14 @@ def main():
                         help="export lineitem Q19 branch columns plus row-local qualification flag")
     parser.add_argument("--q19-lineitem-parquet", default=None,
                         help="parquet mirror for --q19-lineitem-out")
+    parser.add_argument("--q22-country-out", default=None,
+                        help="export the seven Q22 country-code build rows")
+    parser.add_argument("--q22-customer-out", default=None,
+                        help="export Q22 customer country code, balance cents and qualification flag")
+    parser.add_argument("--q22-customer-parquet", default=None,
+                        help="raw customer mirror (custkey, phone, acctbal) for standard Q22 SQL")
+    parser.add_argument("--q22-orders-parquet", default=None,
+                        help="raw orders mirror (custkey, orderdate) for standard Q22 SQL")
     parser.add_argument("--q12-orders-out", default=None,
                         help="export orders(orderkey, orderdate days, priority first char) for TPC-H Q12")
     parser.add_argument("--q12-orders-parquet", default=None,
@@ -889,6 +932,38 @@ def main():
             f"CAST(l_extendedprice AS DECIMAL(15,2)) AS l_extendedprice "
             f"FROM lineitem) TO '{args.q17_lineitem_parquet}' (FORMAT PARQUET)")
         message += f" q17_lineitem_parquet: {args.q17_lineitem_parquet}"
+    if args.q22_country_out:
+        con.execute(
+            "CREATE OR REPLACE TEMP TABLE q22_country AS "
+            "SELECT * FROM (VALUES (13),(17),(18),(23),(29),(30),(31)) "
+            "t(c_cntrycode)")
+        q22_rows, q22_total = export_columns(
+            con, args.q22_country_out, Q22_COUNTRY_COLUMNS, "q22_country",
+            cluster="c_cntrycode", cluster_tiebreak=False)
+        con.execute("DROP TABLE q22_country")
+        message += (f" q22_country: {args.q22_country_out} rows={q22_rows} "
+                    f"bytes={q22_total[1]}")
+    if args.q22_customer_out:
+        con.execute(Q22_CUSTOMER_SQL)
+        q22_rows, q22_total = export_columns(
+            con, args.q22_customer_out, Q22_CUSTOMER_COLUMNS, "q22_customer",
+            cluster="c_cntrycode, c_custkey", cluster_tiebreak=False)
+        con.execute("DROP TABLE q22_customer")
+        message += (f" q22_customer: {args.q22_customer_out} rows={q22_rows} "
+                    f"bytes={q22_total[1]}")
+    if args.q22_customer_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(c_custkey AS INTEGER) AS c_custkey, "
+            f"CAST(c_phone AS VARCHAR) AS c_phone, "
+            f"CAST(c_acctbal AS DECIMAL(15,2)) AS c_acctbal FROM customer) TO "
+            f"'{args.q22_customer_parquet}' (FORMAT PARQUET)")
+        message += f" q22_customer_parquet: {args.q22_customer_parquet}"
+    if args.q22_orders_parquet:
+        con.execute(
+            f"COPY (SELECT CAST(o_custkey AS INTEGER) AS o_custkey, "
+            f"CAST(o_orderdate AS DATE) AS o_orderdate FROM orders) TO "
+            f"'{args.q22_orders_parquet}' (FORMAT PARQUET)")
+        message += f" q22_orders_parquet: {args.q22_orders_parquet}"
     if args.q13_customer_out:
         q13_rows, q13_total = export_columns(
             con, args.q13_customer_out, Q13_CUSTOMER_COLUMNS, "customer",

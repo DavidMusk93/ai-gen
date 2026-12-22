@@ -33,6 +33,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "aigen_autobench_metrics.h"
 #include "aigen_codegen.h"
 #include "aigen_kernel.h"
 #include "aigen_plans.h"
@@ -84,6 +85,7 @@ typedef struct {
   uint64_t best_ns;
   double relative_mad;
   int eligible;
+  aigen_autobench_hw hardware;
   char rejection[160];
 } Candidate;
 
@@ -533,6 +535,18 @@ int main(int argc, char **argv) {
     }
   }
 
+  /* Auto-bench data collection: one untimed hardware-counter pass per prepared
+   * candidate after timing, so PMU setup never enters a timing sample. */
+  for (index = 0; index < candidate_count; ++index) {
+    Candidate *candidate = &candidates[index];
+    if (!candidate->prepared)
+      continue;
+    aigen_autobench_hw_open(&candidate->hardware);
+    aigen_autobench_hw_begin(&candidate->hardware);
+    candidate->kernel(&candidate->io);
+    aigen_autobench_hw_end(&candidate->hardware);
+  }
+
   /* Statistics and eligibility. */
   for (index = 0; index < candidate_count; ++index) {
     Candidate *candidate = &candidates[index];
@@ -651,6 +665,17 @@ int main(int argc, char **argv) {
           declared_threads);
   fprintf(receipt, " \"dataset\":\"%s\",\"rows\":%llu,\n", dataset_path,
           (unsigned long long)dataset.rows);
+  {
+    uint64_t column_bytes = 0;
+    uint32_t column;
+    for (column = 0; column < dataset.column_count; ++column)
+      column_bytes += dataset.columns[column].bytes;
+    fprintf(receipt,
+            " \"workload_profile\":{\"rows\":%llu,\"columns\":%u,"
+            "\"column_bytes\":%llu},\n",
+            (unsigned long long)dataset.rows, dataset.column_count,
+            (unsigned long long)column_bytes);
+  }
   fprintf(receipt,
           " \"protocol\":{\"rounds\":%u,\"margin_percent\":%.2f,"
           "\"max_relative_mad\":%.3f,"
@@ -666,7 +691,7 @@ int main(int argc, char **argv) {
             "\"diagnostic\":%s,"
             "\"median_ns\":%llu,\"best_ns\":%llu,\"relative_mad\":%.4f,"
             "\"digest\":\"%016llx\",\"object_bytes\":%llu,"
-            "\"compile_cpu_ns\":%llu,\"rejection\":\"%s\",\"samples_ns\":[",
+            "\"compile_cpu_ns\":%llu,\"rejection\":\"%s\",\"hardware\":",
             aigen_plan_kind_name(candidate->plan_kind),
             aigen_strategy_name(candidate->strategy), candidate->opt_level,
             candidate->prepared ? "true" : "false",
@@ -679,6 +704,11 @@ int main(int argc, char **argv) {
             (unsigned long long)candidate->object_bytes,
             (unsigned long long)candidate->compile_cpu_ns,
             candidate->rejection);
+    if (candidate->prepared)
+      aigen_autobench_hw_print_json(receipt, &candidate->hardware);
+    else
+      fprintf(receipt, "null");
+    fprintf(receipt, ",\"samples_ns\":[");
     for (round = 0; round < candidate->sample_count; ++round)
       fprintf(receipt, "%s%llu", round == 0 ? "" : ",",
               (unsigned long long)candidate->samples[round]);
@@ -774,6 +804,8 @@ int main(int argc, char **argv) {
     size_t bound_index;
     if (candidates[index].engine != NULL)
       jitkit_destroy(candidates[index].engine, NULL, err, sizeof err);
+    if (candidates[index].prepared)
+      aigen_autobench_hw_close(&candidates[index].hardware);
     for (bound_index = 0; bound_index < candidates[index].bounds_used;
          ++bound_index)
       aigen_block_bounds_free(&candidates[index].bounds[bound_index]);

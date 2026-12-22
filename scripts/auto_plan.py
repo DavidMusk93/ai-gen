@@ -36,7 +36,7 @@ TPCH_QUERY_COUNT = 22
 SUITE_TOOLS = {"compare_flow_q1", "compare_flow_q6", "compare_q6", "compare_q3",
                "compare_q4", "compare_q5", "compare_q7", "compare_q8", "compare_q10",
                "compare_q11", "compare_q12", "compare_q13", "compare_q14", "compare_q15", "compare_q17",
-               "compare_q18", "compare_q19", "compare_parquet_q6"}
+               "compare_q18", "compare_q19", "compare_q22", "compare_parquet_q6"}
 ANSWER_TOOLS = {"compare_q3": "Q3 top-10", "compare_q4": "Q4",
                 "compare_q5": "Q5", "compare_q7": "Q7", "compare_q8": "Q8",
                 "compare_q10": "Q10", "compare_q11": "Q11",
@@ -44,7 +44,7 @@ ANSWER_TOOLS = {"compare_q3": "Q3 top-10", "compare_q4": "Q4",
                 "compare_q14": "Q14",
                 "compare_q15": "Q15", "compare_q17": "Q17",
                 "compare_q18": "Q18",
-                "compare_q19": "Q19"}
+                "compare_q19": "Q19", "compare_q22": "Q22"}
 UNIMPLEMENTED = {
     "local_partial_vec4": "the block-local stage accumulates scalar; combining "
                           "it with the vector accumulator is the only candidate "
@@ -59,6 +59,218 @@ UNIMPLEMENTED = {
                     "together, which is the memory-level parallelism a single "
                     "lookahead cannot produce",
 }
+TPCH_QUERIES = [f"q{number}" for number in range(1, TPCH_QUERY_COUNT + 1)]
+# Why the uncovered TPC-H queries have not all landed yet: each needs an
+# admitted data layout plus an independent exact oracle, not just a new loop.
+TPCH_EXTENSION_CATALOG = {
+    "q22": {
+        "priority": 1,
+        "capability": "row-local country/balance/anti-join closure plus a "
+                      "seven-row country build",
+        "gap": "needs derived qualification flag and customer/orders raw mirrors",
+    },
+    "q9": {
+        "priority": 2,
+        "capability": "nation-year profit grouped from build year and probe "
+                      "supplier nation with exact profit atoms",
+        "gap": "needs composite group key distinct from the join key",
+    },
+    "q16": {
+        "priority": 3,
+        "capability": "distinct part count by brand/type/size excluding bad "
+                      "suppliers",
+        "gap": "needs anti-join membership and a distinct-part count/fold shape",
+    },
+    "q21": {
+        "priority": 4,
+        "capability": "supplier late-delivery predicate with EXISTS and NOT "
+                      "EXISTS correlated orders",
+        "gap": "needs multi-stage presence flags and supplier output fold",
+    },
+    "q20": {
+        "priority": 5,
+        "capability": "nested part forest/quantity aggregate threshold joined "
+                      "to Canadian suppliers",
+        "gap": "needs a second threshold stage plus supplier attribute output",
+    },
+    "q2": {
+        "priority": 6,
+        "capability": "minimum-cost supplier per part over region/nation, type "
+                      "and size with deterministic supplier attributes",
+        "gap": "needs per-part argmin with tie-break or an exported winner table",
+    },
+}
+
+
+def _safe_ratio(numerator, denominator):
+    if (isinstance(numerator, (int, float)) and not isinstance(numerator, bool) and
+            isinstance(denominator, (int, float)) and not isinstance(denominator, bool)
+            and denominator):
+        return numerator / denominator
+    return None
+
+
+def _hardware_model(receipt, median_ns=None):
+    """Derive workload-normalized hardware metrics from auto-bench facts.
+
+    Data collection and raw counters live in auto-bench receipts; only derived
+    ratios and model interpretations are computed here in auto-plan.
+    """
+    aigen = receipt.get("aigen") or {}
+    hardware = aigen.get("hardware") or receipt.get("hardware") or {}
+    if not hardware:
+        perf = receipt.get("aigen_region_perf")
+        if isinstance(perf, list) and perf:
+            hardware = perf[-1]
+    workload = aigen.get("workload") or receipt.get("workload") or {}
+    profile = receipt.get("workload_profile") or {}
+    medians = receipt.get("median_ns") or {}
+    if median_ns is None:
+        median_ns = medians.get("aigen")
+    probe_rows = workload.get("probe_rows", profile.get("rows"))
+    model = {
+        "status": hardware.get("status", "missing") if hardware else "missing",
+        "rows": profile.get("rows"),
+        "columns": profile.get("columns"),
+        "column_bytes": profile.get("column_bytes"),
+        "build_rows": workload.get("build_rows"),
+        "probe_rows": workload.get("probe_rows"),
+        "groups": workload.get("groups"),
+        "joined_rows": workload.get("joined_rows"),
+        "build_predicates": workload.get("build_predicates"),
+        "probe_predicates": workload.get("probe_predicates"),
+        "build_passing_ratio": _safe_ratio(workload.get("build_attempts"),
+                                           workload.get("build_rows")),
+        "join_ratio": _safe_ratio(workload.get("joined_rows"),
+                                  workload.get("probe_rows")),
+        "groups_per_probe": _safe_ratio(workload.get("groups"),
+                                        workload.get("probe_rows")),
+        "ns_per_probe_row": _safe_ratio(median_ns, probe_rows),
+        "cycles": hardware.get("cycles") if hardware else None,
+        "instructions": hardware.get("instructions") if hardware else None,
+        "branch_misses": hardware.get("branch_misses") if hardware else None,
+        "cache_misses": hardware.get("cache_misses") if hardware else None,
+        "cycles_per_probe_row": _safe_ratio(hardware.get("cycles"), probe_rows)
+        if hardware else None,
+        "instructions_per_probe_row":
+            _safe_ratio(hardware.get("instructions"), probe_rows)
+            if hardware else None,
+        "branch_misses_per_probe_row":
+            _safe_ratio(hardware.get("branch_misses"), probe_rows)
+            if hardware else None,
+        "cache_misses_per_probe_row":
+            _safe_ratio(hardware.get("cache_misses"), probe_rows)
+            if hardware else None,
+        "ipc": _safe_ratio(hardware.get("instructions"), hardware.get("cycles"))
+        if hardware else None,
+        "effective_ghz": _safe_ratio(hardware.get("cycles"), median_ns)
+        if hardware else None,
+    }
+    return model
+
+
+def _grid_hardware_models(receipt, eligible):
+    """Evaluate best per-plan candidates against their measured hardware deltas."""
+    models = []
+    for plan in sorted({candidate["plan"] for candidate in eligible}):
+        group = sorted([candidate for candidate in eligible
+                        if candidate["plan"] == plan and
+                        isinstance(candidate.get("median_ns"), (int, float))],
+                       key=lambda candidate: candidate["median_ns"])
+        if not group:
+            continue
+        best = group[0]
+        hardware = (best.get("hardware") or {}).get("status") == "ok"
+        if not hardware:
+            continue
+        rows = receipt.get("rows") or (receipt.get("workload_profile") or {}).get("rows")
+        model = {
+            "plan": plan,
+            "candidate": label(best),
+            "rows": rows,
+            "cycles": best["hardware"].get("cycles"),
+            "instructions": best["hardware"].get("instructions"),
+            "branch_misses": best["hardware"].get("branch_misses"),
+            "cache_misses": best["hardware"].get("cache_misses"),
+            "cycles_per_row": _safe_ratio(best["hardware"].get("cycles"), rows),
+            "instructions_per_row":
+                _safe_ratio(best["hardware"].get("instructions"), rows),
+            "ipc": _safe_ratio(best["hardware"].get("instructions"),
+                               best["hardware"].get("cycles")),
+            "ns_per_row": _safe_ratio(best["median_ns"], rows),
+            "effective_ghz": _safe_ratio(best["hardware"].get("cycles"),
+                                         best["median_ns"]),
+            "runner_up": None,
+        }
+        others = [candidate for candidate in group[1:]
+                  if candidate.get("strategy") != best.get("strategy") and
+                  (candidate.get("hardware") or {}).get("status") == "ok"]
+        if others and (best["hardware"].get("cycles") or 0) > 0:
+            runner = others[0]
+            cycle_ratio = runner["hardware"]["cycles"] / best["hardware"]["cycles"]
+            time_ratio = runner["median_ns"] / best["median_ns"]
+            model["runner_up"] = {
+                "candidate": label(runner),
+                "cycle_ratio": cycle_ratio,
+                "time_ratio": time_ratio,
+                "cycle_time_residual_percent": round(
+                    100.0 * (cycle_ratio - time_ratio) / time_ratio, 2)
+                if time_ratio else None,
+                "hardware_supports_timing": (
+                    abs(cycle_ratio - time_ratio) <= 0.10 * max(1.0, time_ratio)
+                ),
+            }
+        models.append(model)
+    return models
+
+
+def _extension_plan(complete_queries):
+    covered = set(complete_queries)
+    remaining = [query for query in TPCH_QUERIES if query not in covered]
+    ordered = sorted(
+        remaining,
+        key=lambda query: ((TPCH_EXTENSION_CATALOG.get(query) or {}).get("priority", 999),
+                           query),
+    )
+    catalog = {query: TPCH_EXTENSION_CATALOG[query]
+               for query in ordered if query in TPCH_EXTENSION_CATALOG}
+    next_query = ordered[0] if ordered else None
+    return {
+        "uncovered_queries": remaining,
+        "next": None if next_query is None else {
+            "query": next_query,
+            **catalog.get(next_query, {
+                "capability": "unclassified query shape",
+                "gap": "needs explicit capability and oracle admission",
+            }),
+        },
+        "capability_notes": catalog,
+    }
+
+
+def _suite_next_action(complete_queries, unresolved, hardware_models):
+    if unresolved:
+        return {"kind": "resolve_evidence",
+                "reason": "suite has unresolved items; no optimization or extension is authorized"}
+    # A suite receipt is a cross-engine baseline; it cannot by itself predict a
+    # new kernel lever. The model reports normalized hardware facts when
+    # available, and explicitly falls back to coverage extension when no
+    # above-margin lever has been measured.
+    measured = [model for model in hardware_models
+                if model.get("cycles_per_probe_row") is not None and
+                model.get("instructions_per_probe_row") is not None]
+    extension = _extension_plan(complete_queries)
+    if extension["next"] is not None:
+        return {
+            "kind": "extend_coverage",
+            "query": extension["next"]["query"],
+            "reason": ("no measured above-margin optimization candidate is present in "
+                       "the suite hardware model; extend bounded TPC-H coverage"),
+            "providers": [],
+        }
+    return {"kind": "optimize_or_measure",
+            "reason": "all TPC-H queries are covered; measure a falsifiable lever grid",
+            "providers": [model["plan"] for model in measured[:8]]}
 
 
 def label(candidate):
@@ -130,6 +342,7 @@ def run_suite(args):
     expected_digest = current_identity["repo_digest"]
     scenarios = []
     unresolved = []
+    hardware_models = []
     seen_ids = set()
     lane_hashes = set()
     host_keys = set()
@@ -180,6 +393,10 @@ def run_suite(args):
             reasons.append("host affinity size does not match protocol threads")
         ratio = receipt.get("aigen_over_duckdb")
         medians = receipt.get("median_ns") or {}
+        hardware_model = _hardware_model(receipt, medians.get("aigen"))
+        hardware_model["scenario_id"] = scenario_id
+        hardware_model["query"] = str(entry["query"])
+        hardware_models.append(hardware_model)
         row.update({
             "tool": receipt.get("tool"),
             "receipt_status": receipt.get("measurement_status", "receipt"),
@@ -199,6 +416,7 @@ def run_suite(args):
             "source_matches_tree": digest == expected_digest,
             "host": {"model": host.get("model"), "logical_cpus": host.get("logical_cpus"),
                      "kernel": host.get("kernel")},
+            "hardware_model": hardware_model,
             "ok": ok and digest == expected_digest and not reasons,
             "reasons": reasons,
         })
@@ -253,6 +471,8 @@ def run_suite(args):
                           not isinstance(row["ratio"], bool) and row["ratio"] < 1.0
                           for row in scenarios),
     }
+    extension = _extension_plan(complete_queries)
+    next_action = _suite_next_action(complete_queries, unresolved, hardware_models)
     plan = {
         "schema": 1,
         "tool": "auto_plan_suite",
@@ -268,6 +488,18 @@ def run_suite(args):
         "host_consistent": len(host_keys) == 1,
         "scenarios": scenarios,
         "summary": summary,
+        "hardware_models": hardware_models,
+        "optimization_models": {
+            "method": "workload-normalized perf counters; no cross-engine suite "
+                      "receipt predicts an unmeasured kernel lever",
+            "scenarios_with_hardware": sum(
+                1 for model in hardware_models if model.get("status") == "ok"),
+            "scenarios_with_workload": sum(
+                1 for model in hardware_models if model.get("probe_rows") is not None),
+            "above_margin_candidates": [],
+        },
+        "coverage_extension": extension,
+        "next_action": next_action,
         "unresolved": unresolved,
         "sota": {
             "within_declared_suite": within,
@@ -283,6 +515,11 @@ def run_suite(args):
             f"{len(distinct_scales)} scales",
             f"{len(unresolved)} unresolved suite items",
             f"within declared suite: {within}; general SOTA: {general_sota}",
+            f"hardware models: {sum(1 for model in hardware_models if model.get('status') == 'ok')} "
+            f"scenarios with counters, {sum(1 for model in hardware_models if model.get('probe_rows') is not None)} "
+            f"with workload features",
+            f"next action: {next_action['kind']}"
+            + (f" ({next_action['query']})" if next_action.get("query") else ""),
         ],
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
@@ -570,6 +807,7 @@ def main():
                         f"--strategy {strategy} --rounds {next_rounds} "
                         f"--allocators {','.join(allocators)} "
                         "--binary build/release/aigen_flow_bench --core 16 --out <receipt.json>")
+    hardware_models = _grid_hardware_models(receipt, eligible)
 
     plan = {
         "schema": 1,
@@ -587,6 +825,12 @@ def main():
                         for c in diagnostic],
         "cost_split": cost_split,
         "domain_split": domain_split,
+        "hardware_models": hardware_models,
+        "hardware_validation": {
+            "method": "auto-bench perf counters grouped by plan; runner-up cycle "
+                      "ratio compared with measured time ratio",
+            "models": hardware_models,
+        },
         "byte_policy": byte_policy,
         "gaps": gaps,
         "next": {
@@ -606,6 +850,7 @@ def main():
             f"kept {sum(len(p['kept']) for p in per_plan)} candidates within "
             f"{int(args.keep_band * 100)}% of their plan's winner",
             f"dropped {sum(len(p['dropped']) for p in per_plan)} as dominated",
+            f"hardware models evaluated for {len(hardware_models)} plan(s)",
             f"retry {len(retry)}, unresolved {len(unresolved)}",
             *([] if not byte_policy else
               [f"byte budget {byte_policy['budget_percent']}% over {byte_policy['minimum_bytes']} bytes rejected {len(byte_policy['rejected'])} candidate(s)"]),

@@ -305,6 +305,8 @@ def main():
         },
         "aigen": {
             "arm": "kernel",
+            "workload": bench_config.get("workload"),
+            "hardware": bench_config.get("hardware"),
             "median_ns": ours_ns,
             "samples_ns": ours,
             "reference_median_ns": bench_config.get("reference_median_ns", 0),

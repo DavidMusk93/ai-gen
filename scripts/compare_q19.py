@@ -268,6 +268,8 @@ def main():
     aigen_report = {
         "arm": "kernel",
         "median_ns": ours_ns,
+        "workload": last_config.get("workload"),
+        "hardware": last_config.get("hardware"),
         "samples_ns": ours,
         "passes": passes_report,
         "groups": sum(configs_by_key.get(key, {}).get("groups", 0)
