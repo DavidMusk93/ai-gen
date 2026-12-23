@@ -16,8 +16,28 @@ static uint64_t now_ns(void) {
 
 static int build_plan(const char *query, aigen_rel_plan *plan,
                       const char *raw_dir, char *error, size_t capacity) {
+  if (strcmp(query, "q1") == 0)
+    return aigen_rel_q1_plan(plan, raw_dir, error, capacity);
   if (strcmp(query, "q2") == 0)
     return aigen_rel_q2_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q3") == 0)
+    return aigen_rel_q3_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q4") == 0)
+    return aigen_rel_q4_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q6") == 0)
+    return aigen_rel_q6_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q10") == 0)
+    return aigen_rel_q10_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q11") == 0)
+    return aigen_rel_q11_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q12") == 0)
+    return aigen_rel_q12_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q15") == 0)
+    return aigen_rel_q15_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q18") == 0)
+    return aigen_rel_q18_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q19") == 0)
+    return aigen_rel_q19_plan(plan, raw_dir, error, capacity);
   if (strcmp(query, "q20") == 0)
     return aigen_rel_q20_plan(plan, raw_dir, error, capacity);
   if (strcmp(query, "q21") == 0)
@@ -36,8 +56,13 @@ int main(int argc, char **argv) {
   const char *query = argv[2];
   const char *out_path = argv[3];
   char error[512] = "";
-  if (strcmp(query, "q2") != 0 && strcmp(query, "q20") != 0 &&
-      strcmp(query, "q21") != 0) {
+  if (strcmp(query, "q1") != 0 && strcmp(query, "q2") != 0 &&
+      strcmp(query, "q3") != 0 && strcmp(query, "q4") != 0 &&
+      strcmp(query, "q6") != 0 && strcmp(query, "q10") != 0 &&
+      strcmp(query, "q11") != 0 && strcmp(query, "q12") != 0 &&
+      strcmp(query, "q15") != 0 && strcmp(query, "q18") != 0 &&
+      strcmp(query, "q19") != 0 &&
+      strcmp(query, "q20") != 0 && strcmp(query, "q21") != 0) {
     fprintf(stderr, "aigen_rel_bench: unsupported query %s\n", query);
     return 2;
   }

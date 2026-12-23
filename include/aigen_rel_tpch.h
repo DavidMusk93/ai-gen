@@ -10,5 +10,25 @@ int aigen_rel_q20_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
                        size_t capacity);
 int aigen_rel_q21_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
                        size_t capacity);
+int aigen_rel_q1_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                      size_t capacity);
+int aigen_rel_q3_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                      size_t capacity);
+int aigen_rel_q4_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                      size_t capacity);
+int aigen_rel_q6_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                      size_t capacity);
+int aigen_rel_q12_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity);
+int aigen_rel_q18_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity);
+int aigen_rel_q19_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity);
+int aigen_rel_q10_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity);
+int aigen_rel_q11_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity);
+int aigen_rel_q15_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity);
 
 #endif

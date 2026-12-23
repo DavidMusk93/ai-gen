@@ -316,14 +316,59 @@ int main(void) {
   bad_group->kind = AIGEN_REL_NODE_GROUP;
   bad_group->u.group.input = 0;
   bad_group->u.group.group_count = 1;
-  bad_group->u.group.group_key[0] = aigen_rel_expr_column(&bad, 3);
+  bad_group->u.group.group_key[0] =
+      aigen_rel_expr_const_str(&bad, "x", 1);
   bad_group->u.group.aggregate_count = 1;
   bad_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
   bad_group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
   bad.node_count = 2;
   bad.root = 1;
   expect(!aigen_rel_finalize(&bad, error, sizeof error),
-         "reject string group key");
+         "reject non-column string group key");
+
+  static aigen_rel_plan string_group;
+  memset(&string_group, 0, sizeof string_group);
+  scan_table(&string_group, 0, left_path, "left", 4, 4);
+  scan_col(&string_group, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&string_group, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&string_group, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&string_group, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  aigen_rel_node *string_group_node = &string_group.node[1];
+  memset(string_group_node, 0, sizeof(*string_group_node));
+  string_group_node->kind = AIGEN_REL_NODE_GROUP;
+  string_group_node->u.group.input = 0;
+  string_group_node->u.group.group_count = 1;
+  string_group_node->u.group.group_key[0] =
+      aigen_rel_expr_column(&string_group, 3);
+  string_group_node->u.group.aggregate_count = 2;
+  string_group_node->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  string_group_node->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  string_group_node->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  string_group_node->u.group.aggregate[1].expr =
+      aigen_rel_expr_column(&string_group, 2);
+  string_group_node->u.group.aggregate[1].result_type = AIGEN_REL_TYPE_DEC4;
+  string_group.node_count = 2;
+  string_group.root = 1;
+  expect(aigen_rel_finalize(&string_group, error, sizeof error),
+         "finalize string group plan");
+  expect(aigen_rel_run_reference(&string_group, &result, error,
+                                 sizeof error),
+         "reference string group run");
+  if (result.table) {
+    expect(result.table->rows == 4, "string group row count");
+    expect(result.table->types[2] == AIGEN_REL_TYPE_DEC4,
+           "string group decimal result type");
+    if (result.table->rows == 4) {
+      const aigen_raw_slice *slices = result.table->data[0];
+      expect(result.table->base[0] &&
+                 slices[0].length == 1 &&
+                 result.table->base[0][slices[0].offset] == 'a',
+             "string group key slice");
+      expect(((const int64_t *)result.table->data[2])[0] == 100,
+             "string group sum atoms");
+    }
+  }
+  aigen_rel_result_free(&result);
 
   unlink(left_path);
   unlink(right_path);

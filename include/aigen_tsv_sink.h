@@ -28,6 +28,8 @@ int aigen_tsv_sink_str(aigen_tsv_sink *sink, const char *value,
 int aigen_tsv_sink_i32(aigen_tsv_sink *sink, int32_t value);
 int aigen_tsv_sink_i64(aigen_tsv_sink *sink, int64_t value);
 int aigen_tsv_sink_dec2(aigen_tsv_sink *sink, int64_t cents);
+int aigen_tsv_sink_dec4(aigen_tsv_sink *sink, int64_t atoms);
+int aigen_tsv_sink_dec6(aigen_tsv_sink *sink, int64_t atoms);
 int aigen_tsv_sink_date(aigen_tsv_sink *sink, int32_t days);
 int aigen_tsv_sink_f64(aigen_tsv_sink *sink, double value);
 int aigen_tsv_sink_end_row(aigen_tsv_sink *sink);

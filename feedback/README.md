@@ -133,3 +133,4 @@ core note; this index is a map of the decision records.
 | [0139](0139-small-sorted-merge-skip-block.md)          | Tiny predicate-free sorted merges use narrow scalar skip blocks, 50%-79% faster                  | done     |
 | [0140](0140-native-fullchain-m0-m1.md)                 | Root raw source/sink and plan-driven relational JIT; native Q2 SF1/SF2 beats DuckDB full chain   | done     |
 | [0141](0141-native-fullchain-m2-q20-q21.md)            | Generic project node and Q20/Q21 plans; all six SF1/SF2 native duels beat DuckDB                 | done     |
+| [0142](0142-native-fullchain-m3-dbgen-raw-queries.md)  | M3: full dbgen raw TSV exports and ten more TPC-H plans; 13 queries beat DuckDB                  | done     |
