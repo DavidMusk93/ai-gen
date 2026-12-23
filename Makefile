@@ -473,6 +473,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        docs/flow-pipeline.md docs/optimization-patterns.md \
        docs/native-fullchain.md feedback/0140-native-fullchain-m0-m1.md \
        feedback/0141-native-fullchain-m2-q20-q21.md \
+       feedback/0142-native-fullchain-m3-dbgen-raw-queries.md \
        docs/models/optimization-admission/README.md \
        docs/models/q16-distinct/README.md \
        docs/models/q21-late-closure/README.md \

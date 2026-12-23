@@ -128,21 +128,26 @@ int aigen_tsv_sink_i64(aigen_tsv_sink *sink, int64_t value) {
   return 1;
 }
 
-int aigen_tsv_sink_dec2(aigen_tsv_sink *sink, int64_t cents) {
+static int sink_dec_scaled(aigen_tsv_sink *sink, int64_t value,
+                           unsigned scale) {
+  static const uint64_t powers[7] = {1, 10, 100, 1000, 10000, 100000, 1000000};
+  if (scale < 2u || scale > 6u || (scale & 1u) != 0u)
+    return 0;
   char digits[32];
   size_t count = 0;
-  int negative = cents < 0;
+  int negative = value < 0;
   uint64_t magnitude =
-      negative ? (uint64_t)(-(cents + 1)) + 1u : (uint64_t)cents;
-  uint64_t whole = magnitude / 100u;
-  unsigned fraction = (unsigned)(magnitude % 100u);
+      negative ? (uint64_t)(-(value + 1)) + 1u : (uint64_t)value;
+  uint64_t divisor = powers[scale];
+  uint64_t whole = magnitude / divisor;
+  uint64_t fraction = magnitude % divisor;
   do {
     digits[count++] = (char)('0' + whole % 10u);
     whole /= 10u;
   } while (whole != 0);
   if (!separator(sink))
     return 0;
-  size_t length = count + (negative ? 1u : 0u) + 3u;
+  size_t length = count + (negative ? 1u : 0u) + 1u + scale;
   unsigned char *target = reserve(sink, length);
   if (!target)
     return 0;
@@ -152,9 +157,24 @@ int aigen_tsv_sink_dec2(aigen_tsv_sink *sink, int64_t cents) {
   while (count > 0)
     target[position++] = (unsigned char)digits[--count];
   target[position++] = '.';
-  target[position++] = (unsigned char)('0' + fraction / 10u);
-  target[position++] = (unsigned char)('0' + fraction % 10u);
+  for (unsigned index = 0; index < scale; ++index) {
+    uint64_t digit_power = powers[scale - index - 1u];
+    target[position++] =
+        (unsigned char)('0' + (fraction / digit_power) % 10u);
+  }
   return 1;
+}
+
+int aigen_tsv_sink_dec2(aigen_tsv_sink *sink, int64_t cents) {
+  return sink_dec_scaled(sink, cents, 2u);
+}
+
+int aigen_tsv_sink_dec4(aigen_tsv_sink *sink, int64_t atoms) {
+  return sink_dec_scaled(sink, atoms, 4u);
+}
+
+int aigen_tsv_sink_dec6(aigen_tsv_sink *sink, int64_t atoms) {
+  return sink_dec_scaled(sink, atoms, 6u);
 }
 
 static void civil_from_days(int32_t days, int *year, unsigned *month,

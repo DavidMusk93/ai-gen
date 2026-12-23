@@ -11,6 +11,15 @@ static void lane_error(char *error, size_t capacity, const char *message) {
     snprintf(error, capacity, "%s", message);
 }
 
+uint64_t aigen_rel_hash_bytes(const char *data, uint32_t length) {
+  uint64_t hash = 0xcbf29ce484222325ull;
+  for (uint32_t index = 0; index < length; ++index) {
+    hash ^= (unsigned char)data[index];
+    hash *= 0x100000001b3ull;
+  }
+  return hash;
+}
+
 int aigen_rel_lane_release(aigen_rel_lane *lane, char *error,
                            size_t capacity) {
   if (!lane)
@@ -63,6 +72,11 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
   if (jitkit_add_host_symbol(lane->engine, "memcpy", (void *)&memcpy, error,
                              capacity) != JITKIT_OK ||
       jitkit_add_host_symbol(lane->engine, "memset", (void *)&memset, error,
+                             capacity) != JITKIT_OK ||
+      jitkit_add_host_symbol(lane->engine, "memcmp", (void *)&memcmp, error,
+                             capacity) != JITKIT_OK ||
+      jitkit_add_host_symbol(lane->engine, "aigen_rel_hash_bytes",
+                             (void *)&aigen_rel_hash_bytes, error,
                              capacity) != JITKIT_OK)
     goto fail;
   LLVMContextRef context = LLVMContextCreate();
@@ -285,9 +299,16 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
     lane_error(error, capacity, "rel lane: group scratch allocation failed");
     return 0;
   }
+  const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
+  for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
+    const aigen_rel_expr *key = &plan->expr[node->u.group.group_key[k]];
+    if (key->kind == AIGEN_REL_EXPR_COLUMN &&
+        input->types[key->column] == AIGEN_REL_TYPE_STR)
+      bases[k] = input->base[key->column];
+  }
   aigen_rel_table *output = &state->table[node_index];
   if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
-                             input->rows, NULL, error, capacity)) {
+                             input->rows, bases, error, capacity)) {
     free(slots);
     free(representative);
     return 0;

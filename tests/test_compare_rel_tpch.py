@@ -72,6 +72,51 @@ class NativeComparisonGuards(unittest.TestCase):
             {"lineitem", "orders", "supplier", "nation"},
         )
 
+    def test_m3_queries_pin_standard_semantics(self):
+        self.assertIn("l_shipdate <= DATE '1998-12-01'", compare.Q1_SQL)
+        self.assertIn("sum(l_extendedprice * (1 - l_discount) * (1 + l_tax))",
+                      compare.Q1_SQL)
+        self.assertIn("c_mktsegment = 'BUILDING'", compare.Q3_SQL)
+        self.assertIn("ORDER BY revenue DESC, o_orderdate", compare.Q3_SQL)
+        self.assertIn("EXISTS (", compare.Q4_SQL)
+        self.assertIn("l_discount BETWEEN 0.05 AND 0.07", compare.Q6_SQL)
+        self.assertIn("l_shipmode IN ('MAIL', 'SHIP')", compare.Q12_SQL)
+        self.assertIn("HAVING sum(l_quantity) > 300", compare.Q18_SQL)
+        self.assertIn("p_brand = 'Brand#12'", compare.Q19_SQL)
+        self.assertEqual(
+            set(compare.QUERIES["q1"]["tables"]), {"lineitem"})
+        self.assertEqual(
+            set(compare.QUERIES["q3"]["tables"]),
+            {"customer", "orders", "lineitem"},
+        )
+        self.assertEqual(
+            set(compare.QUERIES["q18"]["tables"]),
+            {"customer", "orders", "lineitem"},
+        )
+        self.assertEqual(
+            set(compare.QUERIES["q19"]["tables"]), {"part", "lineitem"})
+        self.assertIn("l_returnflag = 'R'", compare.Q10_SQL)
+        self.assertIn("ORDER BY revenue DESC", compare.Q10_SQL)
+        self.assertIn("n_name = 'GERMANY'", compare.Q11_SQL)
+        self.assertIn("* 0.0001", compare.Q11_SQL)
+        self.assertIn("DATE '1996-01-01'", compare.Q15_SQL)
+        self.assertIn("max(total_revenue)", compare.Q15_SQL)
+        self.assertEqual(
+            set(compare.QUERIES["q10"]["tables"]),
+            {"customer", "orders", "lineitem", "nation"},
+        )
+        self.assertEqual(
+            set(compare.QUERIES["q15"]["tables"]), {"supplier", "lineitem"})
+
+    def test_q1_float_normalization_is_canonical(self):
+        line = ("N\tF\t991417.00\t1487504710.38\t1413082168.0541\t"
+                "1469649223.194375\t25.516471920522985\t"
+                "38284.467760848303\t0.050093426674216297\t38854")
+        expected = ("N\tF\t991417.00\t1487504710.38\t1413082168.0541\t"
+                    "1469649223.194375\t25.5164719205\t"
+                    "38284.4677608483\t0.0500934267\t38854")
+        self.assertEqual(compare.normalize_line("q1", line), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

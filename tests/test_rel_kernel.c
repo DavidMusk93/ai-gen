@@ -362,10 +362,99 @@ static void q21_fixture(void) {
   rmdir(directory);
 }
 
+static void m3_features_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_m3_%ld.tsv",
+           (long)getpid());
+  write_file(path,
+             "A\t100.00\t0.50\t1\t1994-01-02\n"
+             "A\t50.00\t0.50\t0\t1994-01-03\n"
+             "B\t200.00\t0.25\t1\t1995-01-01\n");
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, path, 5, 5);
+  scan_col(&plan, 0, 0, "flag", AIGEN_REL_TYPE_STR, 0);
+  scan_col(&plan, 0, 1, "amount", AIGEN_REL_TYPE_DEC2, 1);
+  scan_col(&plan, 0, 2, "weight", AIGEN_REL_TYPE_DEC2, 2);
+  scan_col(&plan, 0, 3, "ok", AIGEN_REL_TYPE_I32, 3);
+  scan_col(&plan, 0, 4, "day", AIGEN_REL_TYPE_DATE, 4);
+  uint32_t terms[2];
+  terms[0] = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&plan, 4),
+      aigen_rel_expr_const_i64(&plan, 8766));
+  terms[1] = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_LT, aigen_rel_expr_column(&plan, 4),
+      aigen_rel_expr_const_i64(&plan, 9131));
+  uint32_t predicate = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_AND, terms[0], terms[1]);
+  aigen_rel_node *filter = &plan.node[1];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate = predicate;
+  aigen_rel_node *group = &plan.node[2];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 1;
+  group->u.group.group_count = 1;
+  group->u.group.group_key[0] = aigen_rel_expr_column(&plan, 0);
+  group->u.group.aggregate_count = 5;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = aigen_rel_expr_column(&plan, 1);
+  group->u.group.aggregate[1].result_type = AIGEN_REL_TYPE_DEC2;
+  group->u.group.aggregate[2].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[2].expr = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_MUL, aigen_rel_expr_column(&plan, 1),
+      aigen_rel_expr_column(&plan, 2));
+  group->u.group.aggregate[2].result_type = AIGEN_REL_TYPE_DEC4;
+  uint32_t ok_expr = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_EQ, aigen_rel_expr_column(&plan, 3),
+      aigen_rel_expr_const_i64(&plan, 1));
+  group->u.group.aggregate[3].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[3].expr = ok_expr;
+  uint32_t scaled6 = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_MUL, aigen_rel_expr_column(&plan, 1),
+      aigen_rel_expr_const_i64(&plan, 10000));
+  group->u.group.aggregate[4].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[4].expr = scaled6;
+  group->u.group.aggregate[4].result_type = AIGEN_REL_TYPE_DEC6;
+  aigen_rel_node *project = &plan.node[3];
+  memset(project, 0, sizeof(*project));
+  project->kind = AIGEN_REL_NODE_PROJECT;
+  project->u.project.input = 2;
+  project->u.project.count = 7;
+  for (uint32_t column = 0; column < 6; ++column)
+    project->u.project.expr[column] = aigen_rel_expr_column(&plan, column);
+  project->u.project.expr[6] = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_DIV_F64, aigen_rel_expr_column(&plan, 2),
+      aigen_rel_expr_column(&plan, 1));
+  aigen_rel_node *topn = &plan.node[4];
+  memset(topn, 0, sizeof(*topn));
+  topn->kind = AIGEN_REL_NODE_TOPN;
+  topn->u.topn.input = 3;
+  topn->u.topn.key_count = 1;
+  topn->u.topn.key_column[0] = 0;
+  topn->u.topn.limit = UINT32_MAX;
+  plan.node_count = 5;
+  plan.root = 4;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "m3 features plan finalize");
+  if (error[0])
+    fprintf(stderr, "m3 finalize error: %s\n", error);
+  check_plan_against_reference(
+      &plan, "/tmp/aigen_rel_m3out",
+      "A\t2\t150.00\t75.0000\t1\t150.000000\t7500\n");
+  unlink(path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
   q21_fixture();
+  m3_features_fixture();
   operator_fixture();
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);

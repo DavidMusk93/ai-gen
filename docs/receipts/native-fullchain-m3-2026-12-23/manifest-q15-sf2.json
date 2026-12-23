@@ -1,0 +1,62 @@
+{
+  "schema": "aigen-native-raw-v1",
+  "query": "q15",
+  "scale": 2,
+  "alignment": "Both engines read the exact same headerless TSV files exported from full-cardinality dbgen raw tables (query-referenced columns only). No filters, flags, ranks or derived keys are exported.",
+  "tables": [
+    {
+      "table": "supplier",
+      "file": "supplier.tsv",
+      "rows": 20000,
+      "bytes": 1327945,
+      "sha256": "a8f997ff0dd72bf8dd2f22a1840a25604b315c9b4e9eb0863ce03a4af4b4e57b",
+      "columns": [
+        {
+          "name": "s_suppkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "s_name",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "s_address",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "s_phone",
+          "type": "VARCHAR"
+        }
+      ],
+      "source_mirror": "supplier_sf2.parquet",
+      "source_sha256": "88d0026666e6f6020737e3b3a89bc7735ad3dcfaed3b82605ef21c6b2e8b602c"
+    },
+    {
+      "table": "lineitem",
+      "file": "lineitem.tsv",
+      "rows": 11997996,
+      "bytes": 363730292,
+      "sha256": "1b3387ce7558852b06570cf56048dcc5c34eea3aecc1a9995bf520499ee7903c",
+      "columns": [
+        {
+          "name": "l_suppkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "l_shipdate",
+          "type": "DATE"
+        },
+        {
+          "name": "l_extendedprice",
+          "type": "DECIMAL(15,2)"
+        },
+        {
+          "name": "l_discount",
+          "type": "DECIMAL(15,2)"
+        }
+      ],
+      "source_mirror": "lineitem_sf2.parquet",
+      "source_sha256": "37defe3aaa33a818d9c5ab8b246605b190ed98298c1f92c87189f09870dae7f0"
+    }
+  ]
+}

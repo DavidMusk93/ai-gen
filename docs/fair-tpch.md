@@ -8,8 +8,9 @@ Its query kernels are hand-written C in `fair/` and remain as a historical
 external baseline.
 
 The native plan-driven successor lives in
-[native-fullchain.md](native-fullchain.md) and covers Q2/Q20/Q21 at SF1/SF2
-with 0.475x-0.704x DuckDB time.
+[native-fullchain.md](native-fullchain.md) and covers 13 TPC-H queries
+(Q1, Q2, Q3, Q4, Q6, Q10, Q11, Q12, Q15, Q18, Q19, Q20, Q21) at SF1/SF2
+with 0.477x-0.732x DuckDB time.
 
 Both paths parse source at runtime, execute standard TPC-H semantics and write
 a TSV answer. For Q2, Q20 and Q21 at SF1/SF2, `ai-gen` lands at 1.043x-1.292x
@@ -66,8 +67,8 @@ and both relMAD values stay at or below 0.10.
 ### How this compares with the encoded suite
 
 Encoded-suite ratios for Q2/Q20/Q21 are
-0.000061-0.000248, or
-4035.20x-16394.73x. On the same raw input files and timed source/sink path those
+0.000059-0.000237, or
+4221.40x-16991.20x. On the same raw input files and timed source/sink path those
 ratios are 1.043x-1.292x.
 
 The >1000x figure measures pre-closed encoded rows against full standard SQL,
@@ -96,7 +97,7 @@ On the raw path Q20 shows the widest gap at 26.9%-29.2%; Q2/Q21 stay within
 - Only Q2, Q20 and Q21 at SF1/SF2 single-thread are covered; the remaining
   19 shapes have no fair-arm receipt yet.
 - The native plan-driven full-chain engine supersedes this hand-written path
-  for native claims; Q2/Q20/Q21 SF1/SF2 receipts are in
+  for native claims; 13-query SF1/SF2 receipts are in
   [native-fullchain.md](native-fullchain.md).
 
 ### Source identity

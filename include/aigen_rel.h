@@ -15,7 +15,7 @@ extern "C" {
 #define AIGEN_REL_MAX_COLUMNS 16u
 #define AIGEN_REL_MAX_KEYS 4u
 #define AIGEN_REL_MAX_GROUP_KEYS 4u
-#define AIGEN_REL_MAX_AGGS 4u
+#define AIGEN_REL_MAX_AGGS 8u
 #define AIGEN_REL_MAX_EXPRS 256u
 #define AIGEN_REL_MAX_NODES 32u
 #define AIGEN_REL_MAX_SORT_KEYS 4u
@@ -27,7 +27,9 @@ typedef enum {
   AIGEN_REL_TYPE_F64 = 2,
   AIGEN_REL_TYPE_DATE = 3,
   AIGEN_REL_TYPE_DEC2 = 4,
-  AIGEN_REL_TYPE_STR = 5
+  AIGEN_REL_TYPE_STR = 5,
+  AIGEN_REL_TYPE_DEC4 = 6,
+  AIGEN_REL_TYPE_DEC6 = 7
 } aigen_rel_type;
 
 typedef struct {
@@ -45,6 +47,7 @@ typedef enum {
   AIGEN_REL_EXPR_ADD,
   AIGEN_REL_EXPR_SUB,
   AIGEN_REL_EXPR_MUL,
+  AIGEN_REL_EXPR_DIV_F64,
   AIGEN_REL_EXPR_EQ,
   AIGEN_REL_EXPR_NE,
   AIGEN_REL_EXPR_LT,
@@ -135,6 +138,9 @@ typedef struct {
         aigen_rel_agg_kind kind;
         uint32_t expr;
         const char *name;
+        /* Zero selects the default type; DEC2/DEC4/DEC6 select exact scale
+         * atoms for SUM outputs. */
+        aigen_rel_type result_type;
       } aggregate[AIGEN_REL_MAX_AGGS];
       uint32_t aggregate_count;
     } group;
