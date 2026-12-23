@@ -58,8 +58,7 @@ and both relMAD values stay at or below 0.10.
 
 ### How this compares with the encoded suite
 
-Encoded-suite ratios for Q2/Q20/Q21 are
-0.000060-0.000228, or
+Encoded-suite ratios for Q2/Q20/Q21 are 0.000060-0.000228, or
 4377.94x-16662.35x. On the same raw input files and timed source/sink path those
 ratios are 1.043x-1.292x.
 
