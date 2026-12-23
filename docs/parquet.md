@@ -8,22 +8,22 @@ claim about arbitrary SQL text or schemas.
 
 | Scenario | fused feature scan | eager compact | DuckDB read_parquet | fused / DuckDB | eager / fused |
 | -------- | -----------------: | ------------: | ------------------: | -------------: | ------------: |
-| Q6 SF1   | 28.162 ms          | 127.172 ms    | 121.157 ms          | 0.232442       | 4.5158        |
-| Q6 SF2   | 56.850 ms          | 253.691 ms    | 222.257 ms          | 0.255784       | 4.4625        |
+| Q6 SF1   | 28.559 ms          | 127.347 ms    | 121.265 ms          | 0.235507       | 4.4591        |
+| Q6 SF2   | 56.448 ms          | 254.193 ms    | 221.264 ms          | 0.255114       | 4.5032        |
 
 - Feature probe selects dictionary-mask JIT decoding or eager compact+flow.
 - Admitted pages use fast Snappy, compiled op plans, mapped RLE decoders and a
   feature-only JIT scan.
 - Planner keeps full price materialization and the checked decoder as oracle and
   fallback.
-- Read receipts: `docs/receipts/parquet-native-m3b2-2026-12-23/compare-parquet-q6-sf*.json`.
+- Read receipts: `docs/receipts/parquet-native-rawopt-2026-12-23/compare-parquet-q6-sf*.json`.
 
 ## Write slice
 
 | Scenario | writer JIT | bytes      | DuckDB COPY | bytes      | time ratio | bytes ratio |
 | -------- | ---------: | ---------: | ----------: | ---------: | ---------: | ----------: |
-| SF1      | 127.714 ms | 53.301 MB  | 442.853 ms  | 51.860 MB  | 0.288389   | 1.027783    |
-| SF2      | 259.215 ms | 106.565 MB | 902.748 ms  | 103.683 MB | 0.287140   | 1.027797    |
+| SF1      | 127.477 ms | 53.301 MB  | 443.473 ms  | 51.860 MB  | 0.287451   | 1.027783    |
+| SF2      | 257.346 ms | 106.565 MB | 898.745 ms  | 103.683 MB | 0.286339   | 1.027797    |
 
 - Writer selects dictionary/plain layouts and per-column codecs under a 5% byte
   budget.
@@ -31,7 +31,7 @@ claim about arbitrary SQL text or schemas.
   rejected by budget.
 - Timed writer includes dictionary build, encoding, Snappy compression and page
   writes.
-- Write receipts: `docs/receipts/parquet-native-m3b2-2026-12-23/compare-parquet-write-sf*.json`.
+- Write receipts: `docs/receipts/parquet-native-rawopt-2026-12-23/compare-parquet-write-sf*.json`.
 
 ## Writer scratch reuse A/B
 

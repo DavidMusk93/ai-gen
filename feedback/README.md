@@ -135,3 +135,4 @@ core note; this index is a map of the decision records.
 | [0141](0141-native-fullchain-m2-q20-q21.md)                  | Generic project node and Q20/Q21 plans; all six SF1/SF2 native duels beat DuckDB                 | done     |
 | [0142](0142-native-fullchain-m3-dbgen-raw-queries.md)        | M3: full dbgen raw TSV exports and ten more TPC-H plans; 13 queries beat DuckDB                  | done     |
 | [0143](0143-native-fullchain-m3-batch2-remaining-queries.md) | M3 batch 2: generic LEFT/LIKE/year/substr and remaining nine TPC-H queries; all 22 full-chain    | done     |
+| [0144](0144-fullchain-raw-parser-fastpath.md)                | Native full-chain raw parser fast path: single-pass fields, SWAR line count, huge-page arrays    | done     |

@@ -2,6 +2,7 @@
 #include "aigen_raw.h"
 #include "aigen_tsv_sink.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -104,6 +105,85 @@ int main(void) {
   expect(!aigen_raw_open(input_path, schema3, 1, 1, &table, error,
                          sizeof error),
          "reject bad date");
+
+  expect(write_file(input_path, "-00012\t9223372036854775807\t"
+                               "-92233720368547758.08\t2147483647\n"),
+         "rewrite extreme numeric fixture");
+  static const aigen_raw_column schema4[] = {
+      {"id", AIGEN_RAW_I32, 0},
+      {"big", AIGEN_RAW_I64, 1},
+      {"amount", AIGEN_RAW_DEC2, 2},
+      {"max_id", AIGEN_RAW_I32, 3},
+  };
+  table = NULL;
+  expect(aigen_raw_open(input_path, schema4, 4, 4, &table, error,
+                         sizeof error),
+         "load extreme numeric fixture");
+  if (table != NULL && aigen_raw_rows(table) == 1) {
+    const int32_t *ids = aigen_raw_i32(table, 0);
+    const int64_t *big = aigen_raw_i64(table, 1);
+    const int64_t *amounts = aigen_raw_dec2(table, 2);
+    expect(ids != NULL && ids[0] == -12, "signed leading-zero i32");
+    expect(big != NULL && big[0] == INT64_MAX, "i64 max");
+    expect(amounts != NULL && amounts[0] == INT64_MIN, "dec2 min");
+  } else {
+    expect(0, "extreme numeric fixture shape");
+  }
+  aigen_raw_close(table);
+
+  expect(write_file(input_path, "2147483648\n"), "rewrite i32 overflow");
+  static const aigen_raw_column schema5[] = {{"id", AIGEN_RAW_I32, 0}};
+  table = NULL;
+  expect(!aigen_raw_open(input_path, schema5, 1, 1, &table, error,
+                         sizeof error),
+         "reject i32 overflow");
+  expect(write_file(input_path, "92233720368547758.09\n"),
+         "rewrite dec2 overflow");
+  static const aigen_raw_column schema6[] = {{"amount", AIGEN_RAW_DEC2, 0}};
+  table = NULL;
+  expect(!aigen_raw_open(input_path, schema6, 1, 1, &table, error,
+                         sizeof error),
+         "reject dec2 overflow");
+  expect(write_file(input_path, "1.234\n"), "rewrite dec2 precision");
+  table = NULL;
+  expect(!aigen_raw_open(input_path, schema6, 1, 1, &table, error,
+                         sizeof error),
+         "reject dec2 extra fraction digit");
+
+  char large_path[128];
+  snprintf(large_path, sizeof large_path, "/tmp/aigen_root_raw_large_%ld.tsv",
+           (long)getpid());
+  char large_text[4096];
+  size_t large_used = 0;
+  for (int index = 0; index < 100; ++index)
+    large_used += (size_t)snprintf(
+        large_text + large_used, sizeof large_text - large_used,
+        "%d\trow%03d\t%d.%02d\n", index, index, index, index % 100);
+  expect(write_file(large_path, large_text), "write large fixture");
+  static const aigen_raw_column schema7[] = {
+      {"id", AIGEN_RAW_I32, 0},
+      {"name", AIGEN_RAW_STR, 1},
+      {"amount", AIGEN_RAW_DEC2, 2},
+  };
+  table = NULL;
+  expect(aigen_raw_open(large_path, schema7, 3, 3, &table, error,
+                         sizeof error),
+         "load large fixture");
+  if (table != NULL && aigen_raw_rows(table) == 100) {
+    const int32_t *ids = aigen_raw_i32(table, 0);
+    const int64_t *amounts = aigen_raw_dec2(table, 2);
+    size_t length = 0;
+    const char *last = aigen_raw_text(table, 1, 99, &length);
+    expect(ids != NULL && ids[0] == 0 && ids[99] == 99, "large fixture ids");
+    expect(amounts != NULL && amounts[0] == 0 && amounts[99] == 9999,
+           "large fixture decimals");
+    expect(last != NULL && length == 6 && memcmp(last, "row099", 6) == 0,
+           "large fixture text");
+  } else {
+    expect(0, "large fixture rows");
+  }
+  aigen_raw_close(table);
+  unlink(large_path);
 
   aigen_tsv_sink sink;
   expect(aigen_tsv_sink_open(&sink, output_path, error, sizeof error),
