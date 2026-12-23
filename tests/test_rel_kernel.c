@@ -1,0 +1,301 @@
+#define _POSIX_C_SOURCE 200809L
+#include "aigen_rel_lane.h"
+#include "aigen_rel_tpch.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static int failures;
+
+static void expect(int condition, const char *message) {
+  if (!condition) {
+    fprintf(stderr, "FAIL: %s\n", message);
+    failures++;
+  }
+}
+
+static int write_file(const char *path, const char *content) {
+  FILE *file = fopen(path, "wb");
+  if (!file)
+    return 0;
+  size_t length = strlen(content);
+  int ok = fwrite(content, 1, length, file) == length;
+  return fclose(file) == 0 && ok;
+}
+
+static char *read_file(const char *path) {
+  FILE *file = fopen(path, "rb");
+  if (!file)
+    return NULL;
+  fseek(file, 0, SEEK_END);
+  long size = ftell(file);
+  fseek(file, 0, SEEK_SET);
+  if (size < 0) {
+    fclose(file);
+    return NULL;
+  }
+  char *text = malloc((size_t)size + 1);
+  if (!text) {
+    fclose(file);
+    return NULL;
+  }
+  size_t got = fread(text, 1, (size_t)size, file);
+  text[got] = '\0';
+  fclose(file);
+  return text;
+}
+
+static void scan_table(aigen_rel_plan *plan, uint32_t node, const char *path,
+                       uint32_t field_count, uint32_t column_count) {
+  aigen_rel_node *spec = &plan->node[node];
+  memset(spec, 0, sizeof(*spec));
+  spec->kind = AIGEN_REL_NODE_SCAN;
+  spec->u.scan.path = path;
+  spec->u.scan.table_name = "fixture";
+  spec->u.scan.field_count = field_count;
+  spec->u.scan.column_count = column_count;
+}
+
+static void scan_col(aigen_rel_plan *plan, uint32_t node, uint32_t column,
+                     const char *name, aigen_rel_type type, uint32_t field) {
+  plan->node[node].u.scan.columns[column].name = name;
+  plan->node[node].u.scan.columns[column].type = type;
+  plan->node[node].u.scan.columns[column].field = field;
+}
+
+static int run_lane(const aigen_rel_plan *plan, int native,
+                    aigen_rel_result *result, char *error, size_t capacity) {
+  aigen_rel_lane *lane = NULL;
+  if (!aigen_rel_lane_prepare(plan, native, &lane, error, capacity))
+    return 0;
+  int ok = aigen_rel_lane_run(lane, plan, result, error, capacity);
+  char release_error[256] = "";
+  int released = aigen_rel_lane_release(lane, release_error,
+                                        sizeof(release_error));
+  if (!released) {
+    fprintf(stderr, "release error: %s\n", release_error);
+    if (ok)
+      aigen_rel_result_free(result);
+    return 0;
+  }
+  return ok;
+}
+
+static void check_plan_against_reference(const aigen_rel_plan *plan,
+                                         const char *out_prefix,
+                                         const char *expected_text) {
+  char error[512] = "";
+  aigen_rel_result reference;
+  expect(aigen_rel_run_reference(plan, &reference, error, sizeof error),
+         "reference run");
+  if (!reference.table) {
+    fprintf(stderr, "reference error: %s\n", error);
+    return;
+  }
+  uint64_t digest = aigen_rel_digest(reference.table);
+  uint64_t rows = reference.table->rows;
+  if (expected_text) {
+    char path[160];
+    snprintf(path, sizeof path, "%s-reference.tsv", out_prefix);
+    expect(aigen_rel_write_table(reference.table, path, error, sizeof error),
+           "reference sink");
+    char *text = read_file(path);
+    expect(text && strcmp(text, expected_text) == 0,
+           "reference expected answer");
+    free(text);
+    unlink(path);
+  }
+  aigen_rel_result_free(&reference);
+  for (int native = 0; native < 2; ++native) {
+    aigen_rel_result actual;
+    if (!run_lane(plan, native, &actual, error, sizeof error)) {
+      fprintf(stderr, "lane error (native=%d): %s\n", native, error);
+      expect(0, "lane run");
+      continue;
+    }
+    expect(actual.table != NULL && actual.table->rows == rows,
+           "lane row count");
+    expect(actual.table && aigen_rel_digest(actual.table) == digest,
+           "lane digest matches reference");
+    if (expected_text) {
+      char path[160];
+      snprintf(path, sizeof path, "%s-lane%d.tsv", out_prefix, native);
+      expect(aigen_rel_write_table(actual.table, path, error, sizeof error),
+             "lane sink");
+      char *text = read_file(path);
+      expect(text && strcmp(text, expected_text) == 0,
+             "lane expected answer");
+      free(text);
+      unlink(path);
+    }
+    aigen_rel_result_free(&actual);
+  }
+}
+
+static void q2_fixture(void) {
+  char directory[128];
+  snprintf(directory, sizeof directory, "/tmp/aigen_rel_q2_%ld",
+           (long)getpid());
+  mkdir(directory, 0700);
+  char paths[5][200];
+  const char *files[5] = {"region", "nation", "supplier", "part", "partsupp"};
+  for (int index = 0; index < 5; ++index)
+    snprintf(paths[index], sizeof paths[index], "%s/%s.tsv", directory,
+             files[index]);
+  write_file(paths[0], "0\tASIA\n1\tEUROPE\n");
+  write_file(paths[1], "0\tFRANCE\t1\n1\tEGYPT\t0\n2\tGERMANY\t1\n");
+  write_file(paths[2],
+             "1\tSupplier#1\tAddr1\t0\t555-1\t100.00\tComment1\n"
+             "2\tSupplier#2\tAddr2\t2\t555-2\t200.00\tComment2\n"
+             "3\tSupplier#3\tAddr3\t1\t555-3\t300.00\tComment3\n");
+  write_file(paths[3],
+             "1\t15\tSMALL BRASS\tM#1\n"
+             "2\t15\tSTEEL BRASS\tM#2\n"
+             "3\t16\tSMALL BRASS\tM#3\n"
+             "4\t15\tMEDIUM STEEL\tM#4\n"
+             "5\t15\tTINY BRASS\tM#1\n");
+  write_file(paths[4],
+             "1\t1\t10.00\n1\t2\t10.00\n1\t3\t5.00\n"
+             "2\t1\t7.50\n2\t2\t8.00\n"
+             "3\t1\t1.00\n"
+             "5\t1\t9.00\n5\t2\t9.00\n");
+
+  static aigen_rel_plan plan;
+  char error[512] = "";
+  expect(aigen_rel_q2_plan(&plan, directory, error, sizeof error),
+         "q2 fixture plan finalize");
+  const char *expected =
+      "200.00\tSupplier#2\tGERMANY\t1\tM#1\tAddr2\t555-2\tComment2\n"
+      "200.00\tSupplier#2\tGERMANY\t5\tM#1\tAddr2\t555-2\tComment2\n"
+      "100.00\tSupplier#1\tFRANCE\t1\tM#1\tAddr1\t555-1\tComment1\n"
+      "100.00\tSupplier#1\tFRANCE\t2\tM#2\tAddr1\t555-1\tComment1\n"
+      "100.00\tSupplier#1\tFRANCE\t5\tM#1\tAddr1\t555-1\tComment1\n";
+  char prefix[160];
+  snprintf(prefix, sizeof prefix, "%s/q2", directory);
+  check_plan_against_reference(&plan, prefix, expected);
+  for (int index = 0; index < 5; ++index)
+    unlink(paths[index]);
+  rmdir(directory);
+}
+
+static void operator_fixture(void) {
+  char left_path[128], right_path[128];
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_kleft_%ld.tsv",
+           (long)getpid());
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_kright_%ld.tsv",
+           (long)getpid());
+  write_file(left_path,
+             "1\t10\t100\talpha\n2\t10\t200\tbeta\n"
+             "3\t20\t150\talpine\n4\t30\t50\tgamma\n");
+  write_file(right_path,
+             "1\tx\t12.50\n1\ty\t13.00\n2\tz\t7.25\n9\tw\t1.00\n");
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, left_path, 4, 4);
+  scan_col(&plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&plan, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  scan_table(&plan, 1, right_path, 3, 3);
+  scan_col(&plan, 1, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 1, 1, "tag", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&plan, 1, 2, "cost", AIGEN_REL_TYPE_DEC2, 2);
+
+  uint32_t name = aigen_rel_expr_column(&plan, 3);
+  uint32_t alpha = aigen_rel_expr_const_str(&plan, "al", 2);
+  uint32_t starts =
+      aigen_rel_expr_binary(&plan, AIGEN_REL_EXPR_STR_STARTS, name, alpha);
+  uint32_t gamma = aigen_rel_expr_const_str(&plan, "gamma", 5);
+  uint32_t equals =
+      aigen_rel_expr_binary(&plan, AIGEN_REL_EXPR_EQ, name, gamma);
+  uint32_t predicate =
+      aigen_rel_expr_binary(&plan, AIGEN_REL_EXPR_OR, starts, equals);
+  aigen_rel_node *filter = &plan.node[2];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate = predicate;
+
+  aigen_rel_node *inner = &plan.node[3];
+  memset(inner, 0, sizeof(*inner));
+  inner->kind = AIGEN_REL_NODE_JOIN;
+  inner->u.join.kind = AIGEN_REL_JOIN_INNER;
+  inner->u.join.left = 2;
+  inner->u.join.right = 1;
+  inner->u.join.key_count = 1;
+  inner->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+  inner->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+  inner->u.join.map_count = 2;
+  inner->u.join.out_side[0] = 0;
+  inner->u.join.out_column[0] = 0;
+  inner->u.join.out_side[1] = 1;
+  inner->u.join.out_column[1] = 2;
+
+  aigen_rel_node *group = &plan.node[4];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 3;
+  group->u.group.group_count = 1;
+  group->u.group.group_key[0] = aigen_rel_expr_column(&plan, 0);
+  group->u.group.aggregate_count = 4;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = aigen_rel_expr_column(&plan, 1);
+  group->u.group.aggregate[2].kind = AIGEN_REL_AGG_MIN;
+  group->u.group.aggregate[2].expr = aigen_rel_expr_column(&plan, 1);
+  group->u.group.aggregate[3].kind = AIGEN_REL_AGG_MAX;
+  group->u.group.aggregate[3].expr = aigen_rel_expr_column(&plan, 1);
+
+  aigen_rel_node *topn = &plan.node[5];
+  memset(topn, 0, sizeof(*topn));
+  topn->kind = AIGEN_REL_NODE_TOPN;
+  topn->u.topn.input = 4;
+  topn->u.topn.key_count = 1;
+  topn->u.topn.key_column[0] = 0;
+  topn->u.topn.limit = 5;
+
+  plan.node_count = 6;
+  plan.root = 5;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize operator plan");
+  if (error[0])
+    fprintf(stderr, "operator finalize error: %s\n", error);
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_kops",
+                               "1\t2\t2550\t12.50\t13.00\n");
+
+  /* SEMI and ANTI reuse the filtered left side and right side. */
+  plan.node[3].u.join.kind = AIGEN_REL_JOIN_SEMI;
+  plan.node[3].u.join.map_count = 0;
+  plan.node_count = 4;
+  plan.root = 3;
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize kernel semi plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_ksemi", NULL);
+  if (plan.node_count < 4)
+    expect(0, "semi plan node count");
+
+  plan.node[3].u.join.kind = AIGEN_REL_JOIN_ANTI;
+  plan.node[3].u.join.map_count = 0;
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize kernel anti plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_kanti", NULL);
+
+  unlink(left_path);
+  unlink(right_path);
+}
+
+int main(void) {
+  q2_fixture();
+  operator_fixture();
+  if (failures != 0) {
+    fprintf(stderr, "%d rel kernel test(s) failed\n", failures);
+    return 1;
+  }
+  puts("rel kernel tests passed");
+  return 0;
+}

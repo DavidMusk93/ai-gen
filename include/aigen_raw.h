@@ -1,0 +1,62 @@
+/* Root-native raw TSV source: exact typed columns, column projection, no
+ * per-field allocation, and cached string slices into the mapped file. */
+#ifndef AIGEN_RAW_H
+#define AIGEN_RAW_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+  AIGEN_RAW_I32 = 0,
+  AIGEN_RAW_I64 = 1,
+  AIGEN_RAW_F64 = 2,
+  AIGEN_RAW_DATE = 3,
+  AIGEN_RAW_DEC2 = 4,
+  AIGEN_RAW_STR = 5
+} aigen_raw_type;
+
+typedef struct {
+  const char *name;
+  aigen_raw_type type;
+  /* Zero-based field index in the headerless TSV row. Projection keeps only
+   * requested fields in memory while still validating the row field count. */
+  uint32_t field;
+} aigen_raw_column;
+
+typedef struct {
+  uint32_t offset;
+  uint32_t length;
+} aigen_raw_slice;
+
+typedef struct aigen_raw_table aigen_raw_table;
+
+int aigen_raw_open(const char *path, const aigen_raw_column *columns,
+                   size_t column_count, uint32_t field_count,
+                   aigen_raw_table **out, char *error, size_t error_capacity);
+void aigen_raw_close(aigen_raw_table *table);
+
+uint64_t aigen_raw_rows(const aigen_raw_table *table);
+uint64_t aigen_raw_bytes(const aigen_raw_table *table);
+const char *aigen_raw_base(const aigen_raw_table *table);
+aigen_raw_type aigen_raw_type_of(const aigen_raw_table *table, size_t column);
+const void *aigen_raw_data(const aigen_raw_table *table, size_t column);
+const char *aigen_raw_name(const aigen_raw_table *table, size_t column);
+const int32_t *aigen_raw_i32(const aigen_raw_table *table, size_t column);
+const int32_t *aigen_raw_date(const aigen_raw_table *table, size_t column);
+const int64_t *aigen_raw_i64(const aigen_raw_table *table, size_t column);
+const int64_t *aigen_raw_dec2(const aigen_raw_table *table, size_t column);
+const double *aigen_raw_f64(const aigen_raw_table *table, size_t column);
+const aigen_raw_slice *aigen_raw_slices(const aigen_raw_table *table,
+                                        size_t column);
+const char *aigen_raw_text(const aigen_raw_table *table, size_t column,
+                           uint64_t row, size_t *length);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

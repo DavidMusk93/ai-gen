@@ -1,0 +1,10 @@
+/* Declarative TPC-H relational plans over shared raw TSV mirrors. */
+#ifndef AIGEN_REL_TPCH_H
+#define AIGEN_REL_TPCH_H
+
+#include "aigen_rel.h"
+
+int aigen_rel_q2_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                      size_t capacity);
+
+#endif

@@ -183,6 +183,25 @@ build/aigen_autobench: build/aigen_autobench.o build/aigen_codegen.o \
 
 # --- gates -------------------------------------------------------------------
 
+# --- root-native raw source/sink and relational full chain ------------------
+
+RAW_CORE = src/aigen_raw.c src/aigen_tsv_sink.c
+REL_CORE = src/aigen_rel.c src/aigen_rel_tpch.c
+REL_LANE = src/aigen_rel_lane.c src/aigen_rel_codegen.c
+REL_HEADERS = $(wildcard include/aigen_rel*.h) include/aigen_raw.h include/aigen_tsv_sink.h
+
+build/test_raw: tests/test_raw.c $(RAW_CORE) include/aigen_raw.h include/aigen_tsv_sink.h | build
+	$(CC) $(CFLAGS) -Iinclude tests/test_raw.c $(RAW_CORE) -o $@
+
+build/test_rel: tests/test_rel.c $(REL_CORE) $(RAW_CORE) $(REL_HEADERS) | build
+	$(CC) $(CFLAGS) -Iinclude tests/test_rel.c $(REL_CORE) $(RAW_CORE) -o $@
+
+build/test_rel_kernel: tests/test_rel_kernel.c $(REL_CORE) $(REL_LANE) $(RAW_CORE) $(REL_HEADERS) | build
+	$(CC) $(CFLAGS) $(INC) tests/test_rel_kernel.c $(REL_CORE) $(REL_LANE) $(RAW_CORE) $(LD) -o $@
+
+build/aigen_rel_bench: src/aigen_rel_bench.c $(REL_CORE) $(REL_LANE) $(RAW_CORE) $(REL_HEADERS) | build
+	$(CC) $(CFLAGS) $(INC) src/aigen_rel_bench.c $(REL_CORE) $(REL_LANE) $(RAW_CORE) $(LD) -o $@
+
 build/test_plan.o: tests/test_plan.c include/aigen.h | build
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
@@ -221,7 +240,7 @@ verify:
 
 # `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
 # Anything that links the lane is built by `make check-env` targets instead.
-test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc build/test_parquet build/test_parquet_write
+test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc build/test_parquet build/test_parquet_write build/test_raw build/test_rel
 	./build/test_plan
 	./build/test_join
 	./build/test_q6
@@ -229,6 +248,8 @@ test: verify build/test_plan build/test_join build/test_q6 build/test_flow build
 	./build/test_flow_alloc
 	./build/test_parquet
 	./build/test_parquet_write
+	./build/test_raw
+	./build/test_rel
 
 # Optional comparison tooling requires the operator's DuckDB Python environment.
 .PHONY: test-compare-q3
@@ -248,6 +269,7 @@ test-parquet-tools: build/aigen_parquet_bench build/aigen_parquet_write_bench
 	$(PYTHON) tests/test_parquet_tools.py
 
 test-suite-tools:
+	$(PYTHON) tests/test_compare_rel_tpch.py
 	$(PYTHON) tests/test_compare_q3.py
 	$(PYTHON) tests/test_compare_q5.py
 	$(PYTHON) tests/test_compare_q7.py
@@ -273,13 +295,15 @@ test-suite-tools:
 test-lane: check-env test build/aigen_bench build/aigen_autobench \
            build/aigen_join_bench build/test_join_kernel build/test_join_policy \
            build/aigen_q6_bench build/test_q6_kernel build/aigen_flow_bench build/test_flow_kernel \
-           build/aigen_parquet_bench build/test_parquet_kernel build/test_parquet_write_kernel
+           build/aigen_parquet_bench build/test_parquet_kernel build/test_parquet_write_kernel \
+           build/aigen_rel_bench build/test_rel_kernel
 	./build/test_flow_kernel
 	./build/test_q6_kernel
 	./build/test_parquet_kernel
 	./build/test_parquet_write_kernel
 	./build/test_join_policy
 	./build/test_join_kernel
+	./build/test_rel_kernel
 	@# The order-preserving slot must be exact too: it changes where every key lives.
 	AIGEN_GATE_LOW_HASH=1 ./build/test_join_kernel
 	AIGEN_GATE_COUNTS32=1 ./build/test_join_kernel
@@ -345,6 +369,12 @@ test-filc:
 	$(FILCC) build/filc/test_join.o build/filc/aigen_join.o \
 	  build/filc/aigen_data.o -o build/filc/test_join
 	./build/filc/test_join
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  tests/test_raw.c $(RAW_CORE) -o build/filc/test_raw
+	./build/filc/test_raw
+	$(FILCC) -O2 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+	  tests/test_rel.c $(REL_CORE) $(RAW_CORE) -o build/filc/test_rel
+	./build/filc/test_rel
 
 test-asan: check-env
 	@mkdir -p build/asan
@@ -441,6 +471,7 @@ lint-public:
 MD_LINT ?= md-lint
 DOCS = README.md AGENTS.md docs/dataset-format.md \
        docs/flow-pipeline.md docs/optimization-patterns.md \
+       docs/native-fullchain.md feedback/0140-native-fullchain-m0-m1.md \
        docs/models/optimization-admission/README.md \
        docs/models/q16-distinct/README.md \
        docs/models/q21-late-closure/README.md \

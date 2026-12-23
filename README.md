@@ -22,8 +22,16 @@ The claim stays bounded to the declared encoded-suite gates. Parquet read/write
 remain independent vertical slices, and a new measured pattern match reopens
 the TPC-H optimization loop.
 
-On the input-aligned raw TSV fair arm, Q2/Q20/Q21 run at 1.043x-1.292x of
-DuckDB time with exact answers; >1000x is not a same-input engine speedup.
+The native full-chain engine reads the same raw TSV files as DuckDB, runs a
+plan-driven relational JIT pipeline and streams the TSV answer.
+
+On Q2 at SF1/SF2 it lands at 0.544908x / 0.467947x of DuckDB time (1.835x /
+2.137x faster) with exact answers and eligible paired receipts, including JIT
+preparation, raw source parse and sink write in the timed window.
+
+The legacy hand-written raw TSV fair arm still records Q2/Q20/Q21 at
+1.043x-1.292x of DuckDB as a historical external baseline; >1000x is not a
+same-input engine speedup.
 
 ## Values
 
@@ -58,22 +66,29 @@ graph: flat
 
 ## Results at a glance
 
-| Line                   | Latest result                                                                               | Evidence                              |
-| ---------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------- |
-| TPC-H suite            | 46 scenarios, 22/22 complete, geomean 0.029682 (33.69x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)   |
-| Input-aligned fair arm | Q2/Q20/Q21 SF1+SF2: 1.043x-1.292x DuckDB time, exact answers, 6/6 eligible                  | [fair-tpch.md](docs/fair-tpch.md)     |
-| Parquet read Q6        | fused 0.233678 (SF1) / 0.256683 (SF2) of DuckDB; eager compact 4.50x slower                 | [parquet.md](docs/parquet.md)         |
-| Parquet write Q6       | JIT 0.280702 (SF1) / 0.292003 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)         |
-| Writer reuse A/B       | 1.0454x at both scales, bit-identical output hashes                                         | [parquet.md](docs/parquet.md)         |
-| Q6 encoded flow        | fused native scan with paired DuckDB and RAPL receipts                                      | [q6-pipeline.md](docs/q6-pipeline.md) |
+| Line                 | Latest result                                                                               | Evidence                                        |
+| -------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| TPC-H suite          | 46 scenarios, 22/22 complete, geomean 0.029732 (33.63x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)             |
+| Native full-chain Q2 | SF1 SF2: 0.544908x / 0.467947x DuckDB time (1.835x / 2.137x faster), exact, 2/2 eligible    | [native-fullchain.md](docs/native-fullchain.md) |
+| Legacy fair raw arm  | Q2/Q20/Q21 SF1+SF2: 1.043x-1.292x DuckDB time, exact answers, 6/6 eligible                  | [fair-tpch.md](docs/fair-tpch.md)               |
+| Parquet read Q6      | fused 0.232833 (SF1) / 0.255317 (SF2) of DuckDB; eager compact 4.48x slower                 | [parquet.md](docs/parquet.md)                   |
+| Parquet write Q6     | JIT 0.278308 (SF1) / 0.291666 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)                   |
+| Writer reuse A/B     | 1.0454x at both scales, bit-identical output hashes                                         | [parquet.md](docs/parquet.md)                   |
+| Q6 encoded flow      | fused native scan with paired DuckDB and RAPL receipts                                      | [q6-pipeline.md](docs/q6-pipeline.md)           |
 
 Detailed 46-row timing tables, oracle boundaries and reproduction commands
 live in [docs/tpch-suite.md](docs/tpch-suite.md) and
 [docs/parquet.md](docs/parquet.md).
 
 Ratios above 1000x (Q2 SF1, Q20, Q21) compare encoded pre-closed inputs with
-full standard SQL; the [input-aligned fair arm](docs/fair-tpch.md) reads
-identical raw TSV files at 1.043x-1.292x of DuckDB time.
+full standard SQL.
+
+The [native full-chain engine](docs/native-fullchain.md) reads identical raw
+TSV files and times source parse, query execution and sink write at
+0.468-0.545x of DuckDB on Q2.
+
+The legacy [raw TSV fair arm](docs/fair-tpch.md) stays at 1.043x-1.292x as
+historical evidence.
 
 See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-is-credible).
 
@@ -92,12 +107,13 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
 | Area                     | Read next                                                                                     |
 | ------------------------ | --------------------------------------------------------------------------------------------- |
 | Flow IR and encoded data | [flow-pipeline.md](docs/flow-pipeline.md), [dataset-format.md](docs/dataset-format.md)        |
-| TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-small-merge-skip-2026-12-23/`  |
-| Input-aligned fair arm   | [fair-tpch.md](docs/fair-tpch.md), `docs/receipts/fair-input-aligned-2026-12-22/`             |
-| Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-small-merge-refresh-2026-12-23/`        |
+| Native full-chain engine | [native-fullchain.md](docs/native-fullchain.md), `docs/receipts/native-fullchain-2026-12-23/` |
+| TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-native-2026-12-23/`            |
+| Legacy fair raw arm      | [fair-tpch.md](docs/fair-tpch.md), `docs/receipts/fair-input-aligned-2026-12-22/`             |
+| Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-native-2026-12-23/`                     |
 | Optimization patterns    | [optimization-patterns.md](docs/optimization-patterns.md), `scripts/optimization_patterns.py` |
 | Formal models            | [models](docs/models/) (admission, Q2/Q16/Q20/Q21 closures, flow allocator)                   |
-| Decision history         | [feedback](feedback/README.md) (0001-0139)                                                    |
+| Decision history         | [feedback](feedback/README.md) (0001-0140)                                                    |
 
 ## Measurement contract
 
@@ -108,9 +124,13 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
 - `scripts/source_identity.py` gives flow, Q6, join and Parquet comparisons one
   shared repository digest; stale, unquiet, unbound or thread-mismatched
   receipts are rejected.
-- Fair receipts bind `fair_source_digest` plus the unchanged repository digest;
-  raw TSV manifests and paired DuckDB `COPY` receipts live under
-  `docs/receipts/fair-input-aligned-2026-12-22/`.
+- Native full-chain receipts include plan finalization, JIT preparation,
+  raw source parse, relational pipeline and sink in the timed window; raw
+  manifests, per-phase medians and paired DuckDB `COPY` results live under
+  `docs/receipts/native-fullchain-2026-12-23/`.
+- Legacy fair receipts bind `fair_source_digest` plus their historical
+  repository digest; raw TSV manifests and paired DuckDB `COPY` results live
+  under `docs/receipts/fair-input-aligned-2026-12-22/`.
 - `scripts/auto_plan.py` owns the predeclared margin, relMAD decisions and
   suite coverage/verdict checks. Unresolved candidates are retained.
 - Pattern matches stay hypotheses under `optimization_patterns`; they never
@@ -159,17 +179,17 @@ python3 scripts/compare_parquet_write.py --input .tmp/li_sf1.flow \
 
 ## Gates
 
-| Gate               | Command                        | What it proves                                                                  |
-| ------------------ | ------------------------------ | ------------------------------------------------------------------------------- |
-| C core and loaders | `make test`                    | flow/join/Q6/Parquet plans, exact oracles, malformed input, allocator ownership |
-| Fil-C core         | `make test-filc`               | allocator, data/plan and Parquet reader tests under Fil-C                       |
-| Memory safety      | `make test-asan`               | ASan + UBSan over flow/join/Q6/Parquet kernels and generated tests              |
-| Flow JIT lane      | `make test-lane`               | strategies, mutation replay and randomized generic/native lanes                 |
-| Flow tools         | `make test-flow-tools`         | auto-plan receipts, unquiet refusal and comparison contracts                    |
-| Parquet tools      | `make test-parquet-tools`      | two-row-group read, write roundtrip, DuckDB readback and receipts               |
-| Suite tools        | `make test-suite-tools`        | Q2-Q22 comparison guards and suite source/host/coverage/SOTA gates              |
-| Fair arm           | `make -C fair test`            | raw TSV source/sink fixtures and Q2/Q20/Q21 bench fixtures                      |
-| Join policy        | `make check-policy`            | adaptive join policy matches deciding scale receipts                            |
-| Documentation      | `make lint-docs`               | listed docs and feedback notes pass md-lint layout and prose density            |
-| Public tree        | `scripts/check-public-tree.py` | tracked tree contains no private paths or artifacts                             |
-| Formal models      | `docs/models/`                 | bounded TLA+/TLC closure invariants with mutations                              |
+| Gate               | Command                        | What it proves                                                                |
+| ------------------ | ------------------------------ | ----------------------------------------------------------------------------- |
+| C core and loaders | `make test`                    | flow/join/Q6/Parquet/raw/rel plans, exact oracles, malformed input, ownership |
+| Fil-C core         | `make test-filc`               | allocator, data/plan and Parquet reader tests under Fil-C                     |
+| Memory safety      | `make test-asan`               | ASan + UBSan over flow/join/Q6/Parquet kernels and generated tests            |
+| Flow JIT lane      | `make test-lane`               | flow strategies, mutation replay and generic/native relational kernels        |
+| Flow tools         | `make test-flow-tools`         | auto-plan receipts, unquiet refusal and comparison contracts                  |
+| Parquet tools      | `make test-parquet-tools`      | two-row-group read, write roundtrip, DuckDB readback and receipts             |
+| Suite tools        | `make test-suite-tools`        | Q2-Q22 comparison guards and suite source/host/coverage/SOTA gates            |
+| Fair arm           | `make -C fair test`            | raw TSV source/sink fixtures and Q2/Q20/Q21 bench fixtures                    |
+| Join policy        | `make check-policy`            | adaptive join policy matches deciding scale receipts                          |
+| Documentation      | `make lint-docs`               | listed docs and feedback notes pass md-lint layout and prose density          |
+| Public tree        | `scripts/check-public-tree.py` | tracked tree contains no private paths or artifacts                           |
+| Formal models      | `docs/models/`                 | bounded TLA+/TLC closure invariants with mutations                            |

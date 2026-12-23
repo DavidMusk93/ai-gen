@@ -1,0 +1,34 @@
+/* Generic relational operator IR generator: plan nodes become LLVM functions
+ * over columnar tables through one shared IO ABI. */
+#ifndef AIGEN_REL_CODEGEN_H
+#define AIGEN_REL_CODEGEN_H
+
+#include <llvm-c/Core.h>
+
+#include "aigen_rel.h"
+
+#define AIGEN_REL_IO_COLUMNS 16u
+
+typedef struct {
+  uint64_t in_rows;
+  uint64_t out_rows;
+  uint64_t build_rows;
+  const void *in_col[AIGEN_REL_IO_COLUMNS];
+  const char *in_base[AIGEN_REL_IO_COLUMNS];
+  void *out_col[AIGEN_REL_IO_COLUMNS];
+  const void *build_col[AIGEN_REL_IO_COLUMNS];
+  const char *build_base[AIGEN_REL_IO_COLUMNS];
+  uint32_t *hash_slots;
+  uint32_t *build_next;
+  uint64_t hash_mask;
+  uint32_t *group_slots;
+  uint32_t *group_rep;
+  uint64_t group_mask;
+} aigen_rel_io;
+
+typedef void (*aigen_rel_kernel_fn)(aigen_rel_io *);
+
+LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
+                                LLVMContextRef context, const char **error);
+
+#endif

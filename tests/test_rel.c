@@ -1,0 +1,296 @@
+#define _POSIX_C_SOURCE 200809L
+#include "aigen_rel.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int failures;
+
+static void expect(int condition, const char *message) {
+  if (!condition) {
+    fprintf(stderr, "FAIL: %s\n", message);
+    failures++;
+  }
+}
+
+static int write_file(const char *path, const char *content) {
+  FILE *file = fopen(path, "wb");
+  if (!file)
+    return 0;
+  size_t length = strlen(content);
+  int ok = fwrite(content, 1, length, file) == length;
+  return fclose(file) == 0 && ok;
+}
+
+static void scan_table(aigen_rel_plan *plan, uint32_t node, const char *path,
+                       const char *table, uint32_t field_count,
+                       uint32_t column_count) {
+  aigen_rel_node *spec = &plan->node[node];
+  memset(spec, 0, sizeof(*spec));
+  spec->kind = AIGEN_REL_NODE_SCAN;
+  spec->u.scan.path = path;
+  spec->u.scan.table_name = table;
+  spec->u.scan.field_count = field_count;
+  spec->u.scan.column_count = column_count;
+  plan->node_count = node + 1;
+  if (plan->node_count > AIGEN_REL_MAX_NODES)
+    plan->node_count = AIGEN_REL_MAX_NODES;
+}
+
+static void scan_col(aigen_rel_plan *plan, uint32_t node, uint32_t column,
+                     const char *name, aigen_rel_type type, uint32_t field) {
+  plan->node[node].u.scan.columns[column].name = name;
+  plan->node[node].u.scan.columns[column].type = type;
+  plan->node[node].u.scan.columns[column].field = field;
+}
+
+static void filter_node(aigen_rel_plan *plan, uint32_t node, uint32_t input,
+                        uint32_t predicate) {
+  aigen_rel_node *spec = &plan->node[node];
+  memset(spec, 0, sizeof(*spec));
+  spec->kind = AIGEN_REL_NODE_FILTER;
+  spec->u.filter.input = input;
+  spec->u.filter.predicate = predicate;
+  plan->node_count = node + 1;
+}
+
+static void join_node(aigen_rel_plan *plan, uint32_t node,
+                      aigen_rel_join_kind kind, uint32_t left, uint32_t right,
+                      uint32_t left_key, uint32_t right_key) {
+  aigen_rel_node *spec = &plan->node[node];
+  memset(spec, 0, sizeof(*spec));
+  spec->kind = AIGEN_REL_NODE_JOIN;
+  spec->u.join.kind = kind;
+  spec->u.join.left = left;
+  spec->u.join.right = right;
+  spec->u.join.key_count = 1;
+  spec->u.join.left_key[0] = left_key;
+  spec->u.join.right_key[0] = right_key;
+  plan->node_count = node + 1;
+}
+
+static void join_map(aigen_rel_plan *plan, uint32_t node, uint8_t side,
+                     uint16_t column) {
+  uint32_t index = plan->node[node].u.join.map_count++;
+  plan->node[node].u.join.out_side[index] = side;
+  plan->node[node].u.join.out_column[index] = column;
+}
+
+int main(void) {
+  char left_path[128], right_path[128], out_path[128];
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_left_%ld.tsv",
+           (long)getpid());
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_right_%ld.tsv",
+           (long)getpid());
+  snprintf(out_path, sizeof out_path, "/tmp/aigen_rel_out_%ld.tsv",
+           (long)getpid());
+  expect(write_file(left_path,
+                    "1\t10\t100\ta\n2\t10\t200\tb\n3\t20\t150\tc\n"
+                    "4\t30\t50\td\n"),
+         "write left fixture");
+  expect(write_file(right_path, "1\tx\t12.50\n1\ty\t13.00\n2\tz\t7.25\n"
+                                "9\tw\t1.00\n"),
+         "write right fixture");
+
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, left_path, "left", 4, 4);
+  scan_col(&plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&plan, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  scan_table(&plan, 1, right_path, "right", 3, 3);
+  scan_col(&plan, 1, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 1, 1, "tag", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&plan, 1, 2, "cost", AIGEN_REL_TYPE_DEC2, 2);
+
+  uint32_t grp = aigen_rel_expr_column(&plan, 1);
+  uint32_t ten = aigen_rel_expr_const_i64(&plan, 10);
+  uint32_t predicate =
+      aigen_rel_expr_binary(&plan, AIGEN_REL_EXPR_GE, grp, ten);
+  filter_node(&plan, 2, 0, predicate);
+
+  join_node(&plan, 3, AIGEN_REL_JOIN_INNER, 2, 1,
+            aigen_rel_expr_column(&plan, 0),
+            aigen_rel_expr_column(&plan, 0));
+  join_map(&plan, 3, 0, 0);
+  join_map(&plan, 3, 0, 1);
+  join_map(&plan, 3, 0, 2);
+  join_map(&plan, 3, 0, 3);
+  join_map(&plan, 3, 1, 2);
+
+  aigen_rel_node *group = &plan.node[4];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 3;
+  group->u.group.group_count = 2;
+  group->u.group.group_key[0] = aigen_rel_expr_column(&plan, 1);
+  group->u.group.group_key[1] = aigen_rel_expr_column(&plan, 2);
+  group->u.group.aggregate_count = 4;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  group->u.group.aggregate[0].name = "count";
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = aigen_rel_expr_column(&plan, 4);
+  group->u.group.aggregate[1].name = "sum";
+  group->u.group.aggregate[2].kind = AIGEN_REL_AGG_MIN;
+  group->u.group.aggregate[2].expr = aigen_rel_expr_column(&plan, 4);
+  group->u.group.aggregate[2].name = "min";
+  group->u.group.aggregate[3].kind = AIGEN_REL_AGG_MAX;
+  group->u.group.aggregate[3].expr = aigen_rel_expr_column(&plan, 0);
+  group->u.group.aggregate[3].name = "max";
+  plan.node_count = 5;
+
+  aigen_rel_node *topn = &plan.node[5];
+  memset(topn, 0, sizeof(*topn));
+  topn->kind = AIGEN_REL_NODE_TOPN;
+  topn->u.topn.input = 4;
+  topn->u.topn.key_count = 1;
+  topn->u.topn.key_column[0] = 3;
+  topn->u.topn.descending[0] = 1;
+  topn->u.topn.limit = 1;
+  plan.node_count = 6;
+  plan.root = 5;
+
+  char error[256] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error), "finalize main plan");
+  if (error[0])
+    fprintf(stderr, "finalize error: %s\n", error);
+  aigen_rel_result result;
+  expect(aigen_rel_run_reference(&plan, &result, error, sizeof error),
+         "reference run main plan");
+  if (result.table) {
+    expect(result.table->rows == 1, "top-n row count");
+    if (result.table->rows == 1) {
+      expect(((const int32_t *)result.table->data[0])[0] == 10,
+             "group key grp");
+      expect(((const int64_t *)result.table->data[1])[0] == 100,
+             "group key val");
+      expect(((const int64_t *)result.table->data[2])[0] == 2, "count");
+      expect(((const int64_t *)result.table->data[3])[0] == 2550, "sum");
+      expect(((const int64_t *)result.table->data[4])[0] == 1250, "min");
+      expect(((const int32_t *)result.table->data[5])[0] == 1, "max");
+    }
+  } else {
+    expect(0, "reference result missing");
+  }
+  expect(aigen_rel_write_table(result.table, out_path, error, sizeof error),
+         "write result");
+  FILE *output = fopen(out_path, "rb");
+  char line[128] = "";
+  if (output) {
+    if (!fgets(line, sizeof line, output))
+      line[0] = '\0';
+    fclose(output);
+  }
+  expect(strcmp(line, "10\t100\t2\t2550\t12.50\t1\n") == 0,
+         "canonical reference sink row");
+  aigen_rel_result_free(&result);
+
+  static aigen_rel_plan semi_plan;
+  memset(&semi_plan, 0, sizeof semi_plan);
+  scan_table(&semi_plan, 0, left_path, "left", 4, 4);
+  scan_col(&semi_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&semi_plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&semi_plan, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&semi_plan, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  scan_table(&semi_plan, 1, right_path, "right", 3, 3);
+  scan_col(&semi_plan, 1, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&semi_plan, 1, 1, "tag", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&semi_plan, 1, 2, "cost", AIGEN_REL_TYPE_DEC2, 2);
+  join_node(&semi_plan, 2, AIGEN_REL_JOIN_SEMI, 0, 1,
+            aigen_rel_expr_column(&semi_plan, 0),
+            aigen_rel_expr_column(&semi_plan, 0));
+  join_node(&semi_plan, 3, AIGEN_REL_JOIN_ANTI, 0, 1,
+            aigen_rel_expr_column(&semi_plan, 0),
+            aigen_rel_expr_column(&semi_plan, 0));
+
+  aigen_rel_plan semi_only = semi_plan;
+  semi_only.node_count = 3;
+  semi_only.root = 2;
+  expect(aigen_rel_finalize(&semi_only, error, sizeof error),
+         "finalize semi plan");
+  expect(aigen_rel_run_reference(&semi_only, &result, error, sizeof error),
+         "reference semi run");
+  if (result.table) {
+    expect(result.table->rows == 2, "semi row count");
+    if (result.table->rows == 2) {
+      const int32_t *ids = result.table->data[0];
+      expect(ids[0] == 1 && ids[1] == 2, "semi ids once in left order");
+    }
+  }
+  aigen_rel_result_free(&result);
+
+  aigen_rel_plan anti_only = semi_plan;
+  anti_only.node_count = 4;
+  anti_only.root = 3;
+  expect(aigen_rel_finalize(&anti_only, error, sizeof error),
+         "finalize anti plan");
+  expect(aigen_rel_run_reference(&anti_only, &result, error, sizeof error),
+         "reference anti run");
+  if (result.table) {
+    expect(result.table->rows == 2, "anti row count");
+    if (result.table->rows == 2) {
+      const int32_t *ids = result.table->data[0];
+      expect(ids[0] == 3 && ids[1] == 4, "anti ids in left order");
+    }
+  }
+  aigen_rel_result_free(&result);
+
+  /* Validation rejections. */
+  static aigen_rel_plan bad;
+  memset(&bad, 0, sizeof bad);
+  scan_table(&bad, 0, left_path, "left", 4, 2);
+  scan_col(&bad, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&bad, 0, 1, "dup", AIGEN_REL_TYPE_I32, 0);
+  bad.root = 0;
+  expect(!aigen_rel_finalize(&bad, error, sizeof error),
+         "reject duplicate field mapping");
+
+  memset(&bad, 0, sizeof bad);
+  scan_table(&bad, 0, left_path, "left", 4, 4);
+  scan_col(&bad, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&bad, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&bad, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&bad, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  uint32_t name = aigen_rel_expr_column(&bad, 3);
+  uint32_t twelve = aigen_rel_expr_const_i64(&bad, 12);
+  uint32_t bad_pred =
+      aigen_rel_expr_binary(&bad, AIGEN_REL_EXPR_EQ, name, twelve);
+  filter_node(&bad, 1, 0, bad_pred);
+  bad.root = 1;
+  expect(!aigen_rel_finalize(&bad, error, sizeof error),
+         "reject string/integer comparison");
+
+  memset(&bad, 0, sizeof bad);
+  scan_table(&bad, 0, left_path, "left", 4, 4);
+  scan_col(&bad, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&bad, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&bad, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&bad, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  aigen_rel_node *bad_group = &bad.node[1];
+  memset(bad_group, 0, sizeof(*bad_group));
+  bad_group->kind = AIGEN_REL_NODE_GROUP;
+  bad_group->u.group.input = 0;
+  bad_group->u.group.group_count = 1;
+  bad_group->u.group.group_key[0] = aigen_rel_expr_column(&bad, 3);
+  bad_group->u.group.aggregate_count = 1;
+  bad_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  bad_group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  bad.node_count = 2;
+  bad.root = 1;
+  expect(!aigen_rel_finalize(&bad, error, sizeof error),
+         "reject string group key");
+
+  unlink(left_path);
+  unlink(right_path);
+  unlink(out_path);
+  if (failures != 0) {
+    fprintf(stderr, "%d rel reference test(s) failed\n", failures);
+    return 1;
+  }
+  puts("rel reference tests passed");
+  return 0;
+}
