@@ -23,7 +23,7 @@ At the receipt protocol's cold single-kernel dispatch they spent most cycles
 in mask setup and vector block handling.
 
 A paired same-binary A/B shows a two-row probe skip block with the scalar
-match loop cuts latency by 46.5%-79.0% with exact answers and quiet-verified
+match loop cuts latency by 50.3%-79.5% with exact answers and quiet-verified
 receipts.
 
 The new admission is based only on normalized workload facts, not query names.
@@ -131,12 +131,12 @@ Ratio is `candidate / baseline`; improvement is `1 - ratio`.
 
 | Query | Scale | Baseline | Candidate | Ratio    | Improvement | relMAD (base / cand) | Exact |
 | ----- | ----- | -------: | --------: | -------: | ----------: | -------------------- | ----- |
-| Q2    | SF1   | 11737 ns | 2882 ns   | 0.245548 | 75.45%      | 0.04541 / 0.07183    | true  |
-| Q2    | SF2   | 22603 ns | 4758 ns   | 0.210503 | 78.95%      | 0.03265 / 0.04414    | true  |
-| Q20   | SF1   | 10813 ns | 3415 ns   | 0.315824 | 68.42%      | 0.02414 / 0.05007    | true  |
-| Q20   | SF2   | 20401 ns | 6906 ns   | 0.338513 | 66.15%      | 0.01073 / 0.02027    | true  |
-| Q21   | SF1   | 17957 ns | 9609 ns   | 0.535112 | 46.49%      | 0.03119 / 0.06223    | true  |
-| Q21   | SF2   | 34134 ns | 16471 ns  | 0.482539 | 51.75%      | 0.02502 / 0.01293    | true  |
+| Q2    | SF1   | 11640 ns | 2817 ns   | 0.242010 | 75.80%      | 0.04192 / 0.08200    | true  |
+| Q2    | SF2   | 22650 ns | 4642 ns   | 0.204945 | 79.51%      | 0.02344 / 0.05256    | true  |
+| Q20   | SF1   | 10949 ns | 3367 ns   | 0.307517 | 69.25%      | 0.02521 / 0.04010    | true  |
+| Q20   | SF2   | 20577 ns | 6773 ns   | 0.329154 | 67.08%      | 0.02517 / 0.03233    | true  |
+| Q21   | SF1   | 21688 ns | 9667 ns   | 0.445730 | 55.43%      | 0.03841 / 0.02907    | true  |
+| Q21   | SF2   | 33847 ns | 16810 ns  | 0.496647 | 50.34%      | 0.01858 / 0.02189    | true  |
 
 ### Refreshed suite and Parquet
 
@@ -147,8 +147,8 @@ Aligned-query examples in the refreshed suite receipts: Q2 SF1 2.723 us /
 12.869 ms (0.000212), Q20 SF1 3.413 us / 49.397 ms (0.000069), Q21 SF2
 16.536 us / 275.529 ms (0.000060).
 
-Parquet read ratios remain below DuckDB (0.229797 / 0.256366) and write
-ratios remain within the 5% byte budget (0.283993 / 0.289350).
+Parquet read ratios remain below DuckDB (0.233678 / 0.256683) and write
+ratios remain within the 5% byte budget (0.280702 / 0.292003).
 
 ## Decision log
 
