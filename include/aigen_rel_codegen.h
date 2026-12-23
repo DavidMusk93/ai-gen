@@ -24,6 +24,9 @@ typedef struct {
   uint32_t *group_slots;
   uint32_t *group_rep;
   uint64_t group_mask;
+  const uint64_t *in_sel;
+  const uint64_t *build_sel;
+  uint64_t *out_sel;
 } aigen_rel_io;
 
 typedef void (*aigen_rel_kernel_fn)(aigen_rel_io *);

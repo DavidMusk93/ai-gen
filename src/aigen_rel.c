@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 #include "aigen_rel.h"
 #include "aigen_rel_exec.h"
 #include "aigen_tsv_sink.h"
@@ -7,10 +8,64 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
+
+#ifndef MADV_HUGEPAGE
+#define MADV_HUGEPAGE 14
+#endif
+#define AIGEN_REL_HUGEPAGE_BYTES (2u << 20)
 
 static void set_error(char *error, size_t capacity, const char *message) {
   if (error && capacity)
     snprintf(error, capacity, "%s", message);
+}
+
+void *aigen_rel_buffer_alloc(size_t bytes, int *mapped) {
+  if (mapped)
+    *mapped = 0;
+  if (bytes == 0)
+    return NULL;
+  if (bytes >= AIGEN_REL_HUGEPAGE_BYTES) {
+    void *pointer = mmap(NULL, bytes, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (pointer != MAP_FAILED) {
+      (void)madvise(pointer, bytes, MADV_HUGEPAGE);
+      if (mapped)
+        *mapped = 1;
+      return pointer;
+    }
+  }
+  return malloc(bytes);
+}
+
+void *aigen_rel_buffer_calloc(size_t bytes, int *mapped) {
+  if (mapped)
+    *mapped = 0;
+  if (bytes == 0)
+    return NULL;
+  if (bytes >= AIGEN_REL_HUGEPAGE_BYTES) {
+    void *pointer = mmap(NULL, bytes, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (pointer != MAP_FAILED) {
+      (void)madvise(pointer, bytes, MADV_HUGEPAGE);
+      if (mapped)
+        *mapped = 1;
+      return pointer;
+    }
+  }
+  return calloc(1, bytes);
+}
+
+void aigen_rel_buffer_free(void *pointer, size_t bytes, int mapped) {
+  if (!pointer)
+    return;
+  if (mapped)
+    (void)munmap(pointer, bytes);
+  else
+    free(pointer);
 }
 
 int64_t aigen_rel_date_year(int64_t days) {
@@ -25,8 +80,8 @@ int64_t aigen_rel_date_year(int64_t days) {
   return year + (month <= 2 ? 1 : 0);
 }
 
-int64_t aigen_rel_like_bytes(const char *text, uint32_t text_length,
-                             const char *pattern, uint32_t pattern_length) {
+static int64_t like_backtrack(const char *text, uint32_t text_length,
+                              const char *pattern, uint32_t pattern_length) {
   uint32_t text_index = 0, pattern_index = 0;
   uint32_t star = UINT32_MAX, match = 0;
   while (text_index < text_length) {
@@ -49,6 +104,144 @@ int64_t aigen_rel_like_bytes(const char *text, uint32_t text_length,
   while (pattern_index < pattern_length && pattern[pattern_index] == '%')
     pattern_index++;
   return pattern_index == pattern_length;
+}
+
+static inline int like_match_literal(const char *candidate,
+                                     const char *segment, uint32_t length) {
+  for (uint32_t index = 0; index < length; ++index) {
+    if (candidate[index] != segment[index])
+      return 0;
+  }
+  return 1;
+}
+
+static const char *like_find_literal(const char *cursor, const char *limit,
+                                     const char *segment, uint32_t length) {
+  if (length == 0)
+    return cursor;
+  if ((size_t)(limit - cursor) < length)
+    return NULL;
+  const char *search_end = limit - length + 1;
+  unsigned char first = (unsigned char)segment[0];
+#if defined(__SSE2__)
+  __m128i needle = _mm_set1_epi8((char)first);
+  while ((size_t)(search_end - cursor) >= 16u) {
+    __m128i bytes = _mm_loadu_si128((const __m128i *)cursor);
+    uint32_t mask = (uint32_t)_mm_movemask_epi8(
+        _mm_cmpeq_epi8(bytes, needle));
+    while (mask) {
+      unsigned bit = (unsigned)__builtin_ctz(mask);
+      const char *candidate = cursor + bit;
+      if (length == 1 ||
+          like_match_literal(candidate + 1, segment + 1, length - 1))
+        return candidate;
+      mask &= mask - 1u;
+    }
+    cursor += 16u;
+  }
+#endif
+  while (cursor < search_end) {
+    if ((unsigned char)*cursor == first &&
+        (length == 1 ||
+         like_match_literal(cursor + 1, segment + 1, length - 1)))
+      return cursor;
+    cursor++;
+  }
+  return NULL;
+}
+
+void aigen_rel_like_compile_pattern(const char *pattern,
+                                    uint32_t pattern_length,
+                                    aigen_rel_like_program *program) {
+  memset(program, 0, sizeof(*program));
+  if (!pattern)
+    pattern = "";
+  int has_percent = 0;
+  for (uint32_t index = 0; index < pattern_length; ++index) {
+    if (pattern[index] == '_') {
+      program->flags = AIGEN_REL_LIKE_FALLBACK;
+      return;
+    }
+    if (pattern[index] == '%')
+      has_percent = 1;
+  }
+  if (!has_percent) {
+    program->flags = AIGEN_REL_LIKE_EXACT;
+    if (pattern_length > 0) {
+      program->segment_count = 1;
+      program->offset[0] = 0;
+      program->length[0] = pattern_length;
+    }
+    return;
+  }
+  if (pattern_length > 0 && pattern[0] != '%')
+    program->flags |= AIGEN_REL_LIKE_ANCHORED_START;
+  if (pattern_length > 0 && pattern[pattern_length - 1] != '%')
+    program->flags |= AIGEN_REL_LIKE_ANCHORED_END;
+  uint32_t pattern_index = 0;
+  while (pattern_index < pattern_length) {
+    while (pattern_index < pattern_length && pattern[pattern_index] == '%')
+      pattern_index++;
+    if (pattern_index >= pattern_length)
+      break;
+    uint32_t segment_start = pattern_index;
+    while (pattern_index < pattern_length && pattern[pattern_index] != '%')
+      pattern_index++;
+    if (program->segment_count >= AIGEN_REL_LIKE_MAX_SEGMENTS) {
+      memset(program, 0, sizeof(*program));
+      program->flags = AIGEN_REL_LIKE_FALLBACK;
+      return;
+    }
+    uint32_t slot = program->segment_count++;
+    program->offset[slot] = segment_start;
+    program->length[slot] = pattern_index - segment_start;
+  }
+}
+
+int64_t aigen_rel_like_program_bytes(const char *text, uint32_t text_length,
+                                     const char *pattern,
+                                     uint32_t pattern_length,
+                                     const aigen_rel_like_program *program) {
+  if (program->flags & AIGEN_REL_LIKE_FALLBACK)
+    return like_backtrack(text, text_length, pattern, pattern_length);
+  if (program->flags & AIGEN_REL_LIKE_EXACT)
+    return text_length == pattern_length &&
+           (pattern_length == 0 ||
+            memcmp(text, pattern, pattern_length) == 0);
+  const char *cursor = text;
+  const char *limit = text + text_length;
+  for (uint32_t slot = 0; slot < program->segment_count; ++slot) {
+    const char *segment = pattern + program->offset[slot];
+    uint32_t segment_length = program->length[slot];
+    int first = slot == 0;
+    int last = slot + 1u == program->segment_count;
+    if (first && (program->flags & AIGEN_REL_LIKE_ANCHORED_START)) {
+      if ((size_t)(limit - cursor) < segment_length ||
+          memcmp(cursor, segment, segment_length) != 0)
+        return 0;
+      cursor += segment_length;
+    } else if (last && (program->flags & AIGEN_REL_LIKE_ANCHORED_END)) {
+      if ((size_t)(limit - cursor) < segment_length ||
+          memcmp(limit - segment_length, segment, segment_length) != 0)
+        return 0;
+      cursor = limit;
+    } else {
+      const char *hit =
+          like_find_literal(cursor, limit, segment, segment_length);
+      if (!hit)
+        return 0;
+      cursor = hit + segment_length;
+    }
+  }
+  return 1;
+}
+
+int64_t aigen_rel_like_bytes(const char *text, uint32_t text_length,
+                             const char *pattern, uint32_t pattern_length) {
+  aigen_rel_like_program program;
+  aigen_rel_like_compile_pattern(pattern, pattern_length, &program);
+  return aigen_rel_like_program_bytes(text, text_length, pattern,
+                                      pattern_length, &program);
 }
 
 size_t aigen_rel_type_width(aigen_rel_type type) {
@@ -112,6 +305,7 @@ int aigen_rel_table_alloc(aigen_rel_table *table, const aigen_rel_type *types,
   if (column_count > AIGEN_REL_MAX_COLUMNS)
     return 0;
   table->column_count = column_count;
+  table->capacity = capacity;
   for (uint32_t column = 0; column < column_count; ++column) {
     table->types[column] = types[column];
     table->base[column] = bases ? bases[column] : NULL;
@@ -127,7 +321,10 @@ int aigen_rel_table_alloc(aigen_rel_table *table, const aigen_rel_type *types,
       return 0;
     }
     if (capacity > 0) {
-      table->data[column] = malloc((size_t)(capacity * width));
+      int mapped = 0;
+      table->data[column] =
+          aigen_rel_buffer_alloc((size_t)(capacity * width), &mapped);
+      table->column_mapped[column] = (uint8_t)mapped;
       if (!table->data[column]) {
         set_error(error, capacity_error, "rel: allocation failed");
         aigen_rel_table_release(table, column_count);
@@ -139,13 +336,33 @@ int aigen_rel_table_alloc(aigen_rel_table *table, const aigen_rel_type *types,
   return 1;
 }
 
+void aigen_rel_table_release_selection(aigen_rel_table *table) {
+  if (!table)
+    return;
+  if (table->selection) {
+    aigen_rel_buffer_free(
+        table->selection,
+        (size_t)(table->selection_capacity * sizeof(uint64_t)),
+        table->selection_mapped);
+    table->selection = NULL;
+  }
+  table->selection_capacity = 0;
+  table->selection_mapped = 0;
+}
+
 void aigen_rel_table_release(aigen_rel_table *table, uint32_t column_count) {
   if (!table)
     return;
   for (uint32_t column = 0; column < column_count; ++column) {
-    free(table->data[column]);
+    size_t width = aigen_rel_type_width(table->types[column]);
+    aigen_rel_buffer_free(table->data[column],
+                          (size_t)(table->capacity * width),
+                          table->column_mapped[column]);
     table->data[column] = NULL;
+    table->column_mapped[column] = 0;
   }
+  aigen_rel_table_release_selection(table);
+  table->capacity = 0;
   table->rows = 0;
 }
 
@@ -1417,7 +1634,7 @@ int aigen_rel_apply_topn(const aigen_rel_node *node,
     return 0;
   }
   for (uint64_t row = 0; row < rows; ++row)
-    order[row] = row;
+    order[row] = input->selection ? input->selection[row] : row;
   topn_context context = {input, node};
   merge_sort_indices(&context, order, scratch, rows);
   uint64_t emit = rows < node->u.topn.limit ? rows : node->u.topn.limit;
@@ -1459,6 +1676,8 @@ void aigen_rel_state_destroy(aigen_rel_state *state) {
     if (state->table_owned[node])
       aigen_rel_table_release(&state->table[node],
                               state->table[node].column_count);
+    else
+      aigen_rel_table_release_selection(&state->table[node]);
     if (state->raw[node])
       aigen_raw_close(state->raw[node]);
   }
@@ -1614,27 +1833,28 @@ uint64_t aigen_rel_digest(const aigen_rel_table *table) {
     hash = mix_bytes(hash, &tag, 1);
   }
   for (uint64_t row = 0; row < table->rows; ++row) {
+    uint64_t physical = table->selection ? table->selection[row] : row;
     for (uint32_t c = 0; c < table->column_count; ++c) {
       switch (table->types[c]) {
       case AIGEN_REL_TYPE_I32:
       case AIGEN_REL_TYPE_DATE:
-        hash = mix_bytes(hash, &((const int32_t *)table->data[c])[row],
+        hash = mix_bytes(hash, &((const int32_t *)table->data[c])[physical],
                          sizeof(int32_t));
         break;
       case AIGEN_REL_TYPE_I64:
       case AIGEN_REL_TYPE_DEC2:
       case AIGEN_REL_TYPE_DEC4:
       case AIGEN_REL_TYPE_DEC6:
-        hash = mix_bytes(hash, &((const int64_t *)table->data[c])[row],
+        hash = mix_bytes(hash, &((const int64_t *)table->data[c])[physical],
                          sizeof(int64_t));
         break;
       case AIGEN_REL_TYPE_F64:
-        hash = mix_bytes(hash, &((const double *)table->data[c])[row],
+        hash = mix_bytes(hash, &((const double *)table->data[c])[physical],
                          sizeof(double));
         break;
       case AIGEN_REL_TYPE_STR: {
         const aigen_raw_slice *slice =
-            &((const aigen_raw_slice *)table->data[c])[row];
+            &((const aigen_raw_slice *)table->data[c])[physical];
         hash = mix_bytes(hash, &slice->length, sizeof(slice->length));
         hash = mix_bytes(hash, table->base[c] + slice->offset, slice->length);
         break;
@@ -1652,32 +1872,40 @@ int aigen_rel_write_table(const aigen_rel_table *table, const char *path,
     return 0;
   int ok = 1;
   for (uint64_t row = 0; row < table->rows && ok; ++row) {
+    uint64_t physical = table->selection ? table->selection[row] : row;
     for (uint32_t c = 0; c < table->column_count && ok; ++c) {
       switch (table->types[c]) {
       case AIGEN_REL_TYPE_I32:
-        ok = aigen_tsv_sink_i32(&sink, ((const int32_t *)table->data[c])[row]);
+        ok = aigen_tsv_sink_i32(&sink,
+                                ((const int32_t *)table->data[c])[physical]);
         break;
       case AIGEN_REL_TYPE_I64:
-        ok = aigen_tsv_sink_i64(&sink, ((const int64_t *)table->data[c])[row]);
+        ok = aigen_tsv_sink_i64(&sink,
+                                ((const int64_t *)table->data[c])[physical]);
         break;
       case AIGEN_REL_TYPE_DATE:
-        ok = aigen_tsv_sink_date(&sink, ((const int32_t *)table->data[c])[row]);
+        ok = aigen_tsv_sink_date(&sink,
+                                 ((const int32_t *)table->data[c])[physical]);
         break;
       case AIGEN_REL_TYPE_DEC2:
-        ok = aigen_tsv_sink_dec2(&sink, ((const int64_t *)table->data[c])[row]);
+        ok = aigen_tsv_sink_dec2(&sink,
+                                 ((const int64_t *)table->data[c])[physical]);
         break;
       case AIGEN_REL_TYPE_DEC4:
-        ok = aigen_tsv_sink_dec4(&sink, ((const int64_t *)table->data[c])[row]);
+        ok = aigen_tsv_sink_dec4(&sink,
+                                 ((const int64_t *)table->data[c])[physical]);
         break;
       case AIGEN_REL_TYPE_DEC6:
-        ok = aigen_tsv_sink_dec6(&sink, ((const int64_t *)table->data[c])[row]);
+        ok = aigen_tsv_sink_dec6(&sink,
+                                 ((const int64_t *)table->data[c])[physical]);
         break;
       case AIGEN_REL_TYPE_F64:
-        ok = aigen_tsv_sink_f64(&sink, ((const double *)table->data[c])[row]);
+        ok = aigen_tsv_sink_f64(&sink,
+                                ((const double *)table->data[c])[physical]);
         break;
       case AIGEN_REL_TYPE_STR: {
         const aigen_raw_slice *slice =
-            &((const aigen_raw_slice *)table->data[c])[row];
+            &((const aigen_raw_slice *)table->data[c])[physical];
         ok = aigen_tsv_sink_str(&sink, table->base[c] + slice->offset,
                                 slice->length);
         break;

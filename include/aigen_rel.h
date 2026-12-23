@@ -38,6 +38,13 @@ typedef struct {
   aigen_rel_type types[AIGEN_REL_MAX_COLUMNS];
   void *data[AIGEN_REL_MAX_COLUMNS];
   const char *base[AIGEN_REL_MAX_COLUMNS];
+  /* Optional physical-row map for filter outputs that share upstream
+   * columns without copying them. NULL means columns are dense. */
+  uint64_t *selection;
+  uint64_t capacity;
+  uint64_t selection_capacity;
+  uint8_t column_mapped[AIGEN_REL_MAX_COLUMNS];
+  uint8_t selection_mapped;
 } aigen_rel_table;
 
 typedef enum {

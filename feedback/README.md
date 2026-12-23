@@ -26,113 +26,114 @@ core note; this index is a map of the decision records.
 - New notes must pass `make lint-docs` and keep tables/ASCII graphs within
   md-lint limits.
 
-| #                                                            | Title                                                                                            | Status   |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | -------- |
-| [0001](0001-milestone-one.md)                                | Milestone one: TPC-H Q1 from a plan                                                              | done     |
-| [0002](0002-autonomy-loop.md)                                | The autonomy loop                                                                                | done     |
-| [0003](0003-masked-simd-and-tolerance.md)                    | masked_simd measured; exactness gate corrected                                                   | done     |
-| [0004](0004-prefilter-and-cost-split.md)                     | prefilter rejected; the cost split                                                               | done     |
-| [0005](0005-vec4-and-margin-rule.md)                         | vec4: the cost split named the bottleneck                                                        | done     |
-| [0006](0006-per-plan-decisions-and-plan-space.md)            | Decisions are per plan                                                                           | done     |
-| [0007](0007-open-domain-and-the-moat.md)                     | Open domain; the closed domain is not the moat                                                   | done     |
-| [0008](0008-hash-vec4-and-domain-cost.md)                    | hash_vec4; domain cost +-4%                                                                      | done     |
-| [0009](0009-block-pruning-and-layout.md)                     | Block pruning pays on clustered data only                                                        | done     |
-| [0010](0010-local-partial-stage.md)                          | A second operator stage: block-local accumulation                                                | done     |
-| [0011](0011-join-pipeline.md)                                | The join pipeline as a reference                                                                 | done     |
-| [0012](0012-join-kernel.md)                                  | The join kernel exists and is exact; at SF1 it loses to DuckDB                                   | done     |
-| [0048](0048-physical-duckdb2-baseline.md)                    | Physical-host baseline against DuckDB 2.0.1                                                      | done     |
-| [0049](0049-compact-counts-physical.md)                      | Compact counts pass both physical-host scales                                                    | done     |
-| [0050](0050-single-pass-build-buffer.md)                     | Buffered build correctness; historical timing needs remeasurement                                | done     |
-| [0051](0051-late-stage-margin-and-batch.md)                  | One-percent floor; historical b8 timing needs remeasurement                                      | done     |
-| [0052](0052-timed-clear-protocol.md)                         | Correct the timed clear barrier and withdraw affected claims                                     | done     |
-| [0053](0053-count-entry-late-stage.md)                       | Count entry gains and corrected DuckDB 2.0.1 comparisons                                         | done     |
-| [0054](0054-q6-encoded-pipeline.md)                          | Q6 encoded fusion, native target and paired package energy                                       | done     |
-| [0055](0055-composable-flow-q1.md)                           | Composable flow IR and complete Q1 physical-host evidence                                        | done     |
-| [0056](0056-packed-vector-accumulator.md)                    | Packed vector accumulator: branchless mask and physical Q1 gain                                  | done     |
-| [0057](0057-expanded-validation-q1-q6.md)                    | Expanded validation: complete Q1/Q6, per-plan decisions, random plans                            | done     |
-| [0058](0058-vector-tile-q1-q6.md)                            | Cache-tiled vector row lanes: Q1 and Q6 physical gains                                           | done     |
-| [0059](0059-present-group-vector.md)                         | Present-group specialization for vector accumulation                                             | done     |
-| [0060](0060-flow-allocator.md)                               | Measured flow input allocators: hugepage default, mmap startup trade                             | done     |
-| [0061](0061-cpu-pipeline-vector.md)                          | CPU pipeline: dynamic sum-width packing and narrow multiply                                      | done     |
-| [0062](0062-multipack-pipeline.md)                           | CPU pipeline: batch-lane multi-pair packing and split-half reduction                             | done     |
-| [0063](0063-tpch-suite-and-sota.md)                          | Multi-scenario TPC-H suite, source identity and SOTA boundary                                    | done     |
-| [0064](0064-join-resource-layout.md)                         | Q3 join resource layout: compact sums and 32-bit counts                                          | done     |
-| [0065](0065-join-cardinality-adaptive.md)                    | Join build order, adaptive runtime filter and aligned threads                                    | done     |
-| [0066](0066-join-perf-paths.md)                              | Perf-guided join: blocked bloom, hoisted pointers, rejected mask                                 | done     |
-| [0067](0067-join-methodology-research.md)                    | Join methodology and ordered research roadmap                                                    | done     |
-| [0068](0068-sorted-merge-join.md)                            | Sorted merge join admission and single-thread promotion                                          | done     |
-| [0069](0069-two-level-bucket-build.md)                       | 256-bucket two-level hash: t4 win, t1 rejection                                                  | done     |
-| [0070](0070-theory-bitmap-filter.md)                         | Dense-domain bitmap runtime filter: theory and SF1 win                                           | done     |
-| [0071](0071-granule-runtime-filter.md)                       | Granule-level runtime filter: narrow-key win, broad-key rejection                                | done     |
-| [0072](0072-multi-table-join-order.md)                       | DPsub-style cost-based join order planner and multi-table boundary                               | done     |
-| [0073](0073-parallel-key-range-merge.md)                     | Key-range parallel sorted merge: t4 -54%/-56%                                                    | done     |
-| [0074](0074-merge-cleanup.md)                                | Sorted merge perf split, rejected cursors and 2% dead-work cleanup                               | done     |
-| [0075](0075-build-predicate-mask.md)                         | Build-predicate 32-row mask compaction: t1 -2.6%, t4 -4.6%                                       | done     |
-| [0076](0076-probe-filter-rejected.md)                        | Probe predicate row compaction rejected (+13.8%)                                                 | rejected |
-| [0077](0077-build-mask-full-block.md)                        | Bounds-free full-block build mask lowering: t1 -6.2%, t4 -2.1%                                   | done     |
-| [0078](0078-match-run-mask.md)                               | 8-lane match-run vector masks: t1 -11%, t4 -5% and gate fix                                      | done     |
-| [0079](0079-skip-run-mask.md)                                | 8-lane skip-run vector masks: t1 -3.5%, t4 -1.5%                                                 | done     |
-| [0080](0080-native-target.md)                                | Host-native join target: t1 -11%, t4 -8.5%; suite 8.59x                                          | done     |
-| [0081](0081-wide-skip.md)                                    | 16-lane skip masks: t1 -5.2%/-4.3%, t4 -1.6%/-2.2%                                               | done     |
-| [0082](0082-fused-skip-match.md)                             | Fused skip/match key reuse: t1 -5.6%/-4.5%; t4 below margin                                      | done     |
-| [0083](0083-vector-build-mask.md)                            | Perf model limit check; vector build mask: -2.0%/-1.8% t1, -3.9%/-3.2% t4                        | done     |
-| [0084](0084-block-pass-buffer.md)                            | Block-buffered pass aggregation: -6.6%/-6.1% t1, -5.2%/-5.2% t4                                  | done     |
-| [0085](0085-dense-output-no-clear.md)                        | Dense output no-clear protocol: Q3 t4 7.31->3.49 ms; suite 11.43x                                | done     |
-| [0087](0087-shape-sweep-and-latency-model.md)                | Shape sweep and latency model; three candidates rejected                                         | done     |
-| [0088](0088-full-q3-semi-join.md)                            | Full three-table Q3: dense customer mktsegment semi-join, suite 9.19x                            | done     |
-| [0089](0089-full-q3-parallel-grid.md)                        | Parallel full Q3 via semi-aware grid; complete-Q3 suite 9.22x                                    | done     |
-| [0090](0090-semi-fill-scratch-pack.md)                       | Branchless byte staging + SWAR semi fill: t4 -7-9%; suite 9.53x                                  | done     |
-| [0091](0091-semi-fill-sequential-keys.md)                    | Full-domain sequential semi staging: t1 -1.5%, t4 -5%; suite 9.68x                               | done     |
-| [0092](0092-full-q3-strategy-sweep.md)                       | Full-Q3 strategy sweep selects buildmaskfast; suite 10.05x                                       | done     |
-| [0093](0093-semi-mask-straight-line.md)                      | Straight-line 32-lane semi mask: t4 -3.2-3.5%; suite 10.16x                                      | done     |
-| [0094](0094-native-target-rejected-full-q3.md)               | Native target rejected for full Q3: 4.4-8.2% slower; no source change                            | done     |
-| [0095](0095-full-q3-mask-matrix.md)                          | Full-Q3 merge mask matrix: t1 match_mask -3.4%, t4 unmasked; suite 10.30x                        | done     |
-| [0096](0096-semi-fill-sse2-direct-pack.md)                   | SSE2 direct semi bitset packing (SWAR fallback); suite 10.44x                                    | done     |
-| [0097](0097-sorted-merge-skip-block.md)                      | Sorted-merge skip block N=8: t1 -5-6%, t4 -7-8%; suite 10.71x                                    | done     |
-| [0098](0098-semi-vector-filter.md)                           | SIMD semi mask helper: t1 -15-16%, t4 -13-14%; suite 11.68x                                      | done     |
-| [0099](0099-probe-skip-binary-tail.md)                       | Binary skip tail: t1 -7-8%, t4 -4-5%; suite 12.07x                                               | done     |
-| [0100](0100-match-prefetch.md)                               | Match predicate prefetch (t1 only): -2.4-2.5%; suite 12.21x                                      | done     |
-| [0101](0101-build-filter-diagnostic.md)                      | Skip strip-mine and combined build filter rejected; no source change                             | rejected |
-| [0102](0102-q4-coverage.md)                                  | Build-filter t4 layout attribution; Q4 coverage added                                            | done     |
-| [0103](0103-parquet-jit-vertical-slice.md)                   | Parquet V1 reader + fused dictionary Q6 JIT vertical slice                                       | done     |
-| [0104](0104-parquet-write-io.md)                             | Parquet write slice, Snappy writer, IO byte budget and DuckDB readback                           | done     |
-| [0105](0105-parquet-jit-decode-io.md)                        | JIT width-specialized read decode, fast Snappy and writer compressor                             | done     |
-| [0106](0106-parquet-decode-plans-io.md)                      | Compiled decode plans, per-column writer codec and skip-profile budget                           | done     |
-| [0107](0107-parquet-write-jit-lane.md)                       | Native JIT write encode lane, scalar fallback and generated-IR methodology                       | done     |
-| [0108](0108-parquet-typed-encode.md)                         | Typed direct-source dictionary/plain path, typed JIT plain kernels                               | done     |
-| [0109](0109-parquet-feature-decode.md)                       | Mapped predicate decoders, feature-only JIT scan and rejected variants                           | done     |
-| [0110](0110-tpch-q14-coverage.md)                            | Q14 complete star join coverage 5/22; Q12 two-pass rejected                                      | done     |
-| [0111](0111-join-gated-aggregate.md)                         | Carried-gate SUM aggregates, Q14 single-pass one probe scan                                      | done     |
-| [0112](0112-q14-join-elimination.md)                         | Q14 hybrid flow total + promo join via PK/FK join elimination                                    | done     |
-| [0113](0113-join-selectivity-strategy.md)                    | Build-selectivity driven sparse/dense sorted-merge strategy                                      | done     |
-| [0114](0114-sparse-skip-tuning.md)                           | RHS-aware sparse skip block width and native target selection                                    | done     |
-| [0115](0115-tpch-q15-coverage.md)                            | Q15 supplier revenue join coverage 6/22; dense alternatives checked                              | done     |
-| [0116](0116-tpch-q10-coverage.md)                            | Q10 complete quarter/R-returnflag join top-20 coverage 7/22                                      | done     |
-| [0117](0117-tpch-q19-coverage.md)                            | Q19 three-branch OR join, container class and block32 policy 8/22                                | done     |
-| [0118](0118-tpch-q12-coverage.md)                            | Q12 two-pass shipmode counts, docs cleanup and branch hygiene 9/22                               | done     |
-| [0119](0119-q12-single-pass.md)                              | Q12 single-pass dual indicator SUMs; one scan, exact counts                                      | done     |
-| [0120](0120-tpch-q8-coverage.md)                             | Q8 eight-table market share via exact dimension flags 10/22                                      | done     |
-| [0121](0121-tpch-q7-coverage.md)                             | Q7 France/Germany shipping via revenue slices 11/22                                              | done     |
-| [0122](0122-tpch-q18-coverage.md)                            | Q18 dense three-carried quantity join and top-100 fold 12/22                                     | done     |
-| [0123](0123-tpch-q11-coverage.md)                            | Q11 dense part build with global value threshold fold 13/22                                      | done     |
-| [0124](0124-sorted-merge-deferred-group-accum.md)            | Sorted-merge deferred group accumulation: register locals, unroll clamp and admission            | done     |
-| [0125](0125-tpch-q5-coverage.md)                             | Q5 six-table Asia revenue via composite order-nation key 14/22                                   | done     |
-| [0126](0126-tpch-q13-coverage.md)                            | Q13 zero-count LEFT JOIN distribution and per-case dynamic admission 15/22                       | done     |
-| [0127](0127-q12-predicate-flag.md)                           | Q12 row-local predicate flag: 4 predicates to 1 i32 flag, paired -52.3%/-49.0%                   | done     |
-| [0128](0128-tpch-q17-coverage.md)                            | Q17 Brand#23/MED BOX correlated threshold via derived flag 16/22                                 | done     |
-| [0129](0129-q19-predicate-closure.md)                        | Q19 combined OR closure single pass: paired -65.1%/-64.0%                                        | done     |
-| [0130](0130-q22-coverage-and-module-boundary.md)             | auto-bench data/hardware metrics, auto-plan models/next_action, Q22 -> 17/22                     | done     |
-| [0131](0131-tpch-q9-coverage.md)                             | Q9 six-table nation-year profit via 175 group keys and exact atoms -> 18/22                      | done     |
-| [0132](0132-optimization-patterns-and-q16-coverage.md)       | optimization patterns, tla-ts admission models, Q16 -> 19/22                                     | done     |
-| [0133](0133-tpch-q21-coverage.md)                            | Q21 late-delivery closure, rare-dimension COUNT rule, tla-ts closure model -> 20/22              | done     |
-| [0134](0134-tpch-q20-coverage.md)                            | Q20 strict threshold closure, rare-dimension closure rule, tla-ts threshold model -> 21/22       | done     |
-| [0135](0135-tpch-q2-coverage.md)                             | Q2 European argmin closure, tla-ts argmin model, complete 22/22 coverage                         | done     |
-| [0136](0136-parquet-writer-reuse.md)                         | Parquet writer scratch-buffer reuse and unbuffered page writes, paired -4.5%/-4.5% bit-identical | done     |
-| [0137](0137-tpch-predicate-closure-terminal.md)              | Q7/Q14/Q15 row-local predicate closure and declared TPC-H suite terminal state                   | done     |
-| [0138](0138-tpch-input-aligned-fair-arm.md)                  | Input-aligned raw TSV fair arm for Q2/Q20/Q21                                                    | done     |
-| [0139](0139-small-sorted-merge-skip-block.md)                | Tiny predicate-free sorted merges use narrow scalar skip blocks, 50%-79% faster                  | done     |
-| [0140](0140-native-fullchain-m0-m1.md)                       | Root raw source/sink and plan-driven relational JIT; native Q2 SF1/SF2 beats DuckDB full chain   | done     |
-| [0141](0141-native-fullchain-m2-q20-q21.md)                  | Generic project node and Q20/Q21 plans; all six SF1/SF2 native duels beat DuckDB                 | done     |
-| [0142](0142-native-fullchain-m3-dbgen-raw-queries.md)        | M3: full dbgen raw TSV exports and ten more TPC-H plans; 13 queries beat DuckDB                  | done     |
-| [0143](0143-native-fullchain-m3-batch2-remaining-queries.md) | M3 batch 2: generic LEFT/LIKE/year/substr and remaining nine TPC-H queries; all 22 full-chain    | done     |
-| [0144](0144-fullchain-raw-parser-fastpath.md)                | Native full-chain raw parser fast path: single-pass fields, SWAR line count, huge-page arrays    | done     |
+| #                                                            | Title                                                                                               | Status   |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | -------- |
+| [0001](0001-milestone-one.md)                                | Milestone one: TPC-H Q1 from a plan                                                                 | done     |
+| [0002](0002-autonomy-loop.md)                                | The autonomy loop                                                                                   | done     |
+| [0003](0003-masked-simd-and-tolerance.md)                    | masked_simd measured; exactness gate corrected                                                      | done     |
+| [0004](0004-prefilter-and-cost-split.md)                     | prefilter rejected; the cost split                                                                  | done     |
+| [0005](0005-vec4-and-margin-rule.md)                         | vec4: the cost split named the bottleneck                                                           | done     |
+| [0006](0006-per-plan-decisions-and-plan-space.md)            | Decisions are per plan                                                                              | done     |
+| [0007](0007-open-domain-and-the-moat.md)                     | Open domain; the closed domain is not the moat                                                      | done     |
+| [0008](0008-hash-vec4-and-domain-cost.md)                    | hash_vec4; domain cost +-4%                                                                         | done     |
+| [0009](0009-block-pruning-and-layout.md)                     | Block pruning pays on clustered data only                                                           | done     |
+| [0010](0010-local-partial-stage.md)                          | A second operator stage: block-local accumulation                                                   | done     |
+| [0011](0011-join-pipeline.md)                                | The join pipeline as a reference                                                                    | done     |
+| [0012](0012-join-kernel.md)                                  | The join kernel exists and is exact; at SF1 it loses to DuckDB                                      | done     |
+| [0048](0048-physical-duckdb2-baseline.md)                    | Physical-host baseline against DuckDB 2.0.1                                                         | done     |
+| [0049](0049-compact-counts-physical.md)                      | Compact counts pass both physical-host scales                                                       | done     |
+| [0050](0050-single-pass-build-buffer.md)                     | Buffered build correctness; historical timing needs remeasurement                                   | done     |
+| [0051](0051-late-stage-margin-and-batch.md)                  | One-percent floor; historical b8 timing needs remeasurement                                         | done     |
+| [0052](0052-timed-clear-protocol.md)                         | Correct the timed clear barrier and withdraw affected claims                                        | done     |
+| [0053](0053-count-entry-late-stage.md)                       | Count entry gains and corrected DuckDB 2.0.1 comparisons                                            | done     |
+| [0054](0054-q6-encoded-pipeline.md)                          | Q6 encoded fusion, native target and paired package energy                                          | done     |
+| [0055](0055-composable-flow-q1.md)                           | Composable flow IR and complete Q1 physical-host evidence                                           | done     |
+| [0056](0056-packed-vector-accumulator.md)                    | Packed vector accumulator: branchless mask and physical Q1 gain                                     | done     |
+| [0057](0057-expanded-validation-q1-q6.md)                    | Expanded validation: complete Q1/Q6, per-plan decisions, random plans                               | done     |
+| [0058](0058-vector-tile-q1-q6.md)                            | Cache-tiled vector row lanes: Q1 and Q6 physical gains                                              | done     |
+| [0059](0059-present-group-vector.md)                         | Present-group specialization for vector accumulation                                                | done     |
+| [0060](0060-flow-allocator.md)                               | Measured flow input allocators: hugepage default, mmap startup trade                                | done     |
+| [0061](0061-cpu-pipeline-vector.md)                          | CPU pipeline: dynamic sum-width packing and narrow multiply                                         | done     |
+| [0062](0062-multipack-pipeline.md)                           | CPU pipeline: batch-lane multi-pair packing and split-half reduction                                | done     |
+| [0063](0063-tpch-suite-and-sota.md)                          | Multi-scenario TPC-H suite, source identity and SOTA boundary                                       | done     |
+| [0064](0064-join-resource-layout.md)                         | Q3 join resource layout: compact sums and 32-bit counts                                             | done     |
+| [0065](0065-join-cardinality-adaptive.md)                    | Join build order, adaptive runtime filter and aligned threads                                       | done     |
+| [0066](0066-join-perf-paths.md)                              | Perf-guided join: blocked bloom, hoisted pointers, rejected mask                                    | done     |
+| [0067](0067-join-methodology-research.md)                    | Join methodology and ordered research roadmap                                                       | done     |
+| [0068](0068-sorted-merge-join.md)                            | Sorted merge join admission and single-thread promotion                                             | done     |
+| [0069](0069-two-level-bucket-build.md)                       | 256-bucket two-level hash: t4 win, t1 rejection                                                     | done     |
+| [0070](0070-theory-bitmap-filter.md)                         | Dense-domain bitmap runtime filter: theory and SF1 win                                              | done     |
+| [0071](0071-granule-runtime-filter.md)                       | Granule-level runtime filter: narrow-key win, broad-key rejection                                   | done     |
+| [0072](0072-multi-table-join-order.md)                       | DPsub-style cost-based join order planner and multi-table boundary                                  | done     |
+| [0073](0073-parallel-key-range-merge.md)                     | Key-range parallel sorted merge: t4 -54%/-56%                                                       | done     |
+| [0074](0074-merge-cleanup.md)                                | Sorted merge perf split, rejected cursors and 2% dead-work cleanup                                  | done     |
+| [0075](0075-build-predicate-mask.md)                         | Build-predicate 32-row mask compaction: t1 -2.6%, t4 -4.6%                                          | done     |
+| [0076](0076-probe-filter-rejected.md)                        | Probe predicate row compaction rejected (+13.8%)                                                    | rejected |
+| [0077](0077-build-mask-full-block.md)                        | Bounds-free full-block build mask lowering: t1 -6.2%, t4 -2.1%                                      | done     |
+| [0078](0078-match-run-mask.md)                               | 8-lane match-run vector masks: t1 -11%, t4 -5% and gate fix                                         | done     |
+| [0079](0079-skip-run-mask.md)                                | 8-lane skip-run vector masks: t1 -3.5%, t4 -1.5%                                                    | done     |
+| [0080](0080-native-target.md)                                | Host-native join target: t1 -11%, t4 -8.5%; suite 8.59x                                             | done     |
+| [0081](0081-wide-skip.md)                                    | 16-lane skip masks: t1 -5.2%/-4.3%, t4 -1.6%/-2.2%                                                  | done     |
+| [0082](0082-fused-skip-match.md)                             | Fused skip/match key reuse: t1 -5.6%/-4.5%; t4 below margin                                         | done     |
+| [0083](0083-vector-build-mask.md)                            | Perf model limit check; vector build mask: -2.0%/-1.8% t1, -3.9%/-3.2% t4                           | done     |
+| [0084](0084-block-pass-buffer.md)                            | Block-buffered pass aggregation: -6.6%/-6.1% t1, -5.2%/-5.2% t4                                     | done     |
+| [0085](0085-dense-output-no-clear.md)                        | Dense output no-clear protocol: Q3 t4 7.31->3.49 ms; suite 11.43x                                   | done     |
+| [0087](0087-shape-sweep-and-latency-model.md)                | Shape sweep and latency model; three candidates rejected                                            | done     |
+| [0088](0088-full-q3-semi-join.md)                            | Full three-table Q3: dense customer mktsegment semi-join, suite 9.19x                               | done     |
+| [0089](0089-full-q3-parallel-grid.md)                        | Parallel full Q3 via semi-aware grid; complete-Q3 suite 9.22x                                       | done     |
+| [0090](0090-semi-fill-scratch-pack.md)                       | Branchless byte staging + SWAR semi fill: t4 -7-9%; suite 9.53x                                     | done     |
+| [0091](0091-semi-fill-sequential-keys.md)                    | Full-domain sequential semi staging: t1 -1.5%, t4 -5%; suite 9.68x                                  | done     |
+| [0092](0092-full-q3-strategy-sweep.md)                       | Full-Q3 strategy sweep selects buildmaskfast; suite 10.05x                                          | done     |
+| [0093](0093-semi-mask-straight-line.md)                      | Straight-line 32-lane semi mask: t4 -3.2-3.5%; suite 10.16x                                         | done     |
+| [0094](0094-native-target-rejected-full-q3.md)               | Native target rejected for full Q3: 4.4-8.2% slower; no source change                               | done     |
+| [0095](0095-full-q3-mask-matrix.md)                          | Full-Q3 merge mask matrix: t1 match_mask -3.4%, t4 unmasked; suite 10.30x                           | done     |
+| [0096](0096-semi-fill-sse2-direct-pack.md)                   | SSE2 direct semi bitset packing (SWAR fallback); suite 10.44x                                       | done     |
+| [0097](0097-sorted-merge-skip-block.md)                      | Sorted-merge skip block N=8: t1 -5-6%, t4 -7-8%; suite 10.71x                                       | done     |
+| [0098](0098-semi-vector-filter.md)                           | SIMD semi mask helper: t1 -15-16%, t4 -13-14%; suite 11.68x                                         | done     |
+| [0099](0099-probe-skip-binary-tail.md)                       | Binary skip tail: t1 -7-8%, t4 -4-5%; suite 12.07x                                                  | done     |
+| [0100](0100-match-prefetch.md)                               | Match predicate prefetch (t1 only): -2.4-2.5%; suite 12.21x                                         | done     |
+| [0101](0101-build-filter-diagnostic.md)                      | Skip strip-mine and combined build filter rejected; no source change                                | rejected |
+| [0102](0102-q4-coverage.md)                                  | Build-filter t4 layout attribution; Q4 coverage added                                               | done     |
+| [0103](0103-parquet-jit-vertical-slice.md)                   | Parquet V1 reader + fused dictionary Q6 JIT vertical slice                                          | done     |
+| [0104](0104-parquet-write-io.md)                             | Parquet write slice, Snappy writer, IO byte budget and DuckDB readback                              | done     |
+| [0105](0105-parquet-jit-decode-io.md)                        | JIT width-specialized read decode, fast Snappy and writer compressor                                | done     |
+| [0106](0106-parquet-decode-plans-io.md)                      | Compiled decode plans, per-column writer codec and skip-profile budget                              | done     |
+| [0107](0107-parquet-write-jit-lane.md)                       | Native JIT write encode lane, scalar fallback and generated-IR methodology                          | done     |
+| [0108](0108-parquet-typed-encode.md)                         | Typed direct-source dictionary/plain path, typed JIT plain kernels                                  | done     |
+| [0109](0109-parquet-feature-decode.md)                       | Mapped predicate decoders, feature-only JIT scan and rejected variants                              | done     |
+| [0110](0110-tpch-q14-coverage.md)                            | Q14 complete star join coverage 5/22; Q12 two-pass rejected                                         | done     |
+| [0111](0111-join-gated-aggregate.md)                         | Carried-gate SUM aggregates, Q14 single-pass one probe scan                                         | done     |
+| [0112](0112-q14-join-elimination.md)                         | Q14 hybrid flow total + promo join via PK/FK join elimination                                       | done     |
+| [0113](0113-join-selectivity-strategy.md)                    | Build-selectivity driven sparse/dense sorted-merge strategy                                         | done     |
+| [0114](0114-sparse-skip-tuning.md)                           | RHS-aware sparse skip block width and native target selection                                       | done     |
+| [0115](0115-tpch-q15-coverage.md)                            | Q15 supplier revenue join coverage 6/22; dense alternatives checked                                 | done     |
+| [0116](0116-tpch-q10-coverage.md)                            | Q10 complete quarter/R-returnflag join top-20 coverage 7/22                                         | done     |
+| [0117](0117-tpch-q19-coverage.md)                            | Q19 three-branch OR join, container class and block32 policy 8/22                                   | done     |
+| [0118](0118-tpch-q12-coverage.md)                            | Q12 two-pass shipmode counts, docs cleanup and branch hygiene 9/22                                  | done     |
+| [0119](0119-q12-single-pass.md)                              | Q12 single-pass dual indicator SUMs; one scan, exact counts                                         | done     |
+| [0120](0120-tpch-q8-coverage.md)                             | Q8 eight-table market share via exact dimension flags 10/22                                         | done     |
+| [0121](0121-tpch-q7-coverage.md)                             | Q7 France/Germany shipping via revenue slices 11/22                                                 | done     |
+| [0122](0122-tpch-q18-coverage.md)                            | Q18 dense three-carried quantity join and top-100 fold 12/22                                        | done     |
+| [0123](0123-tpch-q11-coverage.md)                            | Q11 dense part build with global value threshold fold 13/22                                         | done     |
+| [0124](0124-sorted-merge-deferred-group-accum.md)            | Sorted-merge deferred group accumulation: register locals, unroll clamp and admission               | done     |
+| [0125](0125-tpch-q5-coverage.md)                             | Q5 six-table Asia revenue via composite order-nation key 14/22                                      | done     |
+| [0126](0126-tpch-q13-coverage.md)                            | Q13 zero-count LEFT JOIN distribution and per-case dynamic admission 15/22                          | done     |
+| [0127](0127-q12-predicate-flag.md)                           | Q12 row-local predicate flag: 4 predicates to 1 i32 flag, paired -52.3%/-49.0%                      | done     |
+| [0128](0128-tpch-q17-coverage.md)                            | Q17 Brand#23/MED BOX correlated threshold via derived flag 16/22                                    | done     |
+| [0129](0129-q19-predicate-closure.md)                        | Q19 combined OR closure single pass: paired -65.1%/-64.0%                                           | done     |
+| [0130](0130-q22-coverage-and-module-boundary.md)             | auto-bench data/hardware metrics, auto-plan models/next_action, Q22 -> 17/22                        | done     |
+| [0131](0131-tpch-q9-coverage.md)                             | Q9 six-table nation-year profit via 175 group keys and exact atoms -> 18/22                         | done     |
+| [0132](0132-optimization-patterns-and-q16-coverage.md)       | optimization patterns, tla-ts admission models, Q16 -> 19/22                                        | done     |
+| [0133](0133-tpch-q21-coverage.md)                            | Q21 late-delivery closure, rare-dimension COUNT rule, tla-ts closure model -> 20/22                 | done     |
+| [0134](0134-tpch-q20-coverage.md)                            | Q20 strict threshold closure, rare-dimension closure rule, tla-ts threshold model -> 21/22          | done     |
+| [0135](0135-tpch-q2-coverage.md)                             | Q2 European argmin closure, tla-ts argmin model, complete 22/22 coverage                            | done     |
+| [0136](0136-parquet-writer-reuse.md)                         | Parquet writer scratch-buffer reuse and unbuffered page writes, paired -4.5%/-4.5% bit-identical    | done     |
+| [0137](0137-tpch-predicate-closure-terminal.md)              | Q7/Q14/Q15 row-local predicate closure and declared TPC-H suite terminal state                      | done     |
+| [0138](0138-tpch-input-aligned-fair-arm.md)                  | Input-aligned raw TSV fair arm for Q2/Q20/Q21                                                       | done     |
+| [0139](0139-small-sorted-merge-skip-block.md)                | Tiny predicate-free sorted merges use narrow scalar skip blocks, 50%-79% faster                     | done     |
+| [0140](0140-native-fullchain-m0-m1.md)                       | Root raw source/sink and plan-driven relational JIT; native Q2 SF1/SF2 beats DuckDB full chain      | done     |
+| [0141](0141-native-fullchain-m2-q20-q21.md)                  | Generic project node and Q20/Q21 plans; all six SF1/SF2 native duels beat DuckDB                    | done     |
+| [0142](0142-native-fullchain-m3-dbgen-raw-queries.md)        | M3: full dbgen raw TSV exports and ten more TPC-H plans; 13 queries beat DuckDB                     | done     |
+| [0143](0143-native-fullchain-m3-batch2-remaining-queries.md) | M3 batch 2: generic LEFT/LIKE/year/substr and remaining nine TPC-H queries; all 22 full-chain       | done     |
+| [0144](0144-fullchain-raw-parser-fastpath.md)                | Native full-chain raw parser fast path: single-pass fields, SWAR line count, huge-page arrays       | done     |
+| [0145](0145-fullchain-shared-buffer-reader.md)               | Native full-chain shared-buffer reader: one-pass scan, selection vectors, huge pages, compiled LIKE | done     |

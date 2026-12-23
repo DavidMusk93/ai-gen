@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "aigen_rel.h"
+#include "aigen_rel_exec.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -468,6 +469,53 @@ int main(void) {
     }
   }
   aigen_rel_result_free(&result);
+
+  static const struct {
+    const char *text;
+    const char *pattern;
+    int expected;
+  } like_cases[] = {
+      {"", "", 1},
+      {"a", "", 0},
+      {"", "%", 1},
+      {"abc", "abc", 1},
+      {"abcd", "abc", 0},
+      {"xxspecialxxrequestsyy", "%special%requests%", 1},
+      {"xxspecialxxrequest", "%special%requests%", 0},
+      {"abc", "abc%", 1},
+      {"xabc", "abc%", 0},
+      {"abc", "%abc", 1},
+      {"xabcx", "%abc", 0},
+      {"xabc", "x%c", 1},
+      {"xab", "x%c", 0},
+      {"ab", "%a%b%", 1},
+      {"a", "%a%b%", 0},
+      {"abc", "%ab%bc%", 0},
+      {"abcab", "%ab%ab%", 1},
+      {"a_b", "a_b", 1},
+      {"axb", "a_b", 1},
+      {"aXb", "a_b", 1},
+      {"ab", "a_b", 0},
+      {"a%b", "a%b", 1},
+      {"aXb", "a%b", 1},
+      {"aaaaaaaaa", "%a%a%a%a%a%a%a%a%a%", 1},
+      {"aaaaaaaa", "%a%a%a%a%a%a%a%a%a%", 0},
+  };
+  for (size_t i = 0; i < sizeof(like_cases) / sizeof(like_cases[0]); ++i) {
+    uint32_t text_length = (uint32_t)strlen(like_cases[i].text);
+    uint32_t pattern_length = (uint32_t)strlen(like_cases[i].pattern);
+    int reference = (int)aigen_rel_like_bytes(
+                        like_cases[i].text, text_length, like_cases[i].pattern,
+                        pattern_length) != 0;
+    aigen_rel_like_program program;
+    aigen_rel_like_compile_pattern(like_cases[i].pattern, pattern_length,
+                                   &program);
+    int compiled = (int)aigen_rel_like_program_bytes(
+                       like_cases[i].text, text_length, like_cases[i].pattern,
+                       pattern_length, &program) != 0;
+    expect(reference == like_cases[i].expected, "like reference semantics");
+    expect(compiled == like_cases[i].expected, "like compiled semantics");
+  }
 
   unlink(left_path);
   unlink(right_path);
