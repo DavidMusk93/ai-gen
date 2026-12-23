@@ -185,6 +185,77 @@ int main(void) {
   aigen_raw_close(table);
   unlink(large_path);
 
+  expect(write_file(input_path, ""), "write empty fixture");
+  table = NULL;
+  expect(aigen_raw_open(input_path, schema7, 3, 3, &table, error,
+                        sizeof error),
+         "load empty fixture");
+  expect(table != NULL && aigen_raw_rows(table) == 0, "empty fixture rows");
+  aigen_raw_close(table);
+
+  expect(write_file(input_path, "1\tx\t1.20\r\n2\t\t2.30\r\n"),
+         "write crlf fixture");
+  table = NULL;
+  expect(aigen_raw_open(input_path, schema7, 3, 3, &table, error,
+                        sizeof error),
+         "load crlf fixture");
+  if (table != NULL && aigen_raw_rows(table) == 2) {
+    const int64_t *amounts = aigen_raw_dec2(table, 2);
+    size_t length = 0;
+    const char *empty = aigen_raw_text(table, 1, 1, &length);
+    expect(amounts != NULL && amounts[0] == 120 && amounts[1] == 230,
+           "crlf numeric rows");
+    expect(empty != NULL && length == 0, "crlf empty string field");
+  } else {
+    expect(0, "crlf fixture shape");
+  }
+  aigen_raw_close(table);
+
+  static const aigen_raw_column schema8[] = {
+      {"id", AIGEN_RAW_I32, 0},
+      {"name", AIGEN_RAW_STR, 1},
+  };
+  expect(write_file(input_path, "1\tx\n2\t"), "write empty last field");
+  table = NULL;
+  expect(aigen_raw_open(input_path, schema8, 2, 2, &table, error,
+                        sizeof error),
+         "load empty last field");
+  if (table != NULL && aigen_raw_rows(table) == 2) {
+    size_t length = 1;
+    const char *empty = aigen_raw_text(table, 1, 1, &length);
+    expect(empty != NULL && length == 0, "empty last field after tab");
+  } else {
+    expect(0, "empty last field shape");
+  }
+  aigen_raw_close(table);
+
+  expect(write_file(input_path, "1\tx\t3.00\t\n"), "write extra delimiter");
+  table = NULL;
+  expect(!aigen_raw_open(input_path, schema7, 3, 3, &table, error,
+                         sizeof error),
+         "reject tab after last field");
+  expect(write_file(input_path, "1\n2\tx\t3.00\n"), "write early newline");
+  table = NULL;
+  expect(!aigen_raw_open(input_path, schema7, 3, 3, &table, error,
+                         sizeof error),
+         "reject early newline");
+
+  expect(write_file(input_path, "0000-01-01\n0000-03-01\n9999-12-31\n"),
+         "write date boundary fixture");
+  table = NULL;
+  expect(aigen_raw_open(input_path, schema3, 1, 1, &table, error,
+                        sizeof error),
+         "load date boundary fixture");
+  if (table != NULL && aigen_raw_rows(table) == 3) {
+    const int32_t *days = aigen_raw_date(table, 0);
+    expect(days != NULL && days[0] == -719528 && days[1] == -719468 &&
+               days[2] == 2932896,
+           "civil date boundaries");
+  } else {
+    expect(0, "date boundary shape");
+  }
+  aigen_raw_close(table);
+
   aigen_tsv_sink sink;
   expect(aigen_tsv_sink_open(&sink, output_path, error, sizeof error),
          "open sink");

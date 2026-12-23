@@ -577,6 +577,78 @@ static void m3b2_features_fixture(void) {
   rmdir(directory);
 }
 
+static void selection_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_select_%ld.tsv",
+           (long)getpid());
+  write_file(path,
+             "1\t10\t100\talpha\n2\t10\t200\tbeta\n"
+             "3\t20\t150\talpine\n4\t30\t50\tgamma\n");
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, path, 4, 4);
+  scan_col(&plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&plan, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  uint32_t grp = aigen_rel_expr_column(&plan, 1);
+  uint32_t twenty = aigen_rel_expr_const_i64(&plan, 20);
+  aigen_rel_node *filter = &plan.node[1];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate =
+      aigen_rel_expr_binary(&plan, AIGEN_REL_EXPR_GE, grp, twenty);
+  plan.node_count = 2;
+  plan.root = 1;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize filter-root plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_select_root",
+                               "3\t20\t150\talpine\n"
+                               "4\t30\t50\tgamma\n");
+
+  static aigen_rel_plan chained;
+  memset(&chained, 0, sizeof chained);
+  scan_table(&chained, 0, path, 4, 4);
+  scan_col(&chained, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&chained, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&chained, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&chained, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  uint32_t grp2 = aigen_rel_expr_column(&chained, 1);
+  uint32_t ten = aigen_rel_expr_const_i64(&chained, 10);
+  uint32_t val = aigen_rel_expr_column(&chained, 2);
+  uint32_t hundred = aigen_rel_expr_const_i64(&chained, 100);
+  aigen_rel_node *first = &chained.node[1];
+  memset(first, 0, sizeof(*first));
+  first->kind = AIGEN_REL_NODE_FILTER;
+  first->u.filter.input = 0;
+  first->u.filter.predicate =
+      aigen_rel_expr_binary(&chained, AIGEN_REL_EXPR_GE, grp2, ten);
+  aigen_rel_node *second = &chained.node[2];
+  memset(second, 0, sizeof(*second));
+  second->kind = AIGEN_REL_NODE_FILTER;
+  second->u.filter.input = 1;
+  second->u.filter.predicate =
+      aigen_rel_expr_binary(&chained, AIGEN_REL_EXPR_GE, val, hundred);
+  aigen_rel_node *topn = &chained.node[3];
+  memset(topn, 0, sizeof(*topn));
+  topn->kind = AIGEN_REL_NODE_TOPN;
+  topn->u.topn.input = 2;
+  topn->u.topn.key_count = 1;
+  topn->u.topn.key_column[0] = 2;
+  topn->u.topn.descending[0] = 1;
+  topn->u.topn.limit = 2;
+  chained.node_count = 4;
+  chained.root = 3;
+  expect(aigen_rel_finalize(&chained, error, sizeof error),
+         "finalize chained selection plan");
+  check_plan_against_reference(&chained, "/tmp/aigen_rel_select_chain",
+                               "2\t10\t200\tbeta\n"
+                               "3\t20\t150\talpine\n");
+  unlink(path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -584,6 +656,7 @@ int main(void) {
   m3_features_fixture();
   m3b2_features_fixture();
   operator_fixture();
+  selection_fixture();
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);
     return 1;

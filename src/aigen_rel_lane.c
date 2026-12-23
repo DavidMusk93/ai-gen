@@ -94,6 +94,9 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
                              capacity) != JITKIT_OK ||
       jitkit_add_host_symbol(lane->engine, "aigen_rel_like_bytes",
                              (void *)&aigen_rel_like_bytes, error,
+                             capacity) != JITKIT_OK ||
+      jitkit_add_host_symbol(lane->engine, "aigen_rel_like_program_bytes",
+                             (void *)&aigen_rel_like_program_bytes, error,
                              capacity) != JITKIT_OK)
     goto fail;
   LLVMContextRef context = LLVMContextCreate();
@@ -185,6 +188,7 @@ static int lane_project(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   aigen_rel_io io;
   memset(&io, 0, sizeof(io));
   io.in_rows = input->rows;
+  io.in_sel = input->selection;
   for (uint32_t c = 0; c < input->column_count; ++c) {
     io.in_col[c] = input->data[c];
     io.in_base[c] = input->base[c];
@@ -210,13 +214,14 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   }
   uint64_t hash_capacity =
       aigen_rel_next_power_of_two(right->rows * 2u + 1u);
-  uint32_t *slots = calloc((size_t)hash_capacity, sizeof(*slots));
-  uint32_t *next = right->rows
-                       ? malloc((size_t)right->rows * sizeof(*next))
-                       : NULL;
+  size_t slots_bytes = (size_t)hash_capacity * sizeof(uint32_t);
+  size_t next_bytes = (size_t)right->rows * sizeof(uint32_t);
+  int slots_mapped = 0, next_mapped = 0;
+  uint32_t *slots = aigen_rel_buffer_calloc(slots_bytes, &slots_mapped);
+  uint32_t *next = aigen_rel_buffer_alloc(next_bytes, &next_mapped);
   if (!slots || (right->rows && !next)) {
-    free(slots);
-    free(next);
+    aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+    aigen_rel_buffer_free(next, next_bytes, next_mapped);
     lane_error(error, capacity, "rel lane: join scratch allocation failed");
     return 0;
   }
@@ -224,6 +229,8 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   memset(&io, 0, sizeof(io));
   io.in_rows = left->rows;
   io.build_rows = right->rows;
+  io.in_sel = left->selection;
+  io.build_sel = right->selection;
   for (uint32_t c = 0; c < left->column_count; ++c) {
     io.in_col[c] = left->data[c];
     io.in_base[c] = left->base[c];
@@ -252,8 +259,8 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
       node->u.join.kind == AIGEN_REL_JOIN_LEFT) {
     uint64_t fanout = max_chain ? max_chain : 1u;
     if (left->rows > UINT64_MAX / fanout) {
-      free(slots);
-      free(next);
+      aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+      aigen_rel_buffer_free(next, next_bytes, next_mapped);
       lane_error(error, capacity, "rel lane: join output overflow");
       return 0;
     }
@@ -277,8 +284,8 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   aigen_rel_table *output = &state->table[node_index];
   if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
                              out_capacity, bases, error, capacity)) {
-    free(slots);
-    free(next);
+    aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+    aigen_rel_buffer_free(next, next_bytes, next_mapped);
     return 0;
   }
   state->table_owned[node_index] = 1;
@@ -287,14 +294,14 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   io.out_rows = 0;
   lane->join_probe[node_index](&io);
   if (io.out_rows > out_capacity) {
-    free(slots);
-    free(next);
+    aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+    aigen_rel_buffer_free(next, next_bytes, next_mapped);
     lane_error(error, capacity, "rel lane: join exceeded output capacity");
     return 0;
   }
   output->rows = io.out_rows;
-  free(slots);
-  free(next);
+  aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+  aigen_rel_buffer_free(next, next_bytes, next_mapped);
   return 1;
 }
 
@@ -310,12 +317,17 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   }
   uint64_t hash_capacity =
       aigen_rel_next_power_of_two(input->rows * 2u + 1u);
-  uint32_t *slots = calloc((size_t)hash_capacity, sizeof(*slots));
+  size_t slots_bytes = (size_t)hash_capacity * sizeof(uint32_t);
+  size_t representative_bytes =
+      (size_t)input->rows * sizeof(uint32_t);
+  int slots_mapped = 0, representative_mapped = 0;
+  uint32_t *slots = aigen_rel_buffer_calloc(slots_bytes, &slots_mapped);
   uint32_t *representative =
-      input->rows ? malloc((size_t)input->rows * sizeof(*representative)) : NULL;
+      aigen_rel_buffer_alloc(representative_bytes, &representative_mapped);
   if (!slots || (input->rows && !representative)) {
-    free(slots);
-    free(representative);
+    aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+    aigen_rel_buffer_free(representative, representative_bytes,
+                          representative_mapped);
     lane_error(error, capacity, "rel lane: group scratch allocation failed");
     return 0;
   }
@@ -327,14 +339,16 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   aigen_rel_table *output = &state->table[node_index];
   if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
                              input->rows, bases, error, capacity)) {
-    free(slots);
-    free(representative);
+    aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+    aigen_rel_buffer_free(representative, representative_bytes,
+                          representative_mapped);
     return 0;
   }
   state->table_owned[node_index] = 1;
   aigen_rel_io io;
   memset(&io, 0, sizeof(io));
   io.in_rows = input->rows;
+  io.in_sel = input->selection;
   for (uint32_t c = 0; c < input->column_count; ++c) {
     io.in_col[c] = input->data[c];
     io.in_base[c] = input->base[c];
@@ -347,8 +361,9 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   io.out_rows = 0;
   lane->group[node_index](&io);
   output->rows = io.out_rows;
-  free(slots);
-  free(representative);
+  aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+  aigen_rel_buffer_free(representative, representative_bytes,
+                        representative_mapped);
   return 1;
 }
 
@@ -358,19 +373,37 @@ static int lane_filter(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   const aigen_rel_node *node = &plan->node[node_index];
   const aigen_rel_table *input = &state->table[node->u.filter.input];
   aigen_rel_table *output = &state->table[node_index];
-  if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
-                             input->rows, input->base, error, capacity))
+  memset(output, 0, sizeof(*output));
+  output->column_count = node->out_count;
+  for (uint32_t c = 0; c < node->out_count; ++c) {
+    output->types[c] = node->out_types[c];
+    output->data[c] = input->data[c];
+    output->base[c] = input->base[c];
+  }
+  if (input->rows > (uint64_t)(SIZE_MAX / sizeof(uint64_t))) {
+    lane_error(error, capacity, "rel lane: filter selection overflow");
     return 0;
-  state->table_owned[node_index] = 1;
+  }
+  if (input->rows > 0) {
+    size_t bytes = (size_t)input->rows * sizeof(uint64_t);
+    int mapped = 0;
+    output->selection = aigen_rel_buffer_alloc(bytes, &mapped);
+    if (!output->selection) {
+      lane_error(error, capacity, "rel lane: filter selection allocation failed");
+      return 0;
+    }
+    output->selection_capacity = input->rows;
+    output->selection_mapped = (uint8_t)mapped;
+  }
   aigen_rel_io io;
   memset(&io, 0, sizeof(io));
   io.in_rows = input->rows;
+  io.in_sel = input->selection;
+  io.out_sel = output->selection;
   for (uint32_t c = 0; c < input->column_count; ++c) {
     io.in_col[c] = input->data[c];
     io.in_base[c] = input->base[c];
   }
-  for (uint32_t c = 0; c < output->column_count; ++c)
-    io.out_col[c] = output->data[c];
   io.out_rows = 0;
   lane->filter[node_index](&io);
   output->rows = io.out_rows;

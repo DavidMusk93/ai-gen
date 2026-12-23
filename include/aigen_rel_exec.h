@@ -4,8 +4,26 @@
 
 #include "aigen_rel.h"
 
+#define AIGEN_REL_LIKE_MAX_SEGMENTS 8u
+#define AIGEN_REL_LIKE_FALLBACK 1u
+#define AIGEN_REL_LIKE_ANCHORED_START 2u
+#define AIGEN_REL_LIKE_ANCHORED_END 4u
+#define AIGEN_REL_LIKE_EXACT 8u
+
+typedef struct {
+  uint32_t flags;
+  uint32_t segment_count;
+  uint32_t offset[AIGEN_REL_LIKE_MAX_SEGMENTS];
+  uint32_t length[AIGEN_REL_LIKE_MAX_SEGMENTS];
+} aigen_rel_like_program;
+
 /* Host helpers shared by reference evaluation and the LLVM lane. */
 int64_t aigen_rel_date_year(int64_t days);
+void aigen_rel_like_compile_pattern(const char *pattern, uint32_t pattern_length,
+                                    aigen_rel_like_program *program);
+int64_t aigen_rel_like_program_bytes(const char *text, uint32_t text_length,
+                                     const char *pattern, uint32_t pattern_length,
+                                     const aigen_rel_like_program *program);
 int64_t aigen_rel_like_bytes(const char *text, uint32_t text_length,
                              const char *pattern, uint32_t pattern_length);
 
@@ -30,6 +48,10 @@ int aigen_rel_table_alloc(aigen_rel_table *table, const aigen_rel_type *types,
                           const char *const *bases, char *error,
                           size_t error_capacity);
 void aigen_rel_table_release(aigen_rel_table *table, uint32_t column_count);
+void aigen_rel_table_release_selection(aigen_rel_table *table);
+void *aigen_rel_buffer_alloc(size_t bytes, int *mapped);
+void *aigen_rel_buffer_calloc(size_t bytes, int *mapped);
+void aigen_rel_buffer_free(void *pointer, size_t bytes, int mapped);
 size_t aigen_rel_type_width(aigen_rel_type type);
 uint64_t aigen_rel_next_power_of_two(uint64_t value);
 
