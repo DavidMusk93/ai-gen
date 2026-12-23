@@ -22,9 +22,8 @@ The claim stays bounded to the declared encoded-suite gates. Parquet read/write
 remain independent vertical slices, and a new measured pattern match reopens
 the TPC-H optimization loop.
 
-On the optimized input-aligned raw TSV fair arm, Q2/Q20/Q21 run at
-0.258x-0.324x of DuckDB time (3.09x-3.87x faster) with exact answers; >1000x
-remains encoded-input advantage, not same-input engine speed.
+On the input-aligned raw TSV fair arm, Q2/Q20/Q21 run at 1.043x-1.292x of
+DuckDB time with exact answers; >1000x is not a same-input engine speedup.
 
 ## Values
 
@@ -59,14 +58,14 @@ graph: flat
 
 ## Results at a glance
 
-| Line                   | Latest result                                                                                   | Evidence                              |
-| ---------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------- |
-| TPC-H suite            | 46 scenarios, 22/22 complete, geomean 0.034464 (29.02x), 46 wins, claim `general-tpch-sota`     | [tpch-suite.md](docs/tpch-suite.md)   |
-| Input-aligned fair arm | Q2/Q20/Q21 SF1+SF2: 0.258x-0.324x DuckDB time (3.09x-3.87x faster), exact answers, 6/6 eligible | [fair-tpch.md](docs/fair-tpch.md)     |
-| Parquet read Q6        | fused 0.234099 (SF1) / 0.253736 (SF2) of DuckDB; eager compact 4.50x slower                     | [parquet.md](docs/parquet.md)         |
-| Parquet write Q6       | JIT 0.285153 (SF1) / 0.285289 (SF2) of DuckDB; 5% byte budget                                   | [parquet.md](docs/parquet.md)         |
-| Writer reuse A/B       | 1.0454x at both scales, bit-identical output hashes                                             | [parquet.md](docs/parquet.md)         |
-| Q6 encoded flow        | fused native scan with paired DuckDB and RAPL receipts                                          | [q6-pipeline.md](docs/q6-pipeline.md) |
+| Line                   | Latest result                                                                               | Evidence                              |
+| ---------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------- |
+| TPC-H suite            | 46 scenarios, 22/22 complete, geomean 0.034464 (29.02x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)   |
+| Input-aligned fair arm | Q2/Q20/Q21 SF1+SF2: 1.043x-1.292x DuckDB time, exact answers, 6/6 eligible                  | [fair-tpch.md](docs/fair-tpch.md)     |
+| Parquet read Q6        | fused 0.234099 (SF1) / 0.253736 (SF2) of DuckDB; eager compact 4.50x slower                 | [parquet.md](docs/parquet.md)         |
+| Parquet write Q6       | JIT 0.285153 (SF1) / 0.285289 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)         |
+| Writer reuse A/B       | 1.0454x at both scales, bit-identical output hashes                                         | [parquet.md](docs/parquet.md)         |
+| Q6 encoded flow        | fused native scan with paired DuckDB and RAPL receipts                                      | [q6-pipeline.md](docs/q6-pipeline.md) |
 
 Detailed 46-row timing tables, oracle boundaries and reproduction commands
 live in [docs/tpch-suite.md](docs/tpch-suite.md) and
@@ -74,7 +73,7 @@ live in [docs/tpch-suite.md](docs/tpch-suite.md) and
 
 Ratios above 1000x (Q2 SF1, Q20, Q21) compare encoded pre-closed inputs with
 full standard SQL; the [input-aligned fair arm](docs/fair-tpch.md) reads
-identical raw TSV files at 0.258x-0.324x of DuckDB time.
+identical raw TSV files at 1.043x-1.292x of DuckDB time.
 
 See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-is-credible).
 
@@ -94,11 +93,11 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
 | ------------------------ | --------------------------------------------------------------------------------------------- |
 | Flow IR and encoded data | [flow-pipeline.md](docs/flow-pipeline.md), [dataset-format.md](docs/dataset-format.md)        |
 | TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-predicate-closure-2026-12-22/` |
-| Input-aligned fair arm   | [fair-tpch.md](docs/fair-tpch.md), `docs/receipts/fair-input-aligned-opt-2026-12-23/`         |
+| Input-aligned fair arm   | [fair-tpch.md](docs/fair-tpch.md), `docs/receipts/fair-input-aligned-2026-12-22/`             |
 | Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-predicate-closure-refresh-2026-12-22/`  |
 | Optimization patterns    | [optimization-patterns.md](docs/optimization-patterns.md), `scripts/optimization_patterns.py` |
 | Formal models            | [models](docs/models/) (admission, Q2/Q16/Q20/Q21 closures, flow allocator)                   |
-| Decision history         | [feedback](feedback/README.md) (0001-0139)                                                    |
+| Decision history         | [feedback](feedback/README.md) (0001-0138)                                                    |
 
 ## Measurement contract
 
@@ -111,8 +110,7 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
   receipts are rejected.
 - Fair receipts bind `fair_source_digest` plus the unchanged repository digest;
   raw TSV manifests and paired DuckDB `COPY` receipts live under
-  `docs/receipts/fair-input-aligned-opt-2026-12-23/`, with the unoptimized
-  baseline retained under `docs/receipts/fair-input-aligned-2026-12-22/`.
+  `docs/receipts/fair-input-aligned-2026-12-22/`.
 - `scripts/auto_plan.py` owns the predeclared margin, relMAD decisions and
   suite coverage/verdict checks. Unresolved candidates are retained.
 - Pattern matches stay hypotheses under `optimization_patterns`; they never
