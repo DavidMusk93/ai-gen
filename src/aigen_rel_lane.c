@@ -13,11 +13,60 @@ static void lane_error(char *error, size_t capacity, const char *message) {
 
 uint64_t aigen_rel_hash_bytes(const char *data, uint32_t length) {
   uint64_t hash = 0xcbf29ce484222325ull;
+  if (length == 0)
+    return hash;
+  if (length == 1) {
+    hash ^= (unsigned char)data[0];
+    return hash * 0x100000001b3ull;
+  }
   for (uint32_t index = 0; index < length; ++index) {
     hash ^= (unsigned char)data[index];
     hash *= 0x100000001b3ull;
   }
   return hash;
+}
+
+int32_t aigen_rel_key_equal(const char *left, uint32_t left_length,
+                            const char *right, uint32_t right_length) {
+  if (left_length != right_length)
+    return 0;
+  if (left_length == 0)
+    return 1;
+  if (left_length == 1)
+    return left[0] == right[0];
+  if (left_length >= 8 && left_length <= 16) {
+    uint64_t left_first, right_first;
+    memcpy(&left_first, left, sizeof left_first);
+    memcpy(&right_first, right, sizeof right_first);
+    if (left_first != right_first)
+      return 0;
+    if (left_length == 8)
+      return 1;
+    uint64_t left_last, right_last;
+    memcpy(&left_last, left + left_length - 8, sizeof left_last);
+    memcpy(&right_last, right + right_length - 8, sizeof right_last);
+    return left_last == right_last;
+  }
+  if (left_length >= 4 && left_length < 8) {
+    uint32_t left_first, right_first;
+    memcpy(&left_first, left, sizeof left_first);
+    memcpy(&right_first, right, sizeof right_first);
+    if (left_first != right_first)
+      return 0;
+    if (left_length == 4)
+      return 1;
+    uint32_t left_last, right_last;
+    memcpy(&left_last, left + left_length - 4, sizeof left_last);
+    memcpy(&right_last, right + right_length - 4, sizeof right_last);
+    return left_last == right_last;
+  }
+  if (left_length < 4) {
+    for (uint32_t index = 0; index < left_length; ++index)
+      if (left[index] != right[index])
+        return 0;
+    return 1;
+  }
+  return memcmp(left, right, left_length) == 0;
 }
 
 static const char *rel_expr_str_base(const aigen_rel_plan *plan,
@@ -88,6 +137,9 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
                              capacity) != JITKIT_OK ||
       jitkit_add_host_symbol(lane->engine, "aigen_rel_hash_bytes",
                              (void *)&aigen_rel_hash_bytes, error,
+                             capacity) != JITKIT_OK ||
+      jitkit_add_host_symbol(lane->engine, "aigen_rel_key_equal",
+                             (void *)&aigen_rel_key_equal, error,
                              capacity) != JITKIT_OK ||
       jitkit_add_host_symbol(lane->engine, "aigen_rel_date_year",
                              (void *)&aigen_rel_date_year, error,
@@ -212,8 +264,10 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                "rel lane: join row count exceeds i32 slot space");
     return 0;
   }
-  uint64_t hash_capacity =
-      aigen_rel_next_power_of_two(right->rows * 2u + 1u);
+  uint64_t hash_target = left->rows > right->rows
+                             ? right->rows * 2u + 1u
+                             : right->rows + (right->rows >> 2) + 1u;
+  uint64_t hash_capacity = aigen_rel_next_power_of_two(hash_target);
   size_t slots_bytes = (size_t)hash_capacity * sizeof(uint32_t);
   size_t next_bytes = (size_t)right->rows * sizeof(uint32_t);
   int slots_mapped = 0, next_mapped = 0;
@@ -305,6 +359,48 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   return 1;
 }
 
+static int group_input_sorted(const aigen_rel_plan *plan,
+                               const aigen_rel_node *node,
+                               const aigen_rel_table *input) {
+  if (node->u.group.group_count != 1)
+    return 0;
+  uint32_t key_expr = node->u.group.group_key[0];
+  if (key_expr >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[key_expr];
+  if (expr->kind != AIGEN_REL_EXPR_COLUMN || expr->column >= input->column_count)
+    return 0;
+  uint32_t column = expr->column;
+  if (!input->data[column] || input->rows < 2)
+    return 0;
+  const uint64_t *selection = input->selection;
+  aigen_rel_type type = input->types[column];
+  if (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE) {
+    const int32_t *values = input->data[column];
+    int32_t previous = values[selection ? selection[0] : 0];
+    for (uint64_t row = 1; row < input->rows; ++row) {
+      int32_t value = values[selection ? selection[row] : row];
+      if (value < previous)
+        return 0;
+      previous = value;
+    }
+    return 1;
+  }
+  if (type == AIGEN_REL_TYPE_I64 || type == AIGEN_REL_TYPE_DEC2 ||
+      type == AIGEN_REL_TYPE_DEC4 || type == AIGEN_REL_TYPE_DEC6) {
+    const int64_t *values = input->data[column];
+    int64_t previous = values[selection ? selection[0] : 0];
+    for (uint64_t row = 1; row < input->rows; ++row) {
+      int64_t value = values[selection ? selection[row] : row];
+      if (value < previous)
+        return 0;
+      previous = value;
+    }
+    return 1;
+  }
+  return 0;
+}
+
 static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                       aigen_rel_state *state, uint32_t node_index,
                       char *error, size_t capacity) {
@@ -315,21 +411,21 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                "rel lane: group row count exceeds i32 slot space");
     return 0;
   }
-  uint64_t hash_capacity =
-      aigen_rel_next_power_of_two(input->rows * 2u + 1u);
-  size_t slots_bytes = (size_t)hash_capacity * sizeof(uint32_t);
-  size_t representative_bytes =
-      (size_t)input->rows * sizeof(uint32_t);
-  int slots_mapped = 0, representative_mapped = 0;
-  uint32_t *slots = aigen_rel_buffer_calloc(slots_bytes, &slots_mapped);
-  uint32_t *representative =
-      aigen_rel_buffer_alloc(representative_bytes, &representative_mapped);
-  if (!slots || (input->rows && !representative)) {
-    aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
-    aigen_rel_buffer_free(representative, representative_bytes,
-                          representative_mapped);
-    lane_error(error, capacity, "rel lane: group scratch allocation failed");
-    return 0;
+  int sorted = group_input_sorted(plan, node, input);
+  uint64_t hash_capacity = 1;
+  size_t slots_bytes = 0;
+  int slots_mapped = 0;
+  uint32_t *slots = NULL;
+  if (!sorted) {
+    hash_capacity =
+        aigen_rel_next_power_of_two(input->rows + (input->rows >> 2) + 1u);
+    slots_bytes = (size_t)hash_capacity * sizeof(uint32_t);
+    slots = aigen_rel_buffer_calloc(slots_bytes, &slots_mapped);
+    if (!slots) {
+      aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+      lane_error(error, capacity, "rel lane: group scratch allocation failed");
+      return 0;
+    }
   }
   const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
   for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
@@ -340,8 +436,6 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
                              input->rows, bases, error, capacity)) {
     aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
-    aigen_rel_buffer_free(representative, representative_bytes,
-                          representative_mapped);
     return 0;
   }
   state->table_owned[node_index] = 1;
@@ -356,14 +450,12 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   for (uint32_t c = 0; c < output->column_count; ++c)
     io.out_col[c] = output->data[c];
   io.group_slots = slots;
-  io.group_rep = representative;
   io.group_mask = hash_capacity - 1u;
+  io.group_cache = (uint64_t)sorted;
   io.out_rows = 0;
   lane->group[node_index](&io);
   output->rows = io.out_rows;
   aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
-  aigen_rel_buffer_free(representative, representative_bytes,
-                        representative_mapped);
   return 1;
 }
 

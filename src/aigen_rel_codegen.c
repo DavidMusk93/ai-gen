@@ -745,15 +745,6 @@ static LLVMValueRef host_hash_bytes_function(RelGen *g) {
   return LLVMAddFunction(g->module, "aigen_rel_hash_bytes", type);
 }
 
-static LLVMValueRef host_memcmp_function(RelGen *g) {
-  LLVMValueRef existing = LLVMGetNamedFunction(g->module, "memcmp");
-  if (existing)
-    return existing;
-  LLVMTypeRef params[3] = {g->p_i8, g->p_i8, g->t_i64};
-  LLVMTypeRef type = LLVMFunctionType(g->t_i32, params, 3, 0);
-  return LLVMAddFunction(g->module, "memcmp", type);
-}
-
 static LLVMValueRef emit_group_hash_keys(RelGen *g, const EmitValue *keys,
                                          uint32_t count) {
   LLVMValueRef hash = c_i64(g, (int64_t)0xcbf29ce484222325ull);
@@ -1207,10 +1198,118 @@ static void emit_join_probe_function(RelGen *g, const aigen_rel_plan *plan,
   LLVMBuildRetVoid(g->builder);
 }
 
+static LLVMValueRef emit_group_keys_equal(FnGen *f,
+                                         const aigen_rel_node *node,
+                                         const EmitValue *keys,
+                                         LLVMValueRef group_id) {
+  RelGen *g = f->g;
+  LLVMValueRef same = c_i1(g, 1);
+  for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
+    LLVMValueRef equal = NULL;
+    if (keys[k].kind == EV_STR) {
+      uint32_t key_expr = node->u.group.group_key[k];
+      LLVMValueRef words = cast_ptr(g, f->out_col[k], g->t_i32);
+      LLVMValueRef offset_index =
+          LLVMBuildShl(g->builder, group_id, c_i64(g, 1), "");
+      LLVMValueRef offset_address = LLVMBuildInBoundsGEP2(
+          g->builder, g->t_i32, words, &offset_index, 1, "");
+      LLVMValueRef length_index =
+          LLVMBuildAdd(g->builder, offset_index, c_i64(g, 1), "");
+      LLVMValueRef length_address = LLVMBuildInBoundsGEP2(
+          g->builder, g->t_i32, words, &length_index, 1, "");
+      LLVMValueRef offset_value =
+          LLVMBuildLoad2(g->builder, g->t_i32, offset_address, "");
+      LLVMSetAlignment(offset_value, 4);
+      LLVMValueRef length_value =
+          LLVMBuildLoad2(g->builder, g->t_i32, length_address, "");
+      LLVMSetAlignment(length_value, 4);
+      LLVMValueRef base = emit_str_base(f, key_expr, REL_SIDE_IN);
+      LLVMValueRef wide = LLVMBuildZExt(g->builder, offset_value, g->t_i64, "");
+      LLVMValueRef stored_ptr =
+          LLVMBuildInBoundsGEP2(g->builder, g->t_i8, base, &wide, 1, "");
+      LLVMValueRef function = LLVMGetNamedFunction(g->module,
+                                                   "aigen_rel_key_equal");
+      if (!function) {
+        LLVMTypeRef params[4] = {g->p_i8, g->t_i32, g->p_i8, g->t_i32};
+        LLVMTypeRef type = LLVMFunctionType(g->t_i32, params, 4, 0);
+        function = LLVMAddFunction(g->module, "aigen_rel_key_equal", type);
+      }
+      LLVMTypeRef params[4] = {g->p_i8, g->t_i32, g->p_i8, g->t_i32};
+      LLVMTypeRef type = LLVMFunctionType(g->t_i32, params, 4, 0);
+      LLVMValueRef args[4] = {keys[k].ptr, keys[k].len, stored_ptr,
+                              length_value};
+      LLVMValueRef compared =
+          LLVMBuildCall2(g->builder, type, function, args, 4, "key.cmp");
+      equal =
+          LLVMBuildICmp(g->builder, LLVMIntNE, compared, c_i32(g, 0), "");
+    } else {
+      LLVMValueRef stored = load_i64_cell(g, f->out_col[k], node->out_types[k],
+                                          group_id);
+      equal = LLVMBuildICmp(g->builder, LLVMIntEQ, keys[k].value, stored, "");
+    }
+    same = LLVMBuildAnd(g->builder, same, equal, "");
+  }
+  return same;
+}
+
+static void emit_group_initialize(FnGen *f, RelGen *g,
+                                const aigen_rel_plan *plan,
+                                const aigen_rel_node *node,
+                                const EmitValue *keys, LLVMValueRef input_row,
+                                LLVMValueRef group_id) {
+  for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
+    if (node->out_types[k] == AIGEN_REL_TYPE_STR) {
+      uint32_t key_expr = node->u.group.group_key[k];
+      if (plan->expr[key_expr].kind == AIGEN_REL_EXPR_COLUMN) {
+        uint32_t source = plan->expr[key_expr].column;
+        copy_cell(g, AIGEN_REL_TYPE_STR, f->in_col[source], input_row,
+                  f->out_col[k], group_id);
+      } else {
+        LLVMValueRef base = emit_str_base(f, key_expr, REL_SIDE_IN);
+        store_str_slice_ptr(g, f->out_col[k], group_id, base, keys[k].ptr,
+                            keys[k].len);
+      }
+    } else {
+      store_i64_cell(g, f->out_col[k], node->out_types[k], group_id,
+                     keys[k].value);
+    }
+  }
+  for (uint32_t a = 0; a < node->u.group.aggregate_count; ++a) {
+    uint32_t column = node->u.group.group_count + a;
+    aigen_rel_agg_kind kind = node->u.group.aggregate[a].kind;
+    int64_t neutral = 0;
+    if (kind == AIGEN_REL_AGG_MIN)
+      neutral = (node->out_types[column] == AIGEN_REL_TYPE_I32 ||
+                 node->out_types[column] == AIGEN_REL_TYPE_DATE)
+                    ? INT32_MAX
+                    : INT64_MAX;
+    else if (kind == AIGEN_REL_AGG_MAX)
+      neutral = (node->out_types[column] == AIGEN_REL_TYPE_I32 ||
+                 node->out_types[column] == AIGEN_REL_TYPE_DATE)
+                    ? INT32_MIN
+                    : INT64_MIN;
+    store_i64_cell(g, f->out_col[column], node->out_types[column], group_id,
+                   c_i64(g, neutral));
+  }
+}
+
 static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
                                 uint32_t node_index) {
   const aigen_rel_node *node = &plan->node[node_index];
   const aigen_rel_node *input = &plan->node[node->u.group.input];
+  int cache_eligible = 0;
+  if (node->u.group.group_count == 1) {
+    uint32_t key_expr = node->u.group.group_key[0];
+    if (key_expr < plan->expr_count &&
+        plan->expr[key_expr].kind == AIGEN_REL_EXPR_COLUMN) {
+      uint32_t column = plan->expr[key_expr].column;
+      aigen_rel_type type = input->out_types[column];
+      if (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE ||
+          type == AIGEN_REL_TYPE_I64 || type == AIGEN_REL_TYPE_DEC2 ||
+          type == AIGEN_REL_TYPE_DEC4 || type == AIGEN_REL_TYPE_DEC6)
+        cache_eligible = 1;
+    }
+  }
   char name[48];
   snprintf(name, sizeof name, "rel_group_%u", node_index);
   FnGen f;
@@ -1226,18 +1325,35 @@ static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
     f.in_sel = load_pointer_field(&f, offsetof(aigen_rel_io, in_sel));
   LLVMValueRef slots =
       load_pointer_field(&f, offsetof(aigen_rel_io, group_slots));
-  LLVMValueRef representative =
-      load_pointer_field(&f, offsetof(aigen_rel_io, group_rep));
   LLVMValueRef mask = load_i64_field(&f, offsetof(aigen_rel_io, group_mask));
   LLVMValueRef rows = load_i64_field(&f, offsetof(aigen_rel_io, in_rows));
   LLVMValueRef row_slot = alloca_i64(&f, 0);
   LLVMValueRef out_slot = alloca_i64(&f, 0);
   LLVMValueRef slot_slot = alloca_i64(&f, 0);
   LLVMValueRef gid_slot = alloca_i64(&f, 0);
+  LLVMValueRef last_slot = alloca_i64(&f, -1);
+  LLVMValueRef group_cache = NULL;
+  if (cache_eligible)
+    group_cache = load_i64_field(&f, offsetof(aigen_rel_io, group_cache));
   LLVMBasicBlockRef cond =
       LLVMAppendBasicBlockInContext(g->context, function, "cond");
   LLVMBasicBlockRef body =
       LLVMAppendBasicBlockInContext(g->context, function, "body");
+  LLVMBasicBlockRef sorted_check = NULL;
+  LLVMBasicBlockRef verify_last = NULL;
+  LLVMBasicBlockRef cached = NULL;
+  LLVMBasicBlockRef new_group_sorted = NULL;
+  if (cache_eligible) {
+    sorted_check =
+        LLVMAppendBasicBlockInContext(g->context, function, "sorted.check");
+    verify_last =
+        LLVMAppendBasicBlockInContext(g->context, function, "verify.last");
+    cached = LLVMAppendBasicBlockInContext(g->context, function, "cached");
+    new_group_sorted =
+        LLVMAppendBasicBlockInContext(g->context, function, "new.group.sorted");
+  }
+  LLVMBasicBlockRef hash_block =
+      LLVMAppendBasicBlockInContext(g->context, function, "hash");
   LLVMBasicBlockRef probe =
       LLVMAppendBasicBlockInContext(g->context, function, "probe");
   LLVMBasicBlockRef check =
@@ -1263,6 +1379,44 @@ static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
   for (uint32_t k = 0; k < node->u.group.group_count; ++k)
     keys[k] = emit_expr(&f, node->u.group.group_key[k], input, REL_SIDE_IN,
                         input_row);
+  if (cache_eligible) {
+    LLVMValueRef is_sorted =
+        LLVMBuildICmp(g->builder, LLVMIntNE, group_cache, c_i64(g, 0), "");
+    LLVMBuildCondBr(g->builder, is_sorted, sorted_check, hash_block);
+    LLVMPositionBuilderAtEnd(g->builder, sorted_check);
+    LLVMValueRef last_gid = load_alloca(&f, last_slot, g->t_i64, 8);
+    LLVMValueRef last_valid =
+        LLVMBuildICmp(g->builder, LLVMIntNE, last_gid, c_i64(g, -1), "");
+    LLVMBuildCondBr(g->builder, last_valid, verify_last, new_group_sorted);
+    LLVMPositionBuilderAtEnd(g->builder, verify_last);
+    LLVMValueRef same_last =
+        emit_group_keys_equal(&f, node, keys, last_gid);
+    LLVMBuildCondBr(g->builder, same_last, cached, new_group_sorted);
+    LLVMPositionBuilderAtEnd(g->builder, cached);
+    LLVMValueRef cached_copy = LLVMBuildStore(g->builder, last_gid, gid_slot);
+    LLVMSetAlignment(cached_copy, 8);
+    LLVMBuildBr(g->builder, update);
+    LLVMPositionBuilderAtEnd(g->builder, new_group_sorted);
+    LLVMValueRef sorted_gid = load_alloca(&f, out_slot, g->t_i64, 8);
+    LLVMValueRef sorted_next =
+        LLVMBuildAdd(g->builder, sorted_gid, c_i64(g, 1), "");
+    LLVMValueRef sorted_store =
+        LLVMBuildStore(g->builder, sorted_next, out_slot);
+    LLVMSetAlignment(sorted_store, 8);
+    emit_group_initialize(&f, g, plan, node, keys, input_row,
+                          sorted_gid);
+    LLVMValueRef sorted_gid_copy =
+        LLVMBuildStore(g->builder, sorted_gid, gid_slot);
+    LLVMSetAlignment(sorted_gid_copy, 8);
+    LLVMValueRef sorted_last =
+        LLVMBuildStore(g->builder, sorted_gid, last_slot);
+    LLVMSetAlignment(sorted_last, 8);
+    LLVMBuildBr(g->builder, update);
+    LLVMPositionBuilderAtEnd(g->builder, hash_block);
+  } else {
+    LLVMBuildBr(g->builder, hash_block);
+    LLVMPositionBuilderAtEnd(g->builder, hash_block);
+  }
   LLVMValueRef hash =
       emit_group_hash_keys(g, keys, node->u.group.group_count);
   LLVMValueRef slot = LLVMBuildAnd(g->builder, hash, mask, "");
@@ -1283,38 +1437,8 @@ static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
       LLVMBuildSub(g->builder, entry, c_i32(g, 1), "");
   LLVMValueRef candidate64 =
       LLVMBuildZExt(g->builder, candidate, g->t_i64, "");
-  LLVMValueRef rep_value =
-      LLVMBuildLoad2(g->builder, g->t_i32,
-                     slot_index(g, representative, candidate64), "");
-  LLVMSetAlignment(rep_value, 4);
-  LLVMValueRef rep_row = LLVMBuildZExt(g->builder, rep_value, g->t_i64, "");
-  LLVMValueRef stored_row =
-      f.in_sel ? selected_row(&f, f.in_sel, rep_row) : rep_row;
-  LLVMValueRef same = c_i1(g, 1);
-  for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
-    EmitValue stored = emit_expr(&f, node->u.group.group_key[k], input,
-                                 REL_SIDE_IN, stored_row);
-    LLVMValueRef equal = NULL;
-    if (keys[k].kind == EV_STR) {
-      LLVMValueRef length_equal = LLVMBuildICmp(
-          g->builder, LLVMIntEQ, keys[k].len, stored.len, "");
-      LLVMValueRef function = host_memcmp_function(g);
-      LLVMTypeRef params[3] = {g->p_i8, g->p_i8, g->t_i64};
-      LLVMTypeRef type = LLVMFunctionType(g->t_i32, params, 3, 0);
-      LLVMValueRef length64 = LLVMBuildZExt(g->builder, keys[k].len,
-                                            g->t_i64, "");
-      LLVMValueRef args[3] = {keys[k].ptr, stored.ptr, length64};
-      LLVMValueRef compared =
-          LLVMBuildCall2(g->builder, type, function, args, 3, "key.cmp");
-      equal = LLVMBuildAnd(
-          g->builder, length_equal,
-          LLVMBuildICmp(g->builder, LLVMIntEQ, compared, c_i32(g, 0), ""), "");
-    } else {
-      equal = LLVMBuildICmp(g->builder, LLVMIntEQ, keys[k].value,
-                            stored.value, "");
-    }
-    same = LLVMBuildAnd(g->builder, same, equal, "");
-  }
+  LLVMValueRef same =
+      emit_group_keys_equal(&f, node, keys, candidate64);
   LLVMBuildCondBr(g->builder, same, found_entry, probe_next);
   LLVMPositionBuilderAtEnd(g->builder, probe_next);
   LLVMValueRef next_slot =
@@ -1332,47 +1456,10 @@ static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
   LLVMValueRef slot_gid = LLVMBuildStore(g->builder, encoded_gid,
                                          slot_index(g, slots, current_slot));
   LLVMSetAlignment(slot_gid, 4);
-  LLVMValueRef row32 = LLVMBuildTrunc(g->builder, row, g->t_i32, "");
-  LLVMValueRef rep_store = LLVMBuildStore(
-      g->builder, row32, slot_index(g, representative, group_id));
-  LLVMSetAlignment(rep_store, 4);
   LLVMValueRef gid_next = LLVMBuildAdd(g->builder, group_id, c_i64(g, 1), "");
   LLVMValueRef out_store = LLVMBuildStore(g->builder, gid_next, out_slot);
   LLVMSetAlignment(out_store, 8);
-  for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
-    if (node->out_types[k] == AIGEN_REL_TYPE_STR) {
-      uint32_t key_expr = node->u.group.group_key[k];
-      if (plan->expr[key_expr].kind == AIGEN_REL_EXPR_COLUMN) {
-        uint32_t source = plan->expr[key_expr].column;
-        copy_cell(g, AIGEN_REL_TYPE_STR, f.in_col[source], input_row,
-                  f.out_col[k], group_id);
-      } else {
-        LLVMValueRef base = emit_str_base(&f, key_expr, REL_SIDE_IN);
-        store_str_slice_ptr(g, f.out_col[k], group_id, base, keys[k].ptr,
-                            keys[k].len);
-      }
-    } else {
-      store_i64_cell(g, f.out_col[k], node->out_types[k], group_id,
-                     keys[k].value);
-    }
-  }
-  for (uint32_t a = 0; a < node->u.group.aggregate_count; ++a) {
-    uint32_t column = node->u.group.group_count + a;
-    aigen_rel_agg_kind kind = node->u.group.aggregate[a].kind;
-    int64_t neutral = 0;
-    if (kind == AIGEN_REL_AGG_MIN)
-      neutral = (node->out_types[column] == AIGEN_REL_TYPE_I32 ||
-                 node->out_types[column] == AIGEN_REL_TYPE_DATE)
-                    ? INT32_MAX
-                    : INT64_MAX;
-    else if (kind == AIGEN_REL_AGG_MAX)
-      neutral = (node->out_types[column] == AIGEN_REL_TYPE_I32 ||
-                 node->out_types[column] == AIGEN_REL_TYPE_DATE)
-                    ? INT32_MIN
-                    : INT64_MIN;
-    store_i64_cell(g, f.out_col[column], node->out_types[column], group_id,
-                   c_i64(g, neutral));
-  }
+  emit_group_initialize(&f, g, plan, node, keys, input_row, group_id);
   LLVMValueRef gid_copy = LLVMBuildStore(g->builder, group_id, gid_slot);
   LLVMSetAlignment(gid_copy, 8);
   LLVMBuildBr(g->builder, update);
