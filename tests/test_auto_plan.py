@@ -847,6 +847,12 @@ class SuiteContract(unittest.TestCase):
                 "probe_predicates": 0, "join_ratio": 1.0,
                 "build_rows": 411, "carried_columns": 1,
                 "groups_per_probe": 0.1}
+        tiny_merge = {"sorted_merge": 1, "build_predicates": 0,
+                      "probe_predicates": 0, "build_rows": 411,
+                      "probe_rows": 4141, "skip_mask": 1,
+                      "probe_skip_block": 0}
+        tiny_merge_promoted = dict(tiny_merge, skip_mask=0,
+                                   probe_skip_block=2, match_mask=0)
         sparse_ids = {item["id"]
                       for item in optimization_patterns.evaluate_model(sparse)}
         dense_ids = {item["id"]
@@ -855,6 +861,13 @@ class SuiteContract(unittest.TestCase):
                      for item in optimization_patterns.evaluate_model(small)}
         rare_ids = {item["id"]
                     for item in optimization_patterns.evaluate_model(rare)}
+        tiny_ids = {item["id"]
+                    for item in optimization_patterns.evaluate_model(tiny_merge)}
+        promoted_ids = {item["id"]
+                        for item in optimization_patterns.evaluate_model(
+                            tiny_merge_promoted)}
+        self.assertIn("small_sorted_merge_skip_block", tiny_ids)
+        self.assertNotIn("small_sorted_merge_skip_block", promoted_ids)
         self.assertIn("row_local_predicate_closure", sparse_ids)
         self.assertIn("sparse_sorted_merge_admission", sparse_ids)
         self.assertNotIn("row_local_predicate_closure", dense_ids)

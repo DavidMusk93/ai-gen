@@ -1999,10 +1999,20 @@ int main(int argc, char **argv) {
     } else {
       uint64_t passing_build = build.rows;
       int low_build_selectivity = 0;
+      int small_sorted_closure = 0;
       aigen_join_validate(&plan, &build, &probe, &layout, err, sizeof err);
       if (aigen_join_count_build_passing(&plan, &build, &layout,
                                          &passing_build) == AIGEN_OK &&
           build.rows != 0 && passing_build * 2 <= build.rows)
+        low_build_selectivity = 1;
+      /* Tiny predicate-free sorted-merge closures (pre-closed presence,
+       * argmin and threshold joins) pay more for wide skip/match masks than
+       * for a two-row probe skip block with binary tail at cold dispatch. */
+      small_sorted_closure =
+          !plan.semi_filter && layout.build_predicate_count == 0 &&
+          layout.probe_predicate_count == 0 && build.rows != 0 &&
+          build.rows <= 1024 && probe.rows <= 8192;
+      if (small_sorted_closure)
         low_build_selectivity = 1;
       if (getenv("AIGEN_JOIN_FUSED") != NULL)
         low_build_selectivity = 0;
@@ -2023,14 +2033,17 @@ int main(int argc, char **argv) {
              predicate_index < layout.probe_predicate_count; ++predicate_index)
           if (layout.probe_predicate_rhs[predicate_index] != NULL)
             has_rhs_predicate = 1;
-        ordered.match_mask = 1;
+        ordered.match_mask = small_sorted_closure ? 0 : 1;
         ordered.skip_mask = 0;
         ordered.probe_skip_block =
             block_env != NULL
                 ? atoi(block_env)
-                : ((has_rhs_predicate || layout.probe_predicate_count >= 3)
-                       ? 32
-                       : 16);
+                : (small_sorted_closure
+                       ? 2
+                       : ((has_rhs_predicate ||
+                           layout.probe_predicate_count >= 3)
+                              ? 32
+                              : 16));
         ordered.probe_skip_binary = 1;
         ordered.match_prefetch = getenv("AIGEN_NO_PREFETCH") == NULL ? 1 : 0;
         ordered.native_target =

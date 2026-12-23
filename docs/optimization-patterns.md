@@ -20,15 +20,16 @@ are audited by receipts, not promoted by naming them.
 
 ## Rule-backed patterns
 
-| Pattern                         | Kind      | Rule over normalized facts                                                                            | Sedimented lever                                                                                                                                              | Evidence                            |
-| ------------------------------- | --------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `row_local_predicate_closure`   | candidate | `sorted_merge == 1` and `probe_predicates >= 2`                                                       | export the row-local closure as one i32 flag, then re-admit mask/skip paths under a paired grid                                                               | Q12 0118, Q19 0129, Q7/Q14/Q15 0137 |
-| `sparse_sorted_merge_admission` | regime    | `sorted_merge == 1`, `build_passing_ratio <= 0.05`, `join_ratio <= 0.01`                              | keep sparse skip-block or match-mask admission; do not force dense masks                                                                                      | Q5 0125, Q17 0128, Q19 0129         |
-| `dense_deferred_group_accum`    | regime    | `sorted_merge == 1`, `join_ratio >= 0.25`, `groups_per_probe >= 0.05`                                 | keep dense deferred group accumulation and mask compaction                                                                                                    | Q13 0126, Q18 0124                  |
-| `small_build_domain_fold`       | regime    | `build_rows <= 1000`, `groups <= 1024`, `probe_rows >= 1000000`                                       | encode composite or row-local keys into a small dense build domain and fold after the generic pass                                                            | Q22 0130, Q9 0131                   |
-| `carried_attribute_fold`        | regime    | `sorted_merge == 1`, `carried_columns >= 1`                                                           | carry minimal build attributes for exact top-k, argmin or ordered output in the formatter                                                                     | Q10 0116, Q18 0122, Q16 0132        |
-| `distinct_pair_probe_count`     | regime    | `sorted_merge == 1`, no predicates, `join_ratio >= 0.9`, `groups_per_probe <= 0.2`                    | export anti-join or presence closure so the generic COUNT counts pre-closed probe rows or distinct pairs                                                      | Q16 0132, Q21 0133                  |
-| `rare_dimension_closure_count`  | regime    | `sorted_merge == 1`, no predicates, `join_ratio >= 0.9`, `build_rows <= 1000`, `carried_columns >= 1` | fold correlated presence, nested threshold or argmin closures into pre-closed probe rows/keys, count per rare carried key, exact output ordering in formatter | Q21 0133, Q20 0134, Q2 0135         |
+| Pattern                         | Kind      | Rule over normalized facts                                                                                                    | Sedimented lever                                                                                                                                              | Evidence                            |
+| ------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `row_local_predicate_closure`   | candidate | `sorted_merge == 1` and `probe_predicates >= 2`                                                                               | export the row-local closure as one i32 flag, then re-admit mask/skip paths under a paired grid                                                               | Q12 0118, Q19 0129, Q7/Q14/Q15 0137 |
+| `sparse_sorted_merge_admission` | regime    | `sorted_merge == 1`, `build_passing_ratio <= 0.05`, `join_ratio <= 0.01`                                                      | keep sparse skip-block or match-mask admission; do not force dense masks                                                                                      | Q5 0125, Q17 0128, Q19 0129         |
+| `dense_deferred_group_accum`    | regime    | `sorted_merge == 1`, `join_ratio >= 0.25`, `groups_per_probe >= 0.05`                                                         | keep dense deferred group accumulation and mask compaction                                                                                                    | Q13 0126, Q18 0124                  |
+| `small_build_domain_fold`       | regime    | `build_rows <= 1000`, `groups <= 1024`, `probe_rows >= 1000000`                                                               | encode composite or row-local keys into a small dense build domain and fold after the generic pass                                                            | Q22 0130, Q9 0131                   |
+| `carried_attribute_fold`        | regime    | `sorted_merge == 1`, `carried_columns >= 1`                                                                                   | carry minimal build attributes for exact top-k, argmin or ordered output in the formatter                                                                     | Q10 0116, Q18 0122, Q16 0132        |
+| `distinct_pair_probe_count`     | regime    | `sorted_merge == 1`, no predicates, `join_ratio >= 0.9`, `groups_per_probe <= 0.2`                                            | export anti-join or presence closure so the generic COUNT counts pre-closed probe rows or distinct pairs                                                      | Q16 0132, Q21 0133                  |
+| `rare_dimension_closure_count`  | regime    | `sorted_merge == 1`, no predicates, `join_ratio >= 0.9`, `build_rows <= 1000`, `carried_columns >= 1`                         | fold correlated presence, nested threshold or argmin closures into pre-closed probe rows/keys, count per rare carried key, exact output ordering in formatter | Q21 0133, Q20 0134, Q2 0135         |
+| `small_sorted_merge_skip_block` | candidate | `sorted_merge == 1`, no predicates, `build_rows <= 1024`, `probe_rows <= 8192`, old `skip_mask == 1`, `probe_skip_block == 0` | admit `probe_skip_block=2` with scalar match instead of wide masks for tiny closure joins                                                                     | Q2/Q20/Q21 A/B 0139                 |
 
 The plan JSON contains `optimization_patterns.catalog`, per-scenario matches
 under `scenario_matches`, aggregated `matched_patterns`, and separate
@@ -40,6 +41,13 @@ candidate without measurement.
 
 Round 0137 promoted row-local closures on Q7/Q14/Q15. Each default probe plan
 now reports one predicate, so no candidate hypothesis remains.
+
+Round 0139 promoted tiny predicate-free sorted merges to `probe_skip_block=2`
+with the scalar match loop.
+
+The candidate rule matches the old wide-mask facts (`skip_mask=1`,
+`probe_skip_block=0`); refreshed receipts report the promoted scalar facts and
+still leave zero candidate hypotheses.
 
 The suite plan therefore emits `next_action=terminal` for the declared suite.
 A future receipt matching an unmeasured candidate reopens the loop.

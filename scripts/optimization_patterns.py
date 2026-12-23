@@ -157,6 +157,35 @@ PATTERNS = (
         "doc": "docs/optimization-patterns.md",
     },
     {
+        "id": "small_sorted_merge_skip_block",
+        "family": "admission_regime",
+        "kind": "candidate",
+        "title": "Tiny predicate-free sorted merges use a narrow scalar skip/match path",
+        "conditions": (
+            ("sorted_merge", "==", 1),
+            ("build_predicates", "==", 0),
+            ("probe_predicates", "==", 0),
+            ("build_rows", "<=", 1024),
+            ("probe_rows", "<=", 8192),
+            ("skip_mask", "==", 1),
+            ("probe_skip_block", "==", 0),
+        ),
+        "lever": (
+            "admit probe_skip_block=2 with a scalar match loop instead of "
+            "wide skip/match masks for tiny predicate-free sorted merges"
+        ),
+        "expected_effect": (
+            "cuts cold single-run sorted-merge mask and dispatch overhead on "
+            "small pre-closed closure joins"
+        ),
+        "evidence": (
+            {"round": "0139", "query": "q2", "delta": "measured-by-small-merge-ab"},
+            {"round": "0139", "query": "q20", "delta": "measured-by-small-merge-ab"},
+            {"round": "0139", "query": "q21", "delta": "measured-by-small-merge-ab"},
+        ),
+        "doc": "feedback/0139-small-sorted-merge-skip-block.md",
+    },
+    {
         "id": "rare_dimension_closure_count",
         "family": "presence_closure",
         "kind": "regime",
