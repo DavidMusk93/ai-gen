@@ -450,11 +450,139 @@ static void m3_features_fixture(void) {
   unlink(path);
 }
 
+static void m3b2_features_fixture(void) {
+  char directory[128];
+  snprintf(directory, sizeof directory, "/tmp/aigen_rel_m3b2_%ld",
+           (long)getpid());
+  mkdir(directory, 0700);
+  char left[200], right[200], left_out[200], right_out[200], join_out[200],
+      group_out[200];
+  snprintf(left, sizeof left, "%s/left.tsv", directory);
+  snprintf(right, sizeof right, "%s/right.tsv", directory);
+  snprintf(left_out, sizeof left_out, "%s/left_project.tsv", directory);
+  snprintf(right_out, sizeof right_out, "%s/right_join.tsv", directory);
+  snprintf(join_out, sizeof join_out, "%s/join.tsv", directory);
+  snprintf(group_out, sizeof group_out, "%s/group.tsv", directory);
+  write_file(left,
+             "1\tPROMO-A\t1995-06-01\t100.00\n"
+             "2\tOTHER\t1996-01-01\t50.00\n"
+             "3\tPROMO-B\t1995-12-31\t25.00\n");
+  write_file(right, "1\t10\n3\t30\n");
+
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, left, 4, 4);
+  scan_col(&plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "tag", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&plan, 0, 2, "day", AIGEN_REL_TYPE_DATE, 2);
+  scan_col(&plan, 0, 3, "amount", AIGEN_REL_TYPE_DEC2, 3);
+  uint32_t like = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_STR_LIKE, aigen_rel_expr_column(&plan, 1),
+      aigen_rel_expr_const_str(&plan, "PROMO%", 6));
+  uint32_t year = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_unary(&plan, AIGEN_REL_EXPR_DATE_YEAR,
+                           aigen_rel_expr_column(&plan, 2)),
+      aigen_rel_expr_const_i64(&plan, 1995));
+  aigen_rel_node *filter = &plan.node[1];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate =
+      aigen_rel_expr_binary(&plan, AIGEN_REL_EXPR_AND, like, year);
+  aigen_rel_node *project = &plan.node[2];
+  memset(project, 0, sizeof(*project));
+  project->kind = AIGEN_REL_NODE_PROJECT;
+  project->u.project.input = 1;
+  project->u.project.count = 4;
+  project->u.project.expr[0] =
+      aigen_rel_expr_substr(&plan, aigen_rel_expr_column(&plan, 1), 0, 2);
+  project->u.project.expr[1] = aigen_rel_expr_unary(
+      &plan, AIGEN_REL_EXPR_DATE_YEAR, aigen_rel_expr_column(&plan, 2));
+  project->u.project.expr[2] = aigen_rel_expr_column(&plan, 3);
+  project->u.project.expr[3] = aigen_rel_expr_column(&plan, 0);
+  aigen_rel_node *topn = &plan.node[3];
+  memset(topn, 0, sizeof(*topn));
+  topn->kind = AIGEN_REL_NODE_TOPN;
+  topn->u.topn.input = 2;
+  topn->u.topn.key_count = 1;
+  topn->u.topn.key_column[0] = 3;
+  topn->u.topn.limit = UINT32_MAX;
+  plan.node_count = 4;
+  plan.root = 3;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "m3b2 feature plan finalize");
+  if (error[0])
+    fprintf(stderr, "m3b2 finalize error: %s\n", error);
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_m3b2_project",
+                               "PR\t1995\t100.00\t1\n"
+                               "PR\t1995\t25.00\t3\n");
+
+  static aigen_rel_plan left_plan;
+  memset(&left_plan, 0, sizeof left_plan);
+  scan_table(&left_plan, 0, left, 4, 1);
+  scan_col(&left_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_table(&left_plan, 1, right, 2, 2);
+  scan_col(&left_plan, 1, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&left_plan, 1, 1, "val", AIGEN_REL_TYPE_I64, 1);
+  aigen_rel_node *join = &left_plan.node[2];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_LEFT;
+  join->u.join.left = 0;
+  join->u.join.right = 1;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(&left_plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(&left_plan, 0);
+  join->u.join.map_count = 2;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 0;
+  join->u.join.out_side[1] = 1;
+  join->u.join.out_column[1] = 1;
+  left_plan.node_count = 3;
+  left_plan.root = 2;
+  expect(aigen_rel_finalize(&left_plan, error, sizeof error),
+         "m3b2 left join finalize");
+  check_plan_against_reference(&left_plan, "/tmp/aigen_rel_m3b2_left",
+                               "1\t10\n2\t0\n3\t30\n");
+
+  static aigen_rel_plan group_plan;
+  memset(&group_plan, 0, sizeof group_plan);
+  scan_table(&group_plan, 0, left, 4, 1);
+  scan_col(&group_plan, 0, 0, "amount", AIGEN_REL_TYPE_DEC2, 3);
+  aigen_rel_node *group = &group_plan.node[1];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 0;
+  group->u.group.group_count = 1;
+  group->u.group.group_key[0] = aigen_rel_expr_const_i64(&group_plan, 0);
+  group->u.group.aggregate_count = 1;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[0].expr = aigen_rel_expr_column(&group_plan, 0);
+  group->u.group.aggregate[0].name = "sum";
+  group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC2;
+  group_plan.node_count = 2;
+  group_plan.root = 1;
+  expect(aigen_rel_finalize(&group_plan, error, sizeof error),
+         "m3b2 const group finalize");
+  check_plan_against_reference(&group_plan, "/tmp/aigen_rel_m3b2_group",
+                               "0\t175.00\n");
+  (void)left_out;
+  (void)right_out;
+  (void)join_out;
+  (void)group_out;
+  unlink(left);
+  unlink(right);
+  rmdir(directory);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
   q21_fixture();
   m3_features_fixture();
+  m3b2_features_fixture();
   operator_fixture();
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);

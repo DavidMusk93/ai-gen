@@ -117,6 +117,48 @@ class NativeComparisonGuards(unittest.TestCase):
                     "38284.4677608483\t0.0500934267\t38854")
         self.assertEqual(compare.normalize_line("q1", line), expected)
 
+    def test_m3_batch2_queries_pin_standard_semantics(self):
+        self.assertIn("r_name = 'ASIA'", compare.Q5_SQL)
+        self.assertIn("c_nationkey = s_nationkey", compare.Q5_SQL)
+        self.assertIn("n1.n_name = 'FRANCE'", compare.Q7_SQL)
+        self.assertIn("extract(year FROM l_shipdate)", compare.Q7_SQL)
+        self.assertIn("r_name = 'AMERICA'", compare.Q8_SQL)
+        self.assertIn("mkt_share", compare.Q8_SQL)
+        self.assertIn("p_name LIKE '%green%'", compare.Q9_SQL)
+        self.assertIn("o_year DESC", compare.Q9_SQL)
+        self.assertIn("LEFT OUTER JOIN orders", compare.Q13_SQL)
+        self.assertIn("o_comment NOT LIKE '%special%requests%'",
+                      compare.Q13_SQL)
+        self.assertIn("p_type LIKE 'PROMO%'", compare.Q14_SQL)
+        self.assertIn("count(DISTINCT ps_suppkey)", compare.Q16_SQL)
+        self.assertIn("p_type NOT LIKE 'MEDIUM POLISHED%'", compare.Q16_SQL)
+        self.assertIn("avg(l_quantity)", compare.Q17_SQL)
+        self.assertIn("DATE '1993-10-01'", compare.Q22_SQL)
+        self.assertIn("substring(c_phone FROM 1 FOR 2)", compare.Q22_SQL)
+        self.assertEqual(
+            set(compare.QUERIES["q5"]["tables"]),
+            {"customer", "orders", "lineitem", "supplier", "nation", "region"},
+        )
+        self.assertEqual(
+            set(compare.QUERIES["q8"]["tables"]),
+            {"part", "supplier", "lineitem", "orders", "customer", "nation",
+             "region"},
+        )
+        self.assertEqual(
+            set(compare.QUERIES["q13"]["tables"]), {"customer", "orders"})
+        self.assertEqual(
+            set(compare.QUERIES["q22"]["tables"]), {"customer", "orders"})
+
+    def test_batch2_float_normalization_is_canonical(self):
+        self.assertEqual(compare.normalize_line("q8", "1995\t0.123456789012"),
+                         "1995\t0.1234567890")
+        self.assertEqual(compare.normalize_line("q14", "16.3"),
+                         "16.3000000000")
+        self.assertEqual(compare.normalize_line("q17", "123.4"),
+                         "123.4000000000")
+        with self.assertRaises(RuntimeError):
+            compare.normalize_line("q8", "1995")
+
 
 if __name__ == "__main__":
     unittest.main()

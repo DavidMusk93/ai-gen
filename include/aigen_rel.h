@@ -16,7 +16,7 @@ extern "C" {
 #define AIGEN_REL_MAX_KEYS 4u
 #define AIGEN_REL_MAX_GROUP_KEYS 4u
 #define AIGEN_REL_MAX_AGGS 8u
-#define AIGEN_REL_MAX_EXPRS 256u
+#define AIGEN_REL_MAX_EXPRS 512u
 #define AIGEN_REL_MAX_NODES 32u
 #define AIGEN_REL_MAX_SORT_KEYS 4u
 #define AIGEN_REL_INVALID ((uint32_t)0xffffffffu)
@@ -58,7 +58,10 @@ typedef enum {
   AIGEN_REL_EXPR_OR,
   AIGEN_REL_EXPR_NOT,
   AIGEN_REL_EXPR_STR_STARTS,
-  AIGEN_REL_EXPR_STR_ENDS
+  AIGEN_REL_EXPR_STR_ENDS,
+  AIGEN_REL_EXPR_DATE_YEAR,
+  AIGEN_REL_EXPR_STR_LIKE,
+  AIGEN_REL_EXPR_STR_SUBSTR
 } aigen_rel_expr_kind;
 
 typedef struct {
@@ -74,7 +77,8 @@ typedef struct {
 typedef enum {
   AIGEN_REL_JOIN_INNER = 0,
   AIGEN_REL_JOIN_SEMI = 1,
-  AIGEN_REL_JOIN_ANTI = 2
+  AIGEN_REL_JOIN_ANTI = 2,
+  AIGEN_REL_JOIN_LEFT = 3
 } aigen_rel_join_kind;
 
 typedef enum {
@@ -176,6 +180,8 @@ uint32_t aigen_rel_expr_binary(aigen_rel_plan *plan, aigen_rel_expr_kind kind,
                                uint32_t left, uint32_t right);
 uint32_t aigen_rel_expr_unary(aigen_rel_plan *plan, aigen_rel_expr_kind kind,
                               uint32_t child);
+uint32_t aigen_rel_expr_substr(aigen_rel_plan *plan, uint32_t child,
+                               int64_t start, uint32_t length);
 
 /* Validates node ordering, schemas, expression types and operator admission,
  * filling derived output schemas. */

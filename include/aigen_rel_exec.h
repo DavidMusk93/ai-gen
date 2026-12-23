@@ -4,6 +4,11 @@
 
 #include "aigen_rel.h"
 
+/* Host helpers shared by reference evaluation and the LLVM lane. */
+int64_t aigen_rel_date_year(int64_t days);
+int64_t aigen_rel_like_bytes(const char *text, uint32_t text_length,
+                             const char *pattern, uint32_t pattern_length);
+
 typedef struct {
   const aigen_rel_plan *plan;
   aigen_raw_table *raw[AIGEN_REL_MAX_NODES];
