@@ -60,10 +60,10 @@ graph: flat
 
 | Line                   | Latest result                                                                               | Evidence                              |
 | ---------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------- |
-| TPC-H suite            | 46 scenarios, 22/22 complete, geomean 0.034464 (29.02x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)   |
+| TPC-H suite            | 46 scenarios, 22/22 complete, geomean 0.029682 (33.69x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)   |
 | Input-aligned fair arm | Q2/Q20/Q21 SF1+SF2: 1.043x-1.292x DuckDB time, exact answers, 6/6 eligible                  | [fair-tpch.md](docs/fair-tpch.md)     |
-| Parquet read Q6        | fused 0.234099 (SF1) / 0.253736 (SF2) of DuckDB; eager compact 4.50x slower                 | [parquet.md](docs/parquet.md)         |
-| Parquet write Q6       | JIT 0.285153 (SF1) / 0.285289 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)         |
+| Parquet read Q6        | fused 0.233678 (SF1) / 0.256683 (SF2) of DuckDB; eager compact 4.50x slower                 | [parquet.md](docs/parquet.md)         |
+| Parquet write Q6       | JIT 0.280702 (SF1) / 0.292003 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)         |
 | Writer reuse A/B       | 1.0454x at both scales, bit-identical output hashes                                         | [parquet.md](docs/parquet.md)         |
 | Q6 encoded flow        | fused native scan with paired DuckDB and RAPL receipts                                      | [q6-pipeline.md](docs/q6-pipeline.md) |
 
@@ -92,12 +92,12 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
 | Area                     | Read next                                                                                     |
 | ------------------------ | --------------------------------------------------------------------------------------------- |
 | Flow IR and encoded data | [flow-pipeline.md](docs/flow-pipeline.md), [dataset-format.md](docs/dataset-format.md)        |
-| TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-predicate-closure-2026-12-22/` |
+| TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-small-merge-skip-2026-12-23/`  |
 | Input-aligned fair arm   | [fair-tpch.md](docs/fair-tpch.md), `docs/receipts/fair-input-aligned-2026-12-22/`             |
-| Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-predicate-closure-refresh-2026-12-22/`  |
+| Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-small-merge-refresh-2026-12-23/`        |
 | Optimization patterns    | [optimization-patterns.md](docs/optimization-patterns.md), `scripts/optimization_patterns.py` |
 | Formal models            | [models](docs/models/) (admission, Q2/Q16/Q20/Q21 closures, flow allocator)                   |
-| Decision history         | [feedback](feedback/README.md) (0001-0138)                                                    |
+| Decision history         | [feedback](feedback/README.md) (0001-0139)                                                    |
 
 ## Measurement contract
 

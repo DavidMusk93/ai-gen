@@ -8,22 +8,22 @@ claim about arbitrary SQL text or schemas.
 
 | Scenario | fused feature scan | eager compact | DuckDB read_parquet | fused / DuckDB | eager / fused |
 | -------- | -----------------: | ------------: | ------------------: | -------------: | ------------: |
-| Q6 SF1   | 28.256 ms          | 127.293 ms    | 120.703 ms          | 0.234099       | 4.5049        |
-| Q6 SF2   | 56.442 ms          | 253.901 ms    | 222.442 ms          | 0.253736       | 4.4985        |
+| Q6 SF1   | 28.293 ms          | 127.615 ms    | 121.076 ms          | 0.233678       | 4.5105        |
+| Q6 SF2   | 56.515 ms          | 253.854 ms    | 220.174 ms          | 0.256683       | 4.4918        |
 
 - Feature probe selects dictionary-mask JIT decoding or eager compact+flow.
 - Admitted pages use fast Snappy, compiled op plans, mapped RLE decoders and a
   feature-only JIT scan.
 - Planner keeps full price materialization and the checked decoder as oracle and
   fallback.
-- Read receipts: `docs/receipts/parquet-predicate-closure-refresh-2026-12-22/compare-parquet-q6-sf*.json`.
+- Read receipts: `docs/receipts/parquet-small-merge-refresh-2026-12-23/compare-parquet-q6-sf*.json`.
 
 ## Write slice
 
 | Scenario | writer JIT | bytes      | DuckDB COPY | bytes      | time ratio | bytes ratio |
 | -------- | ---------: | ---------: | ----------: | ---------: | ---------: | ----------: |
-| SF1      | 126.472 ms | 53.301 MB  | 443.525 ms  | 51.860 MB  | 0.285153   | 1.027783    |
-| SF2      | 256.042 ms | 106.565 MB | 897.482 ms  | 103.683 MB | 0.285289   | 1.027797    |
+| SF1      | 127.279 ms | 53.301 MB  | 453.430 ms  | 51.860 MB  | 0.280702   | 1.027783    |
+| SF2      | 267.816 ms | 106.565 MB | 917.168 ms  | 103.683 MB | 0.292003   | 1.027797    |
 
 - Writer selects dictionary/plain layouts and per-column codecs under a 5% byte
   budget.
@@ -31,7 +31,7 @@ claim about arbitrary SQL text or schemas.
   rejected by budget.
 - Timed writer includes dictionary build, encoding, Snappy compression and page
   writes.
-- Write receipts: `docs/receipts/parquet-predicate-closure-refresh-2026-12-22/compare-parquet-write-sf*.json`.
+- Write receipts: `docs/receipts/parquet-small-merge-refresh-2026-12-23/compare-parquet-write-sf*.json`.
 
 ## Writer scratch reuse A/B
 

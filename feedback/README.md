@@ -8,7 +8,7 @@ Current suite: 46 scenarios, 22 of 22 complete TPC-H queries, zero
 unresolved, claim `general-tpch-sota` (`general_sota=true`).
 
 No candidate hypothesis remains and `next_action=terminal`; latest receipts
-are under `docs/receipts/tpch-suite-predicate-closure-2026-12-22/`.
+are under `docs/receipts/tpch-suite-small-merge-skip-2026-12-23/`.
 
 The input-aligned fair arm reads identical raw TSV files and lands at
 1.043x-1.292x of DuckDB time; see [0138](0138-tpch-input-aligned-fair-arm.md)
@@ -130,3 +130,4 @@ core note; this index is a map of the decision records.
 | [0136](0136-parquet-writer-reuse.md)                   | Parquet writer scratch-buffer reuse and unbuffered page writes, paired -4.5%/-4.5% bit-identical | done     |
 | [0137](0137-tpch-predicate-closure-terminal.md)        | Q7/Q14/Q15 row-local predicate closure and declared TPC-H suite terminal state                   | done     |
 | [0138](0138-tpch-input-aligned-fair-arm.md)            | Input-aligned raw TSV fair arm for Q2/Q20/Q21                                                    | done     |
+| [0139](0139-small-sorted-merge-skip-block.md)          | Tiny predicate-free sorted merges use narrow scalar skip blocks, 46%-79% faster                  | done     |
