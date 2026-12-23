@@ -84,6 +84,7 @@ typedef enum {
 typedef enum {
   AIGEN_REL_NODE_SCAN = 0,
   AIGEN_REL_NODE_FILTER,
+  AIGEN_REL_NODE_PROJECT,
   AIGEN_REL_NODE_JOIN,
   AIGEN_REL_NODE_GROUP,
   AIGEN_REL_NODE_TOPN
@@ -110,6 +111,11 @@ typedef struct {
       uint32_t input;
       uint32_t predicate;
     } filter;
+    struct {
+      uint32_t input;
+      uint32_t count;
+      uint32_t expr[AIGEN_REL_MAX_COLUMNS];
+    } project;
     struct {
       aigen_rel_join_kind kind;
       uint32_t left;

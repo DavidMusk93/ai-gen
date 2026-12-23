@@ -8,6 +8,7 @@
 typedef struct {
   jitkit_engine *engine;
   aigen_rel_kernel_fn filter[AIGEN_REL_MAX_NODES];
+  aigen_rel_kernel_fn project[AIGEN_REL_MAX_NODES];
   aigen_rel_kernel_fn join_build[AIGEN_REL_MAX_NODES];
   aigen_rel_kernel_fn join_probe[AIGEN_REL_MAX_NODES];
   aigen_rel_kernel_fn group[AIGEN_REL_MAX_NODES];

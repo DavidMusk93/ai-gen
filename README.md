@@ -25,9 +25,11 @@ the TPC-H optimization loop.
 The native full-chain engine reads the same raw TSV files as DuckDB, runs a
 plan-driven relational JIT pipeline and streams the TSV answer.
 
-On Q2 at SF1/SF2 it lands at 0.544908x / 0.467947x of DuckDB time (1.835x /
-2.137x faster) with exact answers and eligible paired receipts, including JIT
-preparation, raw source parse and sink write in the timed window.
+On Q2/Q20/Q21 at SF1/SF2 it lands at 0.474539x-0.704151x of DuckDB time
+(1.420x-2.107x faster) with exact answers and eligible paired receipts.
+
+The timed window includes JIT preparation, raw source parse, relational
+execution and sink write.
 
 The legacy hand-written raw TSV fair arm still records Q2/Q20/Q21 at
 1.043x-1.292x of DuckDB as a historical external baseline; >1000x is not a
@@ -66,15 +68,15 @@ graph: flat
 
 ## Results at a glance
 
-| Line                 | Latest result                                                                               | Evidence                                        |
-| -------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| TPC-H suite          | 46 scenarios, 22/22 complete, geomean 0.029732 (33.63x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)             |
-| Native full-chain Q2 | SF1 SF2: 0.544908x / 0.467947x DuckDB time (1.835x / 2.137x faster), exact, 2/2 eligible    | [native-fullchain.md](docs/native-fullchain.md) |
-| Legacy fair raw arm  | Q2/Q20/Q21 SF1+SF2: 1.043x-1.292x DuckDB time, exact answers, 6/6 eligible                  | [fair-tpch.md](docs/fair-tpch.md)               |
-| Parquet read Q6      | fused 0.232833 (SF1) / 0.255317 (SF2) of DuckDB; eager compact 4.48x slower                 | [parquet.md](docs/parquet.md)                   |
-| Parquet write Q6     | JIT 0.278308 (SF1) / 0.291666 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)                   |
-| Writer reuse A/B     | 1.0454x at both scales, bit-identical output hashes                                         | [parquet.md](docs/parquet.md)                   |
-| Q6 encoded flow      | fused native scan with paired DuckDB and RAPL receipts                                      | [q6-pipeline.md](docs/q6-pipeline.md)           |
+| Line                         | Latest result                                                                               | Evidence                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| TPC-H suite                  | 46 scenarios, 22/22 complete, geomean 0.029820 (33.53x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)             |
+| Native full-chain Q2/Q20/Q21 | SF1+SF2: 0.475-0.704x DuckDB time (1.42x-2.11x faster), exact, 6/6 eligible                 | [native-fullchain.md](docs/native-fullchain.md) |
+| Legacy fair raw arm          | Q2/Q20/Q21 SF1+SF2: 1.043x-1.292x DuckDB time, exact answers, 6/6 eligible                  | [fair-tpch.md](docs/fair-tpch.md)               |
+| Parquet read Q6              | fused 0.232859 (SF1) / 0.252950 (SF2) of DuckDB; eager compact 4.51x slower                 | [parquet.md](docs/parquet.md)                   |
+| Parquet write Q6             | JIT 0.283180 (SF1) / 0.290864 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)                   |
+| Writer reuse A/B             | 1.0454x at both scales, bit-identical output hashes                                         | [parquet.md](docs/parquet.md)                   |
+| Q6 encoded flow              | fused native scan with paired DuckDB and RAPL receipts                                      | [q6-pipeline.md](docs/q6-pipeline.md)           |
 
 Detailed 46-row timing tables, oracle boundaries and reproduction commands
 live in [docs/tpch-suite.md](docs/tpch-suite.md) and
@@ -85,7 +87,7 @@ full standard SQL.
 
 The [native full-chain engine](docs/native-fullchain.md) reads identical raw
 TSV files and times source parse, query execution and sink write at
-0.468-0.545x of DuckDB on Q2.
+0.475-0.704x of DuckDB on Q2/Q20/Q21.
 
 The legacy [raw TSV fair arm](docs/fair-tpch.md) stays at 1.043x-1.292x as
 historical evidence.
@@ -108,9 +110,9 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
 | ------------------------ | --------------------------------------------------------------------------------------------- |
 | Flow IR and encoded data | [flow-pipeline.md](docs/flow-pipeline.md), [dataset-format.md](docs/dataset-format.md)        |
 | Native full-chain engine | [native-fullchain.md](docs/native-fullchain.md), `docs/receipts/native-fullchain-2026-12-23/` |
-| TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-native-2026-12-23/`            |
+| TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-native-m2-2026-12-23/`         |
 | Legacy fair raw arm      | [fair-tpch.md](docs/fair-tpch.md), `docs/receipts/fair-input-aligned-2026-12-22/`             |
-| Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-native-2026-12-23/`                     |
+| Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-native-m2-2026-12-23/`                  |
 | Optimization patterns    | [optimization-patterns.md](docs/optimization-patterns.md), `scripts/optimization_patterns.py` |
 | Formal models            | [models](docs/models/) (admission, Q2/Q16/Q20/Q21 closures, flow allocator)                   |
 | Decision history         | [feedback](feedback/README.md) (0001-0140)                                                    |
@@ -124,10 +126,10 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
 - `scripts/source_identity.py` gives flow, Q6, join and Parquet comparisons one
   shared repository digest; stale, unquiet, unbound or thread-mismatched
   receipts are rejected.
-- Native full-chain receipts include plan finalization, JIT preparation,
-  raw source parse, relational pipeline and sink in the timed window; raw
-  manifests, per-phase medians and paired DuckDB `COPY` results live under
-  `docs/receipts/native-fullchain-2026-12-23/`.
+- Native full-chain receipts for Q2/Q20/Q21 include plan finalization, JIT
+  preparation, raw source parse, relational pipeline and sink in the timed
+  window; raw manifests, per-phase medians and paired DuckDB `COPY` results
+  live under `docs/receipts/native-fullchain-2026-12-23/`.
 - Legacy fair receipts bind `fair_source_digest` plus their historical
   repository digest; raw TSV manifests and paired DuckDB `COPY` results live
   under `docs/receipts/fair-input-aligned-2026-12-22/`.

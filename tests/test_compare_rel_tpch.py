@@ -45,6 +45,33 @@ class NativeComparisonGuards(unittest.TestCase):
             {"part", "supplier", "nation", "region", "partsupp"},
         )
 
+    def test_q20_q21_sql_pin_standard_semantics(self):
+        for token in ("p_name LIKE 'forest%'",
+                      "ps_availqty > (",
+                      "0.5 * sum(l_quantity)",
+                      "l_shipdate >= date '1994-01-01'",
+                      "l_shipdate < date '1995-01-01'",
+                      "n_name = 'CANADA'",
+                      "ORDER BY s_name"):
+            self.assertIn(token, compare.Q20_SQL)
+        for token in ("o_orderstatus = 'F'",
+                      "l1.l_receiptdate > l1.l_commitdate",
+                      "EXISTS (",
+                      "NOT EXISTS (",
+                      "l2.l_suppkey <> l1.l_suppkey",
+                      "l3.l_receiptdate > l3.l_commitdate",
+                      "n_name = 'SAUDI ARABIA'",
+                      "ORDER BY numwait DESC, s_name"):
+            self.assertIn(token, compare.Q21_SQL)
+        self.assertEqual(
+            set(compare.QUERIES["q20"]["tables"]),
+            {"part", "supplier", "nation", "partsupp", "lineitem"},
+        )
+        self.assertEqual(
+            set(compare.QUERIES["q21"]["tables"]),
+            {"lineitem", "orders", "supplier", "nation"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

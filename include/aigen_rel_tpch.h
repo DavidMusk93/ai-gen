@@ -6,5 +6,9 @@
 
 int aigen_rel_q2_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
                       size_t capacity);
+int aigen_rel_q20_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity);
+int aigen_rel_q21_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity);
 
 #endif

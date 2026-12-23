@@ -239,6 +239,47 @@ int main(void) {
   }
   aigen_rel_result_free(&result);
 
+  /* Project: reorder columns, keep exact slices and evaluate an expression. */
+  static aigen_rel_plan project_plan;
+  memset(&project_plan, 0, sizeof project_plan);
+  scan_table(&project_plan, 0, left_path, "left", 4, 4);
+  scan_col(&project_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&project_plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&project_plan, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&project_plan, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  aigen_rel_node *project = &project_plan.node[1];
+  memset(project, 0, sizeof(*project));
+  project->kind = AIGEN_REL_NODE_PROJECT;
+  project->u.project.input = 0;
+  project->u.project.count = 3;
+  project->u.project.expr[0] = aigen_rel_expr_column(&project_plan, 3);
+  project->u.project.expr[1] = aigen_rel_expr_column(&project_plan, 0);
+  project->u.project.expr[2] = aigen_rel_expr_binary(
+      &project_plan, AIGEN_REL_EXPR_ADD, aigen_rel_expr_column(&project_plan, 2),
+      aigen_rel_expr_column(&project_plan, 0));
+  project_plan.node_count = 2;
+  project_plan.root = 1;
+  expect(aigen_rel_finalize(&project_plan, error, sizeof error),
+         "finalize project plan");
+  expect(aigen_rel_run_reference(&project_plan, &result, error, sizeof error),
+         "reference project run");
+  if (result.table) {
+    expect(result.table->rows == 4, "project row count");
+    expect(result.table->column_count == 3, "project column count");
+    if (result.table->rows == 4) {
+      const aigen_raw_slice *slices = result.table->data[0];
+      expect(result.table->base[0] &&
+                 memcmp(result.table->base[0] + slices[0].offset, "a", 1) == 0,
+             "project keeps string slices");
+      const int32_t *ids = result.table->data[1];
+      const int64_t *sums = result.table->data[2];
+      expect(ids[0] == 1 && sums[0] == 101 && ids[3] == 4 &&
+                 sums[3] == 54,
+             "project reorders and evaluates expressions");
+    }
+  }
+  aigen_rel_result_free(&result);
+
   /* Validation rejections. */
   static aigen_rel_plan bad;
   memset(&bad, 0, sizeof bad);

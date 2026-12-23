@@ -14,6 +14,19 @@ static uint64_t now_ns(void) {
   return (uint64_t)value.tv_sec * 1000000000ull + (uint64_t)value.tv_nsec;
 }
 
+static int build_plan(const char *query, aigen_rel_plan *plan,
+                      const char *raw_dir, char *error, size_t capacity) {
+  if (strcmp(query, "q2") == 0)
+    return aigen_rel_q2_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q20") == 0)
+    return aigen_rel_q20_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q21") == 0)
+    return aigen_rel_q21_plan(plan, raw_dir, error, capacity);
+  if (error && capacity)
+    snprintf(error, capacity, "aigen_rel_bench: unsupported query %s", query);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc != 4) {
     fprintf(stderr, "usage: aigen_rel_bench RAW_DIR q2|q20|q21 OUT.tsv\n");
@@ -23,13 +36,14 @@ int main(int argc, char **argv) {
   const char *query = argv[2];
   const char *out_path = argv[3];
   char error[512] = "";
-  static aigen_rel_plan plan;
-  if (strcmp(query, "q2") != 0) {
+  if (strcmp(query, "q2") != 0 && strcmp(query, "q20") != 0 &&
+      strcmp(query, "q21") != 0) {
     fprintf(stderr, "aigen_rel_bench: unsupported query %s\n", query);
     return 2;
   }
-  if (!aigen_rel_q2_plan(&plan, raw_dir, error, sizeof(error))) {
-    fprintf(stderr, "%s\n", error[0] ? error : "q2 plan failed");
+  static aigen_rel_plan plan;
+  if (!build_plan(query, &plan, raw_dir, error, sizeof(error))) {
+    fprintf(stderr, "%s\n", error[0] ? error : "plan failed");
     return 1;
   }
 
@@ -46,7 +60,7 @@ int main(int argc, char **argv) {
   aigen_rel_result_free(&oracle);
 
   uint64_t started = now_ns();
-  int ok = aigen_rel_q2_plan(&plan, raw_dir, error, sizeof(error));
+  int ok = build_plan(query, &plan, raw_dir, error, sizeof(error));
   aigen_rel_lane *lane = NULL;
   if (ok)
     ok = aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof(error));

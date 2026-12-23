@@ -390,6 +390,35 @@ int aigen_rel_finalize(aigen_rel_plan *plan, char *error, size_t capacity) {
         return 0;
       break;
     }
+    case AIGEN_REL_NODE_PROJECT: {
+      uint32_t input = node->u.project.input;
+      if (input >= index || node->u.project.count == 0 ||
+          node->u.project.count > AIGEN_REL_MAX_COLUMNS) {
+        set_error(error, capacity, "rel: invalid project descriptor");
+        return 0;
+      }
+      const aigen_rel_node *source = &plan->node[input];
+      node->out_count = node->u.project.count;
+      for (uint32_t c = 0; c < node->out_count; ++c) {
+        uint32_t expr = node->u.project.expr[c];
+        rel_expr_info info = {0};
+        if (expr == AIGEN_REL_INVALID ||
+            !expr_info(plan, expr, source, 0, &info, error, capacity))
+          return 0;
+        if (info.kind == REL_KIND_BOOL ||
+            (info.kind == REL_KIND_STR &&
+             plan->expr[expr].kind != AIGEN_REL_EXPR_COLUMN)) {
+          set_error(error, capacity, "rel: unsupported project expression");
+          return 0;
+        }
+        node->out_types[c] = info.typed;
+        node->out_names[c] =
+            plan->expr[expr].kind == AIGEN_REL_EXPR_COLUMN
+                ? source->out_names[plan->expr[expr].column]
+                : "expr";
+      }
+      break;
+    }
     case AIGEN_REL_NODE_JOIN: {
       uint32_t left = node->u.join.left, right = node->u.join.right;
       if (left >= index || right >= index || left == right) {
@@ -731,6 +760,38 @@ static int ref_filter(const aigen_rel_plan *plan, const aigen_rel_node *node,
     target++;
   }
   output->rows = target;
+  return 1;
+}
+
+static int ref_project(const aigen_rel_plan *plan, const aigen_rel_node *node,
+                       const aigen_rel_table *input, aigen_rel_table *output,
+                       char *error, size_t capacity) {
+  const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
+  for (uint32_t c = 0; c < node->out_count; ++c) {
+    uint32_t expr = node->u.project.expr[c];
+    if (plan->expr[expr].kind == AIGEN_REL_EXPR_COLUMN)
+      bases[c] = input->base[plan->expr[expr].column];
+  }
+  if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
+                             input->rows, bases, error, capacity))
+    return 0;
+  for (uint64_t row = 0; row < input->rows; ++row) {
+    for (uint32_t c = 0; c < node->out_count; ++c) {
+      uint32_t expr = node->u.project.expr[c];
+      if (plan->expr[expr].kind == AIGEN_REL_EXPR_COLUMN) {
+        uint32_t source = plan->expr[expr].column;
+        aigen_rel_copy_cell(input->types[source], input->data[source], row,
+                            output->data[c], row);
+      } else {
+        rel_ref_value value = ref_eval(plan, expr, input, row);
+        if (value.kind == REL_KIND_F64)
+          ((double *)output->data[c])[row] = value.d;
+        else
+          store_from_i64(output, c, row, value.i);
+      }
+    }
+  }
+  output->rows = input->rows;
   return 1;
 }
 
@@ -1192,6 +1253,12 @@ int aigen_rel_run_reference(const aigen_rel_plan *plan,
     case AIGEN_REL_NODE_FILTER:
       ok = ref_filter(plan, node, &state->table[node->u.filter.input],
                       &state->table[node_index], error, capacity);
+      if (ok)
+        state->table_owned[node_index] = 1;
+      break;
+    case AIGEN_REL_NODE_PROJECT:
+      ok = ref_project(plan, node, &state->table[node->u.project.input],
+                       &state->table[node_index], error, capacity);
       if (ok)
         state->table_owned[node_index] = 1;
       break;

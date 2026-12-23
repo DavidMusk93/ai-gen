@@ -90,6 +90,13 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
         goto fail;
       lane->filter[node] = (aigen_rel_kernel_fn)entry;
       break;
+    case AIGEN_REL_NODE_PROJECT:
+      snprintf(name, sizeof name, "rel_project_%u", node);
+      if (jitkit_lookup(lane->engine, name, &entry, error, capacity) !=
+          JITKIT_OK)
+        goto fail;
+      lane->project[node] = (aigen_rel_kernel_fn)entry;
+      break;
     case AIGEN_REL_NODE_JOIN:
       snprintf(name, sizeof name, "rel_join_build_%u", node);
       if (jitkit_lookup(lane->engine, name, &entry, error, capacity) !=
@@ -126,6 +133,37 @@ fail:
     (void)aigen_rel_lane_release(lane, teardown, sizeof teardown);
   }
   return 0;
+}
+
+static int lane_project(aigen_rel_lane *lane, const aigen_rel_plan *plan,
+                        aigen_rel_state *state, uint32_t node_index,
+                        char *error, size_t capacity) {
+  const aigen_rel_node *node = &plan->node[node_index];
+  const aigen_rel_table *input = &state->table[node->u.project.input];
+  aigen_rel_table *output = &state->table[node_index];
+  const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
+  for (uint32_t c = 0; c < node->out_count; ++c) {
+    uint32_t expr = node->u.project.expr[c];
+    if (plan->expr[expr].kind == AIGEN_REL_EXPR_COLUMN)
+      bases[c] = input->base[plan->expr[expr].column];
+  }
+  if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
+                             input->rows, bases, error, capacity))
+    return 0;
+  state->table_owned[node_index] = 1;
+  aigen_rel_io io;
+  memset(&io, 0, sizeof(io));
+  io.in_rows = input->rows;
+  for (uint32_t c = 0; c < input->column_count; ++c) {
+    io.in_col[c] = input->data[c];
+    io.in_base[c] = input->base[c];
+  }
+  for (uint32_t c = 0; c < output->column_count; ++c)
+    io.out_col[c] = output->data[c];
+  io.out_rows = 0;
+  lane->project[node_index](&io);
+  output->rows = io.out_rows;
+  return 1;
 }
 
 static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
@@ -321,6 +359,9 @@ int aigen_rel_lane_run(aigen_rel_lane *lane, const aigen_rel_plan *plan,
       break;
     case AIGEN_REL_NODE_FILTER:
       ok = lane_filter(lane, plan, state, node_index, error, capacity);
+      break;
+    case AIGEN_REL_NODE_PROJECT:
+      ok = lane_project(lane, plan, state, node_index, error, capacity);
       break;
     case AIGEN_REL_NODE_JOIN:
       ok = lane_join(lane, plan, state, node_index, error, capacity);
