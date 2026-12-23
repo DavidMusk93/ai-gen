@@ -132,3 +132,4 @@ core note; this index is a map of the decision records.
 | [0138](0138-tpch-input-aligned-fair-arm.md)            | Input-aligned raw TSV fair arm for Q2/Q20/Q21                                                    | done     |
 | [0139](0139-small-sorted-merge-skip-block.md)          | Tiny predicate-free sorted merges use narrow scalar skip blocks, 50%-79% faster                  | done     |
 | [0140](0140-native-fullchain-m0-m1.md)                 | Root raw source/sink and plan-driven relational JIT; native Q2 SF1/SF2 beats DuckDB full chain   | done     |
+| [0141](0141-native-fullchain-m2-q20-q21.md)            | Generic project node and Q20/Q21 plans; all six SF1/SF2 native duels beat DuckDB                 | done     |

@@ -161,6 +161,12 @@ The SF1/SF2 timed totals split into 28.838/28.994 ms JIT preparation,
 62.489/128.721 ms source parse plus relational pipeline, and
 0.142/0.158 ms sink write.
 
+M2 later regenerated the shared native Q2 receipts and refreshed suite/Parquet
+receipts at digest `34e3c7a4f649bfc457715415cd4d89702262fa264cab323300a6b1249c157b5b`.
+
+Current values live in `feedback/0141-native-fullchain-m2-q20-q21.md` and
+`docs/native-fullchain.md`.
+
 ## Decision log
 
 | Observation                                                       | Decision                                                        |

@@ -50,7 +50,65 @@ ORDER BY s_acctbal DESC, n_name, s_name, p_partkey
 LIMIT 100
 """
 
+Q20_SQL = """
+SELECT s_name, s_address
+FROM supplier, nation
+WHERE s_suppkey IN (
+    SELECT ps_suppkey
+    FROM partsupp
+    WHERE ps_partkey IN (
+        SELECT p_partkey
+        FROM part
+        WHERE p_name LIKE 'forest%'
+    )
+    AND ps_availqty > (
+        SELECT 0.5 * sum(l_quantity)
+        FROM lineitem
+        WHERE l_partkey = ps_partkey
+          AND l_suppkey = ps_suppkey
+          AND l_shipdate >= date '1994-01-01'
+          AND l_shipdate < date '1995-01-01'
+    )
+)
+AND s_nationkey = n_nationkey
+AND n_name = 'CANADA'
+ORDER BY s_name
+"""
+
+Q21_SQL = """
+SELECT s_name, count(*) AS numwait
+FROM supplier, lineitem l1, orders, nation
+WHERE s_suppkey = l1.l_suppkey
+  AND o_orderkey = l1.l_orderkey
+  AND o_orderstatus = 'F'
+  AND l1.l_receiptdate > l1.l_commitdate
+  AND EXISTS (
+    SELECT * FROM lineitem l2
+    WHERE l2.l_orderkey = l1.l_orderkey
+      AND l2.l_suppkey <> l1.l_suppkey
+  )
+  AND NOT EXISTS (
+    SELECT * FROM lineitem l3
+    WHERE l3.l_orderkey = l1.l_orderkey
+      AND l3.l_suppkey <> l1.l_suppkey
+      AND l3.l_receiptdate > l3.l_commitdate
+  )
+  AND s_nationkey = n_nationkey
+  AND n_name = 'SAUDI ARABIA'
+GROUP BY s_name
+ORDER BY numwait DESC, s_name
+LIMIT 100
+"""
+
 QUERIES = {
+    "q21": {
+        "sql": Q21_SQL,
+        "tables": ("lineitem", "orders", "supplier", "nation"),
+    },
+    "q20": {
+        "sql": Q20_SQL,
+        "tables": ("part", "supplier", "nation", "partsupp", "lineitem"),
+    },
     "q2": {
         "sql": Q2_SQL,
         "tables": ("part", "supplier", "nation", "region", "partsupp"),
@@ -354,7 +412,8 @@ def main() -> None:
                 "the timer."
             ),
             "answer_normalization": (
-                "exact rows; q2 decimal fields canonicalized to two places"),
+                "exact rows; q2 decimal fields canonicalized to two places; "
+                "q20/q21 exact strings and integers"),
         },
         "exact": True,
         "answer_rows": len(expected),

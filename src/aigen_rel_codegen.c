@@ -653,6 +653,60 @@ static void emit_filter_function(RelGen *g, const aigen_rel_plan *plan,
   LLVMBuildRetVoid(g->builder);
 }
 
+static void emit_project_function(RelGen *g, const aigen_rel_plan *plan,
+                                  uint32_t node_index) {
+  const aigen_rel_node *node = &plan->node[node_index];
+  const aigen_rel_node *input = &plan->node[node->u.project.input];
+  char name[48];
+  snprintf(name, sizeof name, "rel_project_%u", node_index);
+  FnGen f;
+  LLVMValueRef function;
+  function_entry(g, &f, name, &function);
+  preload_columns(&f, f.in_col, offsetof(aigen_rel_io, in_col),
+                  input->out_count);
+  preload_columns(&f, f.out_col, offsetof(aigen_rel_io, out_col),
+                  node->out_count);
+  LLVMValueRef row_slot = alloca_i64(&f, 0);
+  LLVMValueRef rows = load_i64_field(&f, offsetof(aigen_rel_io, in_rows));
+  LLVMBasicBlockRef cond =
+      LLVMAppendBasicBlockInContext(g->context, function, "cond");
+  LLVMBasicBlockRef body =
+      LLVMAppendBasicBlockInContext(g->context, function, "body");
+  LLVMBasicBlockRef done =
+      LLVMAppendBasicBlockInContext(g->context, function, "done");
+  LLVMBuildBr(g->builder, cond);
+  LLVMPositionBuilderAtEnd(g->builder, cond);
+  LLVMValueRef row = load_alloca(&f, row_slot, g->t_i64, 8);
+  LLVMValueRef more = LLVMBuildICmp(g->builder, LLVMIntULT, row, rows, "");
+  LLVMBuildCondBr(g->builder, more, body, done);
+  LLVMPositionBuilderAtEnd(g->builder, body);
+  for (uint32_t c = 0; c < node->out_count; ++c) {
+    uint32_t expr = node->u.project.expr[c];
+    if (plan->expr[expr].kind == AIGEN_REL_EXPR_COLUMN) {
+      uint32_t source = plan->expr[expr].column;
+      copy_cell(g, input->out_types[source], f.in_col[source], row, f.out_col[c],
+                row);
+    } else {
+      EmitValue value = emit_expr(&f, expr, input, REL_SIDE_IN, row);
+      if (value.kind == EV_F64) {
+        LLVMValueRef store = LLVMBuildStore(
+            g->builder, value.value,
+            element_pointer(g, f.out_col[c], g->t_f64, row));
+        LLVMSetAlignment(store, 8);
+      } else {
+        store_i64_cell(g, f.out_col[c], node->out_types[c], row, value.value);
+      }
+    }
+  }
+  LLVMValueRef row_next = LLVMBuildAdd(g->builder, row, c_i64(g, 1), "");
+  LLVMValueRef row_store = LLVMBuildStore(g->builder, row_next, row_slot);
+  LLVMSetAlignment(row_store, 8);
+  LLVMBuildBr(g->builder, cond);
+  LLVMPositionBuilderAtEnd(g->builder, done);
+  store_i64_field(&f, offsetof(aigen_rel_io, out_rows), rows);
+  LLVMBuildRetVoid(g->builder);
+}
+
 static void emit_join_build_function(RelGen *g, const aigen_rel_plan *plan,
                                      uint32_t node_index) {
   const aigen_rel_node *node = &plan->node[node_index];
@@ -1078,6 +1132,9 @@ LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
     switch (plan->node[node].kind) {
     case AIGEN_REL_NODE_FILTER:
       emit_filter_function(&g, plan, node);
+      break;
+    case AIGEN_REL_NODE_PROJECT:
+      emit_project_function(&g, plan, node);
       break;
     case AIGEN_REL_NODE_JOIN:
       emit_join_build_function(&g, plan, node);

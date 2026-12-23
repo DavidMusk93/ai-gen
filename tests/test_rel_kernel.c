@@ -289,8 +289,83 @@ static void operator_fixture(void) {
   unlink(right_path);
 }
 
+static void q20_fixture(void) {
+  char directory[128];
+  snprintf(directory, sizeof directory, "/tmp/aigen_rel_q20_%ld",
+           (long)getpid());
+  mkdir(directory, 0700);
+  char paths[5][200];
+  const char *files[5] = {"nation", "supplier", "part", "partsupp",
+                          "lineitem"};
+  for (int index = 0; index < 5; ++index)
+    snprintf(paths[index], sizeof paths[index], "%s/%s.tsv", directory,
+             files[index]);
+  write_file(paths[0], "0\tCANADA\n1\tIRAN\n");
+  write_file(paths[1],
+             "1\tSupplier#1\tAddr1\t0\n2\tSupplier#2\tAddr2\t1\n");
+  write_file(paths[2], "1\tforest green\n2\tforest brown\n"
+                       "3\twalnut forest\n");
+  write_file(paths[3], "1\t1\t10\n1\t2\t50\n2\t1\t100\n3\t1\t100\n");
+  write_file(paths[4],
+             "1\t1\t1994-01-02\t10.00\n2\t1\t1994-12-31\t250.00\n"
+             "2\t1\t1994-03-01\t10.00\n1\t1\t1995-01-01\t999.00\n");
+  static aigen_rel_plan plan;
+  char error[512] = "";
+  expect(aigen_rel_q20_plan(&plan, directory, error, sizeof error),
+         "q20 fixture plan finalize");
+  char prefix[160];
+  snprintf(prefix, sizeof prefix, "%s/q20", directory);
+  check_plan_against_reference(&plan, prefix, "Supplier#1\tAddr1\n");
+  for (int index = 0; index < 5; ++index)
+    unlink(paths[index]);
+  rmdir(directory);
+}
+
+static void q21_fixture(void) {
+  char directory[128];
+  snprintf(directory, sizeof directory, "/tmp/aigen_rel_q21_%ld",
+           (long)getpid());
+  mkdir(directory, 0700);
+  char paths[4][200];
+  const char *files[4] = {"nation", "supplier", "orders", "lineitem"};
+  for (int index = 0; index < 4; ++index)
+    snprintf(paths[index], sizeof paths[index], "%s/%s.tsv", directory,
+             files[index]);
+  write_file(paths[0], "0\tSAUDI ARABIA\n1\tFRANCE\n");
+  write_file(paths[1],
+             "1\tSupplier#1\t0\n2\tSupplier#2\t0\n3\tSupplier#3\t1\n");
+  write_file(paths[2],
+             "100\tF\n200\tO\n300\tF\n400\tF\n500\tF\n600\tF\n");
+  write_file(paths[3],
+             "100\t1\t1994-01-01\t1994-01-05\n"
+             "100\t2\t1994-01-01\t1994-01-01\n"
+             "200\t1\t1994-01-01\t1994-01-05\n"
+             "200\t2\t1994-01-01\t1994-01-01\n"
+             "300\t1\t1994-01-01\t1994-01-05\n"
+             "300\t2\t1994-01-01\t1994-01-06\n"
+             "400\t1\t1994-01-01\t1994-01-05\n"
+             "500\t1\t1994-01-01\t1994-01-05\n"
+             "500\t1\t1994-02-01\t1994-02-05\n"
+             "500\t2\t1994-01-01\t1994-01-01\n"
+             "600\t2\t1994-01-01\t1994-01-05\n"
+             "600\t1\t1994-01-01\t1994-01-01\n");
+  static aigen_rel_plan plan;
+  char error[512] = "";
+  expect(aigen_rel_q21_plan(&plan, directory, error, sizeof error),
+         "q21 fixture plan finalize");
+  char prefix[160];
+  snprintf(prefix, sizeof prefix, "%s/q21", directory);
+  check_plan_against_reference(&plan, prefix,
+                               "Supplier#1\t3\nSupplier#2\t1\n");
+  for (int index = 0; index < 4; ++index)
+    unlink(paths[index]);
+  rmdir(directory);
+}
+
 int main(void) {
   q2_fixture();
+  q20_fixture();
+  q21_fixture();
   operator_fixture();
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);

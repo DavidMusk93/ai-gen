@@ -176,79 +176,79 @@
     "warmup_timed": false,
     "jit_opt_level": 0,
     "scope": "Both arms read the same headerless raw TSV files. The timed window includes plan finalization, JIT preparation, raw source parse, relational pipeline execution and TSV sink for ai-gen, and SQL dispatch/planning/execution plus TSV sink for DuckDB. The pre-timer reference oracle and process startup are outside the timer.",
-    "answer_normalization": "exact rows; q2 decimal fields canonicalized to two places"
+    "answer_normalization": "exact rows; q2 decimal fields canonicalized to two places; q20/q21 exact strings and integers"
   },
   "exact": true,
   "answer_rows": 100,
   "answer_sha256": "b9bbaea8113094d2e708fcf30a8ac51c19a035d6417d4c17f47fa71f1f7ad447",
   "samples_ns": {
     "aigen": [
-      201291122,
-      158354443,
-      165850621,
-      157387101,
-      158236087,
-      158531020,
-      157879308,
-      157239478,
-      163709041,
-      158909207,
-      158441825
+      158139234,
+      157274968,
+      158175671,
+      158983622,
+      157937408,
+      158522686,
+      158640055,
+      158072924,
+      158174888,
+      160377732,
+      157893644
     ],
     "duckdb": [
-      349487230,
-      324513104,
-      332271073,
-      336741875,
-      349499860,
-      343413928,
-      336172679,
-      321640310,
-      338588986,
-      401652284,
-      342799497
+      332470026,
+      321051032,
+      338691629,
+      339729942,
+      339850702,
+      343434735,
+      323461623,
+      341070381,
+      331647637,
+      333323163,
+      329892526
     ]
   },
   "phase_median_ns": {
-    "compile_ns": 28993572,
-    "execute_ns": 128720931,
-    "sink_ns": 158245
+    "compile_ns": 29000673,
+    "execute_ns": 128977400,
+    "sink_ns": 155334
   },
-  "warmup_ns": 158855977,
+  "warmup_ns": 158923821,
   "median_ns": {
-    "aigen": 158441825,
-    "duckdb": 338588986
+    "aigen": 158174888,
+    "duckdb": 333323163
   },
   "relative_mad": {
-    "aigen": 0.0035503062401610183,
-    "duckdb": 0.018659534896979784
+    "aigen": 0.0017780572096880512,
+    "duckdb": 0.019220923449595372
   },
-  "aigen_over_duckdb": 0.467947368494733,
+  "aigen_over_duckdb": 0.47453914266378183,
   "host_quiet": {
     "before": {
       "quiet": true,
       "result": {
         "idle_fraction": {
-          "cpu": 0.9773348964439235,
+          "cpu": 0.9682974559686889,
           "cpu34": 1.0,
           "cpu98": 1.0
         },
         "minimum_idle": 0.95,
         "quiet": true,
-        "loadavg": "4.13 3.97 4.12 4/7938 1209475"
+        "loadavg": "5.00 5.79 5.80 6/7973 1295696"
       }
     },
     "after": {
       "quiet": true,
       "result": {
         "idle_fraction": {
-          "cpu": 0.98671875,
+          "cpu": 0.9804763764154627,
           "cpu34": 1.0,
-          "cpu98": 0.9523809523809523
+          "cpu98": 1.0
         },
         "minimum_idle": 0.95,
         "quiet": true,
-        "loadavg": "4.28 4.01 4.13 8/7944 1209621"
+        "loadavg": "5.08 5.80 5.80 4/7965 1295801"
       }
     },
     "verified": true
@@ -256,9 +256,9 @@
   "eligible": true,
   "source_identity": {
     "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
-    "repo_digest": "4dcea52ea7ffd1f5dc405576183409dd3845b626d4abe9f2d62738c28d47f85a",
+    "repo_digest": "34e3c7a4f649bfc457715415cd4d89702262fa264cab323300a6b1249c157b5b",
     "source_files_sha256": {
-      "Makefile": "778bd59d0e6685a8af7244b098eb0040c8e04ae6ad0be859ef68697198210322",
+      "Makefile": "ae843029c396da8f5c5e00d0645101319d1e2ae3cfa03785231c526378b49d4d",
       "include/aigen.h": "13e45de82af00f175b26d97daad358e0d371a88da4c1ab902d87ec65c33670e4",
       "include/aigen_autobench_metrics.h": "24565fe1731416a9eb560d36bc43768cda517caa5cf792d7215145eb7bf0ef64",
       "include/aigen_codegen.h": "00c0eec61ccd5f3393f9b3f3d700a3180c45f6348b33db69817f0c6f8c39d1ff",
@@ -283,11 +283,11 @@
       "include/aigen_q6_lane.h": "d021e60dec33ba34c576032e9b1f855be3946521468d195920b3eff61dccb8bc",
       "include/aigen_raw.h": "df876e7fcb1d4886fbd9679cbb8a71213de94d08867f7be2de05d904b54f7c81",
       "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
-      "include/aigen_rel.h": "cca289d73935d57ccb2d69ad1081c8c5ed46b72bdeeb5aeb25d893ab406f7afd",
+      "include/aigen_rel.h": "e0a1d1644d297fe5e892d9a969d90968696b4a2cd8525c112a6c5b4cce5ae3df",
       "include/aigen_rel_codegen.h": "1b575992f9886912217ad27d4fd6166459ab7c39f0d0dfdd275c560f1af4fb8d",
       "include/aigen_rel_exec.h": "d9ec75e2b1225a580defb77e605619bea24cb3cce008f435e3b98aa7aabf2421",
-      "include/aigen_rel_lane.h": "e42a9d5c62d3cd1871d9ba7a54960b8bb11e7ff61847a8fa091dfd3705d3ca08",
-      "include/aigen_rel_tpch.h": "9b7176e1428646a880a491592da6ede2a807994f984868eef082e59eddb76979",
+      "include/aigen_rel_lane.h": "e8fd34ef01c6378ce02d50430bf829079c0b6034a8a0706105fb208c66007730",
+      "include/aigen_rel_tpch.h": "e7b33e0534c16f46447f311b6ba35e375c576e4bbb96d99f9af39c528a9109c2",
       "include/aigen_tsv_sink.h": "89b0d920c2e721b59172ad641ba93ee7379ccfc1f5d1d44f61053d997422adf7",
       "scripts/auto_plan.py": "6660b09ec2f84aa457025658a21f44c0a78f22bdbe333a742a722a567ec45a6b",
       "scripts/bench_flow.py": "2c2b3283a4d49bd7e58fcdcde55289a098c35672a11306d66b98469e83418366",
@@ -321,7 +321,7 @@
       "scripts/compare_q7.py": "ca884081a865dc2da3814508d6f8b0dbe561809b21f20586b97443b7553ee91f",
       "scripts/compare_q8.py": "096c40172ddfffd90368d7a0a85af9f4904a7358d0caa66e61e6e1035171d02d",
       "scripts/compare_q9.py": "4d3dc73617e29f7748fd127ae568385e874d26ea97e64e0039fd24c84107e94f",
-      "scripts/compare_rel_tpch.py": "e47ddac8ca07c19e9410f220ca4dac521cc46ab3653a427d4364eb9ef4884029",
+      "scripts/compare_rel_tpch.py": "69db5288f14aad228ba47866bc285f395fa8faae0b3bacdc15a5e36bb7de1d8d",
       "scripts/export_flow.py": "66c2f872cd07d80091c32572141e019e0aa7cbbae32df9b8831b2b1e83291bdd",
       "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
       "scripts/export_tpch.py": "cafab57d8399d60be581d81d81e6f0a1b7667890a931952e81d9f3a0b4623a88",
@@ -362,11 +362,11 @@
       "src/aigen_q6_codegen.c": "eddbb4718d260782e184ba447e7e5e70ebce038e9070e05d1314e36ce9f64ba5",
       "src/aigen_q6_lane.c": "f9addf673ce3049b985b69832c0ae2f837f658daf4045dfc2e2339aab89f5b36",
       "src/aigen_raw.c": "dee9562fe2a086302bfda7f6f951b74314b5832b691533e8251c0992aa0f7051",
-      "src/aigen_rel.c": "c71b6f82a5b4b96995594f947a21f7d0ec482f2e48dcec497eae021fa7d35ae8",
-      "src/aigen_rel_bench.c": "f1c747a54fddb9fb01a8bd270da6617ef2ef0b33085fa489d4aea4296d3c30e6",
-      "src/aigen_rel_codegen.c": "dbea0417686ea9a0f57cb1cf812def1c1d229020c13e935e1614959a76902f44",
-      "src/aigen_rel_lane.c": "1b2b75895fd800081c5f9f9442abca5df89faf2bc13f98993f833efc43b9b0ec",
-      "src/aigen_rel_tpch.c": "7274059d8cd728fe3c4663138be1498b10d5826bf3040c809034f1d39bd427f7",
+      "src/aigen_rel.c": "3f31503897cba46d6c6a067e3f42491b8e7d38c00ac5a55d076742ac0e28458a",
+      "src/aigen_rel_bench.c": "febabb8f6e5f496e24e85c36599f38cd784e211f4a12f404af5f4ff9ce57623c",
+      "src/aigen_rel_codegen.c": "63d5cb1b71e653a3632140798d5640b97a77b37f9feb0dae4f7588fbf36c2af2",
+      "src/aigen_rel_lane.c": "0254a62aceca24f4420fbe96cc72900448d3758dfe514812802b24dd3c1b9984",
+      "src/aigen_rel_tpch.c": "656313af57a92db6a8984673bc5de5090cf2fef155f204ceeb7fd26986294308",
       "src/aigen_tsv_sink.c": "6b6b14ef5a3ab48766c494de3f6ad57136ca829c89749de6a1df24269a2ba4e3",
       "tests/test_auto_plan.py": "4ecaa37a46da6400ba3edb0af7960511b78f95a00655c01b8c197c37eed59544",
       "tests/test_compare_q10.py": "d3508b93d151d1906c13916da747193d882113ac9db1dc8b77e40dd02d6eae79",
@@ -388,7 +388,7 @@
       "tests/test_compare_q7.py": "2bfb8d9f724ea16e49b215728ac964947e816c107211ce3dc4c681177b8d6aae",
       "tests/test_compare_q8.py": "b8b11b1e8e0e9946f601b557f9d0d8b2b39bf3a8b48f2788078c4524a593d5bf",
       "tests/test_compare_q9.py": "40a8518f7e810a191c85d169aef88316f392e784e1b3a5a53cc8fd359d174784",
-      "tests/test_compare_rel_tpch.py": "446219234474375b38322cefa5aa9949aa6c4231f71cbcb382fac8a0dea64a50",
+      "tests/test_compare_rel_tpch.py": "f90e74507b299a2e8613541a382965546b6423feddeb4454520e7a330aec60bf",
       "tests/test_flow.c": "f1a03ebd591f3d429a372c62cb791bd02b1e4cd3dec6c293eb67c9afe5548c4a",
       "tests/test_flow_alloc.c": "6a8efa3d73156c02ac1b2ba8ceaeeea0932d54d3703c4485793b0d352a619221",
       "tests/test_flow_kernel.c": "83e1f0b46c368a37dfce3281bd5412077ae8f2e76edc415f54451f81a56561e2",
@@ -407,10 +407,10 @@
       "tests/test_q6_kernel.c": "8afd4ac60e3c6c4d11de057b13c082628bf4583d0f34577328af01f4b8e98ce6",
       "tests/test_q6_tools.py": "a1427e2a9e273a8b5fc1155cc2624a8c679671f679c4ed68f7104da21f301b9c",
       "tests/test_raw.c": "99fd769ea2891d5a7b4758e991b8b8e353f44bba396052364200798c9968887b",
-      "tests/test_rel.c": "ea374a0e35f3e97b42cc995845eceba235320fc0562f7585ba571c08c299a12f",
-      "tests/test_rel_kernel.c": "6419f5bb39a3633e1ceeea61cdb677ed50e5a7da22aad5a4dd7520c350f7b0ba"
+      "tests/test_rel.c": "765c3b0b409f0da278a35b8009fd35f8b8d6885aa48702ad4bea49b637d32615",
+      "tests/test_rel_kernel.c": "866afbd520f7781ed3d68414e525b25879f5bb6d23ab5aeb03fdddf00d14e8a5"
     },
-    "binary_sha256": "4c013d4c416f359cb0c4041cb1b8af69237caf8aa8a6920ae0a4220ee7ce98fa",
+    "binary_sha256": "f26f7cdca89258a90646e4d0854dfe7c7a59c5ed63475fb29addc6a597c41477",
     "raw_manifest_sha256": "b90a77e35eb5ca4733221daa86e8d78c3abde66f61796099b4e694e46cbb2291",
     "raw_tables": [
       {
