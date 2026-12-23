@@ -1,0 +1,35 @@
+/* Internal state shared by the reference runner and the JIT lane. */
+#ifndef AIGEN_REL_EXEC_H
+#define AIGEN_REL_EXEC_H
+
+#include "aigen_rel.h"
+
+typedef struct {
+  const aigen_rel_plan *plan;
+  aigen_raw_table *raw[AIGEN_REL_MAX_NODES];
+  aigen_rel_table table[AIGEN_REL_MAX_NODES];
+  uint8_t table_owned[AIGEN_REL_MAX_NODES];
+} aigen_rel_state;
+
+int aigen_rel_state_create(const aigen_rel_plan *plan, aigen_rel_state **out,
+                           char *error, size_t capacity);
+void aigen_rel_state_destroy(aigen_rel_state *state);
+
+int aigen_rel_state_scan(aigen_rel_state *state, uint32_t node, char *error,
+                         size_t capacity);
+int aigen_rel_state_alloc(aigen_rel_state *state, uint32_t node,
+                          uint64_t capacity, const char *const *bases,
+                          char *error, size_t error_capacity);
+int aigen_rel_table_alloc(aigen_rel_table *table, const aigen_rel_type *types,
+                          uint32_t column_count, uint64_t capacity,
+                          const char *const *bases, char *error,
+                          size_t error_capacity);
+void aigen_rel_table_release(aigen_rel_table *table, uint32_t column_count);
+size_t aigen_rel_type_width(aigen_rel_type type);
+uint64_t aigen_rel_next_power_of_two(uint64_t value);
+
+/* Copies one typed cell between columns of the same type. */
+void aigen_rel_copy_cell(aigen_rel_type type, const void *source,
+                         uint64_t source_row, void *target, uint64_t target_row);
+
+#endif

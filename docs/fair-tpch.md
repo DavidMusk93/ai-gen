@@ -1,8 +1,15 @@
-# Input-aligned TPC-H fair arm
+# Input-aligned TPC-H fair arm (legacy hand-written baseline)
 
 The declared 46-scenario suite times encoded, query-specific inputs. This fair
 arm instead asks how fast the same queries are when both engines read identical
 raw TSV files.
+
+Its query kernels are hand-written C in `fair/` and remain as a historical
+external baseline.
+
+The native plan-driven successor lives in
+[native-fullchain.md](native-fullchain.md) and already covers Q2 at SF1/SF2
+with 0.545x/0.468x DuckDB time.
 
 Both paths parse source at runtime, execute standard TPC-H semantics and write
 a TSV answer. For Q2, Q20 and Q21 at SF1/SF2, `ai-gen` lands at 1.043x-1.292x
@@ -58,8 +65,9 @@ and both relMAD values stay at or below 0.10.
 
 ### How this compares with the encoded suite
 
-Encoded-suite ratios for Q2/Q20/Q21 are 0.000060-0.000228, or
-4377.94x-16662.35x. On the same raw input files and timed source/sink path those
+Encoded-suite ratios for Q2/Q20/Q21 are
+0.000060-0.000250, or
+3992.82x-16693.88x. On the same raw input files and timed source/sink path those
 ratios are 1.043x-1.292x.
 
 The >1000x figure measures pre-closed encoded rows against full standard SQL,
@@ -87,6 +95,9 @@ On the raw path Q20 shows the widest gap at 26.9%-29.2%; Q2/Q21 stay within
   binary is built by GCC 12.2.0 from `fair/Makefile`; DuckDB is 2.0.1.
 - Only Q2, Q20 and Q21 at SF1/SF2 single-thread are covered; the remaining
   19 shapes have no fair-arm receipt yet.
+- The native plan-driven full-chain engine supersedes this hand-written path
+  for native claims; Q2 SF1/SF2 receipts are in
+  [native-fullchain.md](native-fullchain.md).
 
 ### Source identity
 
@@ -98,8 +109,9 @@ On the raw path Q20 shows the widest gap at 26.9%-29.2%; Q2/Q21 stay within
 | Compiler            | GCC 12.2.0 (`cc (Debian 12.2.0-14) 12.2.0`), `-O2 -g -DNDEBUG`     |
 | DuckDB              | 2.0.1                                                              |
 
-The root `include/`, `src/`, `scripts/`, `tests/` and `Makefile` are unchanged,
-so the encoded-suite digest and all 46 suite receipts remain valid.
+The repository digest above is the historical source identity at the time this
+hand-written baseline was measured; the root tree has since moved on to the
+native full-chain engine.
 
 The fair subtree has its own `fair_source_digest` covering `fair/include/*.h`,
 `fair/src/*.c`, `fair/scripts/*.py` and `fair/Makefile`.

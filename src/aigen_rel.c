@@ -1,0 +1,1325 @@
+#define _POSIX_C_SOURCE 200809L
+#include "aigen_rel.h"
+#include "aigen_rel_exec.h"
+#include "aigen_tsv_sink.h"
+
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void set_error(char *error, size_t capacity, const char *message) {
+  if (error && capacity)
+    snprintf(error, capacity, "%s", message);
+}
+
+size_t aigen_rel_type_width(aigen_rel_type type) {
+  switch (type) {
+  case AIGEN_REL_TYPE_I32:
+  case AIGEN_REL_TYPE_DATE:
+    return sizeof(int32_t);
+  case AIGEN_REL_TYPE_I64:
+  case AIGEN_REL_TYPE_DEC2:
+    return sizeof(int64_t);
+  case AIGEN_REL_TYPE_F64:
+    return sizeof(double);
+  case AIGEN_REL_TYPE_STR:
+    return sizeof(aigen_raw_slice);
+  }
+  return 0;
+}
+
+static int type_valid(aigen_rel_type type) {
+  return type >= AIGEN_REL_TYPE_I32 && type <= AIGEN_REL_TYPE_STR;
+}
+
+uint64_t aigen_rel_next_power_of_two(uint64_t value) {
+  uint64_t result = 16;
+  while (result < value && result <= (UINT64_MAX >> 1))
+    result <<= 1;
+  return result;
+}
+
+void aigen_rel_copy_cell(aigen_rel_type type, const void *source,
+                         uint64_t source_row, void *target,
+                         uint64_t target_row) {
+  switch (type) {
+  case AIGEN_REL_TYPE_I32:
+  case AIGEN_REL_TYPE_DATE:
+    ((int32_t *)target)[target_row] = ((const int32_t *)source)[source_row];
+    break;
+  case AIGEN_REL_TYPE_I64:
+  case AIGEN_REL_TYPE_DEC2:
+    ((int64_t *)target)[target_row] = ((const int64_t *)source)[source_row];
+    break;
+  case AIGEN_REL_TYPE_F64:
+    ((double *)target)[target_row] = ((const double *)source)[source_row];
+    break;
+  case AIGEN_REL_TYPE_STR:
+    ((aigen_raw_slice *)target)[target_row] =
+        ((const aigen_raw_slice *)source)[source_row];
+    break;
+  }
+}
+
+int aigen_rel_table_alloc(aigen_rel_table *table, const aigen_rel_type *types,
+                          uint32_t column_count, uint64_t capacity,
+                          const char *const *bases, char *error,
+                          size_t capacity_error) {
+  memset(table, 0, sizeof(*table));
+  if (column_count > AIGEN_REL_MAX_COLUMNS)
+    return 0;
+  table->column_count = column_count;
+  for (uint32_t column = 0; column < column_count; ++column) {
+    table->types[column] = types[column];
+    table->base[column] = bases ? bases[column] : NULL;
+    size_t width = aigen_rel_type_width(types[column]);
+    if (width == 0) {
+      set_error(error, capacity_error, "rel: unknown column type");
+      aigen_rel_table_release(table, column_count);
+      return 0;
+    }
+    if (capacity > (uint64_t)(SIZE_MAX / width)) {
+      set_error(error, capacity_error, "rel: table allocation overflow");
+      aigen_rel_table_release(table, column_count);
+      return 0;
+    }
+    if (capacity > 0) {
+      table->data[column] = malloc((size_t)(capacity * width));
+      if (!table->data[column]) {
+        set_error(error, capacity_error, "rel: allocation failed");
+        aigen_rel_table_release(table, column_count);
+        return 0;
+      }
+    }
+  }
+  table->rows = 0;
+  return 1;
+}
+
+void aigen_rel_table_release(aigen_rel_table *table, uint32_t column_count) {
+  if (!table)
+    return;
+  for (uint32_t column = 0; column < column_count; ++column) {
+    free(table->data[column]);
+    table->data[column] = NULL;
+  }
+  table->rows = 0;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Expression building and type checks                                       */
+
+uint32_t aigen_rel_expr_column(aigen_rel_plan *plan, uint32_t column) {
+  if (!plan || plan->expr_count >= AIGEN_REL_MAX_EXPRS)
+    return AIGEN_REL_INVALID;
+  uint32_t index = plan->expr_count++;
+  memset(&plan->expr[index], 0, sizeof(plan->expr[index]));
+  plan->expr[index].kind = AIGEN_REL_EXPR_COLUMN;
+  plan->expr[index].column = column;
+  plan->expr[index].left = AIGEN_REL_INVALID;
+  plan->expr[index].right = AIGEN_REL_INVALID;
+  return index;
+}
+
+uint32_t aigen_rel_expr_const_i64(aigen_rel_plan *plan, int64_t value) {
+  if (!plan || plan->expr_count >= AIGEN_REL_MAX_EXPRS)
+    return AIGEN_REL_INVALID;
+  uint32_t index = plan->expr_count++;
+  memset(&plan->expr[index], 0, sizeof(plan->expr[index]));
+  plan->expr[index].kind = AIGEN_REL_EXPR_CONST_I64;
+  plan->expr[index].value = value;
+  plan->expr[index].left = AIGEN_REL_INVALID;
+  plan->expr[index].right = AIGEN_REL_INVALID;
+  return index;
+}
+
+uint32_t aigen_rel_expr_const_str(aigen_rel_plan *plan, const char *text,
+                                  uint32_t length) {
+  if (!plan || plan->expr_count >= AIGEN_REL_MAX_EXPRS)
+    return AIGEN_REL_INVALID;
+  uint32_t index = plan->expr_count++;
+  memset(&plan->expr[index], 0, sizeof(plan->expr[index]));
+  plan->expr[index].kind = AIGEN_REL_EXPR_CONST_STR;
+  plan->expr[index].text = text;
+  plan->expr[index].text_length = length;
+  plan->expr[index].left = AIGEN_REL_INVALID;
+  plan->expr[index].right = AIGEN_REL_INVALID;
+  return index;
+}
+
+uint32_t aigen_rel_expr_binary(aigen_rel_plan *plan, aigen_rel_expr_kind kind,
+                               uint32_t left, uint32_t right) {
+  if (!plan || plan->expr_count >= AIGEN_REL_MAX_EXPRS)
+    return AIGEN_REL_INVALID;
+  uint32_t index = plan->expr_count++;
+  memset(&plan->expr[index], 0, sizeof(plan->expr[index]));
+  plan->expr[index].kind = kind;
+  plan->expr[index].left = left;
+  plan->expr[index].right = right;
+  return index;
+}
+
+uint32_t aigen_rel_expr_unary(aigen_rel_plan *plan, aigen_rel_expr_kind kind,
+                              uint32_t child) {
+  return aigen_rel_expr_binary(plan, kind, child, AIGEN_REL_INVALID);
+}
+
+typedef enum {
+  REL_KIND_I64 = 0,
+  REL_KIND_F64 = 1,
+  REL_KIND_STR = 2,
+  REL_KIND_BOOL = 3
+} rel_value_kind;
+
+typedef struct {
+  rel_value_kind kind;
+  aigen_rel_type typed;
+} rel_expr_info;
+
+static int expr_info(const aigen_rel_plan *plan, uint32_t index,
+                     const aigen_rel_node *schema, int depth,
+                     rel_expr_info *out, char *error, size_t capacity) {
+  if (!plan || index >= plan->expr_count || depth > 32) {
+    set_error(error, capacity, "rel: expression index out of range");
+    return 0;
+  }
+  const aigen_rel_expr *expr = &plan->expr[index];
+  rel_expr_info left = {0}, right = {0};
+  switch (expr->kind) {
+  case AIGEN_REL_EXPR_COLUMN:
+    if (expr->column >= schema->out_count) {
+      set_error(error, capacity, "rel: expression column out of range");
+      return 0;
+    }
+    out->typed = schema->out_types[expr->column];
+    switch (out->typed) {
+    case AIGEN_REL_TYPE_I32:
+    case AIGEN_REL_TYPE_I64:
+    case AIGEN_REL_TYPE_DATE:
+    case AIGEN_REL_TYPE_DEC2:
+      out->kind = REL_KIND_I64;
+      break;
+    case AIGEN_REL_TYPE_F64:
+      out->kind = REL_KIND_F64;
+      break;
+    case AIGEN_REL_TYPE_STR:
+      out->kind = REL_KIND_STR;
+      break;
+    }
+    return 1;
+  case AIGEN_REL_EXPR_CONST_I64:
+    out->kind = REL_KIND_I64;
+    out->typed = AIGEN_REL_TYPE_I64;
+    return 1;
+  case AIGEN_REL_EXPR_CONST_STR:
+    if (!expr->text && expr->text_length != 0) {
+      set_error(error, capacity, "rel: null string literal");
+      return 0;
+    }
+    out->kind = REL_KIND_STR;
+    out->typed = AIGEN_REL_TYPE_STR;
+    return 1;
+  case AIGEN_REL_EXPR_ADD:
+  case AIGEN_REL_EXPR_SUB:
+  case AIGEN_REL_EXPR_MUL:
+  case AIGEN_REL_EXPR_EQ:
+  case AIGEN_REL_EXPR_NE:
+  case AIGEN_REL_EXPR_LT:
+  case AIGEN_REL_EXPR_LE:
+  case AIGEN_REL_EXPR_GT:
+  case AIGEN_REL_EXPR_GE:
+  case AIGEN_REL_EXPR_AND:
+  case AIGEN_REL_EXPR_OR:
+  case AIGEN_REL_EXPR_STR_STARTS:
+  case AIGEN_REL_EXPR_STR_ENDS:
+    if (expr->left == AIGEN_REL_INVALID || expr->right == AIGEN_REL_INVALID ||
+        expr->left >= index || expr->right >= index) {
+      set_error(error, capacity, "rel: non-topological expression");
+      return 0;
+    }
+    if (!expr_info(plan, expr->left, schema, depth + 1, &left, error,
+                   capacity) ||
+        !expr_info(plan, expr->right, schema, depth + 1, &right, error,
+                   capacity))
+      return 0;
+    if (expr->kind == AIGEN_REL_EXPR_ADD || expr->kind == AIGEN_REL_EXPR_SUB ||
+        expr->kind == AIGEN_REL_EXPR_MUL) {
+      if (left.kind != REL_KIND_I64 || right.kind != REL_KIND_I64) {
+        set_error(error, capacity, "rel: arithmetic requires i64 operands");
+        return 0;
+      }
+      out->kind = REL_KIND_I64;
+      out->typed = AIGEN_REL_TYPE_I64;
+      return 1;
+    }
+    if (expr->kind == AIGEN_REL_EXPR_STR_STARTS ||
+        expr->kind == AIGEN_REL_EXPR_STR_ENDS) {
+      if (left.kind != REL_KIND_STR || right.kind != REL_KIND_STR ||
+          plan->expr[expr->right].kind != AIGEN_REL_EXPR_CONST_STR) {
+        set_error(error, capacity, "rel: string prefix/suffix requires literal");
+        return 0;
+      }
+      out->kind = REL_KIND_BOOL;
+      out->typed = AIGEN_REL_TYPE_I64;
+      return 1;
+    }
+    if (expr->kind == AIGEN_REL_EXPR_AND || expr->kind == AIGEN_REL_EXPR_OR) {
+      if (left.kind != REL_KIND_BOOL || right.kind != REL_KIND_BOOL) {
+        set_error(error, capacity, "rel: boolean operands required");
+        return 0;
+      }
+      out->kind = REL_KIND_BOOL;
+      out->typed = AIGEN_REL_TYPE_I64;
+      return 1;
+    }
+    if (left.kind != right.kind) {
+      set_error(error, capacity, "rel: comparison type mismatch");
+      return 0;
+    }
+    if (left.kind == REL_KIND_BOOL) {
+      set_error(error, capacity, "rel: comparison of boolean values");
+      return 0;
+    }
+    if (left.kind == REL_KIND_STR &&
+        expr->kind != AIGEN_REL_EXPR_EQ && expr->kind != AIGEN_REL_EXPR_NE) {
+      set_error(error, capacity, "rel: ordered string comparison unsupported");
+      return 0;
+    }
+    out->kind = REL_KIND_BOOL;
+    out->typed = AIGEN_REL_TYPE_I64;
+    return 1;
+  case AIGEN_REL_EXPR_NOT:
+    if (expr->left == AIGEN_REL_INVALID || expr->left >= index ||
+        !expr_info(plan, expr->left, schema, depth + 1, &left, error,
+                   capacity))
+      return 0;
+    if (left.kind != REL_KIND_BOOL) {
+      set_error(error, capacity, "rel: NOT requires boolean operand");
+      return 0;
+    }
+    out->kind = REL_KIND_BOOL;
+    out->typed = AIGEN_REL_TYPE_I64;
+    return 1;
+  }
+  set_error(error, capacity, "rel: unknown expression kind");
+  return 0;
+}
+
+static int check_predicate(const aigen_rel_plan *plan, uint32_t index,
+                           const aigen_rel_node *schema, char *error,
+                           size_t capacity) {
+  rel_expr_info info = {0};
+  if (index == AIGEN_REL_INVALID ||
+      !expr_info(plan, index, schema, 0, &info, error, capacity))
+    return 0;
+  if (info.kind != REL_KIND_BOOL) {
+    set_error(error, capacity, "rel: predicate must be boolean");
+    return 0;
+  }
+  return 1;
+}
+
+static int check_fixed_key(const aigen_rel_plan *plan, uint32_t index,
+                           const aigen_rel_node *schema, rel_expr_info *info,
+                           char *error, size_t capacity) {
+  if (index == AIGEN_REL_INVALID ||
+      !expr_info(plan, index, schema, 0, info, error, capacity))
+    return 0;
+  if (info->kind != REL_KIND_I64) {
+    set_error(error, capacity, "rel: key must be a fixed integer expression");
+    return 0;
+  }
+  return 1;
+}
+
+int aigen_rel_finalize(aigen_rel_plan *plan, char *error, size_t capacity) {
+  if (!plan || plan->node_count == 0 ||
+      plan->node_count > AIGEN_REL_MAX_NODES ||
+      plan->expr_count > AIGEN_REL_MAX_EXPRS || plan->root >= plan->node_count) {
+    set_error(error, capacity, "rel: invalid plan shape");
+    return 0;
+  }
+  for (uint32_t index = 0; index < plan->node_count; ++index) {
+    aigen_rel_node *node = &plan->node[index];
+    switch (node->kind) {
+    case AIGEN_REL_NODE_SCAN: {
+      if (node->u.scan.column_count == 0 ||
+          node->u.scan.column_count > AIGEN_REL_MAX_COLUMNS ||
+          node->u.scan.field_count == 0 || node->u.scan.field_count > 64 ||
+          !node->u.scan.path) {
+        set_error(error, capacity, "rel: invalid scan descriptor");
+        return 0;
+      }
+      for (uint32_t a = 0; a < node->u.scan.column_count; ++a) {
+        if (node->u.scan.columns[a].field >= node->u.scan.field_count ||
+            !type_valid(node->u.scan.columns[a].type)) {
+          set_error(error, capacity, "rel: invalid scan column");
+          return 0;
+        }
+        for (uint32_t b = 0; b < a; ++b)
+          if (node->u.scan.columns[b].field ==
+              node->u.scan.columns[a].field) {
+            set_error(error, capacity, "rel: duplicate scan field mapping");
+            return 0;
+          }
+      }
+      node->out_count = node->u.scan.column_count;
+      for (uint32_t a = 0; a < node->out_count; ++a) {
+        node->out_types[a] = node->u.scan.columns[a].type;
+        node->out_names[a] =
+            node->u.scan.columns[a].name ? node->u.scan.columns[a].name
+                                         : "column";
+      }
+      break;
+    }
+    case AIGEN_REL_NODE_FILTER: {
+      uint32_t input = node->u.filter.input;
+      if (input >= index) {
+        set_error(error, capacity, "rel: filter input is not earlier");
+        return 0;
+      }
+      const aigen_rel_node *source = &plan->node[input];
+      node->out_count = source->out_count;
+      for (uint32_t c = 0; c < node->out_count; ++c) {
+        node->out_types[c] = source->out_types[c];
+        node->out_names[c] = source->out_names[c];
+      }
+      if (!check_predicate(plan, node->u.filter.predicate, source, error,
+                           capacity))
+        return 0;
+      break;
+    }
+    case AIGEN_REL_NODE_JOIN: {
+      uint32_t left = node->u.join.left, right = node->u.join.right;
+      if (left >= index || right >= index || left == right) {
+        set_error(error, capacity, "rel: join inputs are not distinct earlier");
+        return 0;
+      }
+      const aigen_rel_node *left_node = &plan->node[left];
+      const aigen_rel_node *right_node = &plan->node[right];
+      if (node->u.join.kind != AIGEN_REL_JOIN_INNER &&
+          node->u.join.kind != AIGEN_REL_JOIN_SEMI &&
+          node->u.join.kind != AIGEN_REL_JOIN_ANTI) {
+        set_error(error, capacity, "rel: unknown join kind");
+        return 0;
+      }
+      if (node->u.join.key_count == 0 ||
+          node->u.join.key_count > AIGEN_REL_MAX_KEYS) {
+        set_error(error, capacity, "rel: join key count invalid");
+        return 0;
+      }
+      for (uint32_t k = 0; k < node->u.join.key_count; ++k) {
+        rel_expr_info left_info = {0}, right_info = {0};
+        if (!check_fixed_key(plan, node->u.join.left_key[k], left_node,
+                             &left_info, error, capacity) ||
+            !check_fixed_key(plan, node->u.join.right_key[k], right_node,
+                             &right_info, error, capacity))
+          return 0;
+      }
+      if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
+        if (node->u.join.map_count == 0 ||
+            node->u.join.map_count > AIGEN_REL_MAX_COLUMNS) {
+          set_error(error, capacity, "rel: join output mapping invalid");
+          return 0;
+        }
+        node->out_count = node->u.join.map_count;
+        for (uint32_t c = 0; c < node->out_count; ++c) {
+          uint8_t side = node->u.join.out_side[c];
+          uint16_t column = node->u.join.out_column[c];
+          const aigen_rel_node *source =
+              side == 0 ? left_node : (side == 1 ? right_node : NULL);
+          if (!source || column >= source->out_count) {
+            set_error(error, capacity, "rel: join output column invalid");
+            return 0;
+          }
+          node->out_types[c] = source->out_types[column];
+          node->out_names[c] = source->out_names[column];
+        }
+      } else {
+        if (node->u.join.map_count != 0) {
+          set_error(error, capacity, "rel: semi/anti join has no output map");
+          return 0;
+        }
+        node->out_count = left_node->out_count;
+        for (uint32_t c = 0; c < node->out_count; ++c) {
+          node->out_types[c] = left_node->out_types[c];
+          node->out_names[c] = left_node->out_names[c];
+        }
+      }
+      break;
+    }
+    case AIGEN_REL_NODE_GROUP: {
+      uint32_t input = node->u.group.input;
+      if (input >= index ||
+          node->u.group.group_count > AIGEN_REL_MAX_GROUP_KEYS ||
+          node->u.group.aggregate_count > AIGEN_REL_MAX_AGGS ||
+          node->u.group.group_count + node->u.group.aggregate_count == 0 ||
+          node->u.group.group_count + node->u.group.aggregate_count >
+              AIGEN_REL_MAX_COLUMNS) {
+        set_error(error, capacity, "rel: invalid group descriptor");
+        return 0;
+      }
+      const aigen_rel_node *source = &plan->node[input];
+      uint32_t out = 0;
+      for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
+        rel_expr_info info = {0};
+        if (!check_fixed_key(plan, node->u.group.group_key[k], source, &info,
+                             error, capacity))
+          return 0;
+        node->out_types[out] = info.typed;
+        if (plan->expr[node->u.group.group_key[k]].kind ==
+            AIGEN_REL_EXPR_COLUMN)
+          node->out_names[out] =
+              source->out_names[plan->expr[node->u.group.group_key[k]].column];
+        else
+          node->out_names[out] = "group";
+        out++;
+      }
+      for (uint32_t a = 0; a < node->u.group.aggregate_count; ++a) {
+        const aigen_rel_agg_kind kind = node->u.group.aggregate[a].kind;
+        uint32_t expr = node->u.group.aggregate[a].expr;
+        if (kind < AIGEN_REL_AGG_COUNT || kind > AIGEN_REL_AGG_MAX) {
+          set_error(error, capacity, "rel: unknown aggregate kind");
+          return 0;
+        }
+        if (kind == AIGEN_REL_AGG_COUNT) {
+          if (expr != AIGEN_REL_INVALID) {
+            set_error(error, capacity,
+                      "rel: COUNT takes no argument in this plan contract");
+            return 0;
+          }
+          node->out_types[out] = AIGEN_REL_TYPE_I64;
+        } else {
+          rel_expr_info info = {0};
+          if (expr == AIGEN_REL_INVALID ||
+              !expr_info(plan, expr, source, 0, &info, error, capacity))
+            return 0;
+          if (info.kind != REL_KIND_I64) {
+            set_error(error, capacity,
+                      "rel: aggregate argument must be fixed integer");
+            return 0;
+          }
+          if (kind == AIGEN_REL_AGG_SUM)
+            node->out_types[out] = AIGEN_REL_TYPE_I64;
+          else
+            node->out_types[out] = info.typed;
+        }
+        node->out_names[out] =
+            node->u.group.aggregate[a].name ? node->u.group.aggregate[a].name
+                                            : "agg";
+        out++;
+      }
+      node->out_count = out;
+      break;
+    }
+    case AIGEN_REL_NODE_TOPN: {
+      uint32_t input = node->u.topn.input;
+      if (input >= index || node->u.topn.key_count == 0 ||
+          node->u.topn.key_count > AIGEN_REL_MAX_SORT_KEYS) {
+        set_error(error, capacity, "rel: invalid top-n descriptor");
+        return 0;
+      }
+      const aigen_rel_node *source = &plan->node[input];
+      node->out_count = source->out_count;
+      for (uint32_t c = 0; c < node->out_count; ++c) {
+        node->out_types[c] = source->out_types[c];
+        node->out_names[c] = source->out_names[c];
+      }
+      for (uint32_t k = 0; k < node->u.topn.key_count; ++k) {
+        if (node->u.topn.key_column[k] >= source->out_count ||
+            node->u.topn.descending[k] > 1) {
+          set_error(error, capacity, "rel: invalid top-n key");
+          return 0;
+        }
+      }
+      break;
+    }
+    }
+  }
+  return 1;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Reference oracle                                                          */
+
+typedef struct {
+  rel_value_kind kind;
+  int64_t i;
+  double d;
+  const char *ptr;
+  uint32_t len;
+} rel_ref_value;
+
+static rel_ref_value ref_eval(const aigen_rel_plan *plan, uint32_t index,
+                              const aigen_rel_table *table, uint64_t row) {
+  const aigen_rel_expr *expr = &plan->expr[index];
+  rel_ref_value value = {0};
+  switch (expr->kind) {
+  case AIGEN_REL_EXPR_COLUMN: {
+    uint32_t column = expr->column;
+    switch (table->types[column]) {
+    case AIGEN_REL_TYPE_I32:
+    case AIGEN_REL_TYPE_DATE:
+      value.kind = REL_KIND_I64;
+      value.i = ((const int32_t *)table->data[column])[row];
+      break;
+    case AIGEN_REL_TYPE_I64:
+    case AIGEN_REL_TYPE_DEC2:
+      value.kind = REL_KIND_I64;
+      value.i = ((const int64_t *)table->data[column])[row];
+      break;
+    case AIGEN_REL_TYPE_F64:
+      value.kind = REL_KIND_F64;
+      value.d = ((const double *)table->data[column])[row];
+      break;
+    case AIGEN_REL_TYPE_STR: {
+      const aigen_raw_slice *slice =
+          &((const aigen_raw_slice *)table->data[column])[row];
+      value.kind = REL_KIND_STR;
+      value.ptr = table->base[column] + slice->offset;
+      value.len = slice->length;
+      break;
+    }
+    }
+    break;
+  }
+  case AIGEN_REL_EXPR_CONST_I64:
+    value.kind = REL_KIND_I64;
+    value.i = expr->value;
+    break;
+  case AIGEN_REL_EXPR_CONST_STR:
+    value.kind = REL_KIND_STR;
+    value.ptr = expr->text;
+    value.len = expr->text_length;
+    break;
+  case AIGEN_REL_EXPR_ADD:
+  case AIGEN_REL_EXPR_SUB:
+  case AIGEN_REL_EXPR_MUL: {
+    rel_ref_value left = ref_eval(plan, expr->left, table, row);
+    rel_ref_value right = ref_eval(plan, expr->right, table, row);
+    value.kind = REL_KIND_I64;
+    if (expr->kind == AIGEN_REL_EXPR_ADD)
+      value.i = left.i + right.i;
+    else if (expr->kind == AIGEN_REL_EXPR_SUB)
+      value.i = left.i - right.i;
+    else
+      value.i = left.i * right.i;
+    break;
+  }
+  case AIGEN_REL_EXPR_AND:
+  case AIGEN_REL_EXPR_OR: {
+    rel_ref_value left = ref_eval(plan, expr->left, table, row);
+    rel_ref_value right = ref_eval(plan, expr->right, table, row);
+    value.kind = REL_KIND_BOOL;
+    value.i = expr->kind == AIGEN_REL_EXPR_AND ? (left.i != 0 && right.i != 0)
+                                               : (left.i != 0 || right.i != 0);
+    break;
+  }
+  case AIGEN_REL_EXPR_NOT: {
+    rel_ref_value child = ref_eval(plan, expr->left, table, row);
+    value.kind = REL_KIND_BOOL;
+    value.i = !child.i;
+    break;
+  }
+  case AIGEN_REL_EXPR_STR_STARTS:
+  case AIGEN_REL_EXPR_STR_ENDS: {
+    rel_ref_value left = ref_eval(plan, expr->left, table, row);
+    rel_ref_value right = ref_eval(plan, expr->right, table, row);
+    value.kind = REL_KIND_BOOL;
+    if (left.len < right.len) {
+      value.i = 0;
+    } else {
+      const char *start =
+          expr->kind == AIGEN_REL_EXPR_STR_ENDS
+              ? left.ptr + (left.len - right.len)
+              : left.ptr;
+      value.i = right.len == 0 || memcmp(start, right.ptr, right.len) == 0;
+    }
+    break;
+  }
+  default: {
+    rel_ref_value left = ref_eval(plan, expr->left, table, row);
+    rel_ref_value right = ref_eval(plan, expr->right, table, row);
+    value.kind = REL_KIND_BOOL;
+    int cmp = 0;
+    if (left.kind == REL_KIND_STR) {
+      size_t common = left.len < right.len ? left.len : right.len;
+      cmp = common == 0 ? 0 : memcmp(left.ptr, right.ptr, common);
+      if (cmp == 0)
+        cmp = left.len < right.len ? -1 : (left.len > right.len ? 1 : 0);
+    } else if (left.kind == REL_KIND_F64) {
+      cmp = left.d < right.d ? -1 : (left.d > right.d ? 1 : 0);
+    } else {
+      cmp = left.i < right.i ? -1 : (left.i > right.i ? 1 : 0);
+    }
+    switch (expr->kind) {
+    case AIGEN_REL_EXPR_EQ:
+      value.i = cmp == 0;
+      break;
+    case AIGEN_REL_EXPR_NE:
+      value.i = cmp != 0;
+      break;
+    case AIGEN_REL_EXPR_LT:
+      value.i = cmp < 0;
+      break;
+    case AIGEN_REL_EXPR_LE:
+      value.i = cmp <= 0;
+      break;
+    case AIGEN_REL_EXPR_GT:
+      value.i = cmp > 0;
+      break;
+    default:
+      value.i = cmp >= 0;
+      break;
+    }
+    break;
+  }
+  }
+  return value;
+}
+
+static int64_t ref_key(const aigen_rel_plan *plan, uint32_t index,
+                       const aigen_rel_table *table, uint64_t row) {
+  return ref_eval(plan, index, table, row).i;
+}
+
+static uint64_t hash_keys(const int64_t *keys, uint32_t count) {
+  uint64_t hash = 0xcbf29ce484222325ull;
+  for (uint32_t k = 0; k < count; ++k) {
+    hash ^= (uint64_t)keys[k];
+    hash *= 0x100000001b3ull;
+    hash ^= hash >> 29;
+  }
+  return hash;
+}
+
+static int64_t load_as_i64(const aigen_rel_table *table, uint32_t column,
+                           uint64_t row) {
+  if (table->types[column] == AIGEN_REL_TYPE_I32 ||
+      table->types[column] == AIGEN_REL_TYPE_DATE)
+    return ((const int32_t *)table->data[column])[row];
+  return ((const int64_t *)table->data[column])[row];
+}
+
+static void store_from_i64(aigen_rel_table *table, uint32_t column,
+                           uint64_t row, int64_t value) {
+  if (table->types[column] == AIGEN_REL_TYPE_I32 ||
+      table->types[column] == AIGEN_REL_TYPE_DATE)
+    ((int32_t *)table->data[column])[row] = (int32_t)value;
+  else
+    ((int64_t *)table->data[column])[row] = value;
+}
+
+static int ref_filter(const aigen_rel_plan *plan, const aigen_rel_node *node,
+                      const aigen_rel_table *input, aigen_rel_table *output,
+                      char *error, size_t capacity) {
+  uint64_t count = 0;
+  for (uint64_t row = 0; row < input->rows; ++row)
+    if (ref_eval(plan, node->u.filter.predicate, input, row).i)
+      count++;
+  if (!aigen_rel_table_alloc(output, node->out_types, node->out_count, count,
+                             input->base, error, capacity))
+    return 0;
+  uint64_t target = 0;
+  for (uint64_t row = 0; row < input->rows; ++row) {
+    if (!ref_eval(plan, node->u.filter.predicate, input, row).i)
+      continue;
+    for (uint32_t column = 0; column < node->out_count; ++column)
+      aigen_rel_copy_cell(input->types[column], input->data[column], row,
+                          output->data[column], target);
+    target++;
+  }
+  output->rows = target;
+  return 1;
+}
+
+static int ref_join(const aigen_rel_plan *plan, const aigen_rel_node *node,
+                    const aigen_rel_table *left,
+                    const aigen_rel_table *right, aigen_rel_table *output,
+                    char *error, size_t capacity) {
+  const uint32_t key_count = node->u.join.key_count;
+  if (right->rows >= UINT32_MAX || left->rows >= UINT32_MAX) {
+    set_error(error, capacity, "rel: join row count exceeds i32 slot space");
+    return 0;
+  }
+  uint64_t hash_capacity =
+      aigen_rel_next_power_of_two(right->rows * 2u + 1u);
+  uint32_t *slots = calloc((size_t)hash_capacity, sizeof(*slots));
+  uint32_t *next = right->rows
+                       ? malloc((size_t)right->rows * sizeof(*next))
+                       : NULL;
+  if (!slots || (right->rows && !next)) {
+    free(slots);
+    free(next);
+    set_error(error, capacity, "rel: join scratch allocation failed");
+    return 0;
+  }
+  uint64_t hash_mask = hash_capacity - 1u;
+  for (uint64_t row = 0; row < right->rows; ++row) {
+    int64_t keys[AIGEN_REL_MAX_KEYS];
+    for (uint32_t k = 0; k < key_count; ++k)
+      keys[k] = ref_key(plan, node->u.join.right_key[k], right, row);
+    uint64_t slot = hash_keys(keys, key_count) & hash_mask;
+    next[row] = slots[slot];
+    slots[slot] = (uint32_t)row + 1u;
+  }
+  uint64_t max_chain = 0;
+  for (uint64_t slot = 0; slot < hash_capacity; ++slot) {
+    uint64_t length = 0;
+    uint32_t index = slots[slot];
+    while (index != 0) {
+      length++;
+      index = next[index - 1u];
+    }
+    if (length > max_chain)
+      max_chain = length;
+  }
+  uint64_t out_capacity = 0;
+  if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
+    if (max_chain && left->rows > UINT64_MAX / max_chain) {
+      free(slots);
+      free(next);
+      set_error(error, capacity, "rel: join output overflow");
+      return 0;
+    }
+    out_capacity = left->rows * max_chain;
+  } else {
+    out_capacity = left->rows;
+  }
+  const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
+  if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
+    for (uint32_t c = 0; c < node->out_count; ++c) {
+      uint32_t side = node->u.join.out_side[c];
+      uint32_t source_col = node->u.join.out_column[c];
+      const aigen_rel_table *source = side == 0 ? left : right;
+      bases[c] = source->base[source_col];
+    }
+  } else {
+    for (uint32_t c = 0; c < node->out_count; ++c)
+      bases[c] = left->base[c];
+  }
+  if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
+                             out_capacity, bases, error, capacity)) {
+    free(slots);
+    free(next);
+    return 0;
+  }
+  uint64_t out_row = 0;
+  for (uint64_t row = 0; row < left->rows; ++row) {
+    int64_t keys[AIGEN_REL_MAX_KEYS];
+    for (uint32_t k = 0; k < key_count; ++k)
+      keys[k] = ref_key(plan, node->u.join.left_key[k], left, row);
+    uint64_t slot = hash_keys(keys, key_count) & hash_mask;
+    uint32_t index = slots[slot];
+    int matched = 0;
+    while (index != 0) {
+      uint32_t build_row = index - 1u;
+      int equal = 1;
+      for (uint32_t k = 0; k < key_count; ++k) {
+        if (ref_key(plan, node->u.join.right_key[k], right, build_row) !=
+            keys[k]) {
+          equal = 0;
+          break;
+        }
+      }
+      if (equal) {
+        matched = 1;
+        if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
+          for (uint32_t c = 0; c < node->out_count; ++c) {
+            uint32_t side = node->u.join.out_side[c];
+            uint32_t source_col = node->u.join.out_column[c];
+            const aigen_rel_table *source = side == 0 ? left : right;
+            uint64_t source_row = side == 0 ? row : build_row;
+            aigen_rel_copy_cell(source->types[source_col],
+                                source->data[source_col], source_row,
+                                output->data[c], out_row);
+          }
+          out_row++;
+        } else {
+          break;
+        }
+      }
+      index = next[build_row];
+    }
+    if (node->u.join.kind == AIGEN_REL_JOIN_SEMI ||
+        node->u.join.kind == AIGEN_REL_JOIN_ANTI) {
+      int emit = node->u.join.kind == AIGEN_REL_JOIN_SEMI ? matched : !matched;
+      if (emit) {
+        for (uint32_t c = 0; c < node->out_count; ++c)
+          aigen_rel_copy_cell(left->types[c], left->data[c], row,
+                              output->data[c], out_row);
+        out_row++;
+      }
+    }
+  }
+  free(slots);
+  free(next);
+  output->rows = out_row;
+  return 1;
+}
+
+static int ref_group(const aigen_rel_plan *plan, const aigen_rel_node *node,
+                     const aigen_rel_table *input, aigen_rel_table *output,
+                     char *error, size_t capacity) {
+  if (input->rows >= UINT32_MAX) {
+    set_error(error, capacity, "rel: group row count exceeds i32 slot space");
+    return 0;
+  }
+  uint64_t hash_capacity =
+      aigen_rel_next_power_of_two(input->rows * 2u + 1u);
+  uint32_t *slots = calloc((size_t)hash_capacity, sizeof(*slots));
+  uint32_t *representative =
+      input->rows ? malloc((size_t)input->rows * sizeof(*representative)) : NULL;
+  if (!slots || (input->rows && !representative)) {
+    free(slots);
+    free(representative);
+    set_error(error, capacity, "rel: group scratch allocation failed");
+    return 0;
+  }
+  if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
+                             input->rows, NULL, error, capacity)) {
+    free(slots);
+    free(representative);
+    return 0;
+  }
+  const uint32_t group_count = node->u.group.group_count;
+  uint64_t hash_mask = hash_capacity - 1u;
+  uint64_t group_rows = 0;
+  for (uint64_t row = 0; row < input->rows; ++row) {
+    int64_t keys[AIGEN_REL_MAX_GROUP_KEYS];
+    for (uint32_t k = 0; k < group_count; ++k)
+      keys[k] = ref_key(plan, node->u.group.group_key[k], input, row);
+    uint64_t slot = hash_keys(keys, group_count) & hash_mask;
+    uint32_t gid = 0;
+    int found = 0;
+    for (;;) {
+      uint32_t entry = slots[slot];
+      if (entry == 0)
+        break;
+      uint32_t candidate = entry - 1u;
+      uint32_t rep = representative[candidate];
+      int equal = 1;
+      for (uint32_t k = 0; k < group_count; ++k) {
+        if (ref_key(plan, node->u.group.group_key[k], input, rep) != keys[k]) {
+          equal = 0;
+          break;
+        }
+      }
+      if (equal) {
+        gid = candidate;
+        found = 1;
+        break;
+      }
+      slot = (slot + 1u) & hash_mask;
+    }
+    if (!found) {
+      gid = (uint32_t)group_rows++;
+      slots[slot] = gid + 1u;
+      representative[gid] = (uint32_t)row;
+      for (uint32_t k = 0; k < group_count; ++k)
+        store_from_i64(output, k, gid, keys[k]);
+      for (uint32_t a = 0; a < node->u.group.aggregate_count; ++a) {
+        uint32_t column = group_count + a;
+        aigen_rel_agg_kind kind = node->u.group.aggregate[a].kind;
+        int64_t neutral = 0;
+        if (kind == AIGEN_REL_AGG_MIN)
+          neutral = (output->types[column] == AIGEN_REL_TYPE_I32 ||
+                     output->types[column] == AIGEN_REL_TYPE_DATE)
+                        ? INT32_MAX
+                        : INT64_MAX;
+        else if (kind == AIGEN_REL_AGG_MAX)
+          neutral = (output->types[column] == AIGEN_REL_TYPE_I32 ||
+                     output->types[column] == AIGEN_REL_TYPE_DATE)
+                        ? INT32_MIN
+                        : INT64_MIN;
+        store_from_i64(output, column, gid, neutral);
+      }
+    }
+    for (uint32_t a = 0; a < node->u.group.aggregate_count; ++a) {
+      uint32_t column = group_count + a;
+      aigen_rel_agg_kind kind = node->u.group.aggregate[a].kind;
+      uint32_t expr = node->u.group.aggregate[a].expr;
+      int64_t current = load_as_i64(output, column, gid);
+      if (kind == AIGEN_REL_AGG_COUNT) {
+        current++;
+      } else {
+        int64_t argument = ref_eval(plan, expr, input, row).i;
+        if (kind == AIGEN_REL_AGG_SUM)
+          current += argument;
+        else if (kind == AIGEN_REL_AGG_MIN) {
+          if (argument < current)
+            current = argument;
+        } else if (argument > current) {
+          current = argument;
+        }
+      }
+      store_from_i64(output, column, gid, current);
+    }
+  }
+  free(slots);
+  free(representative);
+  output->rows = group_rows;
+  return 1;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Shared top-N                                                              */
+
+typedef struct {
+  const aigen_rel_table *table;
+  const aigen_rel_node *node;
+} topn_context;
+
+static int compare_cells(aigen_rel_type type, const aigen_rel_table *table,
+                         uint32_t column, uint64_t left_row, uint64_t right_row) {
+  switch (type) {
+  case AIGEN_REL_TYPE_I32:
+  case AIGEN_REL_TYPE_DATE: {
+    int32_t a = ((const int32_t *)table->data[column])[left_row];
+    int32_t b = ((const int32_t *)table->data[column])[right_row];
+    return a < b ? -1 : (a > b ? 1 : 0);
+  }
+  case AIGEN_REL_TYPE_I64:
+  case AIGEN_REL_TYPE_DEC2: {
+    int64_t a = ((const int64_t *)table->data[column])[left_row];
+    int64_t b = ((const int64_t *)table->data[column])[right_row];
+    return a < b ? -1 : (a > b ? 1 : 0);
+  }
+  case AIGEN_REL_TYPE_F64: {
+    double a = ((const double *)table->data[column])[left_row];
+    double b = ((const double *)table->data[column])[right_row];
+    return a < b ? -1 : (a > b ? 1 : 0);
+  }
+  case AIGEN_REL_TYPE_STR: {
+    const aigen_raw_slice *slices =
+        (const aigen_raw_slice *)table->data[column];
+    const aigen_raw_slice *a = &slices[left_row];
+    const aigen_raw_slice *b = &slices[right_row];
+    size_t common = a->length < b->length ? a->length : b->length;
+    int cmp = common ? memcmp(table->base[column] + a->offset,
+                              table->base[column] + b->offset, common)
+                     : 0;
+    if (cmp != 0)
+      return cmp;
+    return a->length < b->length ? -1 : (a->length > b->length ? 1 : 0);
+  }
+  }
+  return 0;
+}
+
+static int compare_rows(const topn_context *context, uint64_t left_row,
+                        uint64_t right_row) {
+  const aigen_rel_node *node = context->node;
+  for (uint32_t k = 0; k < node->u.topn.key_count; ++k) {
+    uint32_t column = node->u.topn.key_column[k];
+    int cmp = compare_cells(context->table->types[column], context->table,
+                            column, left_row, right_row);
+    if (cmp != 0)
+      return node->u.topn.descending[k] ? -cmp : cmp;
+  }
+  return 0;
+}
+
+static void merge_sort_indices(const topn_context *context, uint64_t *order,
+                               uint64_t *scratch, uint64_t count) {
+  for (uint64_t width = 1; width < count; width *= 2u) {
+    for (uint64_t start = 0; start < count; start += 2u * width) {
+      uint64_t middle = start + width < count ? start + width : count;
+      uint64_t end = start + 2u * width < count ? start + 2u * width : count;
+      uint64_t left = start, right = middle, target = start;
+      while (left < middle && right < end) {
+        if (compare_rows(context, order[right], order[left]) < 0)
+          scratch[target++] = order[right++];
+        else
+          scratch[target++] = order[left++];
+      }
+      while (left < middle)
+        scratch[target++] = order[left++];
+      while (right < end)
+        scratch[target++] = order[right++];
+    }
+    memcpy(order, scratch, (size_t)count * sizeof(*order));
+  }
+}
+
+int aigen_rel_apply_topn(const aigen_rel_node *node,
+                         const aigen_rel_table *input, aigen_rel_table *output,
+                         char *error, size_t capacity) {
+  uint64_t rows = input->rows;
+  if (rows == 0) {
+    return aigen_rel_table_alloc(output, input->types, input->column_count, 0,
+                                 input->base, error, capacity);
+  }
+  if (rows > (uint64_t)(SIZE_MAX / sizeof(uint64_t))) {
+    set_error(error, capacity, "rel: top-n row count overflow");
+    return 0;
+  }
+  uint64_t *order = malloc((size_t)rows * sizeof(*order));
+  uint64_t *scratch = malloc((size_t)rows * sizeof(*scratch));
+  if (!order || !scratch) {
+    free(order);
+    free(scratch);
+    set_error(error, capacity, "rel: top-n allocation failed");
+    return 0;
+  }
+  for (uint64_t row = 0; row < rows; ++row)
+    order[row] = row;
+  topn_context context = {input, node};
+  merge_sort_indices(&context, order, scratch, rows);
+  uint64_t emit = rows < node->u.topn.limit ? rows : node->u.topn.limit;
+  int ok = aigen_rel_table_alloc(output, input->types, input->column_count,
+                                 emit, input->base, error, capacity);
+  if (ok) {
+    for (uint64_t target = 0; target < emit; ++target) {
+      uint64_t source_row = order[target];
+      for (uint32_t column = 0; column < input->column_count; ++column)
+        aigen_rel_copy_cell(input->types[column], input->data[column],
+                            source_row, output->data[column], target);
+    }
+    output->rows = emit;
+  }
+  free(order);
+  free(scratch);
+  return ok;
+}
+
+/* ------------------------------------------------------------------------- */
+/* State, raw scans and reference orchestration                              */
+
+int aigen_rel_state_create(const aigen_rel_plan *plan, aigen_rel_state **out,
+                           char *error, size_t capacity) {
+  aigen_rel_state *state = calloc(1, sizeof(*state));
+  if (!state) {
+    set_error(error, capacity, "rel: state allocation failed");
+    return 0;
+  }
+  state->plan = plan;
+  *out = state;
+  return 1;
+}
+
+void aigen_rel_state_destroy(aigen_rel_state *state) {
+  if (!state)
+    return;
+  for (uint32_t node = 0; node < state->plan->node_count; ++node) {
+    if (state->table_owned[node])
+      aigen_rel_table_release(&state->table[node],
+                              state->table[node].column_count);
+    if (state->raw[node])
+      aigen_raw_close(state->raw[node]);
+  }
+  free(state);
+}
+
+int aigen_rel_state_scan(aigen_rel_state *state, uint32_t node, char *error,
+                         size_t capacity) {
+  const aigen_rel_node *spec = &state->plan->node[node];
+  if (spec->kind != AIGEN_REL_NODE_SCAN) {
+    set_error(error, capacity, "rel: scan requested for non-scan node");
+    return 0;
+  }
+  aigen_raw_column columns[AIGEN_REL_MAX_COLUMNS];
+  for (uint32_t c = 0; c < spec->u.scan.column_count; ++c) {
+    columns[c].name = spec->u.scan.columns[c].name;
+    columns[c].field = spec->u.scan.columns[c].field;
+    switch (spec->u.scan.columns[c].type) {
+    case AIGEN_REL_TYPE_I32:
+      columns[c].type = AIGEN_RAW_I32;
+      break;
+    case AIGEN_REL_TYPE_I64:
+      columns[c].type = AIGEN_RAW_I64;
+      break;
+    case AIGEN_REL_TYPE_F64:
+      columns[c].type = AIGEN_RAW_F64;
+      break;
+    case AIGEN_REL_TYPE_DATE:
+      columns[c].type = AIGEN_RAW_DATE;
+      break;
+    case AIGEN_REL_TYPE_DEC2:
+      columns[c].type = AIGEN_RAW_DEC2;
+      break;
+    default:
+      columns[c].type = AIGEN_RAW_STR;
+      break;
+    }
+  }
+  aigen_raw_table *raw = NULL;
+  if (!aigen_raw_open(spec->u.scan.path, columns, spec->u.scan.column_count,
+                      spec->u.scan.field_count, &raw, error, capacity))
+    return 0;
+  state->raw[node] = raw;
+  aigen_rel_table *table = &state->table[node];
+  memset(table, 0, sizeof(*table));
+  table->rows = aigen_raw_rows(raw);
+  table->column_count = spec->u.scan.column_count;
+  for (uint32_t c = 0; c < table->column_count; ++c) {
+    table->types[c] = spec->out_types[c];
+    table->data[c] = (void *)aigen_raw_data(raw, c);
+    table->base[c] = aigen_raw_base(raw);
+  }
+  state->table_owned[node] = 0;
+  return 1;
+}
+
+int aigen_rel_state_alloc(aigen_rel_state *state, uint32_t node,
+                          uint64_t capacity, const char *const *bases,
+                          char *error, size_t capacity_error) {
+  const aigen_rel_node *spec = &state->plan->node[node];
+  if (!aigen_rel_table_alloc(&state->table[node], spec->out_types,
+                             spec->out_count, capacity, bases, error,
+                             capacity_error))
+    return 0;
+  state->table_owned[node] = 1;
+  return 1;
+}
+
+int aigen_rel_run_reference(const aigen_rel_plan *plan,
+                            aigen_rel_result *result, char *error,
+                            size_t capacity) {
+  if (result)
+    memset(result, 0, sizeof(*result));
+  aigen_rel_state *state = NULL;
+  if (!aigen_rel_state_create(plan, &state, error, capacity))
+    return 0;
+  for (uint32_t node_index = 0; node_index < plan->node_count; ++node_index) {
+    const aigen_rel_node *node = &plan->node[node_index];
+    int ok = 0;
+    switch (node->kind) {
+    case AIGEN_REL_NODE_SCAN:
+      ok = aigen_rel_state_scan(state, node_index, error, capacity);
+      break;
+    case AIGEN_REL_NODE_FILTER:
+      ok = ref_filter(plan, node, &state->table[node->u.filter.input],
+                      &state->table[node_index], error, capacity);
+      if (ok)
+        state->table_owned[node_index] = 1;
+      break;
+    case AIGEN_REL_NODE_JOIN:
+      ok = ref_join(plan, node, &state->table[node->u.join.left],
+                    &state->table[node->u.join.right],
+                    &state->table[node_index], error, capacity);
+      if (ok)
+        state->table_owned[node_index] = 1;
+      break;
+    case AIGEN_REL_NODE_GROUP:
+      ok = ref_group(plan, node, &state->table[node->u.group.input],
+                     &state->table[node_index], error, capacity);
+      if (ok)
+        state->table_owned[node_index] = 1;
+      break;
+    case AIGEN_REL_NODE_TOPN:
+      ok = aigen_rel_apply_topn(node, &state->table[node->u.topn.input],
+                                &state->table[node_index], error, capacity);
+      if (ok)
+        state->table_owned[node_index] = 1;
+      break;
+    }
+    if (!ok) {
+      aigen_rel_state_destroy(state);
+      return 0;
+    }
+  }
+  result->state = state;
+  result->table = &state->table[plan->root];
+  return 1;
+}
+
+void aigen_rel_result_free(aigen_rel_result *result) {
+  if (!result)
+    return;
+  if (result->state)
+    aigen_rel_state_destroy((aigen_rel_state *)result->state);
+  memset(result, 0, sizeof(*result));
+}
+
+/* ------------------------------------------------------------------------- */
+/* Digest and sink                                                           */
+
+static uint64_t mix_bytes(uint64_t hash, const void *data, size_t length) {
+  const unsigned char *bytes = data;
+  for (size_t i = 0; i < length; ++i) {
+    hash ^= bytes[i];
+    hash *= 0x100000001b3ull;
+  }
+  return hash;
+}
+
+uint64_t aigen_rel_digest(const aigen_rel_table *table) {
+  uint64_t hash = 0xcbf29ce484222325ull;
+  uint32_t tags = table->column_count;
+  hash = mix_bytes(hash, &table->rows, sizeof(table->rows));
+  hash = mix_bytes(hash, &tags, sizeof(tags));
+  for (uint32_t c = 0; c < table->column_count; ++c) {
+    uint8_t tag = (uint8_t)table->types[c];
+    hash = mix_bytes(hash, &tag, 1);
+  }
+  for (uint64_t row = 0; row < table->rows; ++row) {
+    for (uint32_t c = 0; c < table->column_count; ++c) {
+      switch (table->types[c]) {
+      case AIGEN_REL_TYPE_I32:
+      case AIGEN_REL_TYPE_DATE:
+        hash = mix_bytes(hash, &((const int32_t *)table->data[c])[row],
+                         sizeof(int32_t));
+        break;
+      case AIGEN_REL_TYPE_I64:
+      case AIGEN_REL_TYPE_DEC2:
+        hash = mix_bytes(hash, &((const int64_t *)table->data[c])[row],
+                         sizeof(int64_t));
+        break;
+      case AIGEN_REL_TYPE_F64:
+        hash = mix_bytes(hash, &((const double *)table->data[c])[row],
+                         sizeof(double));
+        break;
+      case AIGEN_REL_TYPE_STR: {
+        const aigen_raw_slice *slice =
+            &((const aigen_raw_slice *)table->data[c])[row];
+        hash = mix_bytes(hash, &slice->length, sizeof(slice->length));
+        hash = mix_bytes(hash, table->base[c] + slice->offset, slice->length);
+        break;
+      }
+      }
+    }
+  }
+  return hash;
+}
+
+int aigen_rel_write_table(const aigen_rel_table *table, const char *path,
+                          char *error, size_t capacity) {
+  aigen_tsv_sink sink;
+  if (!aigen_tsv_sink_open(&sink, path, error, capacity))
+    return 0;
+  int ok = 1;
+  for (uint64_t row = 0; row < table->rows && ok; ++row) {
+    for (uint32_t c = 0; c < table->column_count && ok; ++c) {
+      switch (table->types[c]) {
+      case AIGEN_REL_TYPE_I32:
+        ok = aigen_tsv_sink_i32(&sink, ((const int32_t *)table->data[c])[row]);
+        break;
+      case AIGEN_REL_TYPE_I64:
+        ok = aigen_tsv_sink_i64(&sink, ((const int64_t *)table->data[c])[row]);
+        break;
+      case AIGEN_REL_TYPE_DATE:
+        ok = aigen_tsv_sink_date(&sink, ((const int32_t *)table->data[c])[row]);
+        break;
+      case AIGEN_REL_TYPE_DEC2:
+        ok = aigen_tsv_sink_dec2(&sink, ((const int64_t *)table->data[c])[row]);
+        break;
+      case AIGEN_REL_TYPE_F64:
+        ok = aigen_tsv_sink_f64(&sink, ((const double *)table->data[c])[row]);
+        break;
+      case AIGEN_REL_TYPE_STR: {
+        const aigen_raw_slice *slice =
+            &((const aigen_raw_slice *)table->data[c])[row];
+        ok = aigen_tsv_sink_str(&sink, table->base[c] + slice->offset,
+                                slice->length);
+        break;
+      }
+      }
+    }
+    if (ok)
+      ok = aigen_tsv_sink_end_row(&sink);
+  }
+  int closed = aigen_tsv_sink_close(&sink, error, capacity);
+  return ok && closed;
+}

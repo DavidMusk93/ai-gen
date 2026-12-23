@@ -1,0 +1,98 @@
+#define _POSIX_C_SOURCE 200809L
+#include "aigen_rel_lane.h"
+#include "aigen_rel_tpch.h"
+
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static uint64_t now_ns(void) {
+  struct timespec value;
+  clock_gettime(CLOCK_MONOTONIC_RAW, &value);
+  return (uint64_t)value.tv_sec * 1000000000ull + (uint64_t)value.tv_nsec;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 4) {
+    fprintf(stderr, "usage: aigen_rel_bench RAW_DIR q2|q20|q21 OUT.tsv\n");
+    return 2;
+  }
+  const char *raw_dir = argv[1];
+  const char *query = argv[2];
+  const char *out_path = argv[3];
+  char error[512] = "";
+  static aigen_rel_plan plan;
+  if (strcmp(query, "q2") != 0) {
+    fprintf(stderr, "aigen_rel_bench: unsupported query %s\n", query);
+    return 2;
+  }
+  if (!aigen_rel_q2_plan(&plan, raw_dir, error, sizeof(error))) {
+    fprintf(stderr, "%s\n", error[0] ? error : "q2 plan failed");
+    return 1;
+  }
+
+  char oracle_error[512] = "";
+  aigen_rel_result oracle;
+  if (!aigen_rel_run_reference(&plan, &oracle, oracle_error,
+                               sizeof(oracle_error))) {
+    fprintf(stderr, "%s\n",
+            oracle_error[0] ? oracle_error : "reference oracle failed");
+    return 1;
+  }
+  uint64_t oracle_rows = oracle.table->rows;
+  uint64_t oracle_digest = aigen_rel_digest(oracle.table);
+  aigen_rel_result_free(&oracle);
+
+  uint64_t started = now_ns();
+  int ok = aigen_rel_q2_plan(&plan, raw_dir, error, sizeof(error));
+  aigen_rel_lane *lane = NULL;
+  if (ok)
+    ok = aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof(error));
+  uint64_t prepared = now_ns();
+  aigen_rel_result result;
+  memset(&result, 0, sizeof(result));
+  if (ok)
+    ok = aigen_rel_lane_run(lane, &plan, &result, error, sizeof(error));
+  uint64_t executed = now_ns();
+  if (ok)
+    ok = aigen_rel_write_table(result.table, out_path, error, sizeof(error));
+  uint64_t finished = now_ns();
+  if (!ok) {
+    fprintf(stderr, "%s\n", error[0] ? error : "rel bench failed");
+    if (lane) {
+      char teardown[256];
+      (void)aigen_rel_lane_release(lane, teardown, sizeof teardown);
+    }
+    aigen_rel_result_free(&result);
+    return 1;
+  }
+  uint64_t answer_rows = result.table->rows;
+  uint64_t answer_digest = aigen_rel_digest(result.table);
+  char release_error[256] = "";
+  int released = aigen_rel_lane_release(lane, release_error,
+                                        sizeof(release_error));
+  aigen_rel_result_free(&result);
+  if (!released) {
+    fprintf(stderr, "rel lane release failed: %s\n", release_error);
+    return 1;
+  }
+  if (answer_rows != oracle_rows || answer_digest != oracle_digest) {
+    fprintf(stderr,
+            "oracle mismatch: rows %" PRIu64 "/%" PRIu64
+            " digest %016" PRIx64 "/%016" PRIx64 "\n",
+            answer_rows, oracle_rows, answer_digest, oracle_digest);
+    return 1;
+  }
+  uint64_t elapsed = finished - started;
+  uint64_t compile_ns = prepared - started;
+  uint64_t execute_ns = executed - prepared;
+  uint64_t sink_ns = finished - executed;
+  printf("{\"query\":\"%s\",\"engine\":\"aigen_rel\",\"answer_rows\":%" PRIu64
+         ",\"elapsed_ns\":%" PRIu64 ",\"compile_ns\":%" PRIu64
+         ",\"execute_ns\":%" PRIu64 ",\"sink_ns\":%" PRIu64
+         ",\"oracle_verified\":true}\n",
+         query, answer_rows, elapsed, compile_ns, execute_ns, sink_ns);
+  return 0;
+}
