@@ -240,19 +240,37 @@ int main(void) {
                          sizeof error),
          "reject early newline");
 
-  expect(write_file(input_path, "0000-01-01\n0000-03-01\n9999-12-31\n"),
+  expect(write_file(input_path,
+                    "0000-01-01\n0000-03-01\n1994-01-02\n2100-12-31\n"
+                    "9999-12-31\n"),
          "write date boundary fixture");
   table = NULL;
   expect(aigen_raw_open(input_path, schema3, 1, 1, &table, error,
                         sizeof error),
          "load date boundary fixture");
-  if (table != NULL && aigen_raw_rows(table) == 3) {
+  if (table != NULL && aigen_raw_rows(table) == 5) {
     const int32_t *days = aigen_raw_date(table, 0);
     expect(days != NULL && days[0] == -719528 && days[1] == -719468 &&
-               days[2] == 2932896,
+               days[2] == 8767 && days[3] == 47846 && days[4] == 2932896,
            "civil date boundaries");
   } else {
     expect(0, "date boundary shape");
+  }
+  aigen_raw_close(table);
+
+  expect(write_file(input_path, "1\tx\t12\n2\ty\t-0.5\n3\tz\t0.04\n"),
+         "write decimal variant fixture");
+  table = NULL;
+  expect(aigen_raw_open(input_path, schema7, 3, 3, &table, error,
+                        sizeof error),
+         "load decimal variant fixture");
+  if (table != NULL && aigen_raw_rows(table) == 3) {
+    const int64_t *amounts = aigen_raw_dec2(table, 2);
+    expect(amounts != NULL && amounts[0] == 1200 && amounts[1] == -50 &&
+               amounts[2] == 4,
+           "decimal integer, negative fraction and two-digit fraction");
+  } else {
+    expect(0, "decimal variant shape");
   }
   aigen_raw_close(table);
 

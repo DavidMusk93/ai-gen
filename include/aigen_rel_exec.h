@@ -26,6 +26,8 @@ int64_t aigen_rel_like_program_bytes(const char *text, uint32_t text_length,
                                      const aigen_rel_like_program *program);
 int64_t aigen_rel_like_bytes(const char *text, uint32_t text_length,
                              const char *pattern, uint32_t pattern_length);
+int32_t aigen_rel_key_equal(const char *left, uint32_t left_length,
+                            const char *right, uint32_t right_length);
 
 typedef struct {
   const aigen_rel_plan *plan;

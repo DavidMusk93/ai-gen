@@ -1,0 +1,73 @@
+{
+  "schema": "aigen-native-raw-v1",
+  "query": "q16",
+  "scale": 1,
+  "alignment": "Both engines read the exact same headerless TSV files exported from full-cardinality dbgen raw tables (query-referenced columns only). No filters, flags, ranks or derived keys are exported.",
+  "tables": [
+    {
+      "table": "part",
+      "file": "part.tsv",
+      "rows": 200000,
+      "bytes": 7972544,
+      "sha256": "d1b5043116fdd69de65ad77189fe94acaa4dced3aa3bfa7816a1067116f8bf3e",
+      "columns": [
+        {
+          "name": "p_partkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "p_brand",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "p_type",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "p_size",
+          "type": "INTEGER"
+        }
+      ],
+      "source_mirror": "part_sf1.parquet",
+      "source_sha256": "98bcc53fd33c77b0220a3ae2195c75af1a38cfbe1944b993d4dabee46e58f40d"
+    },
+    {
+      "table": "supplier",
+      "file": "supplier.tsv",
+      "rows": 10000,
+      "bytes": 684589,
+      "sha256": "1804325ac58a28e0bf49992e26ab1891ee780eb50c63ae6fd007bf0c389b9b2e",
+      "columns": [
+        {
+          "name": "s_suppkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "s_comment",
+          "type": "VARCHAR"
+        }
+      ],
+      "source_mirror": "supplier_sf1.parquet",
+      "source_sha256": "75319e75725beddc7c65fd0fc9057f1abe855edbfc83995e00f65699703b88dc"
+    },
+    {
+      "table": "partsupp",
+      "file": "partsupp.tsv",
+      "rows": 800000,
+      "bytes": 9067100,
+      "sha256": "e13ee936fb81b7d05c11318fbe6023321955fba37c51a769645ae72b4b7a3ce5",
+      "columns": [
+        {
+          "name": "ps_partkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "ps_suppkey",
+          "type": "INTEGER"
+        }
+      ],
+      "source_mirror": "partsupp_sf1.parquet",
+      "source_sha256": "996c595582c3acf89f3ebc0a9f2a0f5795360e1ff81ab8514c6beccb7b2ba275"
+    }
+  ]
+}

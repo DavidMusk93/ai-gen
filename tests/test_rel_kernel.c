@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "aigen_rel_exec.h"
 #include "aigen_rel_lane.h"
 #include "aigen_rel_tpch.h"
 
@@ -649,6 +650,97 @@ static void selection_fixture(void) {
   unlink(path);
 }
 
+static void sorted_group_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_sorted_%ld.tsv",
+           (long)getpid());
+  write_file(path,
+             "10\t1\n10\t2\n10\t3\n20\t4\n20\t5\n30\t6\n");
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, path, 2, 2);
+  scan_col(&plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "val", AIGEN_REL_TYPE_I64, 1);
+  aigen_rel_node *group = &plan.node[1];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 0;
+  group->u.group.group_count = 1;
+  group->u.group.group_key[0] = aigen_rel_expr_column(&plan, 0);
+  group->u.group.aggregate_count = 4;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = aigen_rel_expr_column(&plan, 1);
+  group->u.group.aggregate[2].kind = AIGEN_REL_AGG_MIN;
+  group->u.group.aggregate[2].expr = aigen_rel_expr_column(&plan, 1);
+  group->u.group.aggregate[3].kind = AIGEN_REL_AGG_MAX;
+  group->u.group.aggregate[3].expr = aigen_rel_expr_column(&plan, 1);
+  plan.node_count = 2;
+  plan.root = 1;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize sorted group plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_sorted_group",
+                               "10\t3\t6\t1\t3\n"
+                               "20\t2\t9\t4\t5\n"
+                               "30\t1\t6\t6\t6\n");
+
+  static aigen_rel_plan filtered;
+  memset(&filtered, 0, sizeof filtered);
+  scan_table(&filtered, 0, path, 2, 2);
+  scan_col(&filtered, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&filtered, 0, 1, "val", AIGEN_REL_TYPE_I64, 1);
+  uint32_t val = aigen_rel_expr_column(&filtered, 1);
+  uint32_t three = aigen_rel_expr_const_i64(&filtered, 3);
+  aigen_rel_node *filter = &filtered.node[1];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate =
+      aigen_rel_expr_binary(&filtered, AIGEN_REL_EXPR_GE, val, three);
+  aigen_rel_node *filtered_group = &filtered.node[2];
+  memset(filtered_group, 0, sizeof(*filtered_group));
+  filtered_group->kind = AIGEN_REL_NODE_GROUP;
+  filtered_group->u.group.input = 1;
+  filtered_group->u.group.group_count = 1;
+  filtered_group->u.group.group_key[0] = aigen_rel_expr_column(&filtered, 0);
+  filtered_group->u.group.aggregate_count = 4;
+  filtered_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  filtered_group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  filtered_group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  filtered_group->u.group.aggregate[1].expr = aigen_rel_expr_column(&filtered, 1);
+  filtered_group->u.group.aggregate[2].kind = AIGEN_REL_AGG_MIN;
+  filtered_group->u.group.aggregate[2].expr = aigen_rel_expr_column(&filtered, 1);
+  filtered_group->u.group.aggregate[3].kind = AIGEN_REL_AGG_MAX;
+  filtered_group->u.group.aggregate[3].expr = aigen_rel_expr_column(&filtered, 1);
+  filtered.node_count = 3;
+  filtered.root = 2;
+  expect(aigen_rel_finalize(&filtered, error, sizeof error),
+         "finalize filtered sorted group plan");
+  check_plan_against_reference(&filtered, "/tmp/aigen_rel_sorted_filtered",
+                               "10\t1\t3\t3\t3\n"
+                               "20\t2\t9\t4\t5\n"
+                               "30\t1\t6\t6\t6\n");
+  expect(aigen_rel_key_equal("a", 1, "a", 1) == 1, "key equal length one");
+  expect(aigen_rel_key_equal("a", 1, "b", 1) == 0, "key unequal length one");
+  expect(aigen_rel_key_equal("ab", 2, "ab", 2) == 1, "key equal short");
+  expect(aigen_rel_key_equal("ab", 2, "ab", 3) == 0, "key unequal length");
+  expect(aigen_rel_key_equal("Brand#23", 8, "Brand#23", 8) == 1,
+         "key equal eight");
+  expect(aigen_rel_key_equal("MEDIUM POLISHED", 15, "MEDIUM POLISHED", 15) == 1,
+         "key equal sixteen range");
+  expect(aigen_rel_key_equal("MEDIUM POLISHED", 15, "MEDIUM POLISHED", 14) == 0,
+         "key unequal sixteen range");
+  expect(aigen_rel_key_equal("longer string value", 19, "longer string value",
+                             19) == 1,
+         "key equal long");
+  expect(aigen_rel_key_equal("longer string value", 19, "longer string valuf",
+                             19) == 0,
+         "key unequal long");
+  unlink(path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -657,6 +749,7 @@ int main(void) {
   m3b2_features_fixture();
   operator_fixture();
   selection_fixture();
+  sorted_group_fixture();
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);
     return 1;
