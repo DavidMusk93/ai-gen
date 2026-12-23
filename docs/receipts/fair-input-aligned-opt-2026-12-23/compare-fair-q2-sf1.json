@@ -1,0 +1,303 @@
+{
+  "tool": "compare_fair_tpch",
+  "query": "q2",
+  "scale": 1,
+  "duckdb_version": "2.0.1",
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      40
+    ],
+    "smt_siblings": [
+      40,
+      104
+    ],
+    "numa_node": 1,
+    "scaling_governor": "performance",
+    "compiler": {
+      "cc": "cc",
+      "version": "cc (Debian 12.2.0-14) 12.2.0"
+    },
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "proto": "raw-tsv-v1",
+  "input_manifest": {
+    "path": ".tmp/fair-raw-sf1/q2/manifest.json",
+    "sha256": "ec25255170841d75e7bcd1543be78d16689131f48476a0e1a909a6d1e5bc9962",
+    "alignment": "Both engines read the exact same headerless TSV files exported verbatim from the raw TPC-H mirror columns. No query-specific flags, closures, ranks, filters or derived columns are exported.",
+    "tables": [
+      {
+        "table": "part",
+        "file": "part.tsv",
+        "rows": 200000,
+        "bytes": 9172544,
+        "sha256": "1c5421a0466371a20f5f02714bce7f3012aaada51fc4e7cca59550731777265f",
+        "columns": [
+          {
+            "name": "p_partkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "p_size",
+            "type": "INTEGER"
+          },
+          {
+            "name": "p_type",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "p_mfgr",
+            "type": "VARCHAR"
+          }
+        ],
+        "source_mirror": "q2_part_sf1.parquet",
+        "source_sha256": "2cc0f8db80af8cd868185ced2c3018cacad132ebfba16d4e5ac6d967e04bef75"
+      },
+      {
+        "table": "supplier",
+        "file": "supplier.tsv",
+        "rows": 10000,
+        "bytes": 1399184,
+        "sha256": "adf540bdc2d6dcf49b6be6ca1ec8f503429ca71b2360800ffab1d7b16dbaaba4",
+        "columns": [
+          {
+            "name": "s_suppkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "s_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "s_address",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "s_nationkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "s_phone",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "s_acctbal",
+            "type": "DECIMAL(15,2)"
+          },
+          {
+            "name": "s_comment",
+            "type": "VARCHAR"
+          }
+        ],
+        "source_mirror": "q2_supplier_sf1.parquet",
+        "source_sha256": "da681723ec31cda0e9b8348be8f281c7a506a08c332788b9420821114c8af2ff"
+      },
+      {
+        "table": "nation",
+        "file": "nation.tsv",
+        "rows": 25,
+        "bytes": 317,
+        "sha256": "fbbfa9624b13c0b2101dc31044a62d44c4e8bee5b409dc776d37746a885fa4ac",
+        "columns": [
+          {
+            "name": "n_nationkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "n_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "n_regionkey",
+            "type": "INTEGER"
+          }
+        ],
+        "source_mirror": "q2_nation_sf1.parquet",
+        "source_sha256": "c55c9ca60af528fc6ef6ba7b1e7e82505c32784b0db95c93f41019a0a2ca7231"
+      },
+      {
+        "table": "region",
+        "file": "region.tsv",
+        "rows": 5,
+        "bytes": 49,
+        "sha256": "127a7b7735cd48359e49b65696fb8670e53cca17736ef5384c305ad371f6685d",
+        "columns": [
+          {
+            "name": "r_regionkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "r_name",
+            "type": "VARCHAR"
+          }
+        ],
+        "source_mirror": "q2_region_sf1.parquet",
+        "source_sha256": "e35b1746b9fe65d5ee95d0e37d7889dfdd9f1ba764d1eeca0f5be181b372608a"
+      },
+      {
+        "table": "partsupp",
+        "file": "partsupp.tsv",
+        "rows": 800000,
+        "bytes": 14580988,
+        "sha256": "83d4c30190b05519e7179984d50be94168b54482b7ef2c8142254970513d3cc3",
+        "columns": [
+          {
+            "name": "ps_partkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "ps_suppkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "ps_supplycost",
+            "type": "DECIMAL(15,2)"
+          }
+        ],
+        "source_mirror": "q2_partsupp_sf1.parquet",
+        "source_sha256": "be31ba5f243da6bfa321e737bc80806d19f00d6ceb470ae9c2da0ddc04c410ee"
+      }
+    ]
+  },
+  "protocol": {
+    "rounds": 11,
+    "order": "alternating paired",
+    "threads": 1,
+    "affinity": [
+      40
+    ],
+    "loading_parsing_timed": true,
+    "source_and_sink_timed": true,
+    "oracle_work_timed": false,
+    "warmup_timed": false,
+    "scope": "Both arms read the same headerless raw TSV files. The timed window includes source parse, standard query semantics and TSV sink write for ai-gen and for DuckDB COPY. DuckDB SQL dispatch/plan/execution and sink write are included; ai-gen process startup is excluded. Oracle fetch is outside timing.",
+    "answer_normalization": "exact rows; q2 decimal fields canonicalized to two places"
+  },
+  "exact": true,
+  "answer_rows": 100,
+  "answer_sha256": "cf2eabc5e03547d377ac069bbcdb406baee351512430ece8f3b0e0239b6565be",
+  "samples_ns": {
+    "aigen": [
+      49293451,
+      49119988,
+      48852392,
+      48942459,
+      48418149,
+      48882038,
+      48824081,
+      49044194,
+      49219278,
+      48943589,
+      49270819
+    ],
+    "duckdb": [
+      162492276,
+      178854049,
+      168125446,
+      170041158,
+      167086139,
+      161657958,
+      164674174,
+      173138465,
+      170698949,
+      162616392,
+      164939376
+    ]
+  },
+  "median_ns": {
+    "aigen": 48943589,
+    "duckdb": 167086139
+  },
+  "relative_mad": {
+    "aigen": 0.002441749827541254,
+    "duckdb": 0.021622439908076396
+  },
+  "aigen_over_duckdb": 0.2929242921820104,
+  "host_quiet": {
+    "before": {
+      "quiet": true,
+      "result": {
+        "idle_fraction": {
+          "cpu": 0.9718859820382663,
+          "cpu40": 1.0,
+          "cpu104": 1.0
+        },
+        "minimum_idle": 0.95,
+        "quiet": true,
+        "loadavg": "4.13 4.52 4.54 6/7967 707841"
+      }
+    },
+    "after": {
+      "quiet": true,
+      "result": {
+        "idle_fraction": {
+          "cpu": 0.96953125,
+          "cpu40": 0.9523809523809523,
+          "cpu104": 1.0
+        },
+        "minimum_idle": 0.95,
+        "quiet": true,
+        "loadavg": "4.44 4.58 4.56 5/7964 707938"
+      }
+    },
+    "verified": true
+  },
+  "eligible": true,
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "repo_digest": "44aef100936e2abd9369e01eadf173566ebef84fd11056472b7b3705da32561f",
+    "fair_files_sha256": {
+      "fair/Makefile": "112ec094e9bf454f0e872f50683907ef52e1fe34287caca6ae9e42e9935cceca",
+      "fair/include/aigen_raw_source.h": "73493345268a09f20fa3d20f345ae38a98a4965e2246634f189155028650f439",
+      "fair/include/aigen_tsv_sink.h": "244dc7928b38113bfd2948108fa3381839f75bdc51396c224b3cae25ff221c54",
+      "fair/scripts/compare_fair_tpch.py": "c0c2a962e4a5a015d20fcecab146d74474d490c9021fb533abd6ec3529fc22a3",
+      "fair/scripts/export_fair_raw.py": "afb11078e306cad960931ad38accea17330dbe80eeff5b74211dc95c677b0d7c",
+      "fair/src/aigen_fair_bench.c": "a7a7d3bcf7939a997764b1ea6b3a3f48d96025740692ad93fd9f17d2fbbf26c3",
+      "fair/src/aigen_raw_source.c": "1e14069ec639306011b0fa0850e7ea1694602f54ebbc83c35f71c282df53c6bc",
+      "fair/src/aigen_tsv_sink.c": "8334a7daf6c3e0c604ac39d820718a46f47b0c6dfcb775c24621a7861fca8ba4"
+    },
+    "fair_source_digest": "b01eb851102cb37cfd9b063b0379580be5d6312669e04f5edfa748f3ad5baf2c",
+    "binary_sha256": "3746bffeb8d0a7c0eeb21a90bb9ced125e5dcd487490a4c6cda416a4e0c957e6",
+    "raw_manifest_sha256": "ec25255170841d75e7bcd1543be78d16689131f48476a0e1a909a6d1e5bc9962",
+    "raw_tables": [
+      {
+        "table": "part",
+        "rows": 200000,
+        "bytes": 9172544,
+        "sha256": "1c5421a0466371a20f5f02714bce7f3012aaada51fc4e7cca59550731777265f",
+        "source_mirror": "q2_part_sf1.parquet"
+      },
+      {
+        "table": "supplier",
+        "rows": 10000,
+        "bytes": 1399184,
+        "sha256": "adf540bdc2d6dcf49b6be6ca1ec8f503429ca71b2360800ffab1d7b16dbaaba4",
+        "source_mirror": "q2_supplier_sf1.parquet"
+      },
+      {
+        "table": "nation",
+        "rows": 25,
+        "bytes": 317,
+        "sha256": "fbbfa9624b13c0b2101dc31044a62d44c4e8bee5b409dc776d37746a885fa4ac",
+        "source_mirror": "q2_nation_sf1.parquet"
+      },
+      {
+        "table": "region",
+        "rows": 5,
+        "bytes": 49,
+        "sha256": "127a7b7735cd48359e49b65696fb8670e53cca17736ef5384c305ad371f6685d",
+        "source_mirror": "q2_region_sf1.parquet"
+      },
+      {
+        "table": "partsupp",
+        "rows": 800000,
+        "bytes": 14580988,
+        "sha256": "83d4c30190b05519e7179984d50be94168b54482b7ef2c8142254970513d3cc3",
+        "source_mirror": "q2_partsupp_sf1.parquet"
+      }
+    ]
+  },
+  "scope": "Input-aligned fair arm: identical raw TSV source, runtime query semantics without precomputed closures, and timed TSV sink for both engines."
+}
