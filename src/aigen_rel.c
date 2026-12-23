@@ -13,6 +13,44 @@ static void set_error(char *error, size_t capacity, const char *message) {
     snprintf(error, capacity, "%s", message);
 }
 
+int64_t aigen_rel_date_year(int64_t days) {
+  int64_t z = days + 719468;
+  int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+  unsigned doe = (unsigned)(z - era * 146097);
+  unsigned yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u;
+  int64_t year = (int64_t)yoe + era * 400;
+  unsigned doy = doe - (365u * yoe + yoe / 4u - yoe / 100u);
+  unsigned mp = (5u * doy + 2u) / 153u;
+  int month = (int)mp + (mp < 10u ? 3 : -9);
+  return year + (month <= 2 ? 1 : 0);
+}
+
+int64_t aigen_rel_like_bytes(const char *text, uint32_t text_length,
+                             const char *pattern, uint32_t pattern_length) {
+  uint32_t text_index = 0, pattern_index = 0;
+  uint32_t star = UINT32_MAX, match = 0;
+  while (text_index < text_length) {
+    if (pattern_index < pattern_length &&
+        (pattern[pattern_index] == '_' ||
+         pattern[pattern_index] == text[text_index])) {
+      text_index++;
+      pattern_index++;
+    } else if (pattern_index < pattern_length &&
+               pattern[pattern_index] == '%') {
+      star = pattern_index++;
+      match = text_index;
+    } else if (star != UINT32_MAX) {
+      pattern_index = star + 1u;
+      text_index = ++match;
+    } else {
+      return 0;
+    }
+  }
+  while (pattern_index < pattern_length && pattern[pattern_index] == '%')
+    pattern_index++;
+  return pattern_index == pattern_length;
+}
+
 size_t aigen_rel_type_width(aigen_rel_type type) {
   switch (type) {
   case AIGEN_REL_TYPE_I32:
@@ -169,6 +207,20 @@ uint32_t aigen_rel_expr_unary(aigen_rel_plan *plan, aigen_rel_expr_kind kind,
   return aigen_rel_expr_binary(plan, kind, child, AIGEN_REL_INVALID);
 }
 
+uint32_t aigen_rel_expr_substr(aigen_rel_plan *plan, uint32_t child,
+                               int64_t start, uint32_t length) {
+  if (!plan || plan->expr_count >= AIGEN_REL_MAX_EXPRS)
+    return AIGEN_REL_INVALID;
+  uint32_t index = plan->expr_count++;
+  memset(&plan->expr[index], 0, sizeof(plan->expr[index]));
+  plan->expr[index].kind = AIGEN_REL_EXPR_STR_SUBSTR;
+  plan->expr[index].left = child;
+  plan->expr[index].right = AIGEN_REL_INVALID;
+  plan->expr[index].value = start;
+  plan->expr[index].text_length = length;
+  return index;
+}
+
 typedef enum {
   REL_KIND_I64 = 0,
   REL_KIND_F64 = 1,
@@ -321,6 +373,50 @@ static int expr_info(const aigen_rel_plan *plan, uint32_t index,
     out->kind = REL_KIND_BOOL;
     out->typed = AIGEN_REL_TYPE_I64;
     return 1;
+  case AIGEN_REL_EXPR_DATE_YEAR:
+    if (expr->left == AIGEN_REL_INVALID || expr->left >= index ||
+        !expr_info(plan, expr->left, schema, depth + 1, &left, error,
+                   capacity))
+      return 0;
+    if (!i64_compatible(left.kind)) {
+      set_error(error, capacity, "rel: DATE_YEAR requires date operand");
+      return 0;
+    }
+    out->kind = REL_KIND_I64;
+    out->typed = AIGEN_REL_TYPE_I64;
+    return 1;
+  case AIGEN_REL_EXPR_STR_SUBSTR:
+    if (expr->left == AIGEN_REL_INVALID || expr->left >= index ||
+        !expr_info(plan, expr->left, schema, depth + 1, &left, error,
+                   capacity))
+      return 0;
+    if (left.kind != REL_KIND_STR || expr->value < 0) {
+      set_error(error, capacity,
+                "rel: substring requires string operand and offset");
+      return 0;
+    }
+    out->kind = REL_KIND_STR;
+    out->typed = AIGEN_REL_TYPE_STR;
+    return 1;
+  case AIGEN_REL_EXPR_STR_LIKE:
+    if (expr->left == AIGEN_REL_INVALID || expr->right == AIGEN_REL_INVALID ||
+        expr->left >= index || expr->right >= index) {
+      set_error(error, capacity, "rel: non-topological expression");
+      return 0;
+    }
+    if (!expr_info(plan, expr->left, schema, depth + 1, &left, error,
+                   capacity) ||
+        !expr_info(plan, expr->right, schema, depth + 1, &right, error,
+                   capacity))
+      return 0;
+    if (left.kind != REL_KIND_STR || right.kind != REL_KIND_STR ||
+        plan->expr[expr->right].kind != AIGEN_REL_EXPR_CONST_STR) {
+      set_error(error, capacity, "rel: LIKE requires literal pattern");
+      return 0;
+    }
+    out->kind = REL_KIND_BOOL;
+    out->typed = AIGEN_REL_TYPE_I64;
+    return 1;
   }
   set_error(error, capacity, "rel: unknown expression kind");
   return 0;
@@ -427,7 +523,8 @@ int aigen_rel_finalize(aigen_rel_plan *plan, char *error, size_t capacity) {
           return 0;
         if (info.kind == REL_KIND_BOOL ||
             (info.kind == REL_KIND_STR &&
-             plan->expr[expr].kind != AIGEN_REL_EXPR_COLUMN)) {
+             plan->expr[expr].kind != AIGEN_REL_EXPR_COLUMN &&
+             plan->expr[expr].kind != AIGEN_REL_EXPR_STR_SUBSTR)) {
           set_error(error, capacity, "rel: unsupported project expression");
           return 0;
         }
@@ -449,7 +546,8 @@ int aigen_rel_finalize(aigen_rel_plan *plan, char *error, size_t capacity) {
       const aigen_rel_node *right_node = &plan->node[right];
       if (node->u.join.kind != AIGEN_REL_JOIN_INNER &&
           node->u.join.kind != AIGEN_REL_JOIN_SEMI &&
-          node->u.join.kind != AIGEN_REL_JOIN_ANTI) {
+          node->u.join.kind != AIGEN_REL_JOIN_ANTI &&
+          node->u.join.kind != AIGEN_REL_JOIN_LEFT) {
         set_error(error, capacity, "rel: unknown join kind");
         return 0;
       }
@@ -466,7 +564,8 @@ int aigen_rel_finalize(aigen_rel_plan *plan, char *error, size_t capacity) {
                              &right_info, error, capacity))
           return 0;
       }
-      if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
+      if (node->u.join.kind == AIGEN_REL_JOIN_INNER ||
+          node->u.join.kind == AIGEN_REL_JOIN_LEFT) {
         if (node->u.join.map_count == 0 ||
             node->u.join.map_count > AIGEN_REL_MAX_COLUMNS) {
           set_error(error, capacity, "rel: join output mapping invalid");
@@ -519,13 +618,17 @@ int aigen_rel_finalize(aigen_rel_plan *plan, char *error, size_t capacity) {
           return 0;
         const aigen_rel_expr *key_expr = &plan->expr[key];
         if (info.kind == REL_KIND_STR) {
-          if (key_expr->kind != AIGEN_REL_EXPR_COLUMN) {
+          if (key_expr->kind != AIGEN_REL_EXPR_COLUMN &&
+              key_expr->kind != AIGEN_REL_EXPR_STR_SUBSTR) {
             set_error(error, capacity,
-                      "rel: string group key must be a column");
+                      "rel: unsupported string group key expression");
             return 0;
           }
           node->out_types[out] = AIGEN_REL_TYPE_STR;
-          node->out_names[out] = source->out_names[key_expr->column];
+          node->out_names[out] =
+              key_expr->kind == AIGEN_REL_EXPR_COLUMN
+                  ? source->out_names[key_expr->column]
+                  : "group";
         } else {
           if (info.kind != REL_KIND_I64) {
             set_error(error, capacity,
@@ -729,6 +832,31 @@ static rel_ref_value ref_eval(const aigen_rel_plan *plan, uint32_t index,
     }
     break;
   }
+  case AIGEN_REL_EXPR_DATE_YEAR: {
+    rel_ref_value child = ref_eval(plan, expr->left, table, row);
+    value.kind = REL_KIND_I64;
+    value.i = aigen_rel_date_year(child.i);
+    break;
+  }
+  case AIGEN_REL_EXPR_STR_LIKE: {
+    rel_ref_value left = ref_eval(plan, expr->left, table, row);
+    rel_ref_value right = ref_eval(plan, expr->right, table, row);
+    value.kind = REL_KIND_BOOL;
+    value.i = aigen_rel_like_bytes(left.ptr, left.len, right.ptr, right.len);
+    break;
+  }
+  case AIGEN_REL_EXPR_STR_SUBSTR: {
+    rel_ref_value left = ref_eval(plan, expr->left, table, row);
+    uint64_t start = (uint64_t)expr->value;
+    if (start > left.len)
+      start = left.len;
+    uint32_t remaining = left.len - (uint32_t)start;
+    uint32_t take = expr->text_length < remaining ? expr->text_length : remaining;
+    value.kind = REL_KIND_STR;
+    value.ptr = left.ptr + start;
+    value.len = take;
+    break;
+  }
   default: {
     rel_ref_value left = ref_eval(plan, expr->left, table, row);
     rel_ref_value right = ref_eval(plan, expr->right, table, row);
@@ -773,6 +901,47 @@ static rel_ref_value ref_eval(const aigen_rel_plan *plan, uint32_t index,
 static int64_t ref_key(const aigen_rel_plan *plan, uint32_t index,
                        const aigen_rel_table *table, uint64_t row) {
   return ref_eval(plan, index, table, row).i;
+}
+
+static const char *expr_str_base(const aigen_rel_plan *plan, uint32_t index,
+                                 const aigen_rel_table *table) {
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind == AIGEN_REL_EXPR_COLUMN)
+    return table->base[expr->column];
+  if (expr->kind == AIGEN_REL_EXPR_STR_SUBSTR)
+    return expr_str_base(plan, expr->left, table);
+  return NULL;
+}
+
+static void store_str_slice_relative(aigen_rel_table *table, uint32_t column,
+                                     uint64_t row, const char *base,
+                                     const char *ptr, uint32_t length) {
+  aigen_raw_slice *slices = (aigen_raw_slice *)table->data[column];
+  slices[row].offset =
+      base && ptr ? (uint32_t)(ptr - base) : 0;
+  slices[row].length = length;
+}
+
+static void store_zero_cell(aigen_rel_type type, aigen_rel_table *table,
+                            uint32_t column, uint64_t row) {
+  switch (type) {
+  case AIGEN_REL_TYPE_I32:
+  case AIGEN_REL_TYPE_DATE:
+    ((int32_t *)table->data[column])[row] = 0;
+    break;
+  case AIGEN_REL_TYPE_I64:
+  case AIGEN_REL_TYPE_DEC2:
+  case AIGEN_REL_TYPE_DEC4:
+  case AIGEN_REL_TYPE_DEC6:
+    ((int64_t *)table->data[column])[row] = 0;
+    break;
+  case AIGEN_REL_TYPE_F64:
+    ((double *)table->data[column])[row] = 0.0;
+    break;
+  case AIGEN_REL_TYPE_STR:
+    store_str_slice_relative(table, column, row, table->base[column], NULL, 0);
+    break;
+  }
 }
 
 static uint64_t hash_keys(const int64_t *keys, uint32_t count) {
@@ -831,8 +1000,8 @@ static int ref_project(const aigen_rel_plan *plan, const aigen_rel_node *node,
   const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
   for (uint32_t c = 0; c < node->out_count; ++c) {
     uint32_t expr = node->u.project.expr[c];
-    if (plan->expr[expr].kind == AIGEN_REL_EXPR_COLUMN)
-      bases[c] = input->base[plan->expr[expr].column];
+    if (node->out_types[c] == AIGEN_REL_TYPE_STR)
+      bases[c] = expr_str_base(plan, expr, input);
   }
   if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
                              input->rows, bases, error, capacity))
@@ -848,6 +1017,9 @@ static int ref_project(const aigen_rel_plan *plan, const aigen_rel_node *node,
         rel_ref_value value = ref_eval(plan, expr, input, row);
         if (value.kind == REL_KIND_F64)
           ((double *)output->data[c])[row] = value.d;
+        else if (value.kind == REL_KIND_STR)
+          store_str_slice_relative(output, c, row, bases[c], value.ptr,
+                                   value.len);
         else
           store_from_i64(output, c, row, value.i);
       }
@@ -899,24 +1071,27 @@ static int ref_join(const aigen_rel_plan *plan, const aigen_rel_node *node,
       max_chain = length;
   }
   uint64_t out_capacity = 0;
-  if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
-    if (max_chain && left->rows > UINT64_MAX / max_chain) {
+  if (node->u.join.kind == AIGEN_REL_JOIN_INNER ||
+      node->u.join.kind == AIGEN_REL_JOIN_LEFT) {
+    uint64_t fanout = max_chain ? max_chain : 1u;
+    if (left->rows > UINT64_MAX / fanout) {
       free(slots);
       free(next);
       set_error(error, capacity, "rel: join output overflow");
       return 0;
     }
-    out_capacity = left->rows * max_chain;
+    out_capacity = left->rows * fanout;
   } else {
     out_capacity = left->rows;
   }
   const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
-  if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
+  if (node->u.join.kind == AIGEN_REL_JOIN_INNER ||
+      node->u.join.kind == AIGEN_REL_JOIN_LEFT) {
     for (uint32_t c = 0; c < node->out_count; ++c) {
       uint32_t side = node->u.join.out_side[c];
       uint32_t source_col = node->u.join.out_column[c];
       const aigen_rel_table *source = side == 0 ? left : right;
-      bases[c] = source->base[source_col];
+      bases[c] = source->base[source_col] ? source->base[source_col] : "";
     }
   } else {
     for (uint32_t c = 0; c < node->out_count; ++c)
@@ -948,7 +1123,8 @@ static int ref_join(const aigen_rel_plan *plan, const aigen_rel_node *node,
       }
       if (equal) {
         matched = 1;
-        if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
+        if (node->u.join.kind == AIGEN_REL_JOIN_INNER ||
+            node->u.join.kind == AIGEN_REL_JOIN_LEFT) {
           for (uint32_t c = 0; c < node->out_count; ++c) {
             uint32_t side = node->u.join.out_side[c];
             uint32_t source_col = node->u.join.out_column[c];
@@ -964,6 +1140,19 @@ static int ref_join(const aigen_rel_plan *plan, const aigen_rel_node *node,
         }
       }
       index = next[build_row];
+    }
+    if (node->u.join.kind == AIGEN_REL_JOIN_LEFT && !matched) {
+      for (uint32_t c = 0; c < node->out_count; ++c) {
+        uint32_t side = node->u.join.out_side[c];
+        uint32_t source_col = node->u.join.out_column[c];
+        if (side == 0)
+          aigen_rel_copy_cell(left->types[source_col],
+                              left->data[source_col], row, output->data[c],
+                              out_row);
+        else
+          store_zero_cell(output->types[c], output, c, out_row);
+      }
+      out_row++;
     }
     if (node->u.join.kind == AIGEN_REL_JOIN_SEMI ||
         node->u.join.kind == AIGEN_REL_JOIN_ANTI) {
@@ -1022,10 +1211,8 @@ static int ref_group(const aigen_rel_plan *plan, const aigen_rel_node *node,
   }
   const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
   for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
-    const aigen_rel_expr *key = &plan->expr[node->u.group.group_key[k]];
-    if (key->kind == AIGEN_REL_EXPR_COLUMN &&
-        input->types[key->column] == AIGEN_REL_TYPE_STR)
-      bases[k] = input->base[key->column];
+    if (node->out_types[k] == AIGEN_REL_TYPE_STR)
+      bases[k] = expr_str_base(plan, node->u.group.group_key[k], input);
   }
   if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
                              input->rows, bases, error, capacity)) {
@@ -1077,12 +1264,9 @@ static int ref_group(const aigen_rel_plan *plan, const aigen_rel_node *node,
       slots[slot] = gid + 1u;
       representative[gid] = (uint32_t)row;
       for (uint32_t k = 0; k < group_count; ++k) {
-        const aigen_rel_expr *key = &plan->expr[node->u.group.group_key[k]];
-        if (key->kind == AIGEN_REL_EXPR_COLUMN &&
-            input->types[key->column] == AIGEN_REL_TYPE_STR)
-          aigen_rel_copy_cell(input->types[key->column],
-                              input->data[key->column], row, output->data[k],
-                              gid);
+        if (node->out_types[k] == AIGEN_REL_TYPE_STR)
+          store_str_slice_relative(output, k, gid, bases[k], keys[k].ptr,
+                                   keys[k].len);
         else
           store_from_i64(output, k, gid, keys[k].i);
       }

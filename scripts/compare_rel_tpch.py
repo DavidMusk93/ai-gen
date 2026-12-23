@@ -218,6 +218,146 @@ WHERE (
   )
 """
 
+Q5_SQL = """
+SELECT n_name, sum(l_extendedprice * (1 - l_discount)) AS revenue
+FROM customer, orders, lineitem, supplier, nation, region
+WHERE c_custkey = o_custkey
+  AND l_orderkey = o_orderkey
+  AND l_suppkey = s_suppkey
+  AND c_nationkey = s_nationkey
+  AND s_nationkey = n_nationkey
+  AND n_regionkey = r_regionkey
+  AND r_name = 'ASIA'
+  AND o_orderdate >= DATE '1994-01-01'
+  AND o_orderdate < DATE '1995-01-01'
+GROUP BY n_name
+ORDER BY revenue DESC
+"""
+
+Q7_SQL = """
+SELECT n1.n_name AS supp_nation, n2.n_name AS cust_nation,
+       extract(year FROM l_shipdate) AS l_year,
+       sum(l_extendedprice * (1 - l_discount)) AS revenue
+FROM supplier, lineitem, orders, customer, nation n1, nation n2
+WHERE s_suppkey = l_suppkey
+  AND o_orderkey = l_orderkey
+  AND c_custkey = o_custkey
+  AND s_nationkey = n1.n_nationkey
+  AND c_nationkey = n2.n_nationkey
+  AND ((n1.n_name = 'FRANCE' AND n2.n_name = 'GERMANY')
+    OR (n1.n_name = 'GERMANY' AND n2.n_name = 'FRANCE'))
+  AND l_shipdate BETWEEN DATE '1995-01-01' AND DATE '1996-12-31'
+GROUP BY supp_nation, cust_nation, l_year
+ORDER BY supp_nation, cust_nation, l_year
+"""
+
+Q8_SQL = """
+SELECT o_year,
+       sum(CASE WHEN nation = 'BRAZIL' THEN volume ELSE 0 END) / sum(volume) AS mkt_share
+FROM (
+  SELECT extract(year FROM o_orderdate) AS o_year,
+         l_extendedprice * (1 - l_discount) AS volume,
+         n2.n_name AS nation
+  FROM part, supplier, lineitem, orders, customer, nation n1, nation n2, region
+  WHERE p_partkey = l_partkey
+    AND s_suppkey = l_suppkey
+    AND l_orderkey = o_orderkey
+    AND o_custkey = c_custkey
+    AND c_nationkey = n1.n_nationkey
+    AND n1.n_regionkey = r_regionkey
+    AND r_name = 'AMERICA'
+    AND s_nationkey = n2.n_nationkey
+    AND o_orderdate BETWEEN DATE '1995-01-01' AND DATE '1996-12-31'
+    AND p_type = 'ECONOMY ANODIZED STEEL'
+) AS all_nations
+GROUP BY o_year
+ORDER BY o_year
+"""
+
+Q9_SQL = """
+SELECT nation, o_year, sum(amount) AS sum_profit
+FROM (
+  SELECT n_name AS nation, extract(year FROM o_orderdate) AS o_year,
+         l_extendedprice * (1 - l_discount) - ps_supplycost * l_quantity AS amount
+  FROM part, supplier, lineitem, partsupp, orders, nation
+  WHERE s_suppkey = l_suppkey
+    AND ps_suppkey = s_suppkey
+    AND ps_partkey = l_partkey
+    AND p_partkey = l_partkey
+    AND o_orderkey = l_orderkey
+    AND s_nationkey = n_nationkey
+    AND p_name LIKE '%green%'
+) AS profit
+GROUP BY nation, o_year
+ORDER BY nation, o_year DESC
+"""
+
+Q13_SQL = """
+SELECT c_count, count(*) AS custdist
+FROM (
+  SELECT c_custkey, count(o_orderkey) AS c_count
+  FROM customer LEFT OUTER JOIN orders
+    ON c_custkey = o_custkey
+   AND o_comment NOT LIKE '%special%requests%'
+  GROUP BY c_custkey
+) AS c_orders
+GROUP BY c_count
+ORDER BY custdist DESC, c_count DESC
+"""
+
+Q14_SQL = """
+SELECT 100.00 * sum(CASE WHEN p_type LIKE 'PROMO%'
+                         THEN l_extendedprice * (1 - l_discount) ELSE 0 END)
+       / sum(l_extendedprice * (1 - l_discount)) AS promo_revenue
+FROM lineitem, part
+WHERE l_partkey = p_partkey
+  AND l_shipdate >= DATE '1995-09-01'
+  AND l_shipdate < DATE '1995-10-01'
+"""
+
+Q16_SQL = """
+SELECT p_brand, p_type, p_size, count(DISTINCT ps_suppkey) AS supplier_cnt
+FROM partsupp, part
+WHERE p_partkey = ps_partkey
+  AND p_brand <> 'Brand#45'
+  AND p_type NOT LIKE 'MEDIUM POLISHED%'
+  AND p_size IN (49, 14, 23, 45, 19, 3, 36, 9)
+  AND ps_suppkey NOT IN (
+    SELECT s_suppkey FROM supplier WHERE s_comment LIKE '%Customer%Complaints%')
+GROUP BY p_brand, p_type, p_size
+ORDER BY supplier_cnt DESC, p_brand, p_type, p_size
+"""
+
+Q17_SQL = """
+SELECT sum(l_extendedprice) / 7.0 AS avg_yearly
+FROM part, lineitem
+WHERE p_partkey = l_partkey
+  AND p_brand = 'Brand#23'
+  AND p_container = 'MED BOX'
+  AND l_quantity < 0.2 * (
+    SELECT avg(l_quantity) FROM lineitem l2 WHERE l2.l_partkey = p_partkey)
+"""
+
+Q22_SQL = """
+SELECT cntrycode, count(*) AS numcust, sum(c_acctbal) AS totacctbal
+FROM (
+  SELECT substring(c_phone FROM 1 FOR 2) AS cntrycode, c_acctbal
+  FROM customer
+  WHERE substring(c_phone FROM 1 FOR 2) IN ('13', '31', '23', '29', '30', '18', '17')
+    AND c_acctbal > (
+      SELECT avg(c_acctbal) FROM customer
+      WHERE c_acctbal > 0.00
+        AND substring(c_phone FROM 1 FOR 2) IN ('13', '31', '23', '29', '30', '18', '17'))
+    AND NOT EXISTS (
+      SELECT * FROM orders
+      WHERE o_custkey = c_custkey
+        AND o_orderdate >= DATE '1993-10-01'
+        AND o_orderdate < DATE '1994-01-01')
+) AS custsale
+GROUP BY cntrycode
+ORDER BY cntrycode
+"""
+
 Q10_SQL = """
 SELECT c_custkey, c_name,
        sum(l_extendedprice * (1 - l_discount)) AS revenue,
@@ -329,6 +469,43 @@ QUERIES = {
         "sql": Q2_SQL,
         "tables": ("part", "supplier", "nation", "region", "partsupp"),
     },
+    "q5": {
+        "sql": Q5_SQL,
+        "tables": ("customer", "orders", "lineitem", "supplier", "nation", "region"),
+    },
+    "q7": {
+        "sql": Q7_SQL,
+        "tables": ("supplier", "lineitem", "orders", "customer", "nation"),
+    },
+    "q8": {
+        "sql": Q8_SQL,
+        "tables": ("part", "supplier", "lineitem", "orders", "customer",
+                   "nation", "region"),
+    },
+    "q9": {
+        "sql": Q9_SQL,
+        "tables": ("part", "supplier", "lineitem", "partsupp", "orders", "nation"),
+    },
+    "q13": {
+        "sql": Q13_SQL,
+        "tables": ("customer", "orders"),
+    },
+    "q14": {
+        "sql": Q14_SQL,
+        "tables": ("lineitem", "part"),
+    },
+    "q16": {
+        "sql": Q16_SQL,
+        "tables": ("partsupp", "part", "supplier"),
+    },
+    "q17": {
+        "sql": Q17_SQL,
+        "tables": ("part", "lineitem"),
+    },
+    "q22": {
+        "sql": Q22_SQL,
+        "tables": ("customer", "orders"),
+    },
 }
 
 
@@ -380,6 +557,14 @@ def normalize_line(query: str, line: str) -> str:
             raise RuntimeError(f"q1 sink row has {len(fields)} fields")
         for index in (6, 7, 8):
             fields[index] = format(float(fields[index]), ".10f")
+    elif query == "q8":
+        if len(fields) != 2:
+            raise RuntimeError(f"q8 sink row has {len(fields)} fields")
+        fields[1] = format(float(fields[1]), ".10f")
+    elif query in ("q14", "q17"):
+        if len(fields) != 1:
+            raise RuntimeError(f"{query} sink row has {len(fields)} fields")
+        fields[0] = format(float(fields[0]), ".10f")
     return "\t".join(fields)
 
 
@@ -634,7 +819,8 @@ def main() -> None:
             ),
             "answer_normalization": (
                 "exact rows; q2 decimal fields canonicalized to two places; "
-                "q1 averages canonicalized to ten decimal places; other "
+                "q1 averages, q8 mkt_share, q14 promo_revenue and q17 "
+                "avg_yearly canonicalized to ten decimal places; other "
                 "fields exact strings, integers and decimals"),
         },
         "exact": True,

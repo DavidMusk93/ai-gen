@@ -280,6 +280,105 @@ int main(void) {
   }
   aigen_rel_result_free(&result);
 
+  char feature_path[128];
+  snprintf(feature_path, sizeof feature_path, "/tmp/aigen_rel_feature_%ld.tsv",
+           (long)getpid());
+  write_file(feature_path,
+             "1\tPROMO-A\t1995-06-01\t100.00\n"
+             "2\tOTHER\t1996-01-01\t50.00\n"
+             "3\tPROMO-B\t1995-12-31\t25.00\n");
+  static aigen_rel_plan feature_plan;
+  memset(&feature_plan, 0, sizeof feature_plan);
+  scan_table(&feature_plan, 0, feature_path, "left", 4, 4);
+  scan_col(&feature_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&feature_plan, 0, 1, "tag", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&feature_plan, 0, 2, "day", AIGEN_REL_TYPE_DATE, 2);
+  scan_col(&feature_plan, 0, 3, "amount", AIGEN_REL_TYPE_DEC2, 3);
+  uint32_t like = aigen_rel_expr_binary(
+      &feature_plan, AIGEN_REL_EXPR_STR_LIKE,
+      aigen_rel_expr_column(&feature_plan, 1),
+      aigen_rel_expr_const_str(&feature_plan, "PROMO%", 6));
+  uint32_t year_eq = aigen_rel_expr_binary(
+      &feature_plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_unary(&feature_plan, AIGEN_REL_EXPR_DATE_YEAR,
+                           aigen_rel_expr_column(&feature_plan, 2)),
+      aigen_rel_expr_const_i64(&feature_plan, 1995));
+  filter_node(&feature_plan, 1, 0,
+              aigen_rel_expr_binary(&feature_plan, AIGEN_REL_EXPR_AND, like,
+                                    year_eq));
+  aigen_rel_node *feature_project = &feature_plan.node[2];
+  memset(feature_project, 0, sizeof(*feature_project));
+  feature_project->kind = AIGEN_REL_NODE_PROJECT;
+  feature_project->u.project.input = 1;
+  feature_project->u.project.count = 3;
+  feature_project->u.project.expr[0] = aigen_rel_expr_substr(
+      &feature_plan, aigen_rel_expr_column(&feature_plan, 1), 0, 2);
+  feature_project->u.project.expr[1] = aigen_rel_expr_unary(
+      &feature_plan, AIGEN_REL_EXPR_DATE_YEAR,
+      aigen_rel_expr_column(&feature_plan, 2));
+  feature_project->u.project.expr[2] = aigen_rel_expr_column(&feature_plan, 0);
+  feature_plan.node_count = 3;
+  feature_plan.root = 2;
+  expect(aigen_rel_finalize(&feature_plan, error, sizeof error),
+         "finalize feature plan");
+  expect(aigen_rel_run_reference(&feature_plan, &result, error, sizeof error),
+         "reference feature run");
+  if (result.table) {
+    expect(result.table->rows == 2 && result.table->column_count == 3,
+           "feature row/column count");
+    if (result.table->rows == 2) {
+      const aigen_raw_slice *slices = result.table->data[0];
+      const int64_t *years = result.table->data[1];
+      const int32_t *ids = result.table->data[2];
+      expect(result.table->base[0] &&
+                 slices[0].length == 2 && slices[1].length == 2 &&
+                 memcmp(result.table->base[0] + slices[0].offset, "PR", 2) ==
+                     0 &&
+                 memcmp(result.table->base[0] + slices[1].offset, "PR", 2) ==
+                     0,
+             "substring project slices");
+      expect(years[0] == 1995 && years[1] == 1995 && ids[0] == 1 &&
+                 ids[1] == 3,
+             "like/date-year filter values");
+    }
+  }
+  aigen_rel_result_free(&result);
+
+  static aigen_rel_plan left_join_plan;
+  memset(&left_join_plan, 0, sizeof left_join_plan);
+  scan_table(&left_join_plan, 0, left_path, "left", 4, 1);
+  scan_col(&left_join_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_table(&left_join_plan, 1, right_path, "right", 3, 2);
+  scan_col(&left_join_plan, 1, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&left_join_plan, 1, 1, "cost", AIGEN_REL_TYPE_DEC2, 2);
+  join_node(&left_join_plan, 2, AIGEN_REL_JOIN_LEFT, 0, 1,
+            aigen_rel_expr_column(&left_join_plan, 0),
+            aigen_rel_expr_column(&left_join_plan, 0));
+  join_map(&left_join_plan, 2, 0, 0);
+  join_map(&left_join_plan, 2, 1, 1);
+  left_join_plan.node_count = 3;
+  left_join_plan.root = 2;
+  expect(aigen_rel_finalize(&left_join_plan, error, sizeof error),
+         "finalize left join plan");
+  expect(aigen_rel_run_reference(&left_join_plan, &result, error,
+                                 sizeof error),
+         "reference left join run");
+  if (result.table) {
+    expect(result.table->rows == 5, "left join row count");
+    if (result.table->rows == 5) {
+      const int32_t *ids = result.table->data[0];
+      const int64_t *costs = result.table->data[1];
+      expect(ids[0] == 1 && ids[1] == 1 && ids[2] == 2 && ids[3] == 3 &&
+                 ids[4] == 4,
+             "left join left order");
+      expect(costs[0] + costs[1] == 2550 && costs[2] == 725 &&
+                 costs[3] == 0 && costs[4] == 0,
+             "left join unmatched zero cells");
+    }
+  }
+  aigen_rel_result_free(&result);
+  unlink(feature_path);
+
   /* Validation rejections. */
   static aigen_rel_plan bad;
   memset(&bad, 0, sizeof bad);

@@ -34,6 +34,24 @@ static int build_plan(const char *query, aigen_rel_plan *plan,
     return aigen_rel_q12_plan(plan, raw_dir, error, capacity);
   if (strcmp(query, "q15") == 0)
     return aigen_rel_q15_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q5") == 0)
+    return aigen_rel_q5_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q7") == 0)
+    return aigen_rel_q7_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q8") == 0)
+    return aigen_rel_q8_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q9") == 0)
+    return aigen_rel_q9_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q13") == 0)
+    return aigen_rel_q13_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q14") == 0)
+    return aigen_rel_q14_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q16") == 0)
+    return aigen_rel_q16_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q17") == 0)
+    return aigen_rel_q17_plan(plan, raw_dir, error, capacity);
+  if (strcmp(query, "q22") == 0)
+    return aigen_rel_q22_plan(plan, raw_dir, error, capacity);
   if (strcmp(query, "q18") == 0)
     return aigen_rel_q18_plan(plan, raw_dir, error, capacity);
   if (strcmp(query, "q19") == 0)
@@ -49,7 +67,7 @@ static int build_plan(const char *query, aigen_rel_plan *plan,
 
 int main(int argc, char **argv) {
   if (argc != 4) {
-    fprintf(stderr, "usage: aigen_rel_bench RAW_DIR q2|q20|q21 OUT.tsv\n");
+    fprintf(stderr, "usage: aigen_rel_bench RAW_DIR QUERY OUT.tsv\n");
     return 2;
   }
   const char *raw_dir = argv[1];
@@ -61,8 +79,12 @@ int main(int argc, char **argv) {
       strcmp(query, "q6") != 0 && strcmp(query, "q10") != 0 &&
       strcmp(query, "q11") != 0 && strcmp(query, "q12") != 0 &&
       strcmp(query, "q15") != 0 && strcmp(query, "q18") != 0 &&
-      strcmp(query, "q19") != 0 &&
-      strcmp(query, "q20") != 0 && strcmp(query, "q21") != 0) {
+      strcmp(query, "q19") != 0 && strcmp(query, "q20") != 0 &&
+      strcmp(query, "q21") != 0 && strcmp(query, "q5") != 0 &&
+      strcmp(query, "q7") != 0 && strcmp(query, "q8") != 0 &&
+      strcmp(query, "q9") != 0 && strcmp(query, "q13") != 0 &&
+      strcmp(query, "q14") != 0 && strcmp(query, "q16") != 0 &&
+      strcmp(query, "q17") != 0 && strcmp(query, "q22") != 0) {
     fprintf(stderr, "aigen_rel_bench: unsupported query %s\n", query);
     return 2;
   }

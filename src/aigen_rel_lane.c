@@ -20,6 +20,17 @@ uint64_t aigen_rel_hash_bytes(const char *data, uint32_t length) {
   return hash;
 }
 
+static const char *rel_expr_str_base(const aigen_rel_plan *plan,
+                                     uint32_t index,
+                                     const aigen_rel_table *table) {
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind == AIGEN_REL_EXPR_COLUMN)
+    return table->base[expr->column];
+  if (expr->kind == AIGEN_REL_EXPR_STR_SUBSTR)
+    return rel_expr_str_base(plan, expr->left, table);
+  return NULL;
+}
+
 int aigen_rel_lane_release(aigen_rel_lane *lane, char *error,
                            size_t capacity) {
   if (!lane)
@@ -77,6 +88,12 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
                              capacity) != JITKIT_OK ||
       jitkit_add_host_symbol(lane->engine, "aigen_rel_hash_bytes",
                              (void *)&aigen_rel_hash_bytes, error,
+                             capacity) != JITKIT_OK ||
+      jitkit_add_host_symbol(lane->engine, "aigen_rel_date_year",
+                             (void *)&aigen_rel_date_year, error,
+                             capacity) != JITKIT_OK ||
+      jitkit_add_host_symbol(lane->engine, "aigen_rel_like_bytes",
+                             (void *)&aigen_rel_like_bytes, error,
                              capacity) != JITKIT_OK)
     goto fail;
   LLVMContextRef context = LLVMContextCreate();
@@ -158,8 +175,8 @@ static int lane_project(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
   for (uint32_t c = 0; c < node->out_count; ++c) {
     uint32_t expr = node->u.project.expr[c];
-    if (plan->expr[expr].kind == AIGEN_REL_EXPR_COLUMN)
-      bases[c] = input->base[plan->expr[expr].column];
+    if (node->out_types[c] == AIGEN_REL_TYPE_STR)
+      bases[c] = rel_expr_str_base(plan, expr, input);
   }
   if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
                              input->rows, bases, error, capacity))
@@ -231,24 +248,27 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
       max_chain = length;
   }
   uint64_t out_capacity = 0;
-  if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
-    if (max_chain && left->rows > UINT64_MAX / max_chain) {
+  if (node->u.join.kind == AIGEN_REL_JOIN_INNER ||
+      node->u.join.kind == AIGEN_REL_JOIN_LEFT) {
+    uint64_t fanout = max_chain ? max_chain : 1u;
+    if (left->rows > UINT64_MAX / fanout) {
       free(slots);
       free(next);
       lane_error(error, capacity, "rel lane: join output overflow");
       return 0;
     }
-    out_capacity = left->rows * max_chain;
+    out_capacity = left->rows * fanout;
   } else {
     out_capacity = left->rows;
   }
   const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
-  if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
+  if (node->u.join.kind == AIGEN_REL_JOIN_INNER ||
+      node->u.join.kind == AIGEN_REL_JOIN_LEFT) {
     for (uint32_t c = 0; c < node->out_count; ++c) {
       uint32_t side = node->u.join.out_side[c];
       uint32_t source_col = node->u.join.out_column[c];
       const aigen_rel_table *source = side == 0 ? left : right;
-      bases[c] = source->base[source_col];
+      bases[c] = source->base[source_col] ? source->base[source_col] : "";
     }
   } else {
     for (uint32_t c = 0; c < node->out_count; ++c)
@@ -301,10 +321,8 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   }
   const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
   for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
-    const aigen_rel_expr *key = &plan->expr[node->u.group.group_key[k]];
-    if (key->kind == AIGEN_REL_EXPR_COLUMN &&
-        input->types[key->column] == AIGEN_REL_TYPE_STR)
-      bases[k] = input->base[key->column];
+    if (node->out_types[k] == AIGEN_REL_TYPE_STR)
+      bases[k] = rel_expr_str_base(plan, node->u.group.group_key[k], input);
   }
   aigen_rel_table *output = &state->table[node_index];
   if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,

@@ -85,6 +85,80 @@ static uint32_t string_in(aigen_rel_plan *plan, uint32_t column,
   return combine_terms(plan, AIGEN_REL_EXPR_OR, terms, count);
 }
 
+static uint32_t int_in(aigen_rel_plan *plan, uint32_t column,
+                       const int64_t *values, uint32_t count) {
+  uint32_t terms[16];
+  for (uint32_t index = 0; index < count; ++index) {
+    uint32_t left = aigen_rel_expr_column(plan, column);
+    uint32_t right = aigen_rel_expr_const_i64(plan, values[index]);
+    terms[index] = aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_EQ, left, right);
+  }
+  return combine_terms(plan, AIGEN_REL_EXPR_OR, terms, count);
+}
+
+static uint32_t expr_like(aigen_rel_plan *plan, uint32_t column,
+                          const char *pattern) {
+  return aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_STR_LIKE,
+      aigen_rel_expr_column(plan, column),
+      aigen_rel_expr_const_str(plan, pattern, (uint32_t)strlen(pattern)));
+}
+
+static uint32_t string_prefix_in(aigen_rel_plan *plan, uint32_t column,
+                                 const char *const *prefixes, uint32_t count) {
+  uint32_t terms[16];
+  for (uint32_t index = 0; index < count; ++index) {
+    uint32_t left = aigen_rel_expr_column(plan, column);
+    uint32_t right = aigen_rel_expr_const_str(plan, prefixes[index],
+                                              (uint32_t)strlen(prefixes[index]));
+    terms[index] =
+        aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_STR_STARTS, left, right);
+  }
+  return combine_terms(plan, AIGEN_REL_EXPR_OR, terms, count);
+}
+
+static uint32_t expr_both(aigen_rel_plan *plan, uint32_t left, uint32_t right) {
+  return aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_AND, left, right);
+}
+
+static uint32_t expr_sub(aigen_rel_plan *plan, uint32_t left, uint32_t right) {
+  return aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_SUB, left, right);
+}
+
+static uint32_t expr_mul(aigen_rel_plan *plan, uint32_t left, uint32_t right) {
+  return aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_MUL, left, right);
+}
+
+static uint32_t expr_not(aigen_rel_plan *plan, uint32_t child) {
+  return aigen_rel_expr_unary(plan, AIGEN_REL_EXPR_NOT, child);
+}
+
+static void define_project(aigen_rel_plan *plan, uint32_t node, uint32_t input,
+                           const uint32_t *exprs, uint32_t count) {
+  aigen_rel_node *spec = &plan->node[node];
+  memset(spec, 0, sizeof(*spec));
+  spec->kind = AIGEN_REL_NODE_PROJECT;
+  spec->u.project.input = input;
+  spec->u.project.count = count;
+  for (uint32_t index = 0; index < count; ++index)
+    spec->u.project.expr[index] = exprs[index];
+}
+
+static void define_topn(aigen_rel_plan *plan, uint32_t node, uint32_t input,
+                        const uint32_t *keys, const uint8_t *descending,
+                        uint32_t key_count, uint32_t limit) {
+  aigen_rel_node *spec = &plan->node[node];
+  memset(spec, 0, sizeof(*spec));
+  spec->kind = AIGEN_REL_NODE_TOPN;
+  spec->u.topn.input = input;
+  spec->u.topn.key_count = key_count;
+  spec->u.topn.limit = limit;
+  for (uint32_t index = 0; index < key_count; ++index) {
+    spec->u.topn.key_column[index] = keys[index];
+    spec->u.topn.descending[index] = descending[index];
+  }
+}
+
 int aigen_rel_q2_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
                       size_t capacity) {
   static char paths[5][4096];
@@ -1367,5 +1441,816 @@ int aigen_rel_q15_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
   topn->u.topn.limit = UINT32_MAX;
   plan->node_count = 8;
   plan->root = 7;
+  return aigen_rel_finalize(plan, error, capacity);
+}
+
+int aigen_rel_q5_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                      size_t capacity) {
+  static char paths[6][4096];
+  static const char *files[6] = {"region", "nation", "supplier", "customer",
+                                 "orders", "lineitem"};
+  memset(plan, 0, sizeof(*plan));
+  for (int index = 0; index < 6; ++index)
+    if (!raw_path(paths[index], sizeof(paths[index]), raw_dir, files[index])) {
+      if (error && capacity)
+        snprintf(error, capacity, "q5: raw path too long");
+      return 0;
+    }
+  define_scan(plan, 0, paths[0], "region", 2, 2);
+  scan_column(plan, 0, 0, "r_regionkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 0, 1, "r_name", AIGEN_REL_TYPE_STR, 1);
+  define_filter(
+      plan, 1, 0,
+      aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_EQ,
+                            aigen_rel_expr_column(plan, 1),
+                            aigen_rel_expr_const_str(plan, "ASIA", 4)));
+  define_scan(plan, 2, paths[1], "nation", 3, 3);
+  scan_column(plan, 2, 0, "n_nationkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 2, 1, "n_name", AIGEN_REL_TYPE_STR, 1);
+  scan_column(plan, 2, 2, "n_regionkey", AIGEN_REL_TYPE_I32, 2);
+  define_join(plan, 3, AIGEN_REL_JOIN_INNER, 1, 2);
+  join_key(plan, 3, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 2));
+  join_map(plan, 3, 1, 0);
+  join_map(plan, 3, 1, 1);
+  define_scan(plan, 4, paths[2], "supplier", 2, 2);
+  scan_column(plan, 4, 0, "s_suppkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 4, 1, "s_nationkey", AIGEN_REL_TYPE_I32, 1);
+  define_join(plan, 5, AIGEN_REL_JOIN_INNER, 4, 3);
+  join_key(plan, 5, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 5, 0, 0);
+  join_map(plan, 5, 1, 1);
+  join_map(plan, 5, 0, 1);
+  define_scan(plan, 6, paths[3], "customer", 2, 2);
+  scan_column(plan, 6, 0, "c_custkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 6, 1, "c_nationkey", AIGEN_REL_TYPE_I32, 1);
+  define_scan(plan, 7, paths[4], "orders", 3, 3);
+  scan_column(plan, 7, 0, "o_orderkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 7, 1, "o_custkey", AIGEN_REL_TYPE_I32, 1);
+  scan_column(plan, 7, 2, "o_orderdate", AIGEN_REL_TYPE_DATE, 2);
+  uint32_t date_terms[2];
+  date_terms[0] = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(plan, 2),
+      aigen_rel_expr_const_i64(plan, 8766));
+  date_terms[1] = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_LT, aigen_rel_expr_column(plan, 2),
+      aigen_rel_expr_const_i64(plan, 9131));
+  define_filter(plan, 8, 7,
+                combine_terms(plan, AIGEN_REL_EXPR_AND, date_terms, 2));
+  define_join(plan, 9, AIGEN_REL_JOIN_INNER, 8, 6);
+  join_key(plan, 9, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 9, 0, 0);
+  join_map(plan, 9, 1, 1);
+  define_scan(plan, 10, paths[5], "lineitem", 4, 4);
+  scan_column(plan, 10, 0, "l_orderkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 10, 1, "l_suppkey", AIGEN_REL_TYPE_I32, 1);
+  scan_column(plan, 10, 2, "l_extendedprice", AIGEN_REL_TYPE_DEC2, 2);
+  scan_column(plan, 10, 3, "l_discount", AIGEN_REL_TYPE_DEC2, 3);
+  define_join(plan, 11, AIGEN_REL_JOIN_INNER, 10, 9);
+  join_key(plan, 11, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 11, 0, 1);
+  join_map(plan, 11, 0, 2);
+  join_map(plan, 11, 0, 3);
+  join_map(plan, 11, 1, 1);
+  define_join(plan, 12, AIGEN_REL_JOIN_INNER, 11, 5);
+  join_key(plan, 12, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_key(plan, 12, aigen_rel_expr_column(plan, 3),
+           aigen_rel_expr_column(plan, 2));
+  join_map(plan, 12, 1, 1);
+  join_map(plan, 12, 0, 1);
+  join_map(plan, 12, 0, 2);
+  aigen_rel_node *group = &plan->node[13];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 12;
+  group->u.group.group_count = 1;
+  group->u.group.group_key[0] = aigen_rel_expr_column(plan, 0);
+  uint32_t discount = expr_sub(
+      plan, aigen_rel_expr_const_i64(plan, 100),
+      aigen_rel_expr_column(plan, 2));
+  uint32_t revenue = expr_mul(plan, aigen_rel_expr_column(plan, 1), discount);
+  group->u.group.aggregate_count = 1;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[0].expr = revenue;
+  group->u.group.aggregate[0].name = "revenue";
+  group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC4;
+  uint32_t keys[1] = {1};
+  uint8_t desc[1] = {1};
+  define_topn(plan, 14, 13, keys, desc, 1, UINT32_MAX);
+  plan->node_count = 15;
+  plan->root = 14;
+  return aigen_rel_finalize(plan, error, capacity);
+}
+
+int aigen_rel_q7_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                      size_t capacity) {
+  static char paths[5][4096];
+  static const char *files[5] = {"supplier", "nation", "customer", "lineitem",
+                                 "orders"};
+  memset(plan, 0, sizeof(*plan));
+  for (int index = 0; index < 5; ++index)
+    if (!raw_path(paths[index], sizeof(paths[index]), raw_dir, files[index])) {
+      if (error && capacity)
+        snprintf(error, capacity, "q7: raw path too long");
+      return 0;
+    }
+  define_scan(plan, 0, paths[0], "supplier", 2, 2);
+  scan_column(plan, 0, 0, "s_suppkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 0, 1, "s_nationkey", AIGEN_REL_TYPE_I32, 1);
+  define_scan(plan, 1, paths[1], "nation", 2, 2);
+  scan_column(plan, 1, 0, "n_nationkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 1, 1, "n_name", AIGEN_REL_TYPE_STR, 1);
+  define_join(plan, 2, AIGEN_REL_JOIN_INNER, 0, 1);
+  join_key(plan, 2, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 2, 0, 0);
+  join_map(plan, 2, 1, 1);
+  define_scan(plan, 3, paths[2], "customer", 2, 2);
+  scan_column(plan, 3, 0, "c_custkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 3, 1, "c_nationkey", AIGEN_REL_TYPE_I32, 1);
+  define_join(plan, 4, AIGEN_REL_JOIN_INNER, 3, 1);
+  join_key(plan, 4, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 4, 0, 0);
+  join_map(plan, 4, 1, 1);
+  define_scan(plan, 5, paths[3], "lineitem", 5, 5);
+  scan_column(plan, 5, 0, "l_suppkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 5, 1, "l_orderkey", AIGEN_REL_TYPE_I32, 1);
+  scan_column(plan, 5, 2, "l_extendedprice", AIGEN_REL_TYPE_DEC2, 2);
+  scan_column(plan, 5, 3, "l_discount", AIGEN_REL_TYPE_DEC2, 3);
+  scan_column(plan, 5, 4, "l_shipdate", AIGEN_REL_TYPE_DATE, 4);
+  uint32_t date_terms[2];
+  date_terms[0] = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(plan, 4),
+      aigen_rel_expr_const_i64(plan, 9131));
+  date_terms[1] = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_LE, aigen_rel_expr_column(plan, 4),
+      aigen_rel_expr_const_i64(plan, 9861));
+  define_filter(plan, 6, 5,
+                combine_terms(plan, AIGEN_REL_EXPR_AND, date_terms, 2));
+  define_scan(plan, 7, paths[4], "orders", 2, 2);
+  scan_column(plan, 7, 0, "o_orderkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 7, 1, "o_custkey", AIGEN_REL_TYPE_I32, 1);
+  define_join(plan, 8, AIGEN_REL_JOIN_INNER, 6, 7);
+  join_key(plan, 8, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 8, 0, 0);
+  join_map(plan, 8, 0, 2);
+  join_map(plan, 8, 0, 3);
+  join_map(plan, 8, 0, 4);
+  join_map(plan, 8, 1, 1);
+  define_join(plan, 9, AIGEN_REL_JOIN_INNER, 8, 2);
+  join_key(plan, 9, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 9, 0, 1);
+  join_map(plan, 9, 0, 2);
+  join_map(plan, 9, 0, 3);
+  join_map(plan, 9, 0, 4);
+  join_map(plan, 9, 1, 1);
+  define_join(plan, 10, AIGEN_REL_JOIN_INNER, 9, 4);
+  join_key(plan, 10, aigen_rel_expr_column(plan, 3),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 10, 0, 4);
+  join_map(plan, 10, 1, 1);
+  join_map(plan, 10, 0, 0);
+  join_map(plan, 10, 0, 1);
+  join_map(plan, 10, 0, 2);
+  uint32_t pair1 = expr_both(
+      plan,
+      aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_EQ,
+                            aigen_rel_expr_column(plan, 0),
+                            aigen_rel_expr_const_str(plan, "FRANCE", 6)),
+      aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_EQ,
+                            aigen_rel_expr_column(plan, 1),
+                            aigen_rel_expr_const_str(plan, "GERMANY", 7)));
+  uint32_t pair2 = expr_both(
+      plan,
+      aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_EQ,
+                            aigen_rel_expr_column(plan, 0),
+                            aigen_rel_expr_const_str(plan, "GERMANY", 7)),
+      aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_EQ,
+                            aigen_rel_expr_column(plan, 1),
+                            aigen_rel_expr_const_str(plan, "FRANCE", 6)));
+  define_filter(plan, 11, 10,
+                aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_OR, pair1, pair2));
+  aigen_rel_node *group = &plan->node[12];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 11;
+  group->u.group.group_count = 3;
+  group->u.group.group_key[0] = aigen_rel_expr_column(plan, 0);
+  group->u.group.group_key[1] = aigen_rel_expr_column(plan, 1);
+  group->u.group.group_key[2] = aigen_rel_expr_unary(
+      plan, AIGEN_REL_EXPR_DATE_YEAR, aigen_rel_expr_column(plan, 4));
+  uint32_t discount = expr_sub(
+      plan, aigen_rel_expr_const_i64(plan, 100),
+      aigen_rel_expr_column(plan, 3));
+  uint32_t revenue = expr_mul(plan, aigen_rel_expr_column(plan, 2), discount);
+  group->u.group.aggregate_count = 1;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[0].expr = revenue;
+  group->u.group.aggregate[0].name = "revenue";
+  group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC4;
+  uint32_t keys[3] = {0, 1, 2};
+  uint8_t desc[3] = {0, 0, 0};
+  define_topn(plan, 13, 12, keys, desc, 3, UINT32_MAX);
+  plan->node_count = 14;
+  plan->root = 13;
+  return aigen_rel_finalize(plan, error, capacity);
+}
+
+int aigen_rel_q8_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                      size_t capacity) {
+  static char paths[7][4096];
+  static const char *files[7] = {"region", "nation", "customer", "orders",
+                                 "part", "lineitem", "supplier"};
+  memset(plan, 0, sizeof(*plan));
+  for (int index = 0; index < 7; ++index)
+    if (!raw_path(paths[index], sizeof(paths[index]), raw_dir, files[index])) {
+      if (error && capacity)
+        snprintf(error, capacity, "q8: raw path too long");
+      return 0;
+    }
+  define_scan(plan, 0, paths[0], "region", 2, 2);
+  scan_column(plan, 0, 0, "r_regionkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 0, 1, "r_name", AIGEN_REL_TYPE_STR, 1);
+  define_filter(
+      plan, 1, 0,
+      aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_EQ,
+                            aigen_rel_expr_column(plan, 1),
+                            aigen_rel_expr_const_str(plan, "AMERICA", 7)));
+  define_scan(plan, 2, paths[1], "nation", 3, 3);
+  scan_column(plan, 2, 0, "n_nationkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 2, 1, "n_name", AIGEN_REL_TYPE_STR, 1);
+  scan_column(plan, 2, 2, "n_regionkey", AIGEN_REL_TYPE_I32, 2);
+  define_join(plan, 3, AIGEN_REL_JOIN_INNER, 2, 1);
+  join_key(plan, 3, aigen_rel_expr_column(plan, 2),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 3, 0, 0);
+  join_map(plan, 3, 0, 1);
+  define_scan(plan, 4, paths[2], "customer", 2, 2);
+  scan_column(plan, 4, 0, "c_custkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 4, 1, "c_nationkey", AIGEN_REL_TYPE_I32, 1);
+  define_join(plan, 5, AIGEN_REL_JOIN_INNER, 4, 3);
+  join_key(plan, 5, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 5, 0, 0);
+  define_scan(plan, 6, paths[3], "orders", 3, 3);
+  scan_column(plan, 6, 0, "o_orderkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 6, 1, "o_custkey", AIGEN_REL_TYPE_I32, 1);
+  scan_column(plan, 6, 2, "o_orderdate", AIGEN_REL_TYPE_DATE, 2);
+  uint32_t date_terms[2];
+  date_terms[0] = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(plan, 2),
+      aigen_rel_expr_const_i64(plan, 9131));
+  date_terms[1] = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_LT, aigen_rel_expr_column(plan, 2),
+      aigen_rel_expr_const_i64(plan, 9862));
+  define_filter(plan, 7, 6,
+                combine_terms(plan, AIGEN_REL_EXPR_AND, date_terms, 2));
+  define_join(plan, 8, AIGEN_REL_JOIN_INNER, 7, 5);
+  join_key(plan, 8, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 8, 0, 0);
+  join_map(plan, 8, 0, 2);
+  define_scan(plan, 9, paths[4], "part", 2, 2);
+  scan_column(plan, 9, 0, "p_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 9, 1, "p_type", AIGEN_REL_TYPE_STR, 1);
+  define_filter(
+      plan, 10, 9,
+      aigen_rel_expr_binary(
+          plan, AIGEN_REL_EXPR_EQ, aigen_rel_expr_column(plan, 1),
+          aigen_rel_expr_const_str(plan, "ECONOMY ANODIZED STEEL", 22)));
+  define_scan(plan, 11, paths[5], "lineitem", 5, 5);
+  scan_column(plan, 11, 0, "l_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 11, 1, "l_suppkey", AIGEN_REL_TYPE_I32, 1);
+  scan_column(plan, 11, 2, "l_orderkey", AIGEN_REL_TYPE_I32, 2);
+  scan_column(plan, 11, 3, "l_extendedprice", AIGEN_REL_TYPE_DEC2, 3);
+  scan_column(plan, 11, 4, "l_discount", AIGEN_REL_TYPE_DEC2, 4);
+  define_join(plan, 12, AIGEN_REL_JOIN_INNER, 11, 10);
+  join_key(plan, 12, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 12, 0, 1);
+  join_map(plan, 12, 0, 2);
+  join_map(plan, 12, 0, 3);
+  join_map(plan, 12, 0, 4);
+  define_join(plan, 13, AIGEN_REL_JOIN_INNER, 12, 8);
+  join_key(plan, 13, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 13, 0, 0);
+  join_map(plan, 13, 0, 2);
+  join_map(plan, 13, 0, 3);
+  join_map(plan, 13, 1, 1);
+  define_scan(plan, 14, paths[6], "supplier", 2, 2);
+  scan_column(plan, 14, 0, "s_suppkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 14, 1, "s_nationkey", AIGEN_REL_TYPE_I32, 1);
+  define_join(plan, 15, AIGEN_REL_JOIN_INNER, 13, 14);
+  join_key(plan, 15, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 15, 0, 1);
+  join_map(plan, 15, 0, 2);
+  join_map(plan, 15, 0, 3);
+  join_map(plan, 15, 1, 1);
+  define_join(plan, 16, AIGEN_REL_JOIN_INNER, 15, 2);
+  join_key(plan, 16, aigen_rel_expr_column(plan, 3),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 16, 0, 0);
+  join_map(plan, 16, 0, 1);
+  join_map(plan, 16, 0, 2);
+  join_map(plan, 16, 1, 1);
+  aigen_rel_node *group = &plan->node[17];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 16;
+  group->u.group.group_count = 1;
+  group->u.group.group_key[0] = aigen_rel_expr_unary(
+      plan, AIGEN_REL_EXPR_DATE_YEAR, aigen_rel_expr_column(plan, 2));
+  uint32_t volume = expr_mul(
+      plan, aigen_rel_expr_column(plan, 0),
+      expr_sub(plan, aigen_rel_expr_const_i64(plan, 100),
+               aigen_rel_expr_column(plan, 1)));
+  uint32_t brazil = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_EQ, aigen_rel_expr_column(plan, 3),
+      aigen_rel_expr_const_str(plan, "BRAZIL", 6));
+  uint32_t brazil_volume = expr_mul(plan, brazil, volume);
+  group->u.group.aggregate_count = 2;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[0].expr = volume;
+  group->u.group.aggregate[0].name = "volume";
+  group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC4;
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = brazil_volume;
+  group->u.group.aggregate[1].name = "brazil_volume";
+  group->u.group.aggregate[1].result_type = AIGEN_REL_TYPE_DEC4;
+  uint32_t project_exprs[2] = {
+      aigen_rel_expr_column(plan, 0),
+      aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_DIV_F64,
+                            aigen_rel_expr_column(plan, 2),
+                            aigen_rel_expr_column(plan, 1))};
+  define_project(plan, 18, 17, project_exprs, 2);
+  uint32_t keys[1] = {0};
+  uint8_t desc[1] = {0};
+  define_topn(plan, 19, 18, keys, desc, 1, UINT32_MAX);
+  plan->node_count = 20;
+  plan->root = 19;
+  return aigen_rel_finalize(plan, error, capacity);
+}
+
+int aigen_rel_q9_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                      size_t capacity) {
+  static char paths[6][4096];
+  static const char *files[6] = {"part", "supplier", "nation", "partsupp",
+                                 "lineitem", "orders"};
+  memset(plan, 0, sizeof(*plan));
+  for (int index = 0; index < 6; ++index)
+    if (!raw_path(paths[index], sizeof(paths[index]), raw_dir, files[index])) {
+      if (error && capacity)
+        snprintf(error, capacity, "q9: raw path too long");
+      return 0;
+    }
+  define_scan(plan, 0, paths[0], "part", 2, 2);
+  scan_column(plan, 0, 0, "p_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 0, 1, "p_name", AIGEN_REL_TYPE_STR, 1);
+  define_filter(plan, 1, 0, expr_like(plan, 1, "%green%"));
+  define_scan(plan, 2, paths[1], "supplier", 2, 2);
+  scan_column(plan, 2, 0, "s_suppkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 2, 1, "s_nationkey", AIGEN_REL_TYPE_I32, 1);
+  define_scan(plan, 3, paths[2], "nation", 2, 2);
+  scan_column(plan, 3, 0, "n_nationkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 3, 1, "n_name", AIGEN_REL_TYPE_STR, 1);
+  define_join(plan, 4, AIGEN_REL_JOIN_INNER, 2, 3);
+  join_key(plan, 4, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 4, 0, 0);
+  join_map(plan, 4, 1, 1);
+  define_scan(plan, 5, paths[3], "partsupp", 3, 3);
+  scan_column(plan, 5, 0, "ps_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 5, 1, "ps_suppkey", AIGEN_REL_TYPE_I32, 1);
+  scan_column(plan, 5, 2, "ps_supplycost", AIGEN_REL_TYPE_DEC2, 2);
+  define_join(plan, 6, AIGEN_REL_JOIN_INNER, 5, 4);
+  join_key(plan, 6, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 6, 0, 0);
+  join_map(plan, 6, 0, 1);
+  join_map(plan, 6, 0, 2);
+  join_map(plan, 6, 1, 1);
+  define_scan(plan, 7, paths[4], "lineitem", 6, 6);
+  scan_column(plan, 7, 0, "l_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 7, 1, "l_suppkey", AIGEN_REL_TYPE_I32, 1);
+  scan_column(plan, 7, 2, "l_orderkey", AIGEN_REL_TYPE_I32, 2);
+  scan_column(plan, 7, 3, "l_extendedprice", AIGEN_REL_TYPE_DEC2, 3);
+  scan_column(plan, 7, 4, "l_discount", AIGEN_REL_TYPE_DEC2, 4);
+  scan_column(plan, 7, 5, "l_quantity", AIGEN_REL_TYPE_DEC2, 5);
+  define_join(plan, 8, AIGEN_REL_JOIN_INNER, 7, 1);
+  join_key(plan, 8, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  for (uint32_t column = 0; column < 6; ++column)
+    join_map(plan, 8, 0, (uint16_t)column);
+  define_join(plan, 9, AIGEN_REL_JOIN_INNER, 8, 6);
+  join_key(plan, 9, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_key(plan, 9, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 1));
+  join_map(plan, 9, 0, 2);
+  join_map(plan, 9, 0, 3);
+  join_map(plan, 9, 0, 4);
+  join_map(plan, 9, 0, 5);
+  join_map(plan, 9, 1, 2);
+  join_map(plan, 9, 1, 3);
+  define_scan(plan, 10, paths[5], "orders", 2, 2);
+  scan_column(plan, 10, 0, "o_orderkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 10, 1, "o_orderdate", AIGEN_REL_TYPE_DATE, 1);
+  define_join(plan, 11, AIGEN_REL_JOIN_INNER, 9, 10);
+  join_key(plan, 11, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 11, 0, 1);
+  join_map(plan, 11, 0, 2);
+  join_map(plan, 11, 0, 3);
+  join_map(plan, 11, 0, 4);
+  join_map(plan, 11, 0, 5);
+  join_map(plan, 11, 1, 1);
+  aigen_rel_node *group = &plan->node[12];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 11;
+  group->u.group.group_count = 2;
+  group->u.group.group_key[0] = aigen_rel_expr_column(plan, 4);
+  group->u.group.group_key[1] = aigen_rel_expr_unary(
+      plan, AIGEN_REL_EXPR_DATE_YEAR, aigen_rel_expr_column(plan, 5));
+  uint32_t volume = expr_mul(
+      plan, aigen_rel_expr_column(plan, 0),
+      expr_sub(plan, aigen_rel_expr_const_i64(plan, 100),
+               aigen_rel_expr_column(plan, 1)));
+  uint32_t cost = expr_mul(plan, aigen_rel_expr_column(plan, 3),
+                           aigen_rel_expr_column(plan, 2));
+  uint32_t profit = expr_sub(plan, volume, cost);
+  group->u.group.aggregate_count = 1;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[0].expr = profit;
+  group->u.group.aggregate[0].name = "sum_profit";
+  group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC4;
+  uint32_t keys[2] = {0, 1};
+  uint8_t desc[2] = {0, 1};
+  define_topn(plan, 13, 12, keys, desc, 2, UINT32_MAX);
+  plan->node_count = 14;
+  plan->root = 13;
+  return aigen_rel_finalize(plan, error, capacity);
+}
+
+int aigen_rel_q13_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity) {
+  static char paths[2][4096];
+  static const char *files[2] = {"customer", "orders"};
+  memset(plan, 0, sizeof(*plan));
+  for (int index = 0; index < 2; ++index)
+    if (!raw_path(paths[index], sizeof(paths[index]), raw_dir, files[index])) {
+      if (error && capacity)
+        snprintf(error, capacity, "q13: raw path too long");
+      return 0;
+    }
+  define_scan(plan, 0, paths[0], "customer", 1, 1);
+  scan_column(plan, 0, 0, "c_custkey", AIGEN_REL_TYPE_I32, 0);
+  define_scan(plan, 1, paths[1], "orders", 3, 2);
+  scan_column(plan, 1, 0, "o_custkey", AIGEN_REL_TYPE_I32, 1);
+  scan_column(plan, 1, 1, "o_comment", AIGEN_REL_TYPE_STR, 2);
+  define_filter(plan, 2, 1,
+                expr_not(plan, expr_like(plan, 1, "%special%requests%")));
+  aigen_rel_node *orders_count = &plan->node[3];
+  memset(orders_count, 0, sizeof(*orders_count));
+  orders_count->kind = AIGEN_REL_NODE_GROUP;
+  orders_count->u.group.input = 2;
+  orders_count->u.group.group_count = 1;
+  orders_count->u.group.group_key[0] = aigen_rel_expr_column(plan, 0);
+  orders_count->u.group.aggregate_count = 1;
+  orders_count->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  orders_count->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  orders_count->u.group.aggregate[0].name = "c_count";
+  define_join(plan, 4, AIGEN_REL_JOIN_LEFT, 0, 3);
+  join_key(plan, 4, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 4, 0, 0);
+  join_map(plan, 4, 1, 1);
+  aigen_rel_node *second = &plan->node[5];
+  memset(second, 0, sizeof(*second));
+  second->kind = AIGEN_REL_NODE_GROUP;
+  second->u.group.input = 4;
+  second->u.group.group_count = 1;
+  second->u.group.group_key[0] = aigen_rel_expr_column(plan, 1);
+  second->u.group.aggregate_count = 1;
+  second->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  second->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  second->u.group.aggregate[0].name = "custdist";
+  uint32_t keys[2] = {1, 0};
+  uint8_t desc[2] = {1, 1};
+  define_topn(plan, 6, 5, keys, desc, 2, UINT32_MAX);
+  plan->node_count = 7;
+  plan->root = 6;
+  return aigen_rel_finalize(plan, error, capacity);
+}
+
+int aigen_rel_q14_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity) {
+  static char paths[2][4096];
+  static const char *files[2] = {"lineitem", "part"};
+  memset(plan, 0, sizeof(*plan));
+  for (int index = 0; index < 2; ++index)
+    if (!raw_path(paths[index], sizeof(paths[index]), raw_dir, files[index])) {
+      if (error && capacity)
+        snprintf(error, capacity, "q14: raw path too long");
+      return 0;
+    }
+  define_scan(plan, 0, paths[0], "lineitem", 4, 4);
+  scan_column(plan, 0, 0, "l_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 0, 1, "l_extendedprice", AIGEN_REL_TYPE_DEC2, 1);
+  scan_column(plan, 0, 2, "l_discount", AIGEN_REL_TYPE_DEC2, 2);
+  scan_column(plan, 0, 3, "l_shipdate", AIGEN_REL_TYPE_DATE, 3);
+  uint32_t date_terms[2];
+  date_terms[0] = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(plan, 3),
+      aigen_rel_expr_const_i64(plan, 9374));
+  date_terms[1] = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_LT, aigen_rel_expr_column(plan, 3),
+      aigen_rel_expr_const_i64(plan, 9404));
+  define_filter(plan, 1, 0,
+                combine_terms(plan, AIGEN_REL_EXPR_AND, date_terms, 2));
+  define_scan(plan, 2, paths[1], "part", 2, 2);
+  scan_column(plan, 2, 0, "p_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 2, 1, "p_type", AIGEN_REL_TYPE_STR, 1);
+  define_join(plan, 3, AIGEN_REL_JOIN_INNER, 1, 2);
+  join_key(plan, 3, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 3, 0, 1);
+  join_map(plan, 3, 0, 2);
+  join_map(plan, 3, 1, 1);
+  aigen_rel_node *group = &plan->node[4];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 3;
+  group->u.group.group_count = 0;
+  uint32_t volume = expr_mul(
+      plan, aigen_rel_expr_column(plan, 0),
+      expr_sub(plan, aigen_rel_expr_const_i64(plan, 100),
+               aigen_rel_expr_column(plan, 1)));
+  uint32_t promo = expr_like(plan, 2, "%PROMO%");
+  uint32_t promo_volume = expr_mul(plan, promo, volume);
+  group->u.group.aggregate_count = 2;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[0].expr = volume;
+  group->u.group.aggregate[0].name = "total_volume";
+  group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC4;
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = promo_volume;
+  group->u.group.aggregate[1].name = "promo_volume";
+  group->u.group.aggregate[1].result_type = AIGEN_REL_TYPE_DEC4;
+  uint32_t project_exprs[1] = {aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_DIV_F64,
+      expr_mul(plan, aigen_rel_expr_column(plan, 1),
+               aigen_rel_expr_const_i64(plan, 100)),
+      aigen_rel_expr_column(plan, 0))};
+  define_project(plan, 5, 4, project_exprs, 1);
+  plan->node_count = 6;
+  plan->root = 5;
+  return aigen_rel_finalize(plan, error, capacity);
+}
+
+int aigen_rel_q16_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity) {
+  static char paths[3][4096];
+  static const char *files[3] = {"part", "supplier", "partsupp"};
+  memset(plan, 0, sizeof(*plan));
+  for (int index = 0; index < 3; ++index)
+    if (!raw_path(paths[index], sizeof(paths[index]), raw_dir, files[index])) {
+      if (error && capacity)
+        snprintf(error, capacity, "q16: raw path too long");
+      return 0;
+    }
+  define_scan(plan, 0, paths[0], "part", 4, 4);
+  scan_column(plan, 0, 0, "p_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 0, 1, "p_brand", AIGEN_REL_TYPE_STR, 1);
+  scan_column(plan, 0, 2, "p_type", AIGEN_REL_TYPE_STR, 2);
+  scan_column(plan, 0, 3, "p_size", AIGEN_REL_TYPE_I32, 3);
+  int64_t sizes[8] = {49, 14, 23, 45, 19, 3, 36, 9};
+  uint32_t brand_ok = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_NE, aigen_rel_expr_column(plan, 1),
+      aigen_rel_expr_const_str(plan, "Brand#45", 8));
+  uint32_t type_ok = expr_not(plan, expr_like(plan, 2, "MEDIUM POLISHED%"));
+  uint32_t size_ok = int_in(plan, 3, sizes, 8);
+  uint32_t part_ok = expr_both(plan, expr_both(plan, brand_ok, type_ok), size_ok);
+  define_filter(plan, 1, 0, part_ok);
+  define_scan(plan, 2, paths[1], "supplier", 2, 2);
+  scan_column(plan, 2, 0, "s_suppkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 2, 1, "s_comment", AIGEN_REL_TYPE_STR, 1);
+  define_filter(plan, 3, 2, expr_like(plan, 1, "%Customer%Complaints%"));
+  define_scan(plan, 4, paths[2], "partsupp", 2, 2);
+  scan_column(plan, 4, 0, "ps_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 4, 1, "ps_suppkey", AIGEN_REL_TYPE_I32, 1);
+  define_join(plan, 5, AIGEN_REL_JOIN_ANTI, 4, 3);
+  join_key(plan, 5, aigen_rel_expr_column(plan, 1),
+           aigen_rel_expr_column(plan, 0));
+  define_join(plan, 6, AIGEN_REL_JOIN_INNER, 1, 5);
+  join_key(plan, 6, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 6, 0, 1);
+  join_map(plan, 6, 0, 2);
+  join_map(plan, 6, 0, 3);
+  join_map(plan, 6, 1, 1);
+  aigen_rel_node *dedup = &plan->node[7];
+  memset(dedup, 0, sizeof(*dedup));
+  dedup->kind = AIGEN_REL_NODE_GROUP;
+  dedup->u.group.input = 6;
+  dedup->u.group.group_count = 4;
+  for (uint32_t key = 0; key < 4; ++key)
+    dedup->u.group.group_key[key] = aigen_rel_expr_column(plan, key);
+  dedup->u.group.aggregate_count = 0;
+  aigen_rel_node *counts = &plan->node[8];
+  memset(counts, 0, sizeof(*counts));
+  counts->kind = AIGEN_REL_NODE_GROUP;
+  counts->u.group.input = 7;
+  counts->u.group.group_count = 3;
+  for (uint32_t key = 0; key < 3; ++key)
+    counts->u.group.group_key[key] = aigen_rel_expr_column(plan, key);
+  counts->u.group.aggregate_count = 1;
+  counts->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  counts->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  counts->u.group.aggregate[0].name = "supplier_cnt";
+  uint32_t keys[4] = {3, 0, 1, 2};
+  uint8_t desc[4] = {1, 0, 0, 0};
+  define_topn(plan, 9, 8, keys, desc, 4, UINT32_MAX);
+  plan->node_count = 10;
+  plan->root = 9;
+  return aigen_rel_finalize(plan, error, capacity);
+}
+
+int aigen_rel_q17_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity) {
+  static char paths[2][4096];
+  static const char *files[2] = {"lineitem", "part"};
+  memset(plan, 0, sizeof(*plan));
+  for (int index = 0; index < 2; ++index)
+    if (!raw_path(paths[index], sizeof(paths[index]), raw_dir, files[index])) {
+      if (error && capacity)
+        snprintf(error, capacity, "q17: raw path too long");
+      return 0;
+    }
+  define_scan(plan, 0, paths[0], "lineitem", 3, 3);
+  scan_column(plan, 0, 0, "l_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 0, 1, "l_quantity", AIGEN_REL_TYPE_DEC2, 1);
+  scan_column(plan, 0, 2, "l_extendedprice", AIGEN_REL_TYPE_DEC2, 2);
+  aigen_rel_node *avg = &plan->node[1];
+  memset(avg, 0, sizeof(*avg));
+  avg->kind = AIGEN_REL_NODE_GROUP;
+  avg->u.group.input = 0;
+  avg->u.group.group_count = 1;
+  avg->u.group.group_key[0] = aigen_rel_expr_column(plan, 0);
+  avg->u.group.aggregate_count = 2;
+  avg->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  avg->u.group.aggregate[0].expr = aigen_rel_expr_column(plan, 1);
+  avg->u.group.aggregate[0].name = "sum_qty";
+  avg->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC2;
+  avg->u.group.aggregate[1].kind = AIGEN_REL_AGG_COUNT;
+  avg->u.group.aggregate[1].expr = AIGEN_REL_INVALID;
+  avg->u.group.aggregate[1].name = "line_count";
+  define_scan(plan, 2, paths[1], "part", 3, 3);
+  scan_column(plan, 2, 0, "p_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 2, 1, "p_brand", AIGEN_REL_TYPE_STR, 1);
+  scan_column(plan, 2, 2, "p_container", AIGEN_REL_TYPE_STR, 2);
+  uint32_t brand = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_EQ, aigen_rel_expr_column(plan, 1),
+      aigen_rel_expr_const_str(plan, "Brand#23", 8));
+  uint32_t container = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_EQ, aigen_rel_expr_column(plan, 2),
+      aigen_rel_expr_const_str(plan, "MED BOX", 7));
+  define_filter(plan, 3, 2, expr_both(plan, brand, container));
+  define_join(plan, 4, AIGEN_REL_JOIN_INNER, 3, 1);
+  join_key(plan, 4, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 4, 0, 0);
+  join_map(plan, 4, 1, 1);
+  join_map(plan, 4, 1, 2);
+  define_join(plan, 5, AIGEN_REL_JOIN_INNER, 0, 4);
+  join_key(plan, 5, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 5, 0, 1);
+  join_map(plan, 5, 0, 2);
+  join_map(plan, 5, 1, 1);
+  join_map(plan, 5, 1, 2);
+  uint32_t scaled = expr_mul(plan, aigen_rel_expr_column(plan, 0),
+                             aigen_rel_expr_column(plan, 3));
+  uint32_t threshold = expr_mul(plan, scaled, aigen_rel_expr_const_i64(plan, 5));
+  define_filter(plan, 6, 5,
+                aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_LT, threshold,
+                                      aigen_rel_expr_column(plan, 2)));
+  aigen_rel_node *sum = &plan->node[7];
+  memset(sum, 0, sizeof(*sum));
+  sum->kind = AIGEN_REL_NODE_GROUP;
+  sum->u.group.input = 6;
+  sum->u.group.group_count = 0;
+  sum->u.group.aggregate_count = 1;
+  sum->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  sum->u.group.aggregate[0].expr = aigen_rel_expr_column(plan, 1);
+  sum->u.group.aggregate[0].name = "total_extprice";
+  sum->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC2;
+  uint32_t project_exprs[1] = {aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_DIV_F64, aigen_rel_expr_column(plan, 0),
+      aigen_rel_expr_const_i64(plan, 700))};
+  define_project(plan, 8, 7, project_exprs, 1);
+  plan->node_count = 9;
+  plan->root = 8;
+  return aigen_rel_finalize(plan, error, capacity);
+}
+
+int aigen_rel_q22_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
+                       size_t capacity) {
+  static char paths[2][4096];
+  static const char *files[2] = {"customer", "orders"};
+  static const char *const prefixes[7] = {"13", "31", "23", "29",
+                                          "30", "18", "17"};
+  memset(plan, 0, sizeof(*plan));
+  for (int index = 0; index < 2; ++index)
+    if (!raw_path(paths[index], sizeof(paths[index]), raw_dir, files[index])) {
+      if (error && capacity)
+        snprintf(error, capacity, "q22: raw path too long");
+      return 0;
+    }
+  define_scan(plan, 0, paths[0], "customer", 3, 3);
+  scan_column(plan, 0, 0, "c_custkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 0, 1, "c_phone", AIGEN_REL_TYPE_STR, 1);
+  scan_column(plan, 0, 2, "c_acctbal", AIGEN_REL_TYPE_DEC2, 2);
+  define_filter(plan, 1, 0, string_prefix_in(plan, 1, prefixes, 7));
+  define_filter(
+      plan, 2, 1,
+      aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_GT,
+                            aigen_rel_expr_column(plan, 2),
+                            aigen_rel_expr_const_i64(plan, 0)));
+  aigen_rel_node *avg = &plan->node[3];
+  memset(avg, 0, sizeof(*avg));
+  avg->kind = AIGEN_REL_NODE_GROUP;
+  avg->u.group.input = 2;
+  avg->u.group.group_count = 1;
+  avg->u.group.group_key[0] = aigen_rel_expr_const_i64(plan, 0);
+  avg->u.group.aggregate_count = 2;
+  avg->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  avg->u.group.aggregate[0].expr = aigen_rel_expr_column(plan, 2);
+  avg->u.group.aggregate[0].name = "sum_acctbal";
+  avg->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC2;
+  avg->u.group.aggregate[1].kind = AIGEN_REL_AGG_COUNT;
+  avg->u.group.aggregate[1].expr = AIGEN_REL_INVALID;
+  avg->u.group.aggregate[1].name = "count_acctbal";
+  define_scan(plan, 4, paths[1], "orders", 2, 2);
+  scan_column(plan, 4, 0, "o_custkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 4, 1, "o_orderdate", AIGEN_REL_TYPE_DATE, 1);
+  uint32_t date_terms[2];
+  date_terms[0] = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(plan, 1),
+      aigen_rel_expr_const_i64(plan, 8674));
+  date_terms[1] = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_LT, aigen_rel_expr_column(plan, 1),
+      aigen_rel_expr_const_i64(plan, 8766));
+  define_filter(plan, 5, 4,
+                combine_terms(plan, AIGEN_REL_EXPR_AND, date_terms, 2));
+  define_join(plan, 6, AIGEN_REL_JOIN_ANTI, 1, 5);
+  join_key(plan, 6, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  uint32_t project_exprs[3] = {
+      aigen_rel_expr_substr(plan, aigen_rel_expr_column(plan, 1), 0, 2),
+      aigen_rel_expr_column(plan, 2),
+      aigen_rel_expr_const_i64(plan, 0)};
+  define_project(plan, 7, 6, project_exprs, 3);
+  define_join(plan, 8, AIGEN_REL_JOIN_INNER, 7, 3);
+  join_key(plan, 8, aigen_rel_expr_column(plan, 2),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 8, 0, 0);
+  join_map(plan, 8, 0, 1);
+  join_map(plan, 8, 1, 1);
+  join_map(plan, 8, 1, 2);
+  uint32_t above = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_GT,
+      expr_mul(plan, aigen_rel_expr_column(plan, 1),
+               aigen_rel_expr_column(plan, 3)),
+      aigen_rel_expr_column(plan, 2));
+  define_filter(plan, 9, 8, above);
+  aigen_rel_node *group = &plan->node[10];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 9;
+  group->u.group.group_count = 1;
+  group->u.group.group_key[0] = aigen_rel_expr_column(plan, 0);
+  group->u.group.aggregate_count = 2;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  group->u.group.aggregate[0].name = "numcust";
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = aigen_rel_expr_column(plan, 1);
+  group->u.group.aggregate[1].name = "totacctbal";
+  group->u.group.aggregate[1].result_type = AIGEN_REL_TYPE_DEC2;
+  uint32_t keys[1] = {0};
+  uint8_t desc[1] = {0};
+  define_topn(plan, 11, 10, keys, desc, 1, UINT32_MAX);
+  plan->node_count = 12;
+  plan->root = 11;
   return aigen_rel_finalize(plan, error, capacity);
 }

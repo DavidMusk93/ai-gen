@@ -222,6 +222,291 @@ SCHEMAS = {
             ],
         ),
     },
+    "q5": {
+        "customer": (
+            "customer",
+            [
+                ("c_custkey", "INTEGER"),
+                ("c_nationkey", "INTEGER"),
+            ],
+        ),
+        "orders": (
+            "orders",
+            [
+                ("o_orderkey", "INTEGER"),
+                ("o_custkey", "INTEGER"),
+                ("o_orderdate", "DATE"),
+            ],
+        ),
+        "lineitem": (
+            "lineitem",
+            [
+                ("l_orderkey", "INTEGER"),
+                ("l_suppkey", "INTEGER"),
+                ("l_extendedprice", "DECIMAL(15,2)"),
+                ("l_discount", "DECIMAL(15,2)"),
+            ],
+        ),
+        "supplier": (
+            "supplier",
+            [
+                ("s_suppkey", "INTEGER"),
+                ("s_nationkey", "INTEGER"),
+            ],
+        ),
+        "nation": (
+            "nation",
+            [
+                ("n_nationkey", "INTEGER"),
+                ("n_name", "VARCHAR"),
+                ("n_regionkey", "INTEGER"),
+            ],
+        ),
+        "region": (
+            "region",
+            [
+                ("r_regionkey", "INTEGER"),
+                ("r_name", "VARCHAR"),
+            ],
+        ),
+    },
+    "q7": {
+        "supplier": (
+            "supplier",
+            [
+                ("s_suppkey", "INTEGER"),
+                ("s_nationkey", "INTEGER"),
+            ],
+        ),
+        "lineitem": (
+            "lineitem",
+            [
+                ("l_suppkey", "INTEGER"),
+                ("l_orderkey", "INTEGER"),
+                ("l_extendedprice", "DECIMAL(15,2)"),
+                ("l_discount", "DECIMAL(15,2)"),
+                ("l_shipdate", "DATE"),
+            ],
+        ),
+        "orders": (
+            "orders",
+            [
+                ("o_orderkey", "INTEGER"),
+                ("o_custkey", "INTEGER"),
+            ],
+        ),
+        "customer": (
+            "customer",
+            [
+                ("c_custkey", "INTEGER"),
+                ("c_nationkey", "INTEGER"),
+            ],
+        ),
+        "nation": (
+            "nation",
+            [
+                ("n_nationkey", "INTEGER"),
+                ("n_name", "VARCHAR"),
+            ],
+        ),
+    },
+    "q8": {
+        "part": (
+            "part",
+            [
+                ("p_partkey", "INTEGER"),
+                ("p_type", "VARCHAR"),
+            ],
+        ),
+        "supplier": (
+            "supplier",
+            [
+                ("s_suppkey", "INTEGER"),
+                ("s_nationkey", "INTEGER"),
+            ],
+        ),
+        "lineitem": (
+            "lineitem",
+            [
+                ("l_partkey", "INTEGER"),
+                ("l_suppkey", "INTEGER"),
+                ("l_orderkey", "INTEGER"),
+                ("l_extendedprice", "DECIMAL(15,2)"),
+                ("l_discount", "DECIMAL(15,2)"),
+            ],
+        ),
+        "orders": (
+            "orders",
+            [
+                ("o_orderkey", "INTEGER"),
+                ("o_custkey", "INTEGER"),
+                ("o_orderdate", "DATE"),
+            ],
+        ),
+        "customer": (
+            "customer",
+            [
+                ("c_custkey", "INTEGER"),
+                ("c_nationkey", "INTEGER"),
+            ],
+        ),
+        "nation": (
+            "nation",
+            [
+                ("n_nationkey", "INTEGER"),
+                ("n_name", "VARCHAR"),
+                ("n_regionkey", "INTEGER"),
+            ],
+        ),
+        "region": (
+            "region",
+            [
+                ("r_regionkey", "INTEGER"),
+                ("r_name", "VARCHAR"),
+            ],
+        ),
+    },
+    "q9": {
+        "part": (
+            "part",
+            [
+                ("p_partkey", "INTEGER"),
+                ("p_name", "VARCHAR"),
+            ],
+        ),
+        "supplier": (
+            "supplier",
+            [
+                ("s_suppkey", "INTEGER"),
+                ("s_nationkey", "INTEGER"),
+            ],
+        ),
+        "lineitem": (
+            "lineitem",
+            [
+                ("l_partkey", "INTEGER"),
+                ("l_suppkey", "INTEGER"),
+                ("l_orderkey", "INTEGER"),
+                ("l_extendedprice", "DECIMAL(15,2)"),
+                ("l_discount", "DECIMAL(15,2)"),
+                ("l_quantity", "DECIMAL(15,2)"),
+            ],
+        ),
+        "partsupp": (
+            "partsupp",
+            [
+                ("ps_partkey", "INTEGER"),
+                ("ps_suppkey", "INTEGER"),
+                ("ps_supplycost", "DECIMAL(15,2)"),
+            ],
+        ),
+        "orders": (
+            "orders",
+            [
+                ("o_orderkey", "INTEGER"),
+                ("o_orderdate", "DATE"),
+            ],
+        ),
+        "nation": (
+            "nation",
+            [
+                ("n_nationkey", "INTEGER"),
+                ("n_name", "VARCHAR"),
+            ],
+        ),
+    },
+    "q13": {
+        "customer": (
+            "customer",
+            [("c_custkey", "INTEGER")],
+        ),
+        "orders": (
+            "orders",
+            [
+                ("o_orderkey", "INTEGER"),
+                ("o_custkey", "INTEGER"),
+                ("o_comment", "VARCHAR"),
+            ],
+        ),
+    },
+    "q14": {
+        "lineitem": (
+            "lineitem",
+            [
+                ("l_partkey", "INTEGER"),
+                ("l_extendedprice", "DECIMAL(15,2)"),
+                ("l_discount", "DECIMAL(15,2)"),
+                ("l_shipdate", "DATE"),
+            ],
+        ),
+        "part": (
+            "part",
+            [
+                ("p_partkey", "INTEGER"),
+                ("p_type", "VARCHAR"),
+            ],
+        ),
+    },
+    "q16": {
+        "part": (
+            "part",
+            [
+                ("p_partkey", "INTEGER"),
+                ("p_brand", "VARCHAR"),
+                ("p_type", "VARCHAR"),
+                ("p_size", "INTEGER"),
+            ],
+        ),
+        "supplier": (
+            "supplier",
+            [
+                ("s_suppkey", "INTEGER"),
+                ("s_comment", "VARCHAR"),
+            ],
+        ),
+        "partsupp": (
+            "partsupp",
+            [
+                ("ps_partkey", "INTEGER"),
+                ("ps_suppkey", "INTEGER"),
+            ],
+        ),
+    },
+    "q17": {
+        "part": (
+            "part",
+            [
+                ("p_partkey", "INTEGER"),
+                ("p_brand", "VARCHAR"),
+                ("p_container", "VARCHAR"),
+            ],
+        ),
+        "lineitem": (
+            "lineitem",
+            [
+                ("l_partkey", "INTEGER"),
+                ("l_quantity", "DECIMAL(15,2)"),
+                ("l_extendedprice", "DECIMAL(15,2)"),
+            ],
+        ),
+    },
+    "q22": {
+        "customer": (
+            "customer",
+            [
+                ("c_custkey", "INTEGER"),
+                ("c_phone", "VARCHAR"),
+                ("c_acctbal", "DECIMAL(15,2)"),
+            ],
+        ),
+        "orders": (
+            "orders",
+            [
+                ("o_custkey", "INTEGER"),
+                ("o_orderdate", "DATE"),
+            ],
+        ),
+    },
 }
 
 
