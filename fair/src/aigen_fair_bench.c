@@ -94,9 +94,8 @@ static int run_q21(const char *directory, const char *out_path,
 
   const int32_t *nation_keys = aigen_raw_i32(nation, 0);
   const char *const *nation_names = aigen_raw_str(nation, 1);
-  uint64_t nation_rows = aigen_raw_rows(nation);
   int32_t saudi_nation = -1;
-  for (uint64_t row = 0; row < nation_rows; ++row)
+  for (uint64_t row = 0; row < aigen_raw_rows(nation); ++row)
     if (!strcmp(nation_names[row], "SAUDI ARABIA"))
       saudi_nation = nation_keys[row];
   if (saudi_nation < 0) {
@@ -107,9 +106,8 @@ static int run_q21(const char *directory, const char *out_path,
   const int32_t *supplier_keys = aigen_raw_i32(supplier, 0);
   const char *const *supplier_names = aigen_raw_str(supplier, 1);
   const int32_t *supplier_nations = aigen_raw_i32(supplier, 2);
-  uint64_t supplier_rows = aigen_raw_rows(supplier);
   uint32_t max_supplier = 0;
-  for (uint64_t row = 0; row < supplier_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(supplier); ++row) {
     if (supplier_keys[row] <= 0 || supplier_keys[row] > 65535) {
       snprintf(error, capacity, "q21: supplier key outside source contract");
       goto done;
@@ -123,7 +121,7 @@ static int run_q21(const char *directory, const char *out_path,
     snprintf(error, capacity, "q21: allocation failed");
     goto done;
   }
-  for (uint64_t row = 0; row < supplier_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(supplier); ++row) {
     uint32_t key = (uint32_t)supplier_keys[row];
     supplier_name[key] = supplier_names[row];
     if (supplier_nations[row] == saudi_nation)
@@ -132,15 +130,14 @@ static int run_q21(const char *directory, const char *out_path,
 
   const int32_t *order_keys = aigen_raw_i32(orders, 0);
   const char *const *order_status = aigen_raw_str(orders, 1);
-  uint64_t order_rows = aigen_raw_rows(orders);
-  f_orders = malloc((size_t)order_rows * sizeof(*f_orders));
+  f_orders = malloc((size_t)aigen_raw_rows(orders) * sizeof(*f_orders));
   if (!f_orders) {
     snprintf(error, capacity, "q21: allocation failed");
     goto done;
   }
   uint64_t f_count = 0;
   uint32_t max_order = 0;
-  for (uint64_t row = 0; row < order_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(orders); ++row) {
     uint32_t key = (uint32_t)order_keys[row];
     if (order_keys[row] <= 0) {
       snprintf(error, capacity, "q21: order key outside source contract");
@@ -156,7 +153,14 @@ static int run_q21(const char *directory, const char *out_path,
   const int32_t *line_suppliers = aigen_raw_i32(lineitem, 1);
   const int32_t *line_commit = aigen_raw_date(lineitem, 2);
   const int32_t *line_receipt = aigen_raw_date(lineitem, 3);
-  uint64_t line_rows = aigen_raw_rows(lineitem);
+  for (uint64_t row = 0; row < aigen_raw_rows(lineitem); ++row) {
+    if (line_orders[row] <= 0 || line_suppliers[row] <= 0) {
+      snprintf(error, capacity, "q21: lineitem key outside source contract");
+      goto done;
+    }
+    if ((uint32_t)line_orders[row] > max_order)
+      max_order = (uint32_t)line_orders[row];
+  }
   first_supplier = calloc((size_t)max_order + 1, sizeof(*first_supplier));
   late_supplier = calloc((size_t)max_order + 1, sizeof(*late_supplier));
   late_rows = calloc((size_t)max_order + 1, sizeof(*late_rows));
@@ -166,12 +170,7 @@ static int run_q21(const char *directory, const char *out_path,
     snprintf(error, capacity, "q21: allocation failed");
     goto done;
   }
-  for (uint64_t row = 0; row < line_rows; ++row) {
-    if (line_orders[row] <= 0 || line_suppliers[row] <= 0 ||
-        (uint32_t)line_orders[row] > max_order) {
-      snprintf(error, capacity, "q21: lineitem key outside source contract");
-      goto done;
-    }
+  for (uint64_t row = 0; row < aigen_raw_rows(lineitem); ++row) {
     uint32_t order = (uint32_t)line_orders[row];
     uint16_t supp = (uint16_t)line_suppliers[row];
     if (first_supplier[order] == 0)
@@ -341,9 +340,8 @@ static int run_q20(const char *directory, const char *out_path,
 
   const int32_t *nation_keys = aigen_raw_i32(nation, 0);
   const char *const *nation_names = aigen_raw_str(nation, 1);
-  uint64_t nation_rows = aigen_raw_rows(nation);
   int32_t canada_nation = -1;
-  for (uint64_t row = 0; row < nation_rows; ++row)
+  for (uint64_t row = 0; row < aigen_raw_rows(nation); ++row)
     if (!strcmp(nation_names[row], "CANADA"))
       canada_nation = nation_keys[row];
   if (canada_nation < 0) {
@@ -355,9 +353,8 @@ static int run_q20(const char *directory, const char *out_path,
   const char *const *supplier_names = aigen_raw_str(supplier, 1);
   const char *const *supplier_addresses = aigen_raw_str(supplier, 2);
   const int32_t *supplier_nations = aigen_raw_i32(supplier, 3);
-  uint64_t supplier_rows = aigen_raw_rows(supplier);
   uint32_t max_supplier = 0;
-  for (uint64_t row = 0; row < supplier_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(supplier); ++row) {
     if (supplier_keys[row] <= 0) {
       snprintf(error, capacity, "q20: supplier key outside source contract");
       goto done;
@@ -374,7 +371,7 @@ static int run_q20(const char *directory, const char *out_path,
     snprintf(error, capacity, "q20: allocation failed");
     goto done;
   }
-  for (uint64_t row = 0; row < supplier_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(supplier); ++row) {
     uint32_t key = (uint32_t)supplier_keys[row];
     supplier_name[key] = supplier_names[row];
     supplier_address[key] = supplier_addresses[row];
@@ -384,9 +381,8 @@ static int run_q20(const char *directory, const char *out_path,
 
   const int32_t *part_keys = aigen_raw_i32(part, 0);
   const char *const *part_names = aigen_raw_str(part, 1);
-  uint64_t part_rows = aigen_raw_rows(part);
   uint32_t max_part = 0;
-  for (uint64_t row = 0; row < part_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(part); ++row) {
     if (part_keys[row] <= 0) {
       snprintf(error, capacity, "q20: part key outside source contract");
       goto done;
@@ -399,21 +395,20 @@ static int run_q20(const char *directory, const char *out_path,
     snprintf(error, capacity, "q20: allocation failed");
     goto done;
   }
-  for (uint64_t row = 0; row < part_rows; ++row)
+  for (uint64_t row = 0; row < aigen_raw_rows(part); ++row)
     if (!strncmp(part_names[row], "forest", 6))
       forest[part_keys[row]] = 1;
 
   const int32_t *ps_parts = aigen_raw_i32(partsupp, 0);
   const int32_t *ps_supps = aigen_raw_i32(partsupp, 1);
   const int32_t *ps_avails = aigen_raw_i32(partsupp, 2);
-  uint64_t partsupp_rows = aigen_raw_rows(partsupp);
   uint64_t pair_count = 0;
-  pairs = malloc((size_t)partsupp_rows * sizeof(*pairs));
+  pairs = malloc((size_t)aigen_raw_rows(partsupp) * sizeof(*pairs));
   if (!pairs) {
     snprintf(error, capacity, "q20: allocation failed");
     goto done;
   }
-  for (uint64_t row = 0; row < partsupp_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(partsupp); ++row) {
     int32_t partkey = ps_parts[row];
     int32_t suppkey = ps_supps[row];
     if (partkey <= 0 || suppkey <= 0 || (uint32_t)partkey > max_part ||
@@ -430,10 +425,9 @@ static int run_q20(const char *directory, const char *out_path,
   const int32_t *line_supps = aigen_raw_i32(lineitem, 1);
   const int32_t *line_shipdates = aigen_raw_date(lineitem, 2);
   const int64_t *line_quantities = aigen_raw_dec2(lineitem, 3);
-  uint64_t line_rows = aigen_raw_rows(lineitem);
   int32_t start_day = days_from_civil(1994, 1, 1);
   int32_t end_day = days_from_civil(1995, 1, 1);
-  for (uint64_t row = 0; row < line_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(lineitem); ++row) {
     if (line_shipdates[row] < start_day || line_shipdates[row] >= end_day)
       continue;
     if (line_parts[row] <= 0 || line_supps[row] <= 0)
@@ -580,9 +574,8 @@ static int run_q2(const char *directory, const char *out_path,
 
   const int32_t *region_keys = aigen_raw_i32(region, 0);
   const char *const *region_names = aigen_raw_str(region, 1);
-  uint64_t region_rows = aigen_raw_rows(region);
   int32_t europe_region = -1;
-  for (uint64_t row = 0; row < region_rows; ++row)
+  for (uint64_t row = 0; row < aigen_raw_rows(region); ++row)
     if (!strcmp(region_names[row], "EUROPE"))
       europe_region = region_keys[row];
   if (europe_region < 0) {
@@ -593,9 +586,8 @@ static int run_q2(const char *directory, const char *out_path,
   const int32_t *nation_keys = aigen_raw_i32(nation, 0);
   const char *const *nation_names = aigen_raw_str(nation, 1);
   const int32_t *nation_regions = aigen_raw_i32(nation, 2);
-  uint64_t nation_rows = aigen_raw_rows(nation);
   uint32_t max_nation = 0;
-  for (uint64_t row = 0; row < nation_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(nation); ++row) {
     if (nation_keys[row] < 0) {
       snprintf(error, capacity, "q2: nation key outside source contract");
       goto done;
@@ -609,7 +601,7 @@ static int run_q2(const char *directory, const char *out_path,
     snprintf(error, capacity, "q2: allocation failed");
     goto done;
   }
-  for (uint64_t row = 0; row < nation_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(nation); ++row) {
     uint32_t key = (uint32_t)nation_keys[row];
     nation_name[key] = nation_names[row];
     if (nation_regions[row] == europe_region)
@@ -623,9 +615,8 @@ static int run_q2(const char *directory, const char *out_path,
   const char *const *supplier_phones = aigen_raw_str(supplier, 4);
   const int64_t *supplier_acctbals = aigen_raw_dec2(supplier, 5);
   const char *const *supplier_comments = aigen_raw_str(supplier, 6);
-  uint64_t supplier_rows = aigen_raw_rows(supplier);
   uint32_t max_supplier = 0;
-  for (uint64_t row = 0; row < supplier_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(supplier); ++row) {
     if (supplier_keys[row] <= 0) {
       snprintf(error, capacity, "q2: supplier key outside source contract");
       goto done;
@@ -639,7 +630,7 @@ static int run_q2(const char *directory, const char *out_path,
     snprintf(error, capacity, "q2: allocation failed");
     goto done;
   }
-  for (uint64_t row = 0; row < supplier_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(supplier); ++row) {
     uint32_t key = (uint32_t)supplier_keys[row];
     uint32_t nationkey = (uint32_t)supplier_nations[row];
     if (nationkey > max_nation)
@@ -659,9 +650,8 @@ static int run_q2(const char *directory, const char *out_path,
   const int32_t *part_sizes = aigen_raw_i32(part, 1);
   const char *const *part_types = aigen_raw_str(part, 2);
   const char *const *part_mfgrs = aigen_raw_str(part, 3);
-  uint64_t part_rows = aigen_raw_rows(part);
   uint32_t max_part = 0;
-  for (uint64_t row = 0; row < part_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(part); ++row) {
     if (part_keys[row] <= 0) {
       snprintf(error, capacity, "q2: part key outside source contract");
       goto done;
@@ -678,7 +668,7 @@ static int run_q2(const char *directory, const char *out_path,
   }
   for (uint64_t key = 0; key <= max_part; ++key)
     mincost[key] = INT64_MAX;
-  for (uint64_t row = 0; row < part_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(part); ++row) {
     size_t length = strlen(part_types[row]);
     if (part_sizes[row] == 15 && length >= 5 &&
         !memcmp(part_types[row] + length - 5, "BRASS", 5)) {
@@ -690,8 +680,7 @@ static int run_q2(const char *directory, const char *out_path,
   const int32_t *ps_parts = aigen_raw_i32(partsupp, 0);
   const int32_t *ps_supps = aigen_raw_i32(partsupp, 1);
   const int64_t *ps_costs = aigen_raw_dec2(partsupp, 2);
-  uint64_t partsupp_rows = aigen_raw_rows(partsupp);
-  for (uint64_t row = 0; row < partsupp_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(partsupp); ++row) {
     int32_t partkey = ps_parts[row];
     int32_t suppkey = ps_supps[row];
     if (partkey <= 0 || suppkey <= 0 || (uint32_t)partkey > max_part ||
@@ -702,13 +691,13 @@ static int run_q2(const char *directory, const char *out_path,
     if (ps_costs[row] < mincost[partkey])
       mincost[partkey] = ps_costs[row];
   }
-  candidates = malloc((size_t)partsupp_rows * sizeof(*candidates));
+  candidates = malloc((size_t)aigen_raw_rows(partsupp) * sizeof(*candidates));
   if (!candidates) {
     snprintf(error, capacity, "q2: allocation failed");
     goto done;
   }
   uint64_t candidate_count = 0;
-  for (uint64_t row = 0; row < partsupp_rows; ++row) {
+  for (uint64_t row = 0; row < aigen_raw_rows(partsupp); ++row) {
     int32_t partkey = ps_parts[row];
     int32_t suppkey = ps_supps[row];
     if (partkey <= 0 || suppkey <= 0 || (uint32_t)partkey > max_part ||

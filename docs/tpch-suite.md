@@ -88,14 +88,12 @@ raw Parquet mirrors remain the independent DuckDB SQL oracle.
 An input-aligned raw TSV fair arm reads identical full-cardinality files in
 both engines and times source parse, query and sink write.
 
-Its optimized Q2/Q20/Q21 ratios are 0.258x-0.324x of DuckDB time (3.09x-3.87x
-faster), so the table below still measures encoded-input advantage, not
-same-input speed.
+Its Q2/Q20/Q21 ratios are 1.043x-1.292x of DuckDB time (4.3%-29.2% slower), so
+the table below measures encoded-input advantage, not same-input speed.
 
 See [fair-tpch.md](fair-tpch.md) and
-`docs/receipts/fair-input-aligned-opt-2026-12-23/` for the optimized fair
-receipts and raw manifests; the baseline receipts remain under
-`docs/receipts/fair-input-aligned-2026-12-22/`.
+`docs/receipts/fair-input-aligned-2026-12-22/` for the fair receipts and raw
+manifests.
 
 | Case    | Encoded build / probe rows | Joined rows | ai-gen time | DuckDB SQL | speedup  | Answer rows | Exact |
 | ------- | -------------------------: | ----------: | ----------: | ---------: | -------: | ----------: | ----- |
