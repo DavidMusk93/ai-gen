@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 #include "aigen_raw.h"
 
 #include <errno.h>
@@ -12,6 +13,10 @@
 #include <unistd.h>
 
 #define AIGEN_RAW_FIELD_LIMIT 64u
+#define AIGEN_RAW_HUGEPAGE_BYTES (2u << 20)
+#ifndef MADV_HUGEPAGE
+#define MADV_HUGEPAGE 14
+#endif
 
 struct aigen_raw_table {
   aigen_raw_column *columns;
@@ -20,6 +25,7 @@ struct aigen_raw_table {
   uint64_t bytes;
   uint32_t field_count;
   void **values;
+  unsigned char *column_mapped;
   const char *base;
   unsigned char *owned;
   int mapped;
@@ -39,139 +45,179 @@ static int days_from_civil(int year, unsigned month, unsigned day) {
   return era * 146097 + (int)doe - 719468;
 }
 
-static int parse_i32(const char *start, const char *end, int32_t *out) {
-  const char *cursor = start;
-  if (cursor == end)
+static int parse_i32_field(const char **cursor, const char *limit, int32_t *out) {
+  const char *p = *cursor;
+  if (p == limit)
     return 0;
   int negative = 0;
-  if (*cursor == '-') {
+  if (*p == '-') {
     negative = 1;
-    cursor++;
+    p++;
   }
-  if (cursor == end)
+  if (p == limit)
     return 0;
   uint64_t magnitude = 0;
-  const uint64_t limit = negative ? (uint64_t)INT32_MAX + 1u : (uint64_t)INT32_MAX;
-  while (cursor < end) {
-    unsigned digit = (unsigned)(*cursor - '0');
-    if (digit > 9u)
-      return 0;
-    if (magnitude > (limit - digit) / 10u)
-      return 0;
-    magnitude = magnitude * 10u + digit;
-    cursor++;
+  int any_digit = 0;
+  while (p < limit && *p == '0') {
+    any_digit = 1;
+    p++;
   }
-  *out = negative ? (int32_t)(-(int64_t)magnitude) : (int32_t)magnitude;
+  const char *digits = p;
+  while (p < limit) {
+    unsigned ch = (unsigned char)*p;
+    if (ch < '0' || ch > '9')
+      break;
+    magnitude = magnitude * 10u + (ch - '0');
+    p++;
+  }
+  size_t digit_count = (size_t)(p - digits);
+  if (digit_count != 0)
+    any_digit = 1;
+  if (!any_digit || digit_count > 10u)
+    return 0;
+  const uint64_t bound =
+      negative ? (uint64_t)INT32_MAX + 1u : (uint64_t)INT32_MAX;
+  if (magnitude > bound)
+    return 0;
+  *out = negative
+             ? (magnitude == (uint64_t)INT32_MAX + 1u
+                    ? INT32_MIN
+                    : (int32_t)(-(int64_t)magnitude))
+             : (int32_t)magnitude;
+  *cursor = p;
   return 1;
 }
 
-static int parse_i64(const char *start, const char *end, int64_t *out) {
-  const char *cursor = start;
-  if (cursor == end)
+static int parse_i64_field(const char **cursor, const char *limit, int64_t *out) {
+  const char *p = *cursor;
+  if (p == limit)
     return 0;
   int negative = 0;
-  if (*cursor == '-') {
+  if (*p == '-') {
     negative = 1;
-    cursor++;
-  } else if (*cursor == '+') {
-    cursor++;
+    p++;
+  } else if (*p == '+') {
+    p++;
   }
-  if (cursor == end)
+  if (p == limit)
     return 0;
   uint64_t magnitude = 0;
-  const uint64_t limit = negative ? (uint64_t)INT64_MAX + 1u : (uint64_t)INT64_MAX;
-  while (cursor < end) {
-    unsigned digit = (unsigned)(*cursor - '0');
-    if (digit > 9u)
-      return 0;
-    if (magnitude > (limit - digit) / 10u)
-      return 0;
-    magnitude = magnitude * 10u + digit;
-    cursor++;
+  int any_digit = 0;
+  while (p < limit && *p == '0') {
+    any_digit = 1;
+    p++;
   }
+  const char *digits = p;
+  while (p < limit) {
+    unsigned ch = (unsigned char)*p;
+    if (ch < '0' || ch > '9')
+      break;
+    magnitude = magnitude * 10u + (ch - '0');
+    p++;
+  }
+  size_t digit_count = (size_t)(p - digits);
+  if (digit_count != 0)
+    any_digit = 1;
+  if (!any_digit || digit_count > 19u)
+    return 0;
+  const uint64_t bound =
+      negative ? (uint64_t)INT64_MAX + 1u : (uint64_t)INT64_MAX;
+  if (magnitude > bound)
+    return 0;
   if (negative) {
-    *out = magnitude == (uint64_t)INT64_MAX + 1u ? INT64_MIN : -(int64_t)magnitude;
+    *out = magnitude == (uint64_t)INT64_MAX + 1u ? INT64_MIN
+                                                 : -(int64_t)magnitude;
   } else {
     *out = (int64_t)magnitude;
   }
+  *cursor = p;
   return 1;
 }
 
-static int parse_dec2(const char *start, const char *end, int64_t *out) {
-  const char *cursor = start;
-  if (cursor == end)
+static int parse_dec2_field(const char **cursor, const char *limit, int64_t *out) {
+  const char *p = *cursor;
+  if (p == limit)
     return 0;
   int negative = 0;
-  if (*cursor == '-') {
+  if (*p == '-') {
     negative = 1;
-    cursor++;
-  } else if (*cursor == '+') {
-    cursor++;
+    p++;
+  } else if (*p == '+') {
+    p++;
   }
-  if (cursor == end)
+  if (p == limit)
     return 0;
   uint64_t whole = 0;
-  size_t whole_digits = 0;
-  while (cursor < end && *cursor >= '0' && *cursor <= '9') {
-    unsigned digit = (unsigned)(*cursor - '0');
-    if (whole > (UINT64_MAX - digit) / 10u)
-      return 0;
-    whole = whole * 10u + digit;
-    whole_digits++;
-    cursor++;
+  int any_whole = 0;
+  while (p < limit && *p == '0') {
+    any_whole = 1;
+    p++;
   }
-  if (whole_digits == 0)
+  const char *digits = p;
+  while (p < limit) {
+    unsigned ch = (unsigned char)*p;
+    if (ch < '0' || ch > '9')
+      break;
+    whole = whole * 10u + (ch - '0');
+    p++;
+  }
+  size_t digit_count = (size_t)(p - digits);
+  if (digit_count != 0)
+    any_whole = 1;
+  if (!any_whole || digit_count > 19u)
     return 0;
   uint64_t fraction = 0;
-  size_t fraction_digits = 0;
-  if (cursor < end && *cursor == '.') {
-    cursor++;
-    while (cursor < end && *cursor >= '0' && *cursor <= '9') {
-      if (fraction_digits >= 2u)
-        return 0;
-      fraction = fraction * 10u + (unsigned)(*cursor - '0');
-      fraction_digits++;
-      cursor++;
-    }
-    if (fraction_digits == 0)
+  if (p < limit && *p == '.') {
+    p++;
+    if (p >= limit || *p < '0' || *p > '9')
       return 0;
+    fraction = (uint64_t)(*p - '0');
+    p++;
+    if (p < limit && *p >= '0' && *p <= '9') {
+      fraction = fraction * 10u + (uint64_t)(*p - '0');
+      p++;
+    } else {
+      fraction *= 10u;
+    }
   }
-  if (cursor != end)
+  static const uint64_t max_whole = 92233720368547758ull;
+  if (whole > max_whole)
     return 0;
-  while (fraction_digits < 2u) {
-    fraction *= 10u;
-    fraction_digits++;
-  }
-  const uint64_t limit =
-      negative ? (uint64_t)INT64_MAX + 1u : (uint64_t)INT64_MAX;
-  if (whole > (limit - fraction) / 100u)
+  if (whole == max_whole && fraction > (negative ? 8ull : 7ull))
     return 0;
   uint64_t magnitude = whole * 100u + fraction;
   if (negative) {
-    *out = magnitude == (uint64_t)INT64_MAX + 1u ? INT64_MIN : -(int64_t)magnitude;
+    *out = magnitude == (uint64_t)INT64_MAX + 1u ? INT64_MIN
+                                                 : -(int64_t)magnitude;
   } else {
     *out = (int64_t)magnitude;
   }
+  *cursor = p;
   return 1;
 }
 
-static int parse_date(const char *start, const char *end, int32_t *out) {
-  if ((size_t)(end - start) != 10u || start[4] != '-' || start[7] != '-')
+static int parse_date_field(const char **cursor, const char *limit, int32_t *out) {
+  const char *p = *cursor;
+  if ((size_t)(limit - p) < 10u || p[4] != '-' || p[7] != '-')
     return 0;
-  int values[3] = {0, 0, 0};
-  const int starts[3] = {0, 5, 8};
-  const int lengths[3] = {4, 2, 2};
-  for (int part = 0; part < 3; ++part) {
-    for (int i = 0; i < lengths[part]; ++i) {
-      char ch = start[starts[part] + i];
-      if (ch < '0' || ch > '9')
-        return 0;
-      values[part] = values[part] * 10 + (ch - '0');
-    }
-  }
-  if (values[1] < 1 || values[1] > 12 || values[2] < 1 || values[2] > 31)
+  unsigned d0 = (unsigned char)p[0] - '0';
+  unsigned d1 = (unsigned char)p[1] - '0';
+  unsigned d2 = (unsigned char)p[2] - '0';
+  unsigned d3 = (unsigned char)p[3] - '0';
+  unsigned d5 = (unsigned char)p[5] - '0';
+  unsigned d6 = (unsigned char)p[6] - '0';
+  unsigned d8 = (unsigned char)p[8] - '0';
+  unsigned d9 = (unsigned char)p[9] - '0';
+  if ((d0 > 9u) | (d1 > 9u) | (d2 > 9u) | (d3 > 9u) | (d5 > 9u) |
+      (d6 > 9u) | (d8 > 9u) | (d9 > 9u))
     return 0;
-  *out = days_from_civil(values[0], (unsigned)values[1], (unsigned)values[2]);
+  int year = (int)(d0 * 1000u + d1 * 100u + d2 * 10u + d3);
+  int month = (int)(d5 * 10u + d6);
+  int day = (int)(d8 * 10u + d9);
+  if (month < 1 || month > 12 || day < 1 || day > 31)
+    return 0;
+  *out = days_from_civil(year, (unsigned)month, (unsigned)day);
+  *cursor = p + 10;
   return 1;
 }
 
@@ -199,11 +245,23 @@ static uint64_t count_lines(const unsigned char *data, size_t length) {
   const uint64_t ones = 0x0101010101010101ull;
   const uint64_t high = 0x8080808080808080ull;
   const uint64_t target = 0x0a0a0a0a0a0a0a0aull;
+  while (index + 64u <= length) {
+    uint64_t total = 0;
+    for (unsigned word_index = 0; word_index < 8u; ++word_index) {
+      uint64_t word;
+      memcpy(&word, data + index + word_index * 8u, sizeof word);
+      word ^= target;
+      total += ((word - ones) & ~word & high) >> 7;
+    }
+    newlines += (total * ones) >> 56;
+    index += 64u;
+  }
   while (index + 8u <= length) {
     uint64_t word;
     memcpy(&word, data + index, sizeof word);
     word ^= target;
-    newlines += (uint64_t)__builtin_popcountll((word - ones) & ~word & high);
+    uint64_t matches = (word - ones) & ~word & high;
+    newlines += ((matches >> 7) * ones) >> 56;
     index += 8u;
   }
   while (index < length) {
@@ -318,7 +376,8 @@ int aigen_raw_open(const char *path, const aigen_raw_column *columns,
   }
   table->columns = calloc(column_count, sizeof(*table->columns));
   table->values = calloc(column_count, sizeof(*table->values));
-  if (!table->columns || !table->values) {
+  table->column_mapped = calloc(column_count, 1);
+  if (!table->columns || !table->values || !table->column_mapped) {
     if (mapped)
       munmap((void *)data, (size_t)bytes);
     free(owned);
@@ -346,124 +405,180 @@ int aigen_raw_open(const char *path, const aigen_raw_column *columns,
         set_error(error, error_capacity, "raw source: table too large");
         goto fail;
       }
-      table->values[column] = malloc((size_t)(rows * width));
-      if (!table->values[column]) {
+      size_t needed = (size_t)(rows * width);
+      void *value = NULL;
+      if (needed >= AIGEN_RAW_HUGEPAGE_BYTES) {
+        value = mmap(NULL, needed, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (value != MAP_FAILED) {
+          table->column_mapped[column] = 1;
+          (void)madvise(value, needed, MADV_HUGEPAGE);
+        } else {
+          value = NULL;
+        }
+      }
+      if (!value)
+        value = malloc(needed);
+      if (!value) {
         set_error(error, error_capacity, "raw source: allocation failed");
         goto fail;
       }
+      table->values[column] = value;
     }
   }
 
+  int32_t field_column[AIGEN_RAW_FIELD_LIMIT];
+  aigen_raw_type field_type[AIGEN_RAW_FIELD_LIMIT];
+  void *field_target[AIGEN_RAW_FIELD_LIMIT];
+  for (uint32_t field = 0; field < field_count; ++field) {
+    int32_t column = field_map[field];
+    field_column[field] = column;
+    if (column >= 0) {
+      field_type[field] = table->columns[column].type;
+      field_target[field] = table->values[column];
+    } else {
+      field_type[field] = AIGEN_RAW_STR;
+      field_target[field] = NULL;
+    }
+  }
   const char *cursor = (const char *)data;
   const char *limit = (const char *)data + bytes;
   uint64_t line_number = 0;
   while (line_number < rows) {
-    const char *line_start = cursor;
-    const char *line_end = NULL;
-    if (cursor < limit) {
-      const char *newline = memchr(cursor, '\n', (size_t)(limit - cursor));
-      line_end = newline ? newline : limit;
-      cursor = newline ? newline + 1 : limit;
-    } else {
-      line_end = cursor;
-    }
-    if (line_end > line_start && line_end[-1] == '\r')
-      line_end--;
-    const char *field_cursor = line_start;
+    const char *p = cursor;
     for (uint32_t field = 0; field < field_count; ++field) {
-      const char *field_start = field_cursor;
-      const char *field_end = NULL;
-      if (field + 1u == field_count) {
-        if (memchr(field_cursor, '\t', (size_t)(line_end - field_cursor))) {
-          if (error && error_capacity)
-            snprintf(error, error_capacity,
-                     "raw source: %s line %llu has wrong field count", path,
-                     (unsigned long long)(line_number + 1));
-          goto fail;
-        }
-        field_end = line_end;
-      } else {
-        const char *tab = memchr(field_cursor, '\t',
-                                 (size_t)(line_end - field_cursor));
-        if (!tab) {
-          if (error && error_capacity)
-            snprintf(error, error_capacity,
-                     "raw source: %s line %llu has wrong field count", path,
-                     (unsigned long long)(line_number + 1));
-          goto fail;
-        }
-        field_end = tab;
-        field_cursor = tab + 1;
-      }
-      int32_t column = field_map[field];
-      if (column >= 0) {
-        void *target = table->values[column];
-        switch (table->columns[column].type) {
-        case AIGEN_RAW_I32: {
-          if (!parse_i32(field_start, field_end,
-                         &((int32_t *)target)[line_number])) {
-            if (error && error_capacity)
-              snprintf(error, error_capacity,
-                       "raw source: %s line %llu column %s is not i32", path,
-                       (unsigned long long)(line_number + 1),
-                       table->columns[column].name);
-            goto fail;
+      const int last = field + 1u == field_count;
+      const int32_t column = field_column[field];
+      const aigen_raw_type type = field_type[field];
+      const char *field_start = p;
+      if (column < 0 || type == AIGEN_RAW_STR) {
+        const char *q = p;
+        while (q < limit && *q != '\t' && *q != '\n')
+          q++;
+        const char *field_end = q;
+        if (last) {
+          if (q < limit && *q == '\t')
+            goto field_count_error;
+          if (field_end > field_start && field_end[-1] == '\r')
+            field_end--;
+          if (column >= 0) {
+            aigen_raw_slice *slices = field_target[field];
+            slices[line_number].offset =
+                (uint32_t)(field_start - table->base);
+            slices[line_number].length = (uint32_t)(field_end - field_start);
           }
-          break;
+          p = q < limit ? q + 1 : limit;
+        } else {
+          if (q >= limit || *q != '\t')
+            goto field_count_error;
+          if (column >= 0) {
+            aigen_raw_slice *slices = field_target[field];
+            slices[line_number].offset =
+                (uint32_t)(field_start - table->base);
+            slices[line_number].length = (uint32_t)(field_end - field_start);
+          }
+          p = q + 1;
         }
-        case AIGEN_RAW_I64:
-        case AIGEN_RAW_DEC2: {
-          int ok = table->columns[column].type == AIGEN_RAW_DEC2
-                       ? parse_dec2(field_start, field_end,
-                                    &((int64_t *)target)[line_number])
-                       : parse_i64(field_start, field_end,
-                                   &((int64_t *)target)[line_number]);
-          if (!ok) {
+      } else {
+        const char *q = p;
+        int ok = 0;
+        if (type == AIGEN_RAW_DEC2) {
+          int64_t value = 0;
+          ok = parse_dec2_field(&q, limit, &value);
+          if (ok)
+            ((int64_t *)field_target[field])[line_number] = value;
+        } else if (type == AIGEN_RAW_I32) {
+          int32_t value = 0;
+          ok = parse_i32_field(&q, limit, &value);
+          if (ok)
+            ((int32_t *)field_target[field])[line_number] = value;
+        } else if (type == AIGEN_RAW_DATE) {
+          int32_t value = 0;
+          ok = parse_date_field(&q, limit, &value);
+          if (ok)
+            ((int32_t *)field_target[field])[line_number] = value;
+        } else if (type == AIGEN_RAW_I64) {
+          int64_t value = 0;
+          ok = parse_i64_field(&q, limit, &value);
+          if (ok)
+            ((int64_t *)field_target[field])[line_number] = value;
+        } else {
+          while (q < limit && *q != '\t' && *q != '\n')
+            q++;
+          const char *field_end = q;
+          if (last && field_end > field_start && field_end[-1] == '\r')
+            field_end--;
+          double value = 0.0;
+          ok = parse_f64(field_start, field_end, &value);
+          if (ok)
+            ((double *)field_target[field])[line_number] = value;
+        }
+        if (!ok) {
+          if (error && error_capacity)
+            snprintf(error, error_capacity,
+                     "raw source: %s line %llu column %s is not %s", path,
+                     (unsigned long long)(line_number + 1),
+                     table->columns[column].name,
+                     type == AIGEN_RAW_I32 ? "i32"
+                     : type == AIGEN_RAW_DATE ? "date"
+                     : type == AIGEN_RAW_F64 ? "f64"
+                                             : "numeric");
+          goto fail;
+        }
+        if (q < limit && *q != '\t' && *q != '\n' && *q != '\r') {
+          if (error && error_capacity)
+            snprintf(error, error_capacity,
+                     "raw source: %s line %llu column %s is not numeric",
+                     path, (unsigned long long)(line_number + 1),
+                     table->columns[column].name);
+          goto fail;
+        }
+        if (!last) {
+          if (q >= limit || *q != '\t')
+            goto field_count_error;
+          p = q + 1;
+        } else {
+          if (q < limit && *q == '\t')
+            goto field_count_error;
+          if (q < limit && *q == '\r') {
+            if (q + 1 == limit) {
+              p = limit;
+            } else if (q[1] == '\n') {
+              p = q + 2;
+            } else {
+              if (error && error_capacity)
+                snprintf(error, error_capacity,
+                         "raw source: %s line %llu column %s is not numeric",
+                         path, (unsigned long long)(line_number + 1),
+                         table->columns[column].name);
+              goto fail;
+            }
+          } else if (q < limit && *q == '\n') {
+            p = q + 1;
+          } else if (q < limit) {
             if (error && error_capacity)
               snprintf(error, error_capacity,
                        "raw source: %s line %llu column %s is not numeric",
                        path, (unsigned long long)(line_number + 1),
                        table->columns[column].name);
             goto fail;
+          } else {
+            p = limit;
           }
-          break;
-        }
-        case AIGEN_RAW_F64:
-          if (!parse_f64(field_start, field_end,
-                         &((double *)target)[line_number])) {
-            if (error && error_capacity)
-              snprintf(error, error_capacity,
-                       "raw source: %s line %llu column %s is not f64", path,
-                       (unsigned long long)(line_number + 1),
-                       table->columns[column].name);
-            goto fail;
-          }
-          break;
-        case AIGEN_RAW_DATE:
-          if (!parse_date(field_start, field_end,
-                          &((int32_t *)target)[line_number])) {
-            if (error && error_capacity)
-              snprintf(error, error_capacity,
-                       "raw source: %s line %llu column %s is not date", path,
-                       (unsigned long long)(line_number + 1),
-                       table->columns[column].name);
-            goto fail;
-          }
-          break;
-        case AIGEN_RAW_STR: {
-          aigen_raw_slice *slices = target;
-          slices[line_number].offset = (uint32_t)(field_start - table->base);
-          slices[line_number].length = (uint32_t)(field_end - field_start);
-          break;
-        }
         }
       }
     }
+    cursor = p;
     line_number++;
   }
   *out = table;
   return 1;
 
+field_count_error:
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", path,
+             (unsigned long long)(line_number + 1));
 fail:
   aigen_raw_close(table);
   return 0;
@@ -473,10 +588,17 @@ void aigen_raw_close(aigen_raw_table *table) {
   if (!table)
     return;
   if (table->values) {
-    for (size_t column = 0; column < table->column_count; ++column)
-      free(table->values[column]);
+    for (size_t column = 0; column < table->column_count; ++column) {
+      if (table->column_mapped && table->column_mapped[column]) {
+        size_t width = type_width(table->columns[column].type);
+        (void)munmap(table->values[column], (size_t)(table->rows * width));
+      } else {
+        free(table->values[column]);
+      }
+    }
     free(table->values);
   }
+  free(table->column_mapped);
   free(table->columns);
   if (table->mapped && table->base && table->bytes > 0)
     munmap((void *)table->base, (size_t)table->bytes);
