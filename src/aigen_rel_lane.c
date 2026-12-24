@@ -260,6 +260,76 @@ static int lane_project(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   return 1;
 }
 
+typedef struct {
+  uint32_t *slots;
+  uint32_t *next;
+  uint64_t capacity;
+  size_t slots_bytes;
+  size_t next_bytes;
+  int slots_mapped;
+  int next_mapped;
+  uint64_t max_chain;
+} lane_join_hash;
+
+static void lane_join_hash_free(lane_join_hash *hash) {
+  if (!hash)
+    return;
+  aigen_rel_buffer_free(hash->slots, hash->slots_bytes, hash->slots_mapped);
+  aigen_rel_buffer_free(hash->next, hash->next_bytes, hash->next_mapped);
+  memset(hash, 0, sizeof(*hash));
+}
+
+static int lane_join_hash_build(aigen_rel_lane *lane,
+                                const aigen_rel_plan *plan,
+                                uint32_t node_index,
+                                const aigen_rel_table *right,
+                                uint64_t probe_rows, lane_join_hash *hash,
+                                char *error, size_t capacity) {
+  (void)plan;
+  memset(hash, 0, sizeof(*hash));
+  if (right->rows >= UINT32_MAX || probe_rows >= UINT32_MAX) {
+    lane_error(error, capacity,
+               "rel lane: join row count exceeds i32 slot space");
+    return 0;
+  }
+  hash->capacity =
+      aigen_rel_policy_join_buckets(right->rows, probe_rows);
+  hash->slots_bytes = (size_t)hash->capacity * sizeof(uint32_t);
+  hash->next_bytes = (size_t)right->rows * sizeof(uint32_t);
+  hash->slots =
+      aigen_rel_buffer_calloc(hash->slots_bytes, &hash->slots_mapped);
+  hash->next =
+      aigen_rel_buffer_alloc(hash->next_bytes, &hash->next_mapped);
+  if (!hash->slots || (right->rows && !hash->next)) {
+    lane_join_hash_free(hash);
+    lane_error(error, capacity, "rel lane: join scratch allocation failed");
+    return 0;
+  }
+  aigen_rel_io io;
+  memset(&io, 0, sizeof(io));
+  io.build_rows = right->rows;
+  io.build_sel = right->selection;
+  for (uint32_t c = 0; c < right->column_count; ++c) {
+    io.build_col[c] = right->data[c];
+    io.build_base[c] = right->base[c];
+  }
+  io.hash_slots = hash->slots;
+  io.build_next = hash->next;
+  io.hash_mask = hash->capacity - 1u;
+  lane->join_build[node_index](&io);
+  for (uint64_t slot = 0; slot < hash->capacity; ++slot) {
+    uint64_t length = 0;
+    uint32_t index = hash->slots[slot];
+    while (index != 0) {
+      length++;
+      index = hash->next[index - 1u];
+    }
+    if (length > hash->max_chain)
+      hash->max_chain = length;
+  }
+  return 1;
+}
+
 static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                      aigen_rel_state *state, uint32_t node_index,
                      aigen_rel_node_profile *profile, char *error,
@@ -272,62 +342,18 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
     profile->build_rows = right->rows;
     profile->probe_rows = left->rows;
   }
-  if (right->rows >= UINT32_MAX || left->rows >= UINT32_MAX) {
-    lane_error(error, capacity,
-               "rel lane: join row count exceeds i32 slot space");
+  lane_join_hash hash;
+  if (!lane_join_hash_build(lane, plan, node_index, right, left->rows, &hash,
+                            error, capacity))
     return 0;
-  }
-  uint64_t hash_capacity =
-      aigen_rel_policy_join_buckets(right->rows, left->rows);
   if (profile)
-    profile->buckets = hash_capacity;
-  size_t slots_bytes = (size_t)hash_capacity * sizeof(uint32_t);
-  size_t next_bytes = (size_t)right->rows * sizeof(uint32_t);
-  int slots_mapped = 0, next_mapped = 0;
-  uint32_t *slots = aigen_rel_buffer_calloc(slots_bytes, &slots_mapped);
-  uint32_t *next = aigen_rel_buffer_alloc(next_bytes, &next_mapped);
-  if (!slots || (right->rows && !next)) {
-    aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
-    aigen_rel_buffer_free(next, next_bytes, next_mapped);
-    lane_error(error, capacity, "rel lane: join scratch allocation failed");
-    return 0;
-  }
-  aigen_rel_io io;
-  memset(&io, 0, sizeof(io));
-  io.in_rows = left->rows;
-  io.build_rows = right->rows;
-  io.in_sel = left->selection;
-  io.build_sel = right->selection;
-  for (uint32_t c = 0; c < left->column_count; ++c) {
-    io.in_col[c] = left->data[c];
-    io.in_base[c] = left->base[c];
-  }
-  for (uint32_t c = 0; c < right->column_count; ++c) {
-    io.build_col[c] = right->data[c];
-    io.build_base[c] = right->base[c];
-  }
-  io.hash_slots = slots;
-  io.build_next = next;
-  io.hash_mask = hash_capacity - 1u;
-  lane->join_build[node_index](&io);
-  uint64_t max_chain = 0;
-  for (uint64_t slot = 0; slot < hash_capacity; ++slot) {
-    uint64_t length = 0;
-    uint32_t index = slots[slot];
-    while (index != 0) {
-      length++;
-      index = next[index - 1u];
-    }
-    if (length > max_chain)
-      max_chain = length;
-  }
+    profile->buckets = hash.capacity;
   uint64_t out_capacity = 0;
   if (node->u.join.kind == AIGEN_REL_JOIN_INNER ||
       node->u.join.kind == AIGEN_REL_JOIN_LEFT) {
-    uint64_t fanout = max_chain ? max_chain : 1u;
+    uint64_t fanout = hash.max_chain ? hash.max_chain : 1u;
     if (left->rows > UINT64_MAX / fanout) {
-      aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
-      aigen_rel_buffer_free(next, next_bytes, next_mapped);
+      lane_join_hash_free(&hash);
       lane_error(error, capacity, "rel lane: join output overflow");
       return 0;
     }
@@ -351,24 +377,38 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   aigen_rel_table *output = &state->table[node_index];
   if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
                              out_capacity, bases, error, capacity)) {
-    aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
-    aigen_rel_buffer_free(next, next_bytes, next_mapped);
+    lane_join_hash_free(&hash);
     return 0;
   }
   state->table_owned[node_index] = 1;
+  aigen_rel_io io;
+  memset(&io, 0, sizeof(io));
+  io.in_rows = left->rows;
+  io.build_rows = right->rows;
+  io.in_sel = left->selection;
+  io.build_sel = right->selection;
+  for (uint32_t c = 0; c < left->column_count; ++c) {
+    io.in_col[c] = left->data[c];
+    io.in_base[c] = left->base[c];
+  }
+  for (uint32_t c = 0; c < right->column_count; ++c) {
+    io.build_col[c] = right->data[c];
+    io.build_base[c] = right->base[c];
+  }
   for (uint32_t c = 0; c < node->out_count; ++c)
     io.out_col[c] = output->data[c];
+  io.hash_slots = hash.slots;
+  io.build_next = hash.next;
+  io.hash_mask = hash.capacity - 1u;
   io.out_rows = 0;
   lane->join_probe[node_index](&io);
   if (io.out_rows > out_capacity) {
-    aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
-    aigen_rel_buffer_free(next, next_bytes, next_mapped);
+    lane_join_hash_free(&hash);
     lane_error(error, capacity, "rel lane: join exceeded output capacity");
     return 0;
   }
   output->rows = io.out_rows;
-  aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
-  aigen_rel_buffer_free(next, next_bytes, next_mapped);
+  lane_join_hash_free(&hash);
   return 1;
 }
 
@@ -472,6 +512,7 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   io.group_slots = slots;
   io.group_mask = hash_capacity - 1u;
   io.group_cache = (uint64_t)(mode == AIGEN_REL_GROUP_MODE_SORTED);
+  io.group_last = UINT64_MAX;
   io.out_rows = 0;
   lane->group[node_index](&io);
   output->rows = io.out_rows;
@@ -755,6 +796,7 @@ static int lane_scan_filter_execute(
     scan_profile->input_rows = 0;
     scan_profile->output_rows = total_rows;
     scan_profile->mode = 1;
+    scan_profile->fused = 1;
     scan_profile->elapsed_ns = parse_ns;
   }
   if (filter_profile) {
@@ -765,8 +807,793 @@ static int lane_scan_filter_execute(
     filter_profile->elapsed_ns = filter_ns;
     filter_profile->mode = AIGEN_REL_FILTER_MODE_FUSED;
     filter_profile->selected_output = 1;
+    filter_profile->fused = 1;
   }
   return 1;
+}
+
+typedef struct {
+  uint32_t scan;
+  uint32_t filter_count;
+  uint32_t filters[AIGEN_REL_MAX_NODES];
+  uint32_t terminal;
+} lane_chain;
+
+static uint32_t lane_unique_consumer(const aigen_rel_plan *plan,
+                                     uint32_t producer, int *role_out) {
+  uint32_t found = AIGEN_REL_INVALID;
+  uint32_t consumers = 0;
+  int role = 0;
+  for (uint32_t node_index = 0; node_index < plan->node_count; ++node_index) {
+    const aigen_rel_node *node = &plan->node[node_index];
+    switch (node->kind) {
+    case AIGEN_REL_NODE_FILTER:
+      if (node->u.filter.input == producer) {
+        found = node_index;
+        consumers++;
+        role = 0;
+      }
+      break;
+    case AIGEN_REL_NODE_PROJECT:
+      if (node->u.project.input == producer) {
+        found = node_index;
+        consumers++;
+        role = 0;
+      }
+      break;
+    case AIGEN_REL_NODE_JOIN:
+      if (node->u.join.left == producer) {
+        found = node_index;
+        consumers++;
+        role = 1;
+      }
+      if (node->u.join.right == producer) {
+        found = node_index;
+        consumers++;
+        role = 2;
+      }
+      break;
+    case AIGEN_REL_NODE_GROUP:
+      if (node->u.group.input == producer) {
+        found = node_index;
+        consumers++;
+        role = 0;
+      }
+      break;
+    case AIGEN_REL_NODE_TOPN:
+      if (node->u.topn.input == producer) {
+        found = node_index;
+        consumers++;
+        role = 0;
+      }
+      break;
+    case AIGEN_REL_NODE_SCAN:
+      break;
+    }
+  }
+  if (consumers != 1)
+    return AIGEN_REL_INVALID;
+  if (role_out)
+    *role_out = role;
+  return found;
+}
+
+static int lane_detect_chain(const aigen_rel_plan *plan, uint32_t scan_node,
+                             lane_chain *chain) {
+  memset(chain, 0, sizeof(*chain));
+  chain->scan = scan_node;
+  chain->terminal = AIGEN_REL_INVALID;
+  uint32_t current = scan_node;
+  for (uint32_t depth = 0; depth < plan->node_count; ++depth) {
+    int role = 0;
+    uint32_t consumer = lane_unique_consumer(plan, current, &role);
+    if (consumer == AIGEN_REL_INVALID)
+      return 0;
+    const aigen_rel_node *node = &plan->node[consumer];
+    if (node->kind == AIGEN_REL_NODE_FILTER) {
+      if (role != 0 || node->u.filter.input != current ||
+          chain->filter_count >= AIGEN_REL_MAX_NODES)
+        return 0;
+      chain->filters[chain->filter_count++] = consumer;
+      current = consumer;
+      continue;
+    }
+    if (node->kind == AIGEN_REL_NODE_GROUP) {
+      if (role != 0 || node->u.group.input != current)
+        return 0;
+      chain->terminal = consumer;
+      return 1;
+    }
+    if (node->kind == AIGEN_REL_NODE_JOIN && role == 1 &&
+        node->u.join.left == current) {
+      chain->terminal = consumer;
+      return 1;
+    }
+    return 0;
+  }
+  return 0;
+}
+
+typedef struct {
+  aigen_rel_table *output;
+  uint32_t *slots;
+  size_t slots_bytes;
+  int slots_mapped;
+  uint64_t hash_capacity;
+  int sorted;
+  int cache_eligible;
+  uint32_t key_column;
+  aigen_rel_type key_type;
+  int has_prev;
+  int64_t prev;
+  uint64_t groups;
+  uint64_t last_group;
+  uint64_t elapsed_ns;
+  uint32_t node_index;
+} lane_chain_group_state;
+
+typedef struct {
+  lane_join_hash hash;
+  aigen_rel_table *output;
+  uint64_t out_capacity;
+  uint64_t elapsed_ns;
+  uint32_t node_index;
+} lane_chain_join_state;
+
+static int lane_group_cache_column(const aigen_rel_plan *plan,
+                                   const aigen_rel_node *group,
+                                   const aigen_rel_node *scan_spec,
+                                   uint32_t *column_out,
+                                   aigen_rel_type *type_out) {
+  if (group->u.group.group_count != 1)
+    return 0;
+  uint32_t expr_index = group->u.group.group_key[0];
+  if (expr_index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[expr_index];
+  if (expr->kind != AIGEN_REL_EXPR_COLUMN ||
+      expr->column >= scan_spec->out_count)
+    return 0;
+  aigen_rel_type type = scan_spec->out_types[expr->column];
+  if (type != AIGEN_REL_TYPE_I32 && type != AIGEN_REL_TYPE_DATE &&
+      type != AIGEN_REL_TYPE_I64 && type != AIGEN_REL_TYPE_DEC2 &&
+      type != AIGEN_REL_TYPE_DEC4 && type != AIGEN_REL_TYPE_DEC6)
+    return 0;
+  *column_out = expr->column;
+  *type_out = type;
+  return 1;
+}
+
+static int lane_chain_sorted_tile(const void *data, aigen_rel_type type,
+                                  const uint64_t *selection, uint64_t rows,
+                                  int *has_prev, int64_t *prev) {
+  for (uint64_t index = 0; index < rows; ++index) {
+    uint64_t row = selection ? selection[index] : index;
+    int64_t value;
+    if (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE)
+      value = ((const int32_t *)data)[row];
+    else
+      value = ((const int64_t *)data)[row];
+    if (*has_prev && value < *prev)
+      return 0;
+    *prev = value;
+    *has_prev = 1;
+  }
+  return 1;
+}
+
+static void lane_chain_apply_filters(
+    aigen_rel_lane *lane, const aigen_rel_plan *plan, const lane_chain *chain,
+    const aigen_rel_node *scan_spec, const aigen_raw_tile *tile,
+    uint64_t sel_buffers[2][AIGEN_REL_SCAN_FILTER_TILE_ROWS],
+    uint64_t *out_rows, const uint64_t **out_sel, int profiling,
+    uint64_t *filter_in, uint64_t *filter_out, uint64_t *filter_ns) {
+  (void)plan;
+  uint64_t rows = tile->rows;
+  const uint64_t *sel = NULL;
+  uint32_t buffer = 0;
+  for (uint32_t index = 0; index < chain->filter_count; ++index) {
+    uint64_t input_rows = rows;
+    aigen_rel_io io;
+    memset(&io, 0, sizeof(io));
+    io.in_rows = input_rows;
+    for (uint32_t column = 0; column < scan_spec->out_count; ++column) {
+      io.in_col[column] = tile->data[column];
+      io.in_base[column] = tile->base;
+    }
+    io.in_sel = sel;
+    io.out_sel = sel_buffers[buffer];
+    uint64_t started = profiling ? lane_now_ns() : 0;
+    lane->filter[chain->filters[index]](&io);
+    if (profiling)
+      filter_ns[index] += lane_now_ns() - started;
+    filter_in[index] += input_rows;
+    filter_out[index] += io.out_rows;
+    sel = sel_buffers[buffer];
+    buffer ^= 1u;
+    rows = io.out_rows;
+  }
+  *out_rows = rows;
+  *out_sel = sel;
+}
+
+static int lane_chain_group_prepare(
+    aigen_rel_lane *lane, const aigen_rel_plan *plan, aigen_rel_state *state,
+    const aigen_rel_node *scan_spec, const aigen_rel_node *terminal,
+    uint32_t terminal_index, const aigen_raw_tile *first_tile,
+    uint64_t first_rows, const uint64_t *first_sel, uint64_t row_bound,
+    uint64_t estimated_rows, int profiling,
+    lane_chain_group_state *state_out, char *error, size_t capacity) {
+  (void)lane;
+  memset(state_out, 0, sizeof(*state_out));
+  state_out->output = &state->table[terminal_index];
+  state_out->node_index = terminal_index;
+  state_out->last_group = UINT64_MAX;
+  uint64_t started = profiling ? lane_now_ns() : 0;
+  state_out->cache_eligible = lane_group_cache_column(
+      plan, terminal, scan_spec, &state_out->key_column, &state_out->key_type);
+  if (state_out->cache_eligible && first_rows > 0) {
+    int has_prev = 0;
+    int64_t prev = 0;
+    if (lane_chain_sorted_tile(first_tile->data[state_out->key_column],
+                               state_out->key_type, first_sel, first_rows,
+                               &has_prev, &prev))
+      state_out->sorted = 1;
+  }
+  const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
+  aigen_rel_table view;
+  memset(&view, 0, sizeof(view));
+  view.column_count = scan_spec->out_count;
+  for (uint32_t column = 0; column < scan_spec->out_count; ++column)
+    view.base[column] = first_tile->base;
+  for (uint32_t key = 0; key < terminal->u.group.group_count; ++key) {
+    if (terminal->out_types[key] == AIGEN_REL_TYPE_STR)
+      bases[key] =
+          rel_expr_str_base(plan, terminal->u.group.group_key[key], &view);
+  }
+  if (!aigen_rel_table_alloc(state_out->output, terminal->out_types,
+                             terminal->out_count, row_bound, bases, error,
+                             capacity)) {
+    if (profiling)
+      state_out->elapsed_ns += lane_now_ns() - started;
+    return -1;
+  }
+  state->table_owned[terminal_index] = 1;
+  if (!state_out->sorted) {
+    state_out->hash_capacity =
+        aigen_rel_policy_group_buckets(estimated_rows);
+    state_out->slots_bytes =
+        (size_t)state_out->hash_capacity * sizeof(uint32_t);
+    state_out->slots = aigen_rel_buffer_calloc(
+        state_out->slots_bytes, &state_out->slots_mapped);
+    if (!state_out->slots) {
+      aigen_rel_table_release(state_out->output, terminal->out_count);
+      state->table_owned[terminal_index] = 0;
+      lane_error(error, capacity, "rel lane: group scratch allocation failed");
+      if (profiling)
+        state_out->elapsed_ns += lane_now_ns() - started;
+      return -1;
+    }
+  } else {
+    state_out->hash_capacity = 1;
+  }
+  if (profiling)
+    state_out->elapsed_ns += lane_now_ns() - started;
+  return 1;
+}
+
+static int lane_chain_group_apply(aigen_rel_lane *lane,
+                                  const aigen_rel_node *scan_spec,
+                                  const aigen_rel_node *terminal,
+                                  lane_chain_group_state *state_out,
+                                  const aigen_raw_tile *tile, uint64_t rows,
+                                  const uint64_t *sel, int profiling,
+                                  char *error, size_t capacity) {
+  if (rows == 0)
+    return 1;
+  if (state_out->sorted &&
+      !lane_chain_sorted_tile(tile->data[state_out->key_column],
+                              state_out->key_type, sel, rows,
+                              &state_out->has_prev, &state_out->prev))
+    return 0;
+  aigen_rel_io io;
+  memset(&io, 0, sizeof(io));
+  io.in_rows = rows;
+  io.in_sel = sel;
+  for (uint32_t column = 0; column < scan_spec->out_count; ++column) {
+    io.in_col[column] = tile->data[column];
+    io.in_base[column] = tile->base;
+  }
+  for (uint32_t column = 0; column < terminal->out_count; ++column)
+    io.out_col[column] = state_out->output->data[column];
+  io.group_slots = state_out->slots;
+  io.group_mask = state_out->hash_capacity - 1u;
+  io.group_cache = (uint64_t)state_out->sorted;
+  io.group_last = state_out->last_group;
+  io.out_rows = state_out->groups;
+  uint64_t started = profiling ? lane_now_ns() : 0;
+  lane->group[state_out->node_index](&io);
+  if (profiling)
+    state_out->elapsed_ns += lane_now_ns() - started;
+  if (io.out_rows > state_out->output->capacity) {
+    lane_error(error, capacity, "rel lane: group exceeded output capacity");
+    return -1;
+  }
+  state_out->groups = io.out_rows;
+  state_out->last_group = io.group_last;
+  state_out->output->rows = state_out->groups;
+  return 1;
+}
+
+static void lane_chain_group_release(lane_chain_group_state *state_out,
+                                     const aigen_rel_node *terminal,
+                                     aigen_rel_state *state,
+                                     uint32_t terminal_index) {
+  aigen_rel_buffer_free(state_out->slots, state_out->slots_bytes,
+                        state_out->slots_mapped);
+  if (state->table_owned[terminal_index]) {
+    aigen_rel_table_release(&state->table[terminal_index],
+                            terminal->out_count);
+    state->table_owned[terminal_index] = 0;
+  }
+  memset(state_out, 0, sizeof(*state_out));
+}
+
+static int lane_chain_join_prepare(
+    aigen_rel_lane *lane, const aigen_rel_plan *plan, aigen_rel_state *state,
+    const aigen_rel_node *terminal, uint32_t terminal_index,
+    const aigen_raw_tile *first_tile, uint64_t row_bound,
+    uint64_t estimated_probe_rows, int profiling,
+    lane_chain_join_state *state_out, char *error, size_t capacity) {
+  memset(state_out, 0, sizeof(*state_out));
+  state_out->node_index = terminal_index;
+  const aigen_rel_table *right = &state->table[terminal->u.join.right];
+  uint64_t started = profiling ? lane_now_ns() : 0;
+  if (!lane_join_hash_build(lane, plan, terminal_index, right,
+                            estimated_probe_rows, &state_out->hash, error,
+                            capacity))
+    return -1;
+  uint64_t out_capacity = 0;
+  if (terminal->u.join.kind == AIGEN_REL_JOIN_INNER ||
+      terminal->u.join.kind == AIGEN_REL_JOIN_LEFT) {
+    uint64_t fanout = state_out->hash.max_chain
+                          ? state_out->hash.max_chain
+                          : 1u;
+    if (row_bound > UINT64_MAX / fanout) {
+      lane_join_hash_free(&state_out->hash);
+      lane_error(error, capacity, "rel lane: join output overflow");
+      return -1;
+    }
+    out_capacity = row_bound * fanout;
+  } else {
+    out_capacity = row_bound;
+  }
+  const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
+  if (terminal->u.join.kind == AIGEN_REL_JOIN_INNER ||
+      terminal->u.join.kind == AIGEN_REL_JOIN_LEFT) {
+    for (uint32_t column = 0; column < terminal->out_count; ++column) {
+      uint32_t side = terminal->u.join.out_side[column];
+      uint32_t source = terminal->u.join.out_column[column];
+      bases[column] =
+          side == 0
+              ? first_tile->base
+              : (right->base[source] ? right->base[source] : "");
+    }
+  } else {
+    for (uint32_t column = 0; column < terminal->out_count; ++column)
+      bases[column] = first_tile->base;
+  }
+  state_out->output = &state->table[terminal_index];
+  if (!aigen_rel_table_alloc(state_out->output, terminal->out_types,
+                             terminal->out_count, out_capacity, bases, error,
+                             capacity)) {
+    lane_join_hash_free(&state_out->hash);
+    if (profiling)
+      state_out->elapsed_ns += lane_now_ns() - started;
+    return -1;
+  }
+  state->table_owned[terminal_index] = 1;
+  state_out->out_capacity = out_capacity;
+  if (profiling)
+    state_out->elapsed_ns += lane_now_ns() - started;
+  return 1;
+}
+
+static int lane_chain_join_apply(aigen_rel_lane *lane,
+                                 const aigen_rel_node *scan_spec,
+                                 const aigen_rel_node *terminal,
+                                 lane_chain_join_state *state_out,
+                                 const aigen_rel_table *right,
+                                 const aigen_raw_tile *tile, uint64_t rows,
+                                 const uint64_t *sel, int profiling,
+                                 char *error, size_t capacity) {
+  if (rows == 0)
+    return 1;
+  aigen_rel_io io;
+  memset(&io, 0, sizeof(io));
+  io.in_rows = rows;
+  io.in_sel = sel;
+  io.build_rows = right->rows;
+  io.build_sel = right->selection;
+  for (uint32_t column = 0; column < scan_spec->out_count; ++column) {
+    io.in_col[column] = tile->data[column];
+    io.in_base[column] = tile->base;
+  }
+  for (uint32_t column = 0; column < right->column_count; ++column) {
+    io.build_col[column] = right->data[column];
+    io.build_base[column] = right->base[column];
+  }
+  for (uint32_t column = 0; column < terminal->out_count; ++column)
+    io.out_col[column] = state_out->output->data[column];
+  io.hash_slots = state_out->hash.slots;
+  io.build_next = state_out->hash.next;
+  io.hash_mask = state_out->hash.capacity - 1u;
+  io.out_rows = state_out->output->rows;
+  uint64_t started = profiling ? lane_now_ns() : 0;
+  lane->join_probe[state_out->node_index](&io);
+  if (profiling)
+    state_out->elapsed_ns += lane_now_ns() - started;
+  if (io.out_rows > state_out->out_capacity) {
+    lane_error(error, capacity, "rel lane: join exceeded output capacity");
+    return -1;
+  }
+  state_out->output->rows = io.out_rows;
+  return 1;
+}
+
+static void lane_chain_fill_scan_filters(
+    aigen_rel_profile *profile, const lane_chain *chain, uint64_t total_rows,
+    uint64_t parse_ns, const uint64_t *filter_in,
+    const uint64_t *filter_out, const uint64_t *filter_ns) {
+  if (!profile)
+    return;
+  aigen_rel_node_profile *scan = &profile->node[chain->scan];
+  scan->node_index = chain->scan;
+  scan->kind = AIGEN_REL_NODE_SCAN;
+  scan->input_rows = 0;
+  scan->output_rows = total_rows;
+  scan->mode = 2;
+  scan->fused = 1;
+  scan->elapsed_ns = parse_ns;
+  for (uint32_t index = 0; index < chain->filter_count; ++index) {
+    uint32_t node_index = chain->filters[index];
+    aigen_rel_node_profile *filter = &profile->node[node_index];
+    filter->node_index = node_index;
+    filter->kind = AIGEN_REL_NODE_FILTER;
+    filter->input_rows = filter_in[index];
+    filter->output_rows = filter_out[index];
+    filter->mode = 3;
+    filter->selected_output = 0;
+    filter->fused = 1;
+    filter->elapsed_ns = filter_ns[index];
+  }
+}
+
+static int lane_chain_execute(aigen_rel_lane *lane,
+                              const aigen_rel_plan *plan,
+                              aigen_rel_state *state,
+                              const lane_chain *chain,
+                              aigen_rel_profile *profile, char *error,
+                              size_t capacity) {
+  const aigen_rel_node *scan_spec = &plan->node[chain->scan];
+  const aigen_rel_node *terminal = &plan->node[chain->terminal];
+  aigen_raw_column columns[AIGEN_REL_MAX_COLUMNS];
+  if (!aigen_rel_build_raw_columns(scan_spec, columns)) {
+    lane_error(error, capacity, "rel lane: invalid scan node");
+    return -1;
+  }
+  aigen_raw_tile_reader *reader = NULL;
+  if (!aigen_raw_tile_open(scan_spec->u.scan.path, columns,
+                           scan_spec->u.scan.column_count,
+                           scan_spec->u.scan.field_count,
+                           AIGEN_REL_SCAN_FILTER_TILE_ROWS, &reader, error,
+                           capacity))
+    return -1;
+  uint64_t row_bound = aigen_raw_tile_row_bound(reader);
+  if (!aigen_rel_policy_scan_operator_fuse(row_bound)) {
+    aigen_raw_tile_close(reader);
+    return 0;
+  }
+  int profiling = profile != NULL;
+  uint64_t parse_ns = 0;
+  uint64_t filter_in[AIGEN_REL_MAX_NODES] = {0};
+  uint64_t filter_out[AIGEN_REL_MAX_NODES] = {0};
+  uint64_t filter_ns[AIGEN_REL_MAX_NODES] = {0};
+  uint64_t sel_buffers[2][AIGEN_REL_SCAN_FILTER_TILE_ROWS];
+  aigen_raw_tile tile;
+  uint64_t parse_start = profiling ? lane_now_ns() : 0;
+  int got = aigen_raw_tile_next(reader, &tile, error, capacity);
+  if (profiling)
+    parse_ns += lane_now_ns() - parse_start;
+  if (got < 0) {
+    aigen_raw_tile_close(reader);
+    return -1;
+  }
+  if (got == 0) {
+    aigen_raw_tile_close(reader);
+    return 0;
+  }
+  uint64_t first_rows = 0;
+  const uint64_t *first_sel = NULL;
+  lane_chain_apply_filters(lane, plan, chain, scan_spec, &tile, sel_buffers,
+                           &first_rows, &first_sel, profiling, filter_in,
+                           filter_out, filter_ns);
+  uint64_t estimated_rows = row_bound;
+  uint64_t consumed = aigen_raw_tile_consumed_bytes(reader);
+  uint64_t total_bytes = aigen_raw_tile_bytes(reader);
+  if (consumed > 0 && tile.rows > 0 && total_bytes > 0) {
+    uint64_t scaled = total_bytes * tile.rows;
+    estimated_rows = (scaled + consumed - 1u) / consumed;
+    if (estimated_rows < tile.rows)
+      estimated_rows = tile.rows;
+    if (estimated_rows > row_bound)
+      estimated_rows = row_bound;
+  }
+
+  uint64_t estimated_terminal_rows = estimated_rows;
+  if (tile.rows > 0) {
+    uint64_t scaled_terminal = estimated_rows * first_rows;
+    estimated_terminal_rows =
+        (scaled_terminal + tile.rows - 1u) / tile.rows;
+    if (estimated_terminal_rows < first_rows)
+      estimated_terminal_rows = first_rows;
+    if (estimated_terminal_rows > row_bound)
+      estimated_terminal_rows = row_bound;
+  }
+  uint64_t row_bytes = 0;
+  for (uint32_t column = 0; column < scan_spec->out_count; ++column)
+    row_bytes += aigen_rel_type_width(scan_spec->out_types[column]);
+  if (!aigen_rel_policy_scan_operator_admit(
+          scan_spec->out_count, tile.rows, first_rows,
+          estimated_terminal_rows, row_bytes)) {
+    aigen_raw_tile_close(reader);
+    return 0;
+  }
+
+  if (terminal->kind == AIGEN_REL_NODE_GROUP) {
+    lane_chain_group_state group_state;
+    if (lane_chain_group_prepare(lane, plan, state, scan_spec, terminal,
+                                 chain->terminal, &tile, first_rows, first_sel,
+                                 row_bound, estimated_terminal_rows, profiling,
+                                 &group_state, error, capacity) < 0) {
+      aigen_raw_tile_close(reader);
+      return -1;
+    }
+    uint64_t total_rows = tile.rows;
+    uint64_t total_terminal_rows = first_rows;
+    int status = lane_chain_group_apply(lane, scan_spec, terminal,
+                                        &group_state, &tile, first_rows,
+                                        first_sel, profiling, error, capacity);
+    if (status < 0) {
+      lane_chain_group_release(&group_state, terminal, state,
+                               chain->terminal);
+      aigen_raw_tile_close(reader);
+      return -1;
+    }
+    if (status == 0) {
+      lane_chain_group_release(&group_state, terminal, state,
+                               chain->terminal);
+      aigen_raw_tile_close(reader);
+      return 0;
+    }
+    for (;;) {
+      parse_start = profiling ? lane_now_ns() : 0;
+      got = aigen_raw_tile_next(reader, &tile, error, capacity);
+      if (profiling)
+        parse_ns += lane_now_ns() - parse_start;
+      if (got < 0) {
+        lane_chain_group_release(&group_state, terminal, state,
+                                 chain->terminal);
+        aigen_raw_tile_close(reader);
+        return -1;
+      }
+      if (got == 0)
+        break;
+      uint64_t rows = 0;
+      const uint64_t *sel = NULL;
+      lane_chain_apply_filters(lane, plan, chain, scan_spec, &tile,
+                               sel_buffers, &rows, &sel, profiling, filter_in,
+                               filter_out, filter_ns);
+      total_rows += tile.rows;
+      total_terminal_rows += rows;
+      status = lane_chain_group_apply(lane, scan_spec, terminal,
+                                      &group_state, &tile, rows, sel,
+                                      profiling, error, capacity);
+      if (status < 0) {
+        lane_chain_group_release(&group_state, terminal, state,
+                                 chain->terminal);
+        aigen_raw_tile_close(reader);
+        return -1;
+      }
+      if (status == 0) {
+        lane_chain_group_release(&group_state, terminal, state,
+                                 chain->terminal);
+        aigen_raw_tile_close(reader);
+        return 0;
+      }
+    }
+    aigen_raw_table *kept = aigen_raw_tile_take_table(reader);
+    aigen_raw_tile_close(reader);
+    if (kept)
+      state->raw[chain->scan] = kept;
+    aigen_rel_buffer_free(group_state.slots, group_state.slots_bytes,
+                          group_state.slots_mapped);
+    if (profile) {
+      lane_chain_fill_scan_filters(profile, chain, total_rows, parse_ns,
+                                   filter_in, filter_out, filter_ns);
+      aigen_rel_node_profile *node_profile = &profile->node[chain->terminal];
+      node_profile->node_index = chain->terminal;
+      node_profile->kind = AIGEN_REL_NODE_GROUP;
+      node_profile->input_rows = total_terminal_rows;
+      node_profile->output_rows = group_state.groups;
+      node_profile->buckets =
+          group_state.sorted ? 0 : group_state.hash_capacity;
+      node_profile->mode = group_state.sorted ? 1u : 0u;
+      node_profile->fused = 1;
+      node_profile->elapsed_ns = group_state.elapsed_ns;
+    }
+    return 1;
+  }
+
+  const aigen_rel_table *right = &state->table[terminal->u.join.right];
+  lane_chain_join_state join_state;
+  if (lane_chain_join_prepare(lane, plan, state, terminal, chain->terminal,
+                              &tile, row_bound, estimated_terminal_rows,
+                              profiling, &join_state, error, capacity) < 0) {
+    aigen_raw_tile_close(reader);
+    return -1;
+  }
+  uint64_t total_rows = tile.rows;
+  uint64_t total_terminal_rows = first_rows;
+  int status = lane_chain_join_apply(lane, scan_spec, terminal, &join_state,
+                                     right, &tile, first_rows, first_sel,
+                                     profiling, error, capacity);
+  if (status < 0) {
+    lane_join_hash_free(&join_state.hash);
+    aigen_raw_tile_close(reader);
+    return -1;
+  }
+  for (;;) {
+    parse_start = profiling ? lane_now_ns() : 0;
+    got = aigen_raw_tile_next(reader, &tile, error, capacity);
+    if (profiling)
+      parse_ns += lane_now_ns() - parse_start;
+    if (got < 0) {
+      lane_join_hash_free(&join_state.hash);
+      aigen_raw_tile_close(reader);
+      return -1;
+    }
+    if (got == 0)
+      break;
+    uint64_t rows = 0;
+    const uint64_t *sel = NULL;
+    lane_chain_apply_filters(lane, plan, chain, scan_spec, &tile, sel_buffers,
+                             &rows, &sel, profiling, filter_in, filter_out,
+                             filter_ns);
+    total_rows += tile.rows;
+    total_terminal_rows += rows;
+    status = lane_chain_join_apply(lane, scan_spec, terminal, &join_state,
+                                   right, &tile, rows, sel, profiling, error,
+                                   capacity);
+    if (status < 0) {
+      lane_join_hash_free(&join_state.hash);
+      aigen_raw_tile_close(reader);
+      return -1;
+    }
+  }
+  aigen_raw_table *kept = aigen_raw_tile_take_table(reader);
+  aigen_raw_tile_close(reader);
+  if (kept)
+    state->raw[chain->scan] = kept;
+  if (profile) {
+    lane_chain_fill_scan_filters(profile, chain, total_rows, parse_ns,
+                                 filter_in, filter_out, filter_ns);
+    aigen_rel_node_profile *node_profile = &profile->node[chain->terminal];
+    node_profile->node_index = chain->terminal;
+    node_profile->kind = AIGEN_REL_NODE_JOIN;
+    node_profile->input_rows = total_terminal_rows;
+    node_profile->output_rows = join_state.output->rows;
+    node_profile->build_rows = right->rows;
+    node_profile->probe_rows = total_terminal_rows;
+    node_profile->buckets = join_state.hash.capacity;
+    node_profile->mode = 1;
+    node_profile->fused = 1;
+    node_profile->elapsed_ns = join_state.elapsed_ns;
+  }
+  lane_join_hash_free(&join_state.hash);
+  return 1;
+}
+
+static int lane_execute_normal(aigen_rel_lane *lane,
+                               const aigen_rel_plan *plan,
+                               aigen_rel_state *state, uint32_t node_index,
+                               aigen_rel_node_profile *profile, char *error,
+                               size_t capacity) {
+  const aigen_rel_node *node = &plan->node[node_index];
+  struct timespec node_start, node_end;
+  if (profile) {
+    profile->node_index = node_index;
+    profile->kind = (uint32_t)node->kind;
+    if (node->kind == AIGEN_REL_NODE_TOPN) {
+      uint64_t input_rows = state->table[node->u.topn.input].rows;
+      profile->input_rows = input_rows;
+      profile->limit = node->u.topn.limit;
+      profile->mode = (uint32_t)aigen_rel_policy_topn_mode(
+          input_rows, node->u.topn.limit, node->u.topn.key_count);
+    }
+    clock_gettime(CLOCK_MONOTONIC_RAW, &node_start);
+  }
+  int ok = 0;
+  switch (node->kind) {
+  case AIGEN_REL_NODE_SCAN:
+    ok = aigen_rel_state_scan(state, node_index, error, capacity);
+    break;
+  case AIGEN_REL_NODE_FILTER:
+    ok = lane_filter(lane, plan, state, node_index, profile, error, capacity);
+    break;
+  case AIGEN_REL_NODE_PROJECT:
+    ok = lane_project(lane, plan, state, node_index, profile, error, capacity);
+    break;
+  case AIGEN_REL_NODE_JOIN:
+    ok = lane_join(lane, plan, state, node_index, profile, error, capacity);
+    break;
+  case AIGEN_REL_NODE_GROUP:
+    ok = lane_group(lane, plan, state, node_index, profile, error, capacity);
+    break;
+  case AIGEN_REL_NODE_TOPN: {
+    aigen_rel_table *output = &state->table[node_index];
+    ok = aigen_rel_apply_topn(node, &state->table[node->u.topn.input], output,
+                              error, capacity);
+    if (ok)
+      state->table_owned[node_index] = 1;
+    break;
+  }
+  }
+  if (profile) {
+    clock_gettime(CLOCK_MONOTONIC_RAW, &node_end);
+    profile->elapsed_ns =
+        (uint64_t)(node_end.tv_sec - node_start.tv_sec) * 1000000000ull +
+        (uint64_t)(node_end.tv_nsec - node_start.tv_nsec);
+    profile->output_rows = state->table[node_index].rows;
+  }
+  return ok;
+}
+
+static int lane_chain_fallback(aigen_rel_lane *lane,
+                               const aigen_rel_plan *plan,
+                               aigen_rel_state *state, const lane_chain *chain,
+                               aigen_rel_profile *profile, char *error,
+                               size_t capacity) {
+  int fused_first = 0;
+  if (chain->filter_count > 0) {
+    uint32_t first_filter = AIGEN_REL_INVALID;
+    if (lane_scan_filter_target(plan, chain->scan, &first_filter) &&
+        first_filter == chain->filters[0]) {
+      int status = lane_scan_filter_execute(
+          lane, plan, state, chain->scan, first_filter,
+          profile ? &profile->node[chain->scan] : NULL,
+          profile ? &profile->node[first_filter] : NULL, error, capacity);
+      if (status < 0)
+        return 0;
+      fused_first = status > 0;
+    }
+  }
+  if (!fused_first &&
+      !lane_execute_normal(lane, plan, state, chain->scan,
+                           profile ? &profile->node[chain->scan] : NULL,
+                           error, capacity))
+    return 0;
+  uint32_t start_filter = fused_first ? 1u : 0u;
+  for (uint32_t index = start_filter; index < chain->filter_count; ++index) {
+    uint32_t filter_node = chain->filters[index];
+    if (!lane_execute_normal(lane, plan, state, filter_node,
+                             profile ? &profile->node[filter_node] : NULL,
+                             error, capacity))
+      return 0;
+  }
+  return lane_execute_normal(lane, plan, state, chain->terminal,
+                             profile ? &profile->node[chain->terminal] : NULL,
+                             error, capacity);
 }
 
 static int lane_run_internal(aigen_rel_lane *lane,
@@ -790,9 +1617,44 @@ static int lane_run_internal(aigen_rel_lane *lane,
   if (!aigen_rel_state_create(plan, &state, error, capacity))
     return 0;
   uint8_t skip_node[AIGEN_REL_MAX_NODES] = {0};
+  lane_chain chains[AIGEN_REL_MAX_NODES];
+  for (uint32_t index = 0; index < AIGEN_REL_MAX_NODES; ++index) {
+    memset(&chains[index], 0, sizeof(chains[index]));
+    chains[index].terminal = AIGEN_REL_INVALID;
+  }
+  for (uint32_t scan_node = 0; scan_node < plan->node_count; ++scan_node) {
+    if (plan->node[scan_node].kind != AIGEN_REL_NODE_SCAN)
+      continue;
+    lane_chain chain;
+    if (!lane_detect_chain(plan, scan_node, &chain))
+      continue;
+    if (chains[chain.terminal].terminal != AIGEN_REL_INVALID)
+      continue;
+    chains[chain.terminal] = chain;
+    skip_node[chain.scan] = 1;
+    for (uint32_t filter = 0; filter < chain.filter_count; ++filter)
+      skip_node[chain.filters[filter]] = 1;
+  }
   for (uint32_t node_index = 0; node_index < plan->node_count; ++node_index) {
     if (skip_node[node_index])
       continue;
+    if (chains[node_index].terminal != AIGEN_REL_INVALID) {
+      const lane_chain *chain = &chains[node_index];
+      int status =
+          lane_chain_execute(lane, plan, state, chain, profile, error, capacity);
+      if (status < 0) {
+        aigen_rel_state_destroy(state);
+        return 0;
+      }
+      if (status == 0) {
+        if (!lane_chain_fallback(lane, plan, state, chain, profile, error,
+                                 capacity)) {
+          aigen_rel_state_destroy(state);
+          return 0;
+        }
+      }
+      continue;
+    }
     const aigen_rel_node *node = &plan->node[node_index];
     aigen_rel_node_profile *node_profile =
         profile ? &profile->node[node_index] : NULL;

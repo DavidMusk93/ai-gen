@@ -45,6 +45,31 @@ int aigen_rel_policy_scan_filter_fuse(uint64_t sampled_rows,
   return sampled_passed <= sampled_rows / 2u;
 }
 
+int aigen_rel_policy_scan_operator_fuse(uint64_t row_bound) {
+  return row_bound >= AIGEN_REL_SCAN_OPERATOR_MIN_ROWS;
+}
+
+int aigen_rel_policy_scan_operator_admit(uint32_t column_count,
+                                         uint64_t sampled_rows,
+                                         uint64_t sampled_passed,
+                                         uint64_t estimated_terminal_rows,
+                                         uint64_t row_bytes) {
+  if (column_count < AIGEN_REL_SCAN_OPERATOR_MIN_COLUMNS)
+    return 0;
+  if (sampled_rows == 0)
+    return 0;
+  if (sampled_passed > sampled_rows)
+    sampled_passed = sampled_rows;
+  if (sampled_passed > sampled_rows / 2u)
+    return 1;
+  if (estimated_terminal_rows == 0 || row_bytes == 0)
+    return 0;
+  if (estimated_terminal_rows > UINT64_MAX / row_bytes)
+    return 1;
+  return estimated_terminal_rows * row_bytes >=
+         AIGEN_REL_SCAN_OPERATOR_DENSE_MIN_BYTES;
+}
+
 const char *aigen_rel_policy_group_mode_name(aigen_rel_group_mode mode) {
   return mode == AIGEN_REL_GROUP_MODE_SORTED ? "sorted" : "hash";
 }

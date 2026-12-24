@@ -24,6 +24,7 @@ typedef struct {
   uint32_t *group_slots;
   uint64_t group_mask;
   uint64_t group_cache;
+  uint64_t group_last;
   const uint64_t *in_sel;
   const uint64_t *build_sel;
   uint64_t *out_sel;

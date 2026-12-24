@@ -1266,6 +1266,20 @@ uint64_t aigen_raw_tile_row_bound(const aigen_raw_tile_reader *reader) {
   return reader ? reader->row_bound : 0;
 }
 
+uint64_t aigen_raw_tile_bytes(const aigen_raw_tile_reader *reader) {
+  return reader ? (uint64_t)reader->length : 0;
+}
+
+uint64_t aigen_raw_tile_consumed_bytes(const aigen_raw_tile_reader *reader) {
+  if (!reader || !reader->data || !reader->field_start)
+    return 0;
+  const char *cursor = reader->field_start;
+  const char *base = (const char *)reader->data;
+  if (cursor < base || cursor > base + reader->length)
+    return 0;
+  return (uint64_t)(cursor - base);
+}
+
 aigen_raw_table *aigen_raw_tile_take_table(aigen_raw_tile_reader *reader) {
   if (!reader)
     return NULL;

@@ -66,15 +66,15 @@ and both relMAD values stay at or below 0.10.
 ### How this compares with the encoded suite
 
 Encoded-suite ratios for Q2/Q20/Q21 are
-0.000061-0.000233, or
-4283.08x-16408.77x. On the same raw input files and timed source/sink path those
+0.000060-0.000231, or
+4329.35x-16541.95x. On the same raw input files and timed source/sink path those
 ratios are 1.043x-1.292x.
 
 The >1000x figure measures pre-closed encoded rows against full standard SQL,
 not same-input engine speed.
 
 The fair arm still spends seconds parsing 181.7-435.7 MiB of TSV and scanning
-6.0M/12.0M `lineitem` rows. The encoded suite times 0.003-0.016 ms over
+6.0M/12.0M `lineitem` rows. The encoded suite times 0.003-0.017 ms over
 186-8,147 pre-closed probe rows.
 
 On the raw path Q20 shows the widest gap at 26.9%-29.2%; Q2/Q21 stay within

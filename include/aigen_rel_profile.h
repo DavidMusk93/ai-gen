@@ -26,10 +26,12 @@ typedef struct {
   uint64_t elapsed_ns;
   uint64_t limit;
   /* Group: 0 hash, 1 sorted. Top-N: 0 full sort, 1 heap.
-   * Scan: 0 direct materialization, 1 fused tile stream.
-   * Filter: 1 selection vector, 2 fused tile compaction with identity map. */
+   * Scan: 0 direct materialization, 1 fused scan/filter, 2 tiled operator stream.
+   * Filter: 1 selection vector, 2 fused scan/filter compact, 3 tiled stream filter.
+   * Join: 0 direct probe, 1 tiled operator stream. */
   uint32_t mode;
   uint32_t selected_output;
+  uint32_t fused;
 } aigen_rel_node_profile;
 
 typedef struct {

@@ -73,6 +73,28 @@ class FullchainOptFramework(unittest.TestCase):
             dict(facts, query="q99", scale="sf2"))
         self.assertEqual(candidates, renamed)
 
+    def test_tiled_operator_fusion_is_regime_and_clears_candidates(self):
+        value = profile([
+            node(0, 600, output_rows=12_000_000, mode=2, fused=1),
+            node(1, 30, input_rows=12_000_000, output_rows=3_000_000,
+                 mode=3, fused=1),
+            node(4, 50, input_rows=3_000_000, output_rows=100,
+                 mode=0, fused=1),
+        ], compile_ns=100, execute_ns=800)
+        facts = fullchain_opt.node_facts(value)
+        self.assertEqual(facts["tiled_stream_scan_rows"], 12_000_000)
+        self.assertEqual(facts["stream_filter_rows"], 12_000_000)
+        self.assertEqual(facts["fused_operator_rows"], 3_000_000)
+        self.assertTrue(facts["tiled_operator_present"])
+        regimes, candidates = fullchain_opt.match_rules(facts)
+        self.assertIn("scan_tiled_operator_fused", regimes)
+        names = [item["rule"] for item in candidates]
+        self.assertNotIn("scan_tiled_operator_fusion", names)
+        self.assertNotIn("source_tiled_scan_filter_fusion", names)
+        _, renamed = fullchain_opt.match_rules(
+            dict(facts, query="q99", scale="sf2"))
+        self.assertEqual(candidates, renamed)
+
     def test_sorted_group_and_heap_are_regimes_not_candidates(self):
         value = profile([
             node(4, 500, input_rows=12_000_000, output_rows=3_000_000,

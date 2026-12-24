@@ -140,3 +140,4 @@ core note; this index is a map of the decision records.
 | [0146](0146-fullchain-group-kernel-fastpath.md)              | Full-chain group kernel fast path: output-key compare, sorted sequential groups, raw and join locality    | done     |
 | [0147](0147-fullchain-optimization-framework.md)             | Full-chain optimization framework: policy module, node profiles, declarative rules and bounded heap top-N | done     |
 | [0148](0148-fullchain-scan-filter-fusion.md)                 | Full-chain tiled scan/filter fusion: tile reader, policy admission, dense compaction and next candidate   | done     |
+| [0149](0149-fullchain-tiled-operator-fusion.md)              | Full-chain tiled scan-to-operator streaming: deferred filter chains, persistent group/join offsets        | done     |
