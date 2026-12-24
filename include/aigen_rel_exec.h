@@ -42,6 +42,8 @@ void aigen_rel_state_destroy(aigen_rel_state *state);
 
 int aigen_rel_state_scan(aigen_rel_state *state, uint32_t node, char *error,
                          size_t capacity);
+int aigen_rel_build_raw_columns(const aigen_rel_node *scan_spec,
+                                aigen_raw_column *columns);
 int aigen_rel_state_alloc(aigen_rel_state *state, uint32_t node,
                           uint64_t capacity, const char *const *bases,
                           char *error, size_t error_capacity);

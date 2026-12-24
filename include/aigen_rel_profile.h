@@ -25,7 +25,9 @@ typedef struct {
   uint64_t buckets;
   uint64_t elapsed_ns;
   uint64_t limit;
-  /* Group: 0 hash, 1 sorted. Top-N: 0 full sort, 1 heap. */
+  /* Group: 0 hash, 1 sorted. Top-N: 0 full sort, 1 heap.
+   * Scan: 0 direct materialization, 1 fused tile stream.
+   * Filter: 1 selection vector, 2 fused tile compaction with identity map. */
   uint32_t mode;
   uint32_t selected_output;
 } aigen_rel_node_profile;

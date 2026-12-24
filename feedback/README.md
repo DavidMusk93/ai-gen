@@ -139,3 +139,4 @@ core note; this index is a map of the decision records.
 | [0145](0145-fullchain-shared-buffer-reader.md)               | Native full-chain shared-buffer reader: one-pass scan, selection vectors, huge pages, compiled LIKE       | done     |
 | [0146](0146-fullchain-group-kernel-fastpath.md)              | Full-chain group kernel fast path: output-key compare, sorted sequential groups, raw and join locality    | done     |
 | [0147](0147-fullchain-optimization-framework.md)             | Full-chain optimization framework: policy module, node profiles, declarative rules and bounded heap top-N | done     |
+| [0148](0148-fullchain-scan-filter-fusion.md)                 | Full-chain tiled scan/filter fusion: tile reader, policy admission, dense compaction and next candidate   | done     |

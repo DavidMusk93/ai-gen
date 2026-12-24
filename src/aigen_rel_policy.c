@@ -38,6 +38,13 @@ aigen_rel_topn_mode aigen_rel_policy_topn_mode(uint64_t rows, uint64_t limit,
   return AIGEN_REL_TOPN_MODE_FULL;
 }
 
+int aigen_rel_policy_scan_filter_fuse(uint64_t sampled_rows,
+                                      uint64_t sampled_passed) {
+  if (sampled_rows < AIGEN_REL_SCAN_FILTER_MIN_SAMPLE)
+    return 0;
+  return sampled_passed <= sampled_rows / 2u;
+}
+
 const char *aigen_rel_policy_group_mode_name(aigen_rel_group_mode mode) {
   return mode == AIGEN_REL_GROUP_MODE_SORTED ? "sorted" : "hash";
 }

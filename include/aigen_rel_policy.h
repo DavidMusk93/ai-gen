@@ -23,6 +23,14 @@ typedef enum {
   AIGEN_REL_TOPN_MODE_HEAP = 1
 } aigen_rel_topn_mode;
 
+typedef enum {
+  AIGEN_REL_FILTER_MODE_SELECTION = 1,
+  AIGEN_REL_FILTER_MODE_FUSED = 2
+} aigen_rel_filter_mode;
+
+#define AIGEN_REL_SCAN_FILTER_TILE_ROWS 2048u
+#define AIGEN_REL_SCAN_FILTER_MIN_SAMPLE 64u
+
 uint64_t aigen_rel_policy_next_power_of_two(uint64_t value);
 uint64_t aigen_rel_policy_group_buckets(uint64_t input_rows);
 uint64_t aigen_rel_policy_join_buckets(uint64_t build_rows,
@@ -30,6 +38,8 @@ uint64_t aigen_rel_policy_join_buckets(uint64_t build_rows,
 aigen_rel_group_mode aigen_rel_policy_group_mode(int sorted_probe);
 aigen_rel_topn_mode aigen_rel_policy_topn_mode(uint64_t rows, uint64_t limit,
                                                uint32_t key_count);
+int aigen_rel_policy_scan_filter_fuse(uint64_t sampled_rows,
+                                      uint64_t sampled_passed);
 const char *aigen_rel_policy_group_mode_name(aigen_rel_group_mode mode);
 const char *aigen_rel_policy_topn_mode_name(aigen_rel_topn_mode mode);
 

@@ -27,17 +27,42 @@ typedef struct {
   uint32_t field;
 } aigen_raw_column;
 
+#define AIGEN_RAW_MAX_COLUMNS 64u
+
 typedef struct {
   uint32_t offset;
   uint32_t length;
 } aigen_raw_slice;
 
 typedef struct aigen_raw_table aigen_raw_table;
+typedef struct aigen_raw_tile_reader aigen_raw_tile_reader;
+
+typedef struct {
+  uint64_t rows;
+  const char *base;
+  const void *const *data;
+} aigen_raw_tile;
 
 int aigen_raw_open(const char *path, const aigen_raw_column *columns,
                    size_t column_count, uint32_t field_count,
                    aigen_raw_table **out, char *error, size_t error_capacity);
 void aigen_raw_close(aigen_raw_table *table);
+
+/* Streaming tile reader for scan/filter fusion. One call fills reusable
+ * column buffers with up to tile_rows rows; base stays mapped until close or
+ * until the mapping is taken with aigen_raw_tile_take_table. */
+int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
+                        size_t column_count, uint32_t field_count,
+                        uint32_t tile_rows, aigen_raw_tile_reader **out,
+                        char *error, size_t error_capacity);
+/* Returns 1 for a tile, 0 at end of file, -1 on a parse error. */
+int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
+                        char *error, size_t error_capacity);
+uint64_t aigen_raw_tile_row_bound(const aigen_raw_tile_reader *reader);
+/* Detach the table metadata and file mapping so slices remain valid after the
+ * reader is closed; caller owns the returned table and closes it normally. */
+aigen_raw_table *aigen_raw_tile_take_table(aigen_raw_tile_reader *reader);
+void aigen_raw_tile_close(aigen_raw_tile_reader *reader);
 
 uint64_t aigen_raw_rows(const aigen_raw_table *table);
 uint64_t aigen_raw_bytes(const aigen_raw_table *table);

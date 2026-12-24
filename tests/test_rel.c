@@ -535,6 +535,14 @@ int main(void) {
   expect(aigen_rel_policy_topn_mode(100000, UINT32_MAX, 1) ==
              AIGEN_REL_TOPN_MODE_FULL,
          "policy unlimited topn full mode");
+  expect(aigen_rel_policy_scan_filter_fuse(2048, 1024),
+         "policy scan/filter fused at half pass");
+  expect(!aigen_rel_policy_scan_filter_fuse(2048, 1025),
+         "policy scan/filter declined above half pass");
+  expect(!aigen_rel_policy_scan_filter_fuse(63, 0),
+         "policy scan/filter declined tiny sample");
+  expect(aigen_rel_policy_scan_filter_fuse(64, 0),
+         "policy scan/filter fused selective sample");
 
   char heap_path[128];
   snprintf(heap_path, sizeof heap_path, "/tmp/aigen_rel_topn_heap_%ld.tsv",

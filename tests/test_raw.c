@@ -66,6 +66,81 @@ int main(void) {
   }
   aigen_raw_close(table);
 
+  aigen_raw_tile_reader *tile_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema, 4, 4, 1, &tile_reader, error,
+                             sizeof error),
+         "open tile reader");
+  uint64_t tile_total = 0;
+  const char *mapped_base = NULL;
+  size_t first_offset = 0;
+  size_t first_length = 0;
+  if (tile_reader != NULL) {
+    aigen_raw_tile tile;
+    for (;;) {
+      int got = aigen_raw_tile_next(tile_reader, &tile, error, sizeof error);
+      expect(got >= 0, "tile next valid");
+      if (got <= 0)
+        break;
+      expect(tile.rows == 1, "tile row count");
+      const int32_t *ids = tile.data[1];
+      const int64_t *amounts = tile.data[2];
+      const int32_t *days = tile.data[3];
+      const aigen_raw_slice *names = tile.data[0];
+      if (tile_total == 0) {
+        mapped_base = tile.base;
+        first_offset = names[0].offset;
+        first_length = names[0].length;
+        expect(ids[0] == 2 && amounts[0] == -1230 && days[0] == 8766,
+               "tile first row values");
+        expect(names[0].length == 2 &&
+                   memcmp(tile.base + names[0].offset, "S2", 2) == 0,
+               "tile first row slice");
+      } else if (tile_total == 1) {
+        expect(ids[0] == 1 && amounts[0] == 575594 && days[0] == 9131,
+               "tile second row values");
+        expect(names[0].length == 2 &&
+                   memcmp(tile.base + names[0].offset, "S1", 2) == 0,
+               "tile second row slice");
+      }
+      tile_total += tile.rows;
+    }
+    expect(tile_total == 2, "tile total rows");
+    expect(aigen_raw_tile_row_bound(tile_reader) >= 2,
+           "tile row bound");
+    aigen_raw_table *kept = aigen_raw_tile_take_table(tile_reader);
+    aigen_raw_tile_close(tile_reader);
+    expect(kept != NULL && aigen_raw_rows(kept) == 2,
+           "tile mapping handed off");
+    if (kept != NULL) {
+      const char *kept_base = aigen_raw_base(kept);
+      expect(kept_base == mapped_base && first_length == 2 &&
+                 memcmp(kept_base + first_offset, "S2", 2) == 0,
+             "tile mapping slices survive close");
+    }
+    aigen_raw_close(kept);
+  }
+  expect(aigen_raw_tile_open(input_path, schema, 4, 4, 1, &tile_reader, error,
+                             sizeof error),
+         "open second tile reader");
+  aigen_raw_tile_close(tile_reader);
+  tile_reader = NULL;
+
+  expect(write_file(input_path, "2\tS2\t-12.30\t1994-01-01\n"
+                               "1\tS1\tbad\t1995-01-01\n"),
+         "rewrite tile error fixture");
+  expect(aigen_raw_tile_open(input_path, schema, 4, 4, 1, &tile_reader, error,
+                             sizeof error),
+         "open tile error fixture");
+  if (tile_reader != NULL) {
+    aigen_raw_tile tile;
+    expect(aigen_raw_tile_next(tile_reader, &tile, error, sizeof error) == 1,
+           "tile error first row");
+    expect(aigen_raw_tile_next(tile_reader, &tile, error, sizeof error) < 0,
+           "tile second row fails");
+    expect(strstr(error, "line 2") != NULL, "tile error keeps global line");
+  }
+  aigen_raw_tile_close(tile_reader);
+
   expect(write_file(input_path, "1\tx\t10.5\n2\ty\t20\n"),
          "rewrite i64 fixture");
   static const aigen_raw_column schema2[] = {
