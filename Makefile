@@ -186,7 +186,7 @@ build/aigen_autobench: build/aigen_autobench.o build/aigen_codegen.o \
 # --- root-native raw source/sink and relational full chain ------------------
 
 RAW_CORE = src/aigen_raw.c src/aigen_tsv_sink.c
-REL_CORE = src/aigen_rel.c src/aigen_rel_tpch.c
+REL_CORE = src/aigen_rel.c src/aigen_rel_tpch.c src/aigen_rel_policy.c
 REL_LANE = src/aigen_rel_lane.c src/aigen_rel_codegen.c
 REL_HEADERS = $(wildcard include/aigen_rel*.h) include/aigen_raw.h include/aigen_tsv_sink.h
 
@@ -264,6 +264,10 @@ test-q6-tools:
 test-flow-tools:
 	$(PYTHON) tests/test_flow_tools.py
 	$(PYTHON) tests/test_auto_plan.py
+	$(PYTHON) tests/test_fullchain_opt.py
+
+test-opt-framework:
+	$(PYTHON) tests/test_fullchain_opt.py
 
 test-parquet-tools: build/aigen_parquet_bench build/aigen_parquet_write_bench
 	$(PYTHON) tests/test_parquet_tools.py
@@ -471,6 +475,7 @@ lint-public:
 MD_LINT ?= md-lint
 DOCS = README.md AGENTS.md docs/dataset-format.md \
        docs/flow-pipeline.md docs/optimization-patterns.md \
+       docs/fullchain-optimization-framework.md \
        docs/native-fullchain.md feedback/0140-native-fullchain-m0-m1.md \
        feedback/0141-native-fullchain-m2-q20-q21.md \
        feedback/0142-native-fullchain-m3-dbgen-raw-queries.md \
@@ -478,6 +483,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0144-fullchain-raw-parser-fastpath.md \
        feedback/0145-fullchain-shared-buffer-reader.md \
        feedback/0146-fullchain-group-kernel-fastpath.md \
+       feedback/0147-fullchain-optimization-framework.md \
        docs/models/optimization-admission/README.md \
        docs/models/q16-distinct/README.md \
        docs/models/q21-late-closure/README.md \

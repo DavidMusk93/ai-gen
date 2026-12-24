@@ -1,0 +1,47 @@
+#include "aigen_rel_policy.h"
+
+uint64_t aigen_rel_policy_next_power_of_two(uint64_t value) {
+  uint64_t result = 16;
+  while (result < value && result <= (UINT64_MAX >> 1))
+    result <<= 1;
+  return result;
+}
+
+uint64_t aigen_rel_policy_group_buckets(uint64_t input_rows) {
+  return aigen_rel_policy_next_power_of_two(input_rows + (input_rows >> 2) + 1u);
+}
+
+uint64_t aigen_rel_policy_join_buckets(uint64_t build_rows,
+                                       uint64_t probe_rows) {
+  if (probe_rows > build_rows) {
+    if (build_rows > (UINT64_MAX - 1u) / 2u)
+      return aigen_rel_policy_next_power_of_two(build_rows);
+    return aigen_rel_policy_next_power_of_two(build_rows * 2u + 1u);
+  }
+  uint64_t target = build_rows + (build_rows >> 2);
+  if (target < build_rows || target == UINT64_MAX)
+    return aigen_rel_policy_next_power_of_two(build_rows);
+  return aigen_rel_policy_next_power_of_two(target + 1u);
+}
+
+aigen_rel_group_mode aigen_rel_policy_group_mode(int sorted_probe) {
+  return sorted_probe ? AIGEN_REL_GROUP_MODE_SORTED : AIGEN_REL_GROUP_MODE_HASH;
+}
+
+aigen_rel_topn_mode aigen_rel_policy_topn_mode(uint64_t rows, uint64_t limit,
+                                               uint32_t key_count) {
+  (void)key_count;
+  if (rows == 0 || limit == 0 || limit >= rows)
+    return AIGEN_REL_TOPN_MODE_FULL;
+  if (limit <= 1024u && rows >= limit * 4u)
+    return AIGEN_REL_TOPN_MODE_HEAP;
+  return AIGEN_REL_TOPN_MODE_FULL;
+}
+
+const char *aigen_rel_policy_group_mode_name(aigen_rel_group_mode mode) {
+  return mode == AIGEN_REL_GROUP_MODE_SORTED ? "sorted" : "hash";
+}
+
+const char *aigen_rel_policy_topn_mode_name(aigen_rel_topn_mode mode) {
+  return mode == AIGEN_REL_TOPN_MODE_HEAP ? "heap" : "full_sort";
+}

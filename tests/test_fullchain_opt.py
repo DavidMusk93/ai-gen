@@ -1,0 +1,164 @@
+"""The full-chain optimization framework matches generic facts and gates promotion."""
+import json
+import pathlib
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import fullchain_opt
+import fullchain_profile
+
+
+def profile(nodes, compile_ns=0, execute_ns=100, sink_ns=0):
+    return {
+        "compile_ns": compile_ns,
+        "execute_ns": execute_ns,
+        "sink_ns": sink_ns,
+        "profile_execute_ns": execute_ns,
+        "node_count": len(nodes),
+        "nodes": nodes,
+    }
+
+
+def node(kind, elapsed_ns, **extra):
+    value = {
+        "index": 0, "kind": kind, "input_rows": 0, "output_rows": 0,
+        "build_rows": 0, "probe_rows": 0, "buckets": 0,
+        "elapsed_ns": elapsed_ns, "limit": 0, "mode": 0,
+        "selected_output": 0,
+    }
+    value.update(extra)
+    return value
+
+
+class FullchainOptFramework(unittest.TestCase):
+    def test_facts_and_rules_ignore_query_identity(self):
+        value = profile([
+            node(0, 600, output_rows=12_000_000),
+            node(1, 200, input_rows=12_000_000, output_rows=1_000_000,
+                 selected_output=1),
+        ], compile_ns=100, execute_ns=1000)
+        facts = fullchain_opt.node_facts(value)
+        self.assertAlmostEqual(facts["scan_share"], 0.75)
+        self.assertTrue(facts["selected_output_present"])
+        regimes, candidates = fullchain_opt.match_rules(
+            dict(facts, query="q1", scale="sf1"))
+        self.assertIn("shared_selection_filter", regimes)
+        self.assertEqual(candidates[0]["rule"], "source_tiled_scan_filter_fusion")
+        _, renamed = fullchain_opt.match_rules(
+            dict(facts, query="q99", scale="sf2"))
+        self.assertEqual(candidates, renamed)
+
+    def test_sorted_group_and_heap_are_regimes_not_candidates(self):
+        value = profile([
+            node(4, 500, input_rows=12_000_000, output_rows=3_000_000,
+                 mode=1),
+            node(5, 100, input_rows=800, output_rows=20, limit=20, mode=1),
+        ], execute_ns=800)
+        facts = fullchain_opt.node_facts(value)
+        regimes, candidates = fullchain_opt.match_rules(facts)
+        self.assertIn("sorted_group_sequential", regimes)
+        self.assertIn("bounded_topk_heap_admitted", regimes)
+        self.assertFalse(any(item["rule"] == "topn_bounded_heap"
+                             for item in candidates))
+
+    def test_full_small_limit_topn_creates_candidate(self):
+        value = profile([
+            node(5, 100, input_rows=50_000, output_rows=20, limit=20, mode=0),
+        ], execute_ns=100)
+        facts = fullchain_opt.node_facts(value)
+        _, candidates = fullchain_opt.match_rules(facts)
+        self.assertIn("topn_bounded_heap",
+                      [item["rule"] for item in candidates])
+
+    def test_plan_is_deterministic_and_gated(self):
+        suite = {
+            "source_identity": {"repo_digest": "digest"},
+            "cases": [
+                {"query": "q1", "scale": "sf2", "profile": profile([
+                    node(0, 700, output_rows=12_000_000),
+                    node(1, 100, input_rows=12_000_000, output_rows=100,
+                         selected_output=1),
+                ], compile_ns=100, execute_ns=900)},
+                {"query": "q17", "scale": "sf2", "profile": profile([
+                    node(3, 100, input_rows=12_000_000, build_rows=396,
+                         probe_rows=12_000_000, buckets=1024),
+                    node(4, 300, input_rows=12_000_000, output_rows=400_000,
+                         mode=0, buckets=2097152),
+                ], execute_ns=500)},
+            ],
+        }
+        first = fullchain_opt.build_plan(suite)
+        second = fullchain_opt.build_plan(suite)
+        self.assertEqual(first, second)
+        self.assertFalse(first["admission_gates"]["query_names_in_rules"])
+        self.assertTrue(first["admission_gates"]["exact_oracle_required"])
+        self.assertEqual(first["next_action"], "measure_candidate")
+        self.assertEqual(first["source_identity"]["repo_digest"], "digest")
+        rules = [item["rule"] for item in first["candidate_hypotheses"]]
+        self.assertIn("source_tiled_scan_filter_fusion", rules)
+        self.assertIn("group_compact_state_layout", rules)
+        self.assertIn("small_build_domain_probe", rules)
+        self.assertTrue(all("query" not in item for item in
+                            fullchain_opt.catalog()))
+
+    def test_profile_pipeline_and_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            bench = root / "fake_bench.py"
+            bench.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "out = os.environ['AIGEN_REL_PROFILE_OUT']\n"
+                "profile = {'compile_ns': 0, 'execute_ns': 10, 'sink_ns': 1,"
+                " 'profile_execute_ns': 9, 'node_count': 1, 'nodes':"
+                " [{'index': 0, 'kind': 4, 'input_rows': 100, 'output_rows': 2,"
+                " 'build_rows': 0, 'probe_rows': 0, 'buckets': 0,"
+                " 'elapsed_ns': 9, 'limit': 0, 'mode': 1,"
+                " 'selected_output': 0}]}\n"
+                "open(out, 'w').write(json.dumps(profile))\n"
+                "print(json.dumps({'query': sys.argv[2], 'elapsed_ns': 16}))\n")
+            bench.chmod(bench.stat().st_mode | stat.S_IXUSR)
+            cases = root / "cases.json"
+            cases.write_text(json.dumps({"cases": [
+                {"query": "Q1", "scale": "SF2", "raw_dir": "/tmp/raw/q1"}]}))
+            out_dir = root / "profile-out"
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/fullchain_profile.py"),
+                 "--cases", str(cases), "--out", str(out_dir),
+                 "--bench", str(bench)],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            suite = json.loads((out_dir / "profile-suite.json").read_text())
+            self.assertEqual(suite["case_count"], 1)
+            self.assertEqual(suite["cases"][0]["query"], "q1")
+            self.assertNotIn("raw_dir", suite["cases"][0])
+            plan_out = root / "plan.json"
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/fullchain_opt.py"),
+                 "--profile-suite", str(out_dir / "profile-suite.json"),
+                 "--out", str(plan_out)],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(plan_out.read_text())
+            self.assertIn("sorted_group_sequential", plan["regime_matches"])
+            self.assertEqual(plan["next_action"],
+                             "hold_or_extend_measurement")
+
+    def test_duplicate_profile_cases_are_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "cases.json"
+            path.write_text(json.dumps({"cases": [
+                {"query": "q1", "scale": "sf1", "raw_dir": "/a"},
+                {"query": "Q1", "scale": "SF1", "raw_dir": "/b"},
+            ]}))
+            with self.assertRaises(ValueError):
+                fullchain_profile.load_cases(path)
+
+
+if __name__ == "__main__":
+    unittest.main()

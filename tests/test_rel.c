@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "aigen_rel.h"
 #include "aigen_rel_exec.h"
+#include "aigen_rel_policy.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -516,6 +517,71 @@ int main(void) {
     expect(reference == like_cases[i].expected, "like reference semantics");
     expect(compiled == like_cases[i].expected, "like compiled semantics");
   }
+
+  expect(aigen_rel_policy_group_mode(1) == AIGEN_REL_GROUP_MODE_SORTED,
+         "policy sorted group mode");
+  expect(aigen_rel_policy_group_mode(0) == AIGEN_REL_GROUP_MODE_HASH,
+         "policy hash group mode");
+  expect(aigen_rel_policy_group_buckets(1000) == 2048,
+         "policy group bucket sizing");
+  expect(aigen_rel_policy_join_buckets(1000, 100000) == 2048,
+         "policy probe-heavy join buckets");
+  expect(aigen_rel_policy_join_buckets(100000, 1000) == 131072,
+         "policy build-heavy join buckets");
+  expect(aigen_rel_policy_topn_mode(100, 10, 1) == AIGEN_REL_TOPN_MODE_HEAP,
+         "policy bounded topn heap mode");
+  expect(aigen_rel_policy_topn_mode(10, 10, 1) == AIGEN_REL_TOPN_MODE_FULL,
+         "policy full topn mode");
+  expect(aigen_rel_policy_topn_mode(100000, UINT32_MAX, 1) ==
+             AIGEN_REL_TOPN_MODE_FULL,
+         "policy unlimited topn full mode");
+
+  char heap_path[128];
+  snprintf(heap_path, sizeof heap_path, "/tmp/aigen_rel_topn_heap_%ld.tsv",
+           (long)getpid());
+  write_file(heap_path,
+             "5\t1\n1\t2\n5\t3\n2\t4\n5\t5\n3\t6\n2\t7\n4\t8\n"
+             "1\t9\n3\t10\n");
+  static aigen_rel_plan heap_plan;
+  memset(&heap_plan, 0, sizeof heap_plan);
+  scan_table(&heap_plan, 0, heap_path, "heap", 2, 2);
+  scan_col(&heap_plan, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&heap_plan, 0, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  aigen_rel_node *heap_topn = &heap_plan.node[1];
+  memset(heap_topn, 0, sizeof(*heap_topn));
+  heap_topn->kind = AIGEN_REL_NODE_TOPN;
+  heap_topn->u.topn.input = 0;
+  heap_topn->u.topn.key_count = 1;
+  heap_topn->u.topn.key_column[0] = 0;
+  heap_topn->u.topn.descending[0] = 1;
+  heap_topn->u.topn.limit = 2;
+  heap_plan.node_count = 2;
+  heap_plan.root = 1;
+  expect(aigen_rel_finalize(&heap_plan, error, sizeof error),
+         "finalize heap topn plan");
+  aigen_rel_result heap_result;
+  expect(aigen_rel_run_reference(&heap_plan, &heap_result, error,
+                                 sizeof error),
+         "run heap topn plan");
+  if (heap_result.table) {
+    char heap_out[160];
+    snprintf(heap_out, sizeof heap_out, "%s.out", heap_path);
+    expect(aigen_rel_write_table(heap_result.table, heap_out, error,
+                                 sizeof error),
+           "write heap topn output");
+    FILE *heap_file = fopen(heap_out, "rb");
+    char heap_text[128] = "";
+    size_t heap_got =
+        heap_file ? fread(heap_text, 1, sizeof(heap_text) - 1, heap_file) : 0;
+    if (heap_file)
+      fclose(heap_file);
+    heap_text[heap_got] = '\0';
+    expect(strcmp(heap_text, "5\t1\n5\t3\n") == 0,
+           "heap topn stable ties");
+    unlink(heap_out);
+  }
+  aigen_rel_result_free(&heap_result);
+  unlink(heap_path);
 
   unlink(left_path);
   unlink(right_path);
