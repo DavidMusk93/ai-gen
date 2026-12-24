@@ -485,6 +485,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0146-fullchain-group-kernel-fastpath.md \
        feedback/0147-fullchain-optimization-framework.md \
        feedback/0148-fullchain-scan-filter-fusion.md \
+       feedback/0149-fullchain-tiled-operator-fusion.md \
        docs/models/optimization-admission/README.md \
        docs/models/q16-distinct/README.md \
        docs/models/q21-late-closure/README.md \

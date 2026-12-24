@@ -59,6 +59,8 @@ int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
 int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
                         char *error, size_t error_capacity);
 uint64_t aigen_raw_tile_row_bound(const aigen_raw_tile_reader *reader);
+uint64_t aigen_raw_tile_bytes(const aigen_raw_tile_reader *reader);
+uint64_t aigen_raw_tile_consumed_bytes(const aigen_raw_tile_reader *reader);
 /* Detach the table metadata and file mapping so slices remain valid after the
  * reader is closed; caller owns the returned table and closes it normally. */
 aigen_raw_table *aigen_raw_tile_take_table(aigen_raw_tile_reader *reader);

@@ -824,6 +824,248 @@ static void scan_filter_fusion_fixture(void) {
   unlink(path);
 }
 
+static void write_operator_rows(const char *path, int decreasing_tail) {
+  FILE *file = fopen(path, "wb");
+  expect(file != NULL, "open operator fusion fixture");
+  if (file != NULL) {
+    for (uint32_t row = 0; row < 3000; ++row) {
+      int64_t grp;
+      if (decreasing_tail && row >= 2048)
+        grp = 500 - (int64_t)row;
+      else
+        grp = row / 2u;
+      fprintf(file, "%u\t%lld\t%u.%02u\n", row, (long long)grp, row,
+              row % 100u);
+    }
+    expect(fclose(file) == 0, "close operator fusion fixture");
+  }
+}
+
+static void scan_operator_fusion_fixture(void) {
+  char group_path[128], unsorted_path[128], left_path[128], right_path[128];
+  snprintf(group_path, sizeof group_path, "/tmp/aigen_rel_opg_%ld.tsv",
+           (long)getpid());
+  snprintf(unsorted_path, sizeof unsorted_path, "/tmp/aigen_rel_opu_%ld.tsv",
+           (long)getpid());
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_opl_%ld.tsv",
+           (long)getpid());
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_opr_%ld.tsv",
+           (long)getpid());
+  write_operator_rows(group_path, 0);
+  write_operator_rows(unsorted_path, 1);
+  write_operator_rows(left_path, 0);
+  FILE *right_file = fopen(right_path, "wb");
+  expect(right_file != NULL, "open right fixture");
+  if (right_file != NULL) {
+    for (uint32_t row = 0; row < 10; ++row)
+      fprintf(right_file, "%u\t%u.%02u\n", row, row + 1u, row);
+    expect(fclose(right_file) == 0, "close right fixture");
+  }
+
+  static aigen_rel_plan group_plan;
+  char error[512] = "";
+  memset(&group_plan, 0, sizeof group_plan);
+  scan_table(&group_plan, 0, group_path, 3, 3);
+  scan_col(&group_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&group_plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&group_plan, 0, 2, "amount", AIGEN_REL_TYPE_DEC2, 2);
+  uint32_t gp_id = aigen_rel_expr_column(&group_plan, 0);
+  uint32_t gp_limit = aigen_rel_expr_const_i64(&group_plan, 2500);
+  aigen_rel_node *gp_filter = &group_plan.node[1];
+  memset(gp_filter, 0, sizeof(*gp_filter));
+  gp_filter->kind = AIGEN_REL_NODE_FILTER;
+  gp_filter->u.filter.input = 0;
+  gp_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &group_plan, AIGEN_REL_EXPR_LT, gp_id, gp_limit);
+  aigen_rel_node *gp_group = &group_plan.node[2];
+  memset(gp_group, 0, sizeof(*gp_group));
+  gp_group->kind = AIGEN_REL_NODE_GROUP;
+  gp_group->u.group.input = 1;
+  gp_group->u.group.group_count = 1;
+  gp_group->u.group.group_key[0] = aigen_rel_expr_column(&group_plan, 1);
+  gp_group->u.group.aggregate_count = 2;
+  gp_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  gp_group->u.group.aggregate[0].expr = aigen_rel_expr_column(&group_plan, 2);
+  gp_group->u.group.aggregate[0].name = "sum_amount";
+  gp_group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC2;
+  gp_group->u.group.aggregate[1].kind = AIGEN_REL_AGG_COUNT;
+  gp_group->u.group.aggregate[1].expr = AIGEN_REL_INVALID;
+  gp_group->u.group.aggregate[1].name = "cnt";
+  group_plan.node_count = 3;
+  group_plan.root = 2;
+  expect(aigen_rel_finalize(&group_plan, error, sizeof error),
+         "finalize group operator fusion plan");
+  check_plan_against_reference(&group_plan, "/tmp/aigen_rel_opgroup", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&group_plan, 1, &lane, error, sizeof error),
+         "prepare group operator fusion lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &group_plan, &actual, &profile,
+                                    error, sizeof error),
+         "run group operator fusion profile");
+  expect(actual.table != NULL && actual.table->rows == 1250,
+         "group operator fusion rows");
+  expect(profile.node[0].kind == AIGEN_REL_NODE_SCAN &&
+             profile.node[0].mode == 2 && profile.node[0].fused == 1 &&
+             profile.node[0].output_rows == 3000,
+         "group operator fusion scan profile");
+  expect(profile.node[1].kind == AIGEN_REL_NODE_FILTER &&
+             profile.node[1].mode == 3 && profile.node[1].fused == 1 &&
+             profile.node[1].selected_output == 0 &&
+             profile.node[1].input_rows == 3000 &&
+             profile.node[1].output_rows == 2500,
+         "group operator fusion filter profile");
+  expect(profile.node[2].kind == AIGEN_REL_NODE_GROUP &&
+             profile.node[2].mode == 1 && profile.node[2].fused == 1 &&
+             profile.node[2].input_rows == 2500 &&
+             profile.node[2].output_rows == 1250,
+         "group operator fusion group profile");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release group operator fusion lane");
+
+  static aigen_rel_plan fallback_plan;
+  memset(&fallback_plan, 0, sizeof fallback_plan);
+  scan_table(&fallback_plan, 0, unsorted_path, 3, 3);
+  scan_col(&fallback_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&fallback_plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&fallback_plan, 0, 2, "amount", AIGEN_REL_TYPE_DEC2, 2);
+  uint32_t fb_id = aigen_rel_expr_column(&fallback_plan, 0);
+  aigen_rel_node *fb_filter = &fallback_plan.node[1];
+  memset(fb_filter, 0, sizeof(*fb_filter));
+  fb_filter->kind = AIGEN_REL_NODE_FILTER;
+  fb_filter->u.filter.input = 0;
+  fb_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &fallback_plan, AIGEN_REL_EXPR_GE, fb_id,
+      aigen_rel_expr_const_i64(&fallback_plan, 0));
+  aigen_rel_node *fb_group = &fallback_plan.node[2];
+  memset(fb_group, 0, sizeof(*fb_group));
+  fb_group->kind = AIGEN_REL_NODE_GROUP;
+  fb_group->u.group.input = 1;
+  fb_group->u.group.group_count = 1;
+  fb_group->u.group.group_key[0] = aigen_rel_expr_column(&fallback_plan, 1);
+  fb_group->u.group.aggregate_count = 1;
+  fb_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  fb_group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  fb_group->u.group.aggregate[0].name = "cnt";
+  fallback_plan.node_count = 3;
+  fallback_plan.root = 2;
+  expect(aigen_rel_finalize(&fallback_plan, error, sizeof error),
+         "finalize unsorted fallback plan");
+  check_plan_against_reference(&fallback_plan, "/tmp/aigen_rel_opfback", NULL);
+
+  static aigen_rel_plan join_plan;
+  memset(&join_plan, 0, sizeof join_plan);
+  scan_table(&join_plan, 0, left_path, 3, 3);
+  scan_col(&join_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&join_plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&join_plan, 0, 2, "amount", AIGEN_REL_TYPE_DEC2, 2);
+  scan_table(&join_plan, 1, right_path, 2, 2);
+  scan_col(&join_plan, 1, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&join_plan, 1, 1, "cost", AIGEN_REL_TYPE_DEC2, 1);
+  uint32_t jp_id = aigen_rel_expr_column(&join_plan, 0);
+  aigen_rel_node *jp_filter = &join_plan.node[2];
+  memset(jp_filter, 0, sizeof(*jp_filter));
+  jp_filter->kind = AIGEN_REL_NODE_FILTER;
+  jp_filter->u.filter.input = 0;
+  jp_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &join_plan, AIGEN_REL_EXPR_LT, jp_id,
+      aigen_rel_expr_const_i64(&join_plan, 2500));
+  aigen_rel_node *jp_join = &join_plan.node[3];
+  memset(jp_join, 0, sizeof(*jp_join));
+  jp_join->kind = AIGEN_REL_NODE_JOIN;
+  jp_join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  jp_join->u.join.left = 2;
+  jp_join->u.join.right = 1;
+  jp_join->u.join.key_count = 1;
+  jp_join->u.join.left_key[0] = aigen_rel_expr_column(&join_plan, 0);
+  jp_join->u.join.right_key[0] = aigen_rel_expr_column(&join_plan, 0);
+  jp_join->u.join.map_count = 3;
+  jp_join->u.join.out_side[0] = 0;
+  jp_join->u.join.out_column[0] = 0;
+  jp_join->u.join.out_side[1] = 0;
+  jp_join->u.join.out_column[1] = 2;
+  jp_join->u.join.out_side[2] = 1;
+  jp_join->u.join.out_column[2] = 1;
+  join_plan.node_count = 4;
+  join_plan.root = 3;
+  expect(aigen_rel_finalize(&join_plan, error, sizeof error),
+         "finalize join operator fusion plan");
+  check_plan_against_reference(&join_plan, "/tmp/aigen_rel_opjoin", NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&join_plan, 1, &lane, error, sizeof error),
+         "prepare join operator fusion lane");
+  expect(aigen_rel_lane_run_profile(lane, &join_plan, &actual, &profile, error,
+                                    sizeof error),
+         "run join operator fusion profile");
+  expect(actual.table != NULL && actual.table->rows == 10,
+         "join operator fusion rows");
+  expect(profile.node[0].mode == 2 && profile.node[0].fused == 1 &&
+             profile.node[1].fused == 0,
+         "join operator fusion scan profile");
+  expect(profile.node[2].mode == 3 && profile.node[2].fused == 1 &&
+             profile.node[2].output_rows == 2500,
+         "join operator fusion filter profile");
+  expect(profile.node[3].mode == 1 && profile.node[3].fused == 1 &&
+             profile.node[3].output_rows == 10 &&
+             profile.node[3].input_rows == 2500,
+         "join operator fusion join profile");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release join operator fusion lane");
+
+  static aigen_rel_plan direct_plan;
+  memset(&direct_plan, 0, sizeof direct_plan);
+  scan_table(&direct_plan, 0, left_path, 3, 3);
+  scan_col(&direct_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&direct_plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&direct_plan, 0, 2, "amount", AIGEN_REL_TYPE_DEC2, 2);
+  scan_table(&direct_plan, 1, right_path, 2, 2);
+  scan_col(&direct_plan, 1, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&direct_plan, 1, 1, "cost", AIGEN_REL_TYPE_DEC2, 1);
+  aigen_rel_node *dp_join = &direct_plan.node[2];
+  memset(dp_join, 0, sizeof(*dp_join));
+  dp_join->kind = AIGEN_REL_NODE_JOIN;
+  dp_join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  dp_join->u.join.left = 0;
+  dp_join->u.join.right = 1;
+  dp_join->u.join.key_count = 1;
+  dp_join->u.join.left_key[0] = aigen_rel_expr_column(&direct_plan, 0);
+  dp_join->u.join.right_key[0] = aigen_rel_expr_column(&direct_plan, 0);
+  dp_join->u.join.map_count = 2;
+  dp_join->u.join.out_side[0] = 0;
+  dp_join->u.join.out_column[0] = 0;
+  dp_join->u.join.out_side[1] = 1;
+  dp_join->u.join.out_column[1] = 1;
+  direct_plan.node_count = 3;
+  direct_plan.root = 2;
+  expect(aigen_rel_finalize(&direct_plan, error, sizeof error),
+         "finalize direct operator fusion plan");
+  check_plan_against_reference(&direct_plan, "/tmp/aigen_rel_opdirect", NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&direct_plan, 1, &lane, error, sizeof error),
+         "prepare direct operator fusion lane");
+  expect(aigen_rel_lane_run_profile(lane, &direct_plan, &actual, &profile,
+                                    error, sizeof error),
+         "run direct operator fusion profile");
+  expect(actual.table != NULL && actual.table->rows == 10,
+         "direct operator fusion rows");
+  expect(profile.node[0].mode == 2 && profile.node[0].fused == 1 &&
+             profile.node[2].mode == 1 && profile.node[2].fused == 1 &&
+             profile.node[2].input_rows == 3000 &&
+             profile.node[2].output_rows == 10,
+         "direct operator fusion profile");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release direct operator fusion lane");
+  unlink(group_path);
+  unlink(unsorted_path);
+  unlink(left_path);
+  unlink(right_path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -834,6 +1076,7 @@ int main(void) {
   selection_fixture();
   sorted_group_fixture();
   scan_filter_fusion_fixture();
+  scan_operator_fusion_fixture();
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);
     return 1;

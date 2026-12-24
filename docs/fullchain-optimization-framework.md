@@ -13,46 +13,49 @@ use; query and scale labels are attached only after matching for reporting.
 
 ## Components
 
-| Component                                              | Purpose                                                                                                                    |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure policy decisions for sorted group mode, group/join bucket counts, bounded top-N heap and scan/filter fusion admission |
-| `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict field validation and mapping retention for fused scans                          |
-| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in per-node profile API (`aigen_rel_lane_run_profile`) without clock calls on the normal lane path                     |
-| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                       |
-| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                     |
-| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                                  |
-| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                            |
-| `tests/test_rel.c`                                     | Verifies policy decisions and stable bounded-heap top-N ordering                                                           |
+| Component                                              | Purpose                                                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure decisions for group mode, bucket counts, bounded top-N heap, scan/filter fusion and tiled operator-stream admission |
+| `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict field validation, row estimates and mapping retention                         |
+| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in node profile API, deferred scan-to-operator streaming chains and scan/filter fallback on the normal lane path     |
+| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles             |
+| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                     |
+| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                   |
+| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                                |
+| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                          |
+| `tests/test_rel.c`                                     | Verifies policy decisions and stable bounded-heap top-N ordering                                                         |
 
 ## Policy layer
 
 Policy functions receive normalized facts and return decisions, never query
 names. Current defaults:
 
-| Decision      | Rule                                                                                    | Evidence                        |
-| ------------- | --------------------------------------------------------------------------------------- | ------------------------------- |
-| Group mode    | Host monotonicity probe on a single integer key selects hash-free sequential groups     | Q18/Q21 sorted group rounds     |
-| Group buckets | `1.25x` input rows rounded to power of two                                              | Group state locality round      |
-| Join buckets  | `2x` build rows when probe dominates; `1.25x` when build dominates                      | Q17 probe-heavy protection      |
-| Top-N mode    | Bounded heap when `limit <= 1024` and `rows >= 4 * limit`; otherwise full stable sort   | Q10/Q21 limited-result rounds   |
-| Fusion mode   | Tiled scan/filter when sample rows `>= 64` and passing rows `<= 50%`; decline otherwise | Q6/Q10/Q12/Q14/Q19 fusion round |
+| Decision        | Rule                                                                                                                    | Evidence                            |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Group mode      | Host monotonicity probe on a single integer key selects hash-free sequential groups                                     | Q18/Q21 sorted group rounds         |
+| Group buckets   | `1.25x` input rows rounded to power of two                                                                              | Group state locality round          |
+| Join buckets    | `2x` build rows when probe dominates; `1.25x` when build dominates                                                      | Q17 probe-heavy protection          |
+| Top-N mode      | Bounded heap when `limit <= 1024` and `rows >= 4 * limit`; otherwise full stable sort                                   | Q10/Q21 limited-result rounds       |
+| Fusion mode     | Tiled scan/filter when sample rows `>= 64` and passing rows `<= 50%`; decline otherwise                                 | Q6/Q10/Q12/Q14/Q19 fusion round     |
+| Operator stream | Chain scan -> filter* -> group/join probe admitted with `>= 3` columns and high-pass sample or `>= 12 MiB` dense output | Q1/Q3/Q10/Q18 operator fusion round |
 
 ## Rule catalog
 
-| Rule                              | Kind      | Fact condition                                                                    | Action                                                                       |
-| --------------------------------- | --------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `source_tiled_scan_filter_fusion` | candidate | scan+filter share `>= 0.45`, rows `>= 1e6`, filter share `>= 0.02`, no fused rows | Consider tiled scan/filter fusion so rejected rows never materialize columns |
-| `scan_tiled_operator_fusion`      | candidate | scan share `>= 0.45`, rows `>= 1e6`, fused filters or filter share `< 0.02`       | Consider streaming tiles directly into downstream operators                  |
-| `group_compact_state_layout`      | candidate | `group_share >= 0.12`, hash share `>= 0.5`, max input rows `>= 1e5`               | Consider compact group state / key-domain layout                             |
-| `small_build_domain_probe`        | candidate | join share `>= 0.05`, probe/build `>= 4`, probe rows `>= 1e6`                     | Consider dense small build domain and direct probe                           |
-| `join_build_probe_layout`         | candidate | join share `>= 0.08`, build-heavy join                                            | Consider columnar build/probe kernel layout                                  |
-| `topn_bounded_heap`               | candidate | full sort with small limit                                                        | Admit bounded heap selection                                                 |
-| `codegen_compile_budget`          | candidate | compile share `>= 0.10`                                                           | Consider template sharing or selective optimization gates                    |
-| `shared_selection_filter`         | regime    | filter selection output present                                                   | Record shared-buffer regime                                                  |
-| `scan_filter_fused`               | regime    | fused filter rows present                                                         | Record tiled scan/filter fusion regime                                       |
-| `sorted_group_sequential`         | regime    | sorted group rows present                                                         | Record hash-free group regime                                                |
-| `bounded_topk_heap_admitted`      | regime    | heap-mode top-N rows present                                                      | Record heap regime                                                           |
-| `probe_heavy_join_buckets`        | regime    | probe/build `>= 4`                                                                | Record wide-bucket join regime                                               |
+| Rule                              | Kind      | Fact condition                                                                                    | Action                                                                       |
+| --------------------------------- | --------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `source_tiled_scan_filter_fusion` | candidate | scan+filter share `>= 0.45`, rows `>= 1e6`, filter share `>= 0.02`, no fused or streamed rows     | Consider tiled scan/filter fusion so rejected rows never materialize columns |
+| `scan_tiled_operator_fusion`      | candidate | scan share `>= 0.45`, rows `>= 1e6`, streamed rows `== 0`, fused filters or filter share `< 0.02` | Consider streaming tiles directly into downstream operators                  |
+| `group_compact_state_layout`      | candidate | `group_share >= 0.12`, hash share `>= 0.5`, max input rows `>= 1e5`                               | Consider compact group state / key-domain layout                             |
+| `small_build_domain_probe`        | candidate | join share `>= 0.05`, probe/build `>= 4`, probe rows `>= 1e6`                                     | Consider dense small build domain and direct probe                           |
+| `join_build_probe_layout`         | candidate | join share `>= 0.08`, build-heavy join                                                            | Consider columnar build/probe kernel layout                                  |
+| `topn_bounded_heap`               | candidate | full sort with small limit                                                                        | Admit bounded heap selection                                                 |
+| `codegen_compile_budget`          | candidate | compile share `>= 0.10`                                                                           | Consider template sharing or selective optimization gates                    |
+| `shared_selection_filter`         | regime    | filter selection output present                                                                   | Record shared-buffer regime                                                  |
+| `scan_filter_fused`               | regime    | fused filter rows present                                                                         | Record tiled scan/filter fusion regime                                       |
+| `scan_tiled_operator_fused`       | regime    | tiled operator-stream scan rows present                                                           | Record tiled scan-to-operator streaming regime                               |
+| `sorted_group_sequential`         | regime    | sorted group rows present                                                                         | Record hash-free group regime                                                |
+| `bounded_topk_heap_admitted`      | regime    | heap-mode top-N rows present                                                                      | Record heap regime                                                           |
+| `probe_heavy_join_buckets`        | regime    | probe/build `>= 4`                                                                                | Record wide-bucket join regime                                               |
 
 Candidate hypotheses are not promotion decisions. They carry evidence facts
 and a score; the next round must implement a generic mechanism and pass the
@@ -97,14 +100,14 @@ python3 scripts/fullchain_profile.py --cases .tmp/fullchain-cases.json \
   --out .tmp/fullchain-profile --bench build/aigen_rel_bench
 python3 scripts/fullchain_opt.py \
   --profile-suite .tmp/fullchain-profile/profile-suite.json \
-  --receipts docs/receipts/native-fullchain-scanfilter-2026-12-24 \
+  --receipts docs/receipts/native-fullchain-opfusion-2026-12-24 \
   --out .tmp/fullchain-plan.json
 ```
 
 ## Evidence and extension
 
 The framework demo profile covers all 22 TPC-H queries at SF2 under
-`docs/receipts/fullchain-opt-scanfilter-2026-12-24/profile-suite.json`; the
+`docs/receipts/fullchain-opt-opfusion-2026-12-24/profile-suite.json`; the
 corresponding ranked plan is `plan.json` in the same directory.
 
 To add a new optimization rule, add a generic fact, a declarative

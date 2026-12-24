@@ -543,6 +543,18 @@ int main(void) {
          "policy scan/filter declined tiny sample");
   expect(aigen_rel_policy_scan_filter_fuse(64, 0),
          "policy scan/filter fused selective sample");
+  expect(aigen_rel_policy_scan_operator_fuse(2048),
+         "policy scan/operator fused row bound");
+  expect(!aigen_rel_policy_scan_operator_fuse(2047),
+         "policy scan/operator declined below row bound");
+  expect(!aigen_rel_policy_scan_operator_admit(2, 2048, 2048, 12000000, 24),
+         "policy scan/operator declined narrow scan");
+  expect(aigen_rel_policy_scan_operator_admit(4, 2048, 2048, 12000000, 24),
+         "policy scan/operator admits high-pass wide scan");
+  expect(!aigen_rel_policy_scan_operator_admit(4, 2048, 100, 300000, 24),
+         "policy scan/operator declined small dense output");
+  expect(aigen_rel_policy_scan_operator_admit(4, 2048, 100, 600000, 24),
+         "policy scan/operator admits large dense output");
 
   char heap_path[128];
   snprintf(heap_path, sizeof heap_path, "/tmp/aigen_rel_topn_heap_%ld.tsv",

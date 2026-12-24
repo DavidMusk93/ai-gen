@@ -56,6 +56,9 @@ def node_facts(profile: dict) -> dict:
     fused_scan_rows = 0
     fused_filter_rows = 0
     fused_filter_output_rows = 0
+    tiled_stream_scan_rows = 0
+    stream_filter_rows = 0
+    fused_operator_rows = 0
     max_node_share = 0.0
     max_node_kind = "none"
     for node in nodes:
@@ -70,10 +73,13 @@ def node_facts(profile: dict) -> dict:
         input_rows = int(node.get("input_rows", 0))
         output_rows = int(node.get("output_rows", 0))
         mode = int(node.get("mode", 0))
+        fused = int(node.get("fused", 0))
         if kind == "scan":
             max_scan_rows = max(max_scan_rows, output_rows)
             if mode == 1:
                 fused_scan_rows += output_rows
+            elif mode == 2:
+                tiled_stream_scan_rows += output_rows
         elif kind == "filter":
             if int(node.get("selected_output", 0)):
                 selected_output_present = True
@@ -81,6 +87,10 @@ def node_facts(profile: dict) -> dict:
             if mode == 2:
                 fused_filter_rows += input_rows
                 fused_filter_output_rows += output_rows
+            elif mode == 3:
+                stream_filter_rows += input_rows
+        elif kind in ("join", "group") and fused:
+            fused_operator_rows += input_rows
         elif kind == "join":
             join_share_ns += elapsed
             build_rows = int(node.get("build_rows", 0))
@@ -137,6 +147,10 @@ def node_facts(profile: dict) -> dict:
         "fused_filter_rows": fused_filter_rows,
         "fused_filter_output_rows": fused_filter_output_rows,
         "fused_filter_present": fused_filter_rows > 0,
+        "tiled_stream_scan_rows": tiled_stream_scan_rows,
+        "stream_filter_rows": stream_filter_rows,
+        "fused_operator_rows": fused_operator_rows,
+        "tiled_operator_present": tiled_stream_scan_rows > 0,
         "max_node_share": max_node_share,
         "max_node_kind": max_node_kind,
     })
@@ -224,7 +238,8 @@ RULES = [
         "when": lambda f: (_scan_filter_score(f) >= 0.45 and
                            f["max_scan_rows"] >= 1000000 and
                            f["filter_share"] >= 0.02 and
-                           f["fused_filter_rows"] == 0),
+                           f["fused_filter_rows"] == 0 and
+                           f["tiled_stream_scan_rows"] == 0),
         "score": lambda f: _scan_filter_score(f) * 0.5,
     },
     {
@@ -234,6 +249,7 @@ RULES = [
         "lever": "tiled scan to downstream operator streaming",
         "when": lambda f: (f["scan_share"] >= 0.45 and
                            f["max_scan_rows"] >= 1000000 and
+                           f["tiled_stream_scan_rows"] == 0 and
                            (f["fused_filter_rows"] > 0 or
                             f["filter_share"] < 0.02)),
         "score": lambda f: f["scan_share"] * 0.5,
@@ -298,6 +314,14 @@ RULES = [
         "description": "Tiled scan/filter fusion evaluates predicates on cache-hot tile buffers and compacts selected rows into dense output.",
         "lever": "tiled source scan/filter fusion",
         "when": lambda f: f["fused_filter_rows"] > 0,
+        "score": lambda f: 0.0,
+    },
+    {
+        "id": "scan_tiled_operator_fused",
+        "kind": "regime",
+        "description": "Tiled raw scan tiles stream through filters directly into group or join-probe kernels without materializing full scan columns.",
+        "lever": "tiled scan to downstream operator streaming",
+        "when": lambda f: f["tiled_stream_scan_rows"] > 0,
         "score": lambda f: 0.0,
     },
     {
@@ -366,6 +390,10 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "fused_filter_rows": int(facts["fused_filter_rows"]),
                     "fused_filter_output_rows": int(
                         facts["fused_filter_output_rows"]),
+                    "tiled_stream_scan_rows": int(
+                        facts["tiled_stream_scan_rows"]),
+                    "stream_filter_rows": int(facts["stream_filter_rows"]),
+                    "fused_operator_rows": int(facts["fused_operator_rows"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))

@@ -789,6 +789,14 @@ static LLVMValueRef alloca_i64(FnGen *f, int64_t initial) {
   return slot;
 }
 
+static LLVMValueRef alloca_i64_value(FnGen *f, LLVMValueRef initial) {
+  RelGen *g = f->g;
+  LLVMValueRef slot = LLVMBuildAlloca(g->builder, g->t_i64, "slot");
+  LLVMValueRef store = LLVMBuildStore(g->builder, initial, slot);
+  LLVMSetAlignment(store, 8);
+  return slot;
+}
+
 static LLVMValueRef alloca_i32(FnGen *f, int32_t initial) {
   RelGen *g = f->g;
   LLVMValueRef slot = LLVMBuildAlloca(g->builder, g->t_i32, "slot");
@@ -1031,7 +1039,8 @@ static void emit_join_probe_function(RelGen *g, const aigen_rel_plan *plan,
   LLVMValueRef mask = load_i64_field(&f, offsetof(aigen_rel_io, hash_mask));
   LLVMValueRef rows = load_i64_field(&f, offsetof(aigen_rel_io, in_rows));
   LLVMValueRef row_slot = alloca_i64(&f, 0);
-  LLVMValueRef out_slot = alloca_i64(&f, 0);
+  LLVMValueRef out_slot = alloca_i64_value(
+      &f, load_i64_field(&f, offsetof(aigen_rel_io, out_rows)));
   LLVMValueRef idx_slot = alloca_i64(&f, 0);
   LLVMValueRef matched_slot = alloca_i32(&f, 0);
   LLVMBasicBlockRef cond =
@@ -1328,13 +1337,17 @@ static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
   LLVMValueRef mask = load_i64_field(&f, offsetof(aigen_rel_io, group_mask));
   LLVMValueRef rows = load_i64_field(&f, offsetof(aigen_rel_io, in_rows));
   LLVMValueRef row_slot = alloca_i64(&f, 0);
-  LLVMValueRef out_slot = alloca_i64(&f, 0);
+  LLVMValueRef out_slot = alloca_i64_value(
+      &f, load_i64_field(&f, offsetof(aigen_rel_io, out_rows)));
   LLVMValueRef slot_slot = alloca_i64(&f, 0);
   LLVMValueRef gid_slot = alloca_i64(&f, 0);
-  LLVMValueRef last_slot = alloca_i64(&f, -1);
+  LLVMValueRef last_slot = NULL;
   LLVMValueRef group_cache = NULL;
-  if (cache_eligible)
+  if (cache_eligible) {
+    last_slot = alloca_i64_value(
+        &f, load_i64_field(&f, offsetof(aigen_rel_io, group_last)));
     group_cache = load_i64_field(&f, offsetof(aigen_rel_io, group_cache));
+  }
   LLVMBasicBlockRef cond =
       LLVMAppendBasicBlockInContext(g->context, function, "cond");
   LLVMBasicBlockRef body =
@@ -1505,6 +1518,9 @@ static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
   LLVMPositionBuilderAtEnd(g->builder, done);
   store_i64_field(&f, offsetof(aigen_rel_io, out_rows),
                   load_alloca(&f, out_slot, g->t_i64, 8));
+  if (cache_eligible)
+    store_i64_field(&f, offsetof(aigen_rel_io, group_last),
+                    load_alloca(&f, last_slot, g->t_i64, 8));
   LLVMBuildRetVoid(g->builder);
 }
 
