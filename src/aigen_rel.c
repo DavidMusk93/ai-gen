@@ -1754,14 +1754,10 @@ void aigen_rel_state_destroy(aigen_rel_state *state) {
   free(state);
 }
 
-int aigen_rel_state_scan(aigen_rel_state *state, uint32_t node, char *error,
-                         size_t capacity) {
-  const aigen_rel_node *spec = &state->plan->node[node];
-  if (spec->kind != AIGEN_REL_NODE_SCAN) {
-    set_error(error, capacity, "rel: scan requested for non-scan node");
+int aigen_rel_build_raw_columns(const aigen_rel_node *spec,
+                                aigen_raw_column *columns) {
+  if (!spec || spec->kind != AIGEN_REL_NODE_SCAN)
     return 0;
-  }
-  aigen_raw_column columns[AIGEN_REL_MAX_COLUMNS];
   for (uint32_t c = 0; c < spec->u.scan.column_count; ++c) {
     columns[c].name = spec->u.scan.columns[c].name;
     columns[c].field = spec->u.scan.columns[c].field;
@@ -1786,6 +1782,18 @@ int aigen_rel_state_scan(aigen_rel_state *state, uint32_t node, char *error,
       break;
     }
   }
+  return 1;
+}
+
+int aigen_rel_state_scan(aigen_rel_state *state, uint32_t node, char *error,
+                         size_t capacity) {
+  const aigen_rel_node *spec = &state->plan->node[node];
+  if (spec->kind != AIGEN_REL_NODE_SCAN) {
+    set_error(error, capacity, "rel: scan requested for non-scan node");
+    return 0;
+  }
+  aigen_raw_column columns[AIGEN_REL_MAX_COLUMNS];
+  (void)aigen_rel_build_raw_columns(spec, columns);
   aigen_raw_table *raw = NULL;
   if (!aigen_raw_open(spec->u.scan.path, columns, spec->u.scan.column_count,
                       spec->u.scan.field_count, &raw, error, capacity))

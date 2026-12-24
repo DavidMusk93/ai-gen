@@ -53,6 +53,26 @@ class FullchainOptFramework(unittest.TestCase):
             dict(facts, query="q99", scale="sf2"))
         self.assertEqual(candidates, renamed)
 
+    def test_fused_scan_filter_is_regime_and_advances_candidate(self):
+        value = profile([
+            node(0, 600, output_rows=12_000_000, mode=1),
+            node(1, 200, input_rows=12_000_000, output_rows=1_000_000,
+                 mode=2, selected_output=1),
+        ], compile_ns=100, execute_ns=1000)
+        facts = fullchain_opt.node_facts(value)
+        self.assertEqual(facts["fused_scan_rows"], 12_000_000)
+        self.assertEqual(facts["fused_filter_rows"], 12_000_000)
+        self.assertEqual(facts["fused_filter_output_rows"], 1_000_000)
+        regimes, candidates = fullchain_opt.match_rules(facts)
+        self.assertIn("scan_filter_fused", regimes)
+        self.assertIn("shared_selection_filter", regimes)
+        names = [item["rule"] for item in candidates]
+        self.assertNotIn("source_tiled_scan_filter_fusion", names)
+        self.assertIn("scan_tiled_operator_fusion", names)
+        _, renamed = fullchain_opt.match_rules(
+            dict(facts, query="q99", scale="sf2"))
+        self.assertEqual(candidates, renamed)
+
     def test_sorted_group_and_heap_are_regimes_not_candidates(self):
         value = profile([
             node(4, 500, input_rows=12_000_000, output_rows=3_000_000,

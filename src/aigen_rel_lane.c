@@ -529,6 +529,246 @@ static int lane_filter(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   return 1;
 }
 
+static int lane_scan_filter_target(const aigen_rel_plan *plan,
+                                   uint32_t scan_node, uint32_t *filter_node) {
+  uint32_t found = AIGEN_REL_INVALID;
+  uint32_t consumers = 0;
+  for (uint32_t node_index = 0; node_index < plan->node_count; ++node_index) {
+    const aigen_rel_node *node = &plan->node[node_index];
+    uint32_t inputs[2] = {AIGEN_REL_INVALID, AIGEN_REL_INVALID};
+    switch (node->kind) {
+    case AIGEN_REL_NODE_FILTER:
+      inputs[0] = node->u.filter.input;
+      break;
+    case AIGEN_REL_NODE_PROJECT:
+      inputs[0] = node->u.project.input;
+      break;
+    case AIGEN_REL_NODE_JOIN:
+      inputs[0] = node->u.join.left;
+      inputs[1] = node->u.join.right;
+      break;
+    case AIGEN_REL_NODE_GROUP:
+      inputs[0] = node->u.group.input;
+      break;
+    case AIGEN_REL_NODE_TOPN:
+      inputs[0] = node->u.topn.input;
+      break;
+    case AIGEN_REL_NODE_SCAN:
+      break;
+    }
+    for (uint32_t slot = 0; slot < 2; ++slot) {
+      if (inputs[slot] == scan_node) {
+        found = node_index;
+        consumers++;
+      }
+    }
+  }
+  if (consumers != 1 || found == AIGEN_REL_INVALID ||
+      plan->node[found].kind != AIGEN_REL_NODE_FILTER)
+    return 0;
+  *filter_node = found;
+  return 1;
+}
+
+static uint64_t lane_now_ns(void) {
+  struct timespec value;
+  clock_gettime(CLOCK_MONOTONIC_RAW, &value);
+  return (uint64_t)value.tv_sec * 1000000000ull + (uint64_t)value.tv_nsec;
+}
+
+static void lane_compact_tile(aigen_rel_table *output,
+                              const aigen_raw_tile *tile,
+                              const uint64_t *selected, uint64_t count,
+                              uint64_t target_offset) {
+  if (count == 0)
+    return;
+  for (uint32_t column = 0; column < output->column_count; ++column) {
+    switch (output->types[column]) {
+    case AIGEN_REL_TYPE_I32:
+    case AIGEN_REL_TYPE_DATE: {
+      const int32_t *source = tile->data[column];
+      int32_t *target = output->data[column];
+      for (uint64_t index = 0; index < count; ++index)
+        target[target_offset + index] = source[selected[index]];
+      break;
+    }
+    case AIGEN_REL_TYPE_I64:
+    case AIGEN_REL_TYPE_DEC2:
+    case AIGEN_REL_TYPE_DEC4:
+    case AIGEN_REL_TYPE_DEC6: {
+      const int64_t *source = tile->data[column];
+      int64_t *target = output->data[column];
+      for (uint64_t index = 0; index < count; ++index)
+        target[target_offset + index] = source[selected[index]];
+      break;
+    }
+    case AIGEN_REL_TYPE_F64: {
+      const double *source = tile->data[column];
+      double *target = output->data[column];
+      for (uint64_t index = 0; index < count; ++index)
+        target[target_offset + index] = source[selected[index]];
+      break;
+    }
+    case AIGEN_REL_TYPE_STR: {
+      const aigen_raw_slice *source = tile->data[column];
+      aigen_raw_slice *target = output->data[column];
+      for (uint64_t index = 0; index < count; ++index)
+        target[target_offset + index] = source[selected[index]];
+      break;
+    }
+    }
+  }
+}
+
+static int lane_scan_filter_execute(
+    aigen_rel_lane *lane, const aigen_rel_plan *plan, aigen_rel_state *state,
+    uint32_t scan_node, uint32_t filter_node,
+    aigen_rel_node_profile *scan_profile,
+    aigen_rel_node_profile *filter_profile, char *error, size_t capacity) {
+  const aigen_rel_node *scan_spec = &plan->node[scan_node];
+  const aigen_rel_node *filter_spec = &plan->node[filter_node];
+  aigen_raw_column columns[AIGEN_REL_MAX_COLUMNS];
+  if (!aigen_rel_build_raw_columns(scan_spec, columns)) {
+    lane_error(error, capacity, "rel lane: invalid scan node");
+    return -1;
+  }
+  aigen_raw_tile_reader *reader = NULL;
+  if (!aigen_raw_tile_open(scan_spec->u.scan.path, columns,
+                           scan_spec->u.scan.column_count,
+                           scan_spec->u.scan.field_count,
+                           AIGEN_REL_SCAN_FILTER_TILE_ROWS, &reader, error,
+                           capacity))
+    return -1;
+  int profiling = scan_profile != NULL || filter_profile != NULL;
+  uint64_t parse_ns = 0;
+  uint64_t filter_ns = 0;
+  uint64_t selected[AIGEN_REL_SCAN_FILTER_TILE_ROWS];
+  aigen_raw_tile tile;
+  uint64_t parse_start = profiling ? lane_now_ns() : 0;
+  int got = aigen_raw_tile_next(reader, &tile, error, capacity);
+  if (profiling)
+    parse_ns += lane_now_ns() - parse_start;
+  if (got < 0) {
+    aigen_raw_tile_close(reader);
+    return -1;
+  }
+  if (got == 0) {
+    aigen_raw_tile_close(reader);
+    return 0;
+  }
+  aigen_rel_io io;
+  memset(&io, 0, sizeof(io));
+  io.in_rows = tile.rows;
+  for (uint32_t column = 0; column < scan_spec->out_count; ++column) {
+    io.in_col[column] = tile.data[column];
+    io.in_base[column] = tile.base;
+  }
+  io.out_sel = selected;
+  uint64_t filter_start = profiling ? lane_now_ns() : 0;
+  lane->filter[filter_node](&io);
+  uint64_t first_passed = io.out_rows;
+  if (!aigen_rel_policy_scan_filter_fuse(tile.rows, first_passed)) {
+    if (profiling)
+      filter_ns += lane_now_ns() - filter_start;
+    aigen_raw_tile_close(reader);
+    return 0;
+  }
+  uint64_t row_bound = aigen_raw_tile_row_bound(reader);
+  const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
+  for (uint32_t column = 0; column < scan_spec->out_count; ++column)
+    bases[column] = tile.base;
+  aigen_rel_table *output = &state->table[filter_node];
+  if (!aigen_rel_table_alloc(output, filter_spec->out_types,
+                             filter_spec->out_count, row_bound, bases, error,
+                             capacity)) {
+    aigen_raw_tile_close(reader);
+    return -1;
+  }
+  state->table_owned[filter_node] = 1;
+  if (row_bound > UINT64_MAX / sizeof(uint64_t)) {
+    lane_error(error, capacity, "rel lane: fused selection overflow");
+    aigen_raw_tile_close(reader);
+    return -1;
+  }
+  int selection_mapped = 0;
+  output->selection =
+      aigen_rel_buffer_alloc((size_t)(row_bound * sizeof(uint64_t)),
+                             &selection_mapped);
+  if (!output->selection) {
+    lane_error(error, capacity, "rel lane: fused selection allocation failed");
+    aigen_raw_tile_close(reader);
+    return -1;
+  }
+  output->selection_capacity = row_bound;
+  output->selection_mapped = (uint8_t)selection_mapped;
+  lane_compact_tile(output, &tile, selected, first_passed, 0);
+  for (uint64_t index = 0; index < first_passed; ++index)
+    output->selection[index] = index;
+  output->rows = first_passed;
+  uint64_t total_rows = tile.rows;
+  uint64_t total_passed = first_passed;
+  if (profiling)
+    filter_ns += lane_now_ns() - filter_start;
+  for (;;) {
+    if (profiling)
+      parse_start = lane_now_ns();
+    got = aigen_raw_tile_next(reader, &tile, error, capacity);
+    if (profiling)
+      parse_ns += lane_now_ns() - parse_start;
+    if (got < 0) {
+      aigen_raw_tile_close(reader);
+      return -1;
+    }
+    if (got == 0)
+      break;
+    memset(&io, 0, sizeof(io));
+    io.in_rows = tile.rows;
+    for (uint32_t column = 0; column < scan_spec->out_count; ++column) {
+      io.in_col[column] = tile.data[column];
+      io.in_base[column] = tile.base;
+    }
+    io.out_sel = selected;
+    if (profiling)
+      filter_start = lane_now_ns();
+    lane->filter[filter_node](&io);
+    uint64_t passed = io.out_rows;
+    if (passed > output->capacity - output->rows) {
+      lane_error(error, capacity, "rel lane: fused scan row bound exceeded");
+      aigen_raw_tile_close(reader);
+      return -1;
+    }
+    uint64_t previous_rows = output->rows;
+    lane_compact_tile(output, &tile, selected, passed, previous_rows);
+    for (uint64_t index = 0; index < passed; ++index)
+      output->selection[previous_rows + index] = previous_rows + index;
+    output->rows += passed;
+    total_rows += tile.rows;
+    total_passed += passed;
+    if (profiling)
+      filter_ns += lane_now_ns() - filter_start;
+  }
+  aigen_raw_table *kept = aigen_raw_tile_take_table(reader);
+  aigen_raw_tile_close(reader);
+  if (kept)
+    state->raw[scan_node] = kept;
+  if (scan_profile) {
+    scan_profile->input_rows = 0;
+    scan_profile->output_rows = total_rows;
+    scan_profile->mode = 1;
+    scan_profile->elapsed_ns = parse_ns;
+  }
+  if (filter_profile) {
+    filter_profile->node_index = filter_node;
+    filter_profile->kind = AIGEN_REL_NODE_FILTER;
+    filter_profile->input_rows = total_rows;
+    filter_profile->output_rows = total_passed;
+    filter_profile->elapsed_ns = filter_ns;
+    filter_profile->mode = AIGEN_REL_FILTER_MODE_FUSED;
+    filter_profile->selected_output = 1;
+  }
+  return 1;
+}
+
 static int lane_run_internal(aigen_rel_lane *lane,
                              const aigen_rel_plan *plan,
                              aigen_rel_result *result,
@@ -549,7 +789,10 @@ static int lane_run_internal(aigen_rel_lane *lane,
   aigen_rel_state *state = NULL;
   if (!aigen_rel_state_create(plan, &state, error, capacity))
     return 0;
+  uint8_t skip_node[AIGEN_REL_MAX_NODES] = {0};
   for (uint32_t node_index = 0; node_index < plan->node_count; ++node_index) {
+    if (skip_node[node_index])
+      continue;
     const aigen_rel_node *node = &plan->node[node_index];
     aigen_rel_node_profile *node_profile =
         profile ? &profile->node[node_index] : NULL;
@@ -569,10 +812,28 @@ static int lane_run_internal(aigen_rel_lane *lane,
       clock_gettime(CLOCK_MONOTONIC_RAW, &node_start);
     }
     int ok = 0;
+    int fused_scan = 0;
     switch (node->kind) {
-    case AIGEN_REL_NODE_SCAN:
-      ok = aigen_rel_state_scan(state, node_index, error, capacity);
+    case AIGEN_REL_NODE_SCAN: {
+      uint32_t filter_node = AIGEN_REL_INVALID;
+      if (lane_scan_filter_target(plan, node_index, &filter_node)) {
+        int status = lane_scan_filter_execute(
+            lane, plan, state, node_index, filter_node, node_profile,
+            profile ? &profile->node[filter_node] : NULL, error, capacity);
+        if (status < 0) {
+          ok = 0;
+        } else if (status > 0) {
+          ok = 1;
+          fused_scan = 1;
+          skip_node[filter_node] = 1;
+        } else {
+          ok = aigen_rel_state_scan(state, node_index, error, capacity);
+        }
+      } else {
+        ok = aigen_rel_state_scan(state, node_index, error, capacity);
+      }
       break;
+    }
     case AIGEN_REL_NODE_FILTER:
       ok = lane_filter(lane, plan, state, node_index, node_profile, error,
                        capacity);
@@ -598,7 +859,7 @@ static int lane_run_internal(aigen_rel_lane *lane,
       break;
     }
     }
-    if (node_profile) {
+    if (node_profile && !fused_scan) {
       clock_gettime(CLOCK_MONOTONIC_RAW, &node_end);
       node_profile->elapsed_ns =
           (uint64_t)(node_end.tv_sec - node_start.tv_sec) * 1000000000ull +

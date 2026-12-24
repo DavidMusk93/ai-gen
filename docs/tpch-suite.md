@@ -6,16 +6,16 @@ the human-readable map of the latest refresh.
 
 ## Status
 
-| Field          | Value                                                                |
-| -------------- | -------------------------------------------------------------------- |
-| Suite          | 46 scenarios, 22 of 22 complete query shapes, SF1 and SF2            |
-| Unresolved     | 0                                                                    |
-| Claim          | `general-tpch-sota` (`general_sota=true`) on the declared suite      |
-| Next action    | `terminal` (no open candidate hypotheses)                            |
-| Geometric mean | 0.029593 (33.79x)                                                    |
-| Wins / worst   | 46 wins / worst 0.398365                                             |
-| Source digest  | `8376cc467144a635cc6de6ff3f3495f1df37ca6a4335186f4f37d6e8b34317ba`   |
-| Manifest       | `docs/receipts/tpch-suite-native-framework-2026-12-24/manifest.json` |
+| Field          | Value                                                                 |
+| -------------- | --------------------------------------------------------------------- |
+| Suite          | 46 scenarios, 22 of 22 complete query shapes, SF1 and SF2             |
+| Unresolved     | 0                                                                     |
+| Claim          | `general-tpch-sota` (`general_sota=true`) on the declared suite       |
+| Next action    | `terminal` (no open candidate hypotheses)                             |
+| Geometric mean | 0.029652 (33.72x)                                                     |
+| Wins / worst   | 46 wins / worst 0.405878                                              |
+| Source digest  | `99f09478434a9cbc2612fc979861de749280b578616a788cd3ae5a7782568e59`    |
+| Manifest       | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/manifest.json` |
 
 ## What is covered
 
@@ -30,54 +30,54 @@ the human-readable map of the latest refresh.
 
 ## Results
 
-| Query   | Scale | Threads | ai-gen    | DuckDB 2.0.1 | ratio    | speedup   | receipt                                                                            |
-| ------- | ----- | ------: | --------: | -----------: | -------: | --------: | ---------------------------------------------------------------------------------- |
-| Q1      | SF1   | 1       | 5.850 ms  | 248.956 ms   | 0.023498 | 42.56x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q1-sf1.json`         |
-| Q1      | SF2   | 1       | 11.596 ms | 490.519 ms   | 0.023640 | 42.30x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q1-sf2.json`         |
-| Q2      | SF1   | 1       | 0.003 ms  | 14.095 ms    | 0.000194 | 5157.23x  | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q2-sf1.json`         |
-| Q2      | SF2   | 1       | 0.005 ms  | 18.894 ms    | 0.000261 | 3828.54x  | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q2-sf2.json`         |
-| Q3 full | SF1   | 1       | 8.835 ms  | 49.849 ms    | 0.177236 | 5.64x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q3-full-sf1.json`    |
-| Q3 full | SF1   | 4       | 2.786 ms  | 20.275 ms    | 0.137432 | 7.28x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q3-full-sf1-t4.json` |
-| Q3 full | SF2   | 1       | 17.506 ms | 97.224 ms    | 0.180057 | 5.55x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q3-full-sf2.json`    |
-| Q3 full | SF2   | 4       | 5.426 ms  | 38.078 ms    | 0.142489 | 7.02x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q3-full-sf2-t4.json` |
-| Q4      | SF1   | 1       | 5.030 ms  | 36.383 ms    | 0.138239 | 7.23x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q4-sf1.json`         |
-| Q4      | SF2   | 1       | 10.767 ms | 70.861 ms    | 0.151943 | 6.58x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q4-sf2.json`         |
-| Q5      | SF1   | 1       | 3.411 ms  | 54.766 ms    | 0.062292 | 16.05x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q5-sf1.json`         |
-| Q5      | SF2   | 1       | 8.279 ms  | 106.128 ms   | 0.078005 | 12.82x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q5-sf2.json`         |
-| Q6      | SF1   | 1       | 2.777 ms  | 23.656 ms    | 0.117372 | 8.52x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q6-sf1.json`         |
-| Q6      | SF2   | 1       | 5.732 ms  | 46.072 ms    | 0.124417 | 8.04x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q6-sf2.json`         |
-| Q7      | SF1   | 1       | 6.755 ms  | 55.260 ms    | 0.122232 | 8.18x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q7-sf1.json`         |
-| Q7      | SF2   | 1       | 12.035 ms | 103.253 ms   | 0.116556 | 8.58x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q7-sf2.json`         |
-| Q8      | SF1   | 1       | 6.149 ms  | 46.465 ms    | 0.132329 | 7.56x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q8-sf1.json`         |
-| Q8      | SF2   | 1       | 12.493 ms | 88.655 ms    | 0.140918 | 7.10x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q8-sf2.json`         |
-| Q9      | SF1   | 1       | 9.594 ms  | 177.304 ms   | 0.054109 | 18.48x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q9-sf1.json`         |
-| Q9      | SF2   | 1       | 19.511 ms | 377.217 ms   | 0.051723 | 19.33x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q9-sf2.json`         |
-| Q10     | SF1   | 1       | 6.766 ms  | 132.324 ms   | 0.051133 | 19.56x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q10-sf1.json`        |
-| Q10     | SF2   | 1       | 12.083 ms | 317.972 ms   | 0.038002 | 26.31x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q10-sf2.json`        |
-| Q11     | SF1   | 1       | 2.721 ms  | 11.519 ms    | 0.236256 | 4.23x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q11-sf1.json`        |
-| Q11     | SF2   | 1       | 6.746 ms  | 16.933 ms    | 0.398365 | 2.51x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q11-sf2.json`        |
-| Q12     | SF1   | 1       | 15.609 ms | 121.333 ms   | 0.128647 | 7.77x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q12-sf1.json`        |
-| Q12     | SF2   | 1       | 34.608 ms | 235.323 ms   | 0.147064 | 6.80x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q12-sf2.json`        |
-| Q13     | SF1   | 1       | 3.523 ms  | 177.327 ms   | 0.019869 | 50.33x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q13-sf1.json`        |
-| Q13     | SF2   | 1       | 7.031 ms  | 360.536 ms   | 0.019503 | 51.27x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q13-sf2.json`        |
-| Q14     | SF1   | 1       | 6.070 ms  | 35.449 ms    | 0.171236 | 5.84x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q14-sf1.json`        |
-| Q14     | SF2   | 1       | 14.908 ms | 73.178 ms    | 0.203726 | 4.91x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q14-sf2.json`        |
-| Q15     | SF1   | 1       | 10.354 ms | 42.591 ms    | 0.243112 | 4.11x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q15-sf1.json`        |
-| Q15     | SF2   | 1       | 20.301 ms | 81.594 ms    | 0.248804 | 4.02x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q15-sf2.json`        |
-| Q16     | SF1   | 1       | 0.425 ms  | 55.828 ms    | 0.007604 | 131.51x   | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q16-sf1.json`        |
-| Q16     | SF2   | 1       | 0.683 ms  | 95.560 ms    | 0.007142 | 140.01x   | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q16-sf2.json`        |
-| Q17     | SF1   | 1       | 1.685 ms  | 49.730 ms    | 0.033879 | 29.52x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q17-sf1.json`        |
-| Q17     | SF2   | 1       | 4.909 ms  | 97.862 ms    | 0.050159 | 19.94x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q17-sf2.json`        |
-| Q18     | SF1   | 1       | 33.791 ms | 193.286 ms   | 0.174822 | 5.72x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q18-sf1.json`        |
-| Q18     | SF2   | 1       | 67.425 ms | 397.776 ms   | 0.169504 | 5.90x     | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q18-sf2.json`        |
-| Q19     | SF1   | 1       | 2.316 ms  | 114.212 ms   | 0.020276 | 49.32x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q19-sf1.json`        |
-| Q19     | SF2   | 1       | 4.978 ms  | 223.672 ms   | 0.022254 | 44.94x    | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q19-sf2.json`        |
-| Q20     | SF1   | 1       | 0.003 ms  | 49.450 ms    | 0.000069 | 14484.37x | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q20-sf1.json`        |
-| Q20     | SF2   | 1       | 0.007 ms  | 98.755 ms    | 0.000070 | 14299.92x | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q20-sf2.json`        |
-| Q21     | SF1   | 1       | 0.009 ms  | 138.326 ms   | 0.000067 | 14852.98x | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q21-sf1.json`        |
-| Q21     | SF2   | 1       | 0.017 ms  | 271.921 ms   | 0.000061 | 16273.95x | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q21-sf2.json`        |
-| Q22     | SF1   | 1       | 0.161 ms  | 29.106 ms    | 0.005524 | 181.02x   | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q22-sf1.json`        |
-| Q22     | SF2   | 1       | 0.335 ms  | 53.194 ms    | 0.006300 | 158.73x   | `docs/receipts/tpch-suite-native-framework-2026-12-24/compare-q22-sf2.json`        |
+| Query   | Scale | Threads | ai-gen    | DuckDB 2.0.1 | ratio    | speedup   | receipt                                                                             |
+| ------- | ----- | ------: | --------: | -----------: | -------: | --------: | ----------------------------------------------------------------------------------- |
+| Q1      | SF1   | 1       | 5.814 ms  | 245.942 ms   | 0.023638 | 42.30x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q1-sf1.json`         |
+| Q1      | SF2   | 1       | 11.581 ms | 491.813 ms   | 0.023547 | 42.47x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q1-sf2.json`         |
+| Q2      | SF1   | 1       | 0.003 ms  | 13.022 ms    | 0.000210 | 4754.33x  | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q2-sf1.json`         |
+| Q2      | SF2   | 1       | 0.005 ms  | 19.604 ms    | 0.000233 | 4283.08x  | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q2-sf2.json`         |
+| Q3 full | SF1   | 1       | 8.876 ms  | 49.523 ms    | 0.179222 | 5.58x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q3-full-sf1.json`    |
+| Q3 full | SF1   | 4       | 2.797 ms  | 20.884 ms    | 0.133915 | 7.47x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q3-full-sf1-t4.json` |
+| Q3 full | SF2   | 1       | 17.454 ms | 96.627 ms    | 0.180634 | 5.54x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q3-full-sf2.json`    |
+| Q3 full | SF2   | 4       | 5.383 ms  | 37.792 ms    | 0.142444 | 7.02x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q3-full-sf2-t4.json` |
+| Q4      | SF1   | 1       | 5.054 ms  | 36.892 ms    | 0.136993 | 7.30x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q4-sf1.json`         |
+| Q4      | SF2   | 1       | 10.822 ms | 71.119 ms    | 0.152172 | 6.57x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q4-sf2.json`         |
+| Q5      | SF1   | 1       | 3.420 ms  | 54.263 ms    | 0.063025 | 15.87x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q5-sf1.json`         |
+| Q5      | SF2   | 1       | 8.264 ms  | 105.375 ms   | 0.078427 | 12.75x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q5-sf2.json`         |
+| Q6      | SF1   | 1       | 2.901 ms  | 23.709 ms    | 0.122350 | 8.17x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q6-sf1.json`         |
+| Q6      | SF2   | 1       | 5.872 ms  | 46.524 ms    | 0.126220 | 7.92x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q6-sf2.json`         |
+| Q7      | SF1   | 1       | 6.725 ms  | 54.941 ms    | 0.122398 | 8.17x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q7-sf1.json`         |
+| Q7      | SF2   | 1       | 12.056 ms | 102.592 ms   | 0.117513 | 8.51x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q7-sf2.json`         |
+| Q8      | SF1   | 1       | 6.173 ms  | 46.307 ms    | 0.133312 | 7.50x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q8-sf1.json`         |
+| Q8      | SF2   | 1       | 12.471 ms | 87.359 ms    | 0.142755 | 7.01x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q8-sf2.json`         |
+| Q9      | SF1   | 1       | 9.638 ms  | 177.147 ms   | 0.054406 | 18.38x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q9-sf1.json`         |
+| Q9      | SF2   | 1       | 19.475 ms | 375.015 ms   | 0.051932 | 19.26x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q9-sf2.json`         |
+| Q10     | SF1   | 1       | 6.836 ms  | 132.957 ms   | 0.051416 | 19.45x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q10-sf1.json`        |
+| Q10     | SF2   | 1       | 12.095 ms | 323.419 ms   | 0.037397 | 26.74x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q10-sf2.json`        |
+| Q11     | SF1   | 1       | 2.727 ms  | 11.513 ms    | 0.236870 | 4.22x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q11-sf1.json`        |
+| Q11     | SF2   | 1       | 6.722 ms  | 16.562 ms    | 0.405878 | 2.46x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q11-sf2.json`        |
+| Q12     | SF1   | 1       | 15.576 ms | 119.577 ms   | 0.130258 | 7.68x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q12-sf1.json`        |
+| Q12     | SF2   | 1       | 34.582 ms | 234.839 ms   | 0.147257 | 6.79x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q12-sf2.json`        |
+| Q13     | SF1   | 1       | 3.534 ms  | 177.067 ms   | 0.019956 | 50.11x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q13-sf1.json`        |
+| Q13     | SF2   | 1       | 7.038 ms  | 367.186 ms   | 0.019168 | 52.17x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q13-sf2.json`        |
+| Q14     | SF1   | 1       | 6.109 ms  | 35.126 ms    | 0.173924 | 5.75x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q14-sf1.json`        |
+| Q14     | SF2   | 1       | 15.015 ms | 73.543 ms    | 0.204163 | 4.90x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q14-sf2.json`        |
+| Q15     | SF1   | 1       | 10.338 ms | 42.205 ms    | 0.244940 | 4.08x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q15-sf1.json`        |
+| Q15     | SF2   | 1       | 20.350 ms | 81.726 ms    | 0.249006 | 4.02x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q15-sf2.json`        |
+| Q16     | SF1   | 1       | 0.426 ms  | 55.609 ms    | 0.007662 | 130.52x   | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q16-sf1.json`        |
+| Q16     | SF2   | 1       | 0.662 ms  | 98.439 ms    | 0.006724 | 148.73x   | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q16-sf2.json`        |
+| Q17     | SF1   | 1       | 1.711 ms  | 49.157 ms    | 0.034816 | 28.72x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q17-sf1.json`        |
+| Q17     | SF2   | 1       | 4.972 ms  | 97.624 ms    | 0.050934 | 19.63x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q17-sf2.json`        |
+| Q18     | SF1   | 1       | 33.802 ms | 194.389 ms   | 0.173889 | 5.75x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q18-sf1.json`        |
+| Q18     | SF2   | 1       | 67.213 ms | 403.013 ms   | 0.166777 | 6.00x     | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q18-sf2.json`        |
+| Q19     | SF1   | 1       | 2.360 ms  | 115.006 ms   | 0.020518 | 48.74x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q19-sf1.json`        |
+| Q19     | SF2   | 1       | 4.947 ms  | 222.815 ms   | 0.022200 | 45.04x    | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q19-sf2.json`        |
+| Q20     | SF1   | 1       | 0.003 ms  | 48.598 ms    | 0.000068 | 14668.77x | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q20-sf1.json`        |
+| Q20     | SF2   | 1       | 0.007 ms  | 99.175 ms    | 0.000068 | 14692.54x | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q20-sf2.json`        |
+| Q21     | SF1   | 1       | 0.010 ms  | 139.719 ms   | 0.000069 | 14523.76x | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q21-sf1.json`        |
+| Q21     | SF2   | 1       | 0.016 ms  | 270.548 ms   | 0.000061 | 16408.77x | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q21-sf2.json`        |
+| Q22     | SF1   | 1       | 0.164 ms  | 28.708 ms    | 0.005705 | 175.27x   | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q22-sf1.json`        |
+| Q22     | SF2   | 1       | 0.338 ms  | 53.334 ms    | 0.006331 | 157.94x   | `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/compare-q22-sf2.json`        |
 
 ## High-ratio cases: why >1000x is credible
 
@@ -97,12 +97,12 @@ manifests.
 
 | Case    | Encoded build / probe rows | Joined rows | ai-gen time | DuckDB SQL | speedup   | Answer rows | Exact |
 | ------- | -------------------------: | ----------: | ----------: | ---------: | --------: | ----------: | ----- |
-| Q2 SF1  | 460 / 460                  | 460         | 0.003 ms    | 14.095 ms  | 5157.23x  | 100         | yes   |
-| Q2 SF2  | 947 / 947                  | 947         | 0.005 ms    | 18.894 ms  | 3828.54x  | 100         | yes   |
-| Q20 SF1 | 412 / 186                  | 186         | 0.003 ms    | 49.450 ms  | 14484.37x | 186         | yes   |
-| Q20 SF2 | 818 / 367                  | 367         | 0.007 ms    | 98.755 ms  | 14299.92x | 367         | yes   |
-| Q21 SF1 | 411 / 4,141                | 4,141       | 0.009 ms    | 138.326 ms | 14852.98x | 100         | yes   |
-| Q21 SF2 | 820 / 8,147                | 8,147       | 0.017 ms    | 271.921 ms | 16273.95x | 100         | yes   |
+| Q2 SF1  | 460 / 460                  | 460         | 0.003 ms    | 13.022 ms  | 4754.33x  | 100         | yes   |
+| Q2 SF2  | 947 / 947                  | 947         | 0.005 ms    | 19.604 ms  | 4283.08x  | 100         | yes   |
+| Q20 SF1 | 412 / 186                  | 186         | 0.003 ms    | 48.598 ms  | 14668.77x | 186         | yes   |
+| Q20 SF2 | 818 / 367                  | 367         | 0.007 ms    | 99.175 ms  | 14692.54x | 367         | yes   |
+| Q21 SF1 | 411 / 4,141                | 4,141       | 0.010 ms    | 139.719 ms | 14523.76x | 100         | yes   |
+| Q21 SF2 | 820 / 8,147                | 8,147       | 0.016 ms    | 270.548 ms | 16408.77x | 100         | yes   |
 
 What is encoded before timing:
 
@@ -137,7 +137,7 @@ Reliability checks and audit trail:
   `docs/models/q2-argmin-closure`, `q20-threshold-closure` and
   `q21-late-closure` check named mutations for ties, strict thresholds and
   late-supplier uniqueness.
-- Receipts live under `docs/receipts/tpch-suite-native-framework-2026-12-24/`
+- Receipts live under `docs/receipts/tpch-suite-native-scanfilter-2026-12-24/`
   with source, binary, lane, host, protocol and sample fields. The claim stays
   bounded to this declared encoded suite, not arbitrary unmodified SQL.
 
@@ -157,6 +157,6 @@ Reliability checks and audit trail:
 
 ```bash
 python3 scripts/auto_plan.py \
-  --suite docs/receipts/tpch-suite-native-framework-2026-12-24/manifest.json \
-  --out docs/receipts/tpch-suite-native-framework-2026-12-24/plan-suite.json
+  --suite docs/receipts/tpch-suite-native-scanfilter-2026-12-24/manifest.json \
+  --out docs/receipts/tpch-suite-native-scanfilter-2026-12-24/plan-suite.json
 ```

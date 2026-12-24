@@ -53,6 +53,9 @@ def node_facts(profile: dict) -> dict:
     topn_small_limit_full = False
     selected_output_present = False
     selected_rows = 0
+    fused_scan_rows = 0
+    fused_filter_rows = 0
+    fused_filter_output_rows = 0
     max_node_share = 0.0
     max_node_kind = "none"
     for node in nodes:
@@ -66,12 +69,18 @@ def node_facts(profile: dict) -> dict:
             max_node_kind = kind
         input_rows = int(node.get("input_rows", 0))
         output_rows = int(node.get("output_rows", 0))
+        mode = int(node.get("mode", 0))
         if kind == "scan":
             max_scan_rows = max(max_scan_rows, output_rows)
+            if mode == 1:
+                fused_scan_rows += output_rows
         elif kind == "filter":
             if int(node.get("selected_output", 0)):
                 selected_output_present = True
                 selected_rows += output_rows
+            if mode == 2:
+                fused_filter_rows += input_rows
+                fused_filter_output_rows += output_rows
         elif kind == "join":
             join_share_ns += elapsed
             build_rows = int(node.get("build_rows", 0))
@@ -124,6 +133,10 @@ def node_facts(profile: dict) -> dict:
         "topn_small_limit_full": topn_small_limit_full,
         "selected_output_present": selected_output_present,
         "selected_rows": selected_rows,
+        "fused_scan_rows": fused_scan_rows,
+        "fused_filter_rows": fused_filter_rows,
+        "fused_filter_output_rows": fused_filter_output_rows,
+        "fused_filter_present": fused_filter_rows > 0,
         "max_node_share": max_node_share,
         "max_node_kind": max_node_kind,
     })
@@ -206,11 +219,24 @@ RULES = [
     {
         "id": "source_tiled_scan_filter_fusion",
         "kind": "candidate",
-        "description": "Source scan plus filter dominates; consider tiled scan/filter fusion so rejected rows never materialize columns.",
+        "description": "Source scan plus filter dominates without fusion; consider tiled scan/filter fusion so rejected rows never materialize columns.",
         "lever": "tiled source scan/filter fusion",
         "when": lambda f: (_scan_filter_score(f) >= 0.45 and
-                           f["max_scan_rows"] >= 1000000),
+                           f["max_scan_rows"] >= 1000000 and
+                           f["filter_share"] >= 0.02 and
+                           f["fused_filter_rows"] == 0),
         "score": lambda f: _scan_filter_score(f) * 0.5,
+    },
+    {
+        "id": "scan_tiled_operator_fusion",
+        "kind": "candidate",
+        "description": "Raw scan remains dominant after filter fusion or has no selective filter; consider streaming tiles directly into downstream operators.",
+        "lever": "tiled scan to downstream operator streaming",
+        "when": lambda f: (f["scan_share"] >= 0.45 and
+                           f["max_scan_rows"] >= 1000000 and
+                           (f["fused_filter_rows"] > 0 or
+                            f["filter_share"] < 0.02)),
+        "score": lambda f: f["scan_share"] * 0.5,
     },
     {
         "id": "group_compact_state_layout",
@@ -264,6 +290,14 @@ RULES = [
         "description": "Filter outputs carry a physical-row selection that downstream operators reuse.",
         "lever": "selection vector shared buffer",
         "when": lambda f: bool(f["selected_output_present"]),
+        "score": lambda f: 0.0,
+    },
+    {
+        "id": "scan_filter_fused",
+        "kind": "regime",
+        "description": "Tiled scan/filter fusion evaluates predicates on cache-hot tile buffers and compacts selected rows into dense output.",
+        "lever": "tiled source scan/filter fusion",
+        "when": lambda f: f["fused_filter_rows"] > 0,
         "score": lambda f: 0.0,
     },
     {
@@ -329,6 +363,9 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "group_hash_share": round(float(facts["group_hash_share"]), 6),
                     "max_join_probe_over_build": round(
                         float(facts["max_join_probe_over_build"]), 6),
+                    "fused_filter_rows": int(facts["fused_filter_rows"]),
+                    "fused_filter_output_rows": int(
+                        facts["fused_filter_output_rows"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))

@@ -16,7 +16,7 @@
 #include <emmintrin.h>
 #endif
 
-#define AIGEN_RAW_FIELD_LIMIT 64u
+#define AIGEN_RAW_FIELD_LIMIT AIGEN_RAW_MAX_COLUMNS
 #define AIGEN_RAW_HUGEPAGE_BYTES (2u << 20)
 #ifndef MADV_HUGEPAGE
 #define MADV_HUGEPAGE 14
@@ -640,34 +640,35 @@ typedef struct {
   uint32_t field_count;
   uint32_t field;
   uint64_t line;
+  uint64_t line_base;
   const char *field_start;
   int32_t field_column[AIGEN_RAW_FIELD_LIMIT];
   aigen_raw_type field_type[AIGEN_RAW_FIELD_LIMIT];
   void *field_target[AIGEN_RAW_FIELD_LIMIT];
 } RawParser;
 
-static int raw_field_error(RawParser *parser, uint32_t field,
+static int raw_field_error(RawParser *parser, uint32_t field, uint64_t row,
                            const char *expected) {
   int32_t column = parser->field_column[field];
   if (parser->error && parser->error_capacity && column >= 0)
     snprintf(parser->error, parser->error_capacity,
              "raw source: %s line %llu column %s is not %s", parser->path,
-             (unsigned long long)(parser->line + 1),
+             (unsigned long long)(parser->line_base + row + 1),
              parser->table->columns[column].name, expected);
   return 0;
 }
 
 static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
+                                             uint32_t field, uint64_t row,
                                              const char *start, const char *end,
                                              int strip_cr) {
   if (strip_cr && end > start && end[-1] == '\r')
     end--;
-  int32_t column = parser->field_column[parser->field];
+  int32_t column = parser->field_column[field];
   if (column < 0)
     return 1;
-  aigen_raw_type type = parser->field_type[parser->field];
-  void *target = parser->field_target[parser->field];
-  uint64_t row = parser->line;
+  aigen_raw_type type = parser->field_type[field];
+  void *target = parser->field_target[field];
   const char *cursor = start;
   switch (type) {
   case AIGEN_RAW_STR: {
@@ -679,35 +680,35 @@ static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
   case AIGEN_RAW_DEC2: {
     int64_t value = 0;
     if (!parse_dec2_field(&cursor, end, &value) || cursor != end)
-      return raw_field_error(parser, parser->field, "numeric");
+      return raw_field_error(parser, field, row, "numeric");
     ((int64_t *)target)[row] = value;
     return 1;
   }
   case AIGEN_RAW_I32: {
     int32_t value = 0;
     if (!parse_i32_field(&cursor, end, &value) || cursor != end)
-      return raw_field_error(parser, parser->field, "i32");
+      return raw_field_error(parser, field, row, "i32");
     ((int32_t *)target)[row] = value;
     return 1;
   }
   case AIGEN_RAW_DATE: {
     int32_t value = 0;
     if (!parse_date_field(&cursor, end, &value) || cursor != end)
-      return raw_field_error(parser, parser->field, "date");
+      return raw_field_error(parser, field, row, "date");
     ((int32_t *)target)[row] = value;
     return 1;
   }
   case AIGEN_RAW_I64: {
     int64_t value = 0;
     if (!parse_i64_field(&cursor, end, &value) || cursor != end)
-      return raw_field_error(parser, parser->field, "numeric");
+      return raw_field_error(parser, field, row, "numeric");
     ((int64_t *)target)[row] = value;
     return 1;
   }
   case AIGEN_RAW_F64: {
     double value = 0.0;
     if (!parse_f64(start, end, &value))
-      return raw_field_error(parser, parser->field, "f64");
+      return raw_field_error(parser, field, row, "f64");
     ((double *)target)[row] = value;
     return 1;
   }
@@ -752,6 +753,81 @@ static size_t type_width(aigen_raw_type type) {
   return 0;
 }
 
+static int raw_map_file(const char *path, const unsigned char **data,
+                        unsigned char **owned, int *mapped, uint64_t *bytes,
+                        char *error, size_t error_capacity) {
+  *data = NULL;
+  *owned = NULL;
+  *mapped = 0;
+  *bytes = 0;
+  int descriptor = open(path, O_RDONLY);
+  if (descriptor < 0) {
+    if (error && error_capacity)
+      snprintf(error, error_capacity, "raw source: cannot open %s: %s", path,
+               strerror(errno));
+    return 0;
+  }
+  struct stat status;
+  if (fstat(descriptor, &status) != 0 || !S_ISREG(status.st_mode)) {
+    close(descriptor);
+    set_error(error, error_capacity, "raw source: not a regular file");
+    return 0;
+  }
+  uint64_t total = (uint64_t)status.st_size;
+  if (total > UINT32_MAX) {
+    close(descriptor);
+    set_error(error, error_capacity, "raw source: file exceeds slice range");
+    return 0;
+  }
+  const unsigned char *mapping_data = NULL;
+  unsigned char *copy_data = NULL;
+  int is_mapped = 0;
+  if (total > 0) {
+    void *mapping = mmap(NULL, (size_t)total, PROT_READ, MAP_PRIVATE,
+                         descriptor, 0);
+    if (mapping != MAP_FAILED) {
+      mapping_data = mapping;
+      is_mapped = 1;
+      (void)posix_madvise(mapping, (size_t)total, POSIX_MADV_SEQUENTIAL);
+    } else {
+      copy_data = malloc((size_t)total);
+      if (!copy_data) {
+        close(descriptor);
+        set_error(error, error_capacity, "raw source: allocation failed");
+        return 0;
+      }
+      size_t offset = 0;
+      while (offset < (size_t)total) {
+        ssize_t got = read(descriptor, copy_data + offset,
+                           (size_t)total - offset);
+        if (got <= 0) {
+          if (got < 0 && errno == EINTR)
+            continue;
+          free(copy_data);
+          close(descriptor);
+          set_error(error, error_capacity, "raw source: read failed");
+          return 0;
+        }
+        offset += (size_t)got;
+      }
+      mapping_data = copy_data;
+    }
+  }
+  close(descriptor);
+  *data = mapping_data;
+  *owned = copy_data;
+  *mapped = is_mapped;
+  *bytes = total;
+  return 1;
+}
+
+static void raw_unmap_file(const unsigned char *data, unsigned char *owned,
+                           uint64_t bytes, int mapped) {
+  if (mapped && data)
+    (void)munmap((void *)data, (size_t)bytes);
+  free(owned);
+}
+
 int aigen_raw_open(const char *path, const aigen_raw_column *columns,
                    size_t column_count, uint32_t field_count,
                    aigen_raw_table **out, char *error, size_t error_capacity) {
@@ -774,64 +850,17 @@ int aigen_raw_open(const char *path, const aigen_raw_column *columns,
     field_map[columns[column].field] = (int32_t)column;
   }
 
-  int descriptor = open(path, O_RDONLY);
-  if (descriptor < 0) {
-    if (error && error_capacity)
-      snprintf(error, error_capacity, "raw source: cannot open %s: %s", path,
-               strerror(errno));
-    return 0;
-  }
-  struct stat status;
-  if (fstat(descriptor, &status) != 0 || !S_ISREG(status.st_mode)) {
-    close(descriptor);
-    set_error(error, error_capacity, "raw source: not a regular file");
-    return 0;
-  }
-  uint64_t bytes = (uint64_t)status.st_size;
-  if (bytes > UINT32_MAX) {
-    close(descriptor);
-    set_error(error, error_capacity, "raw source: file exceeds slice range");
-    return 0;
-  }
   const unsigned char *data = NULL;
   unsigned char *owned = NULL;
   int mapped = 0;
-  if (bytes > 0) {
-    void *mapping = mmap(NULL, (size_t)bytes, PROT_READ, MAP_PRIVATE, descriptor, 0);
-    if (mapping != MAP_FAILED) {
-      data = mapping;
-      mapped = 1;
-      (void)posix_madvise(mapping, (size_t)bytes, POSIX_MADV_SEQUENTIAL);
-    } else {
-      owned = malloc((size_t)bytes);
-      if (!owned) {
-        close(descriptor);
-        set_error(error, error_capacity, "raw source: allocation failed");
-        return 0;
-      }
-      size_t offset = 0;
-      while (offset < (size_t)bytes) {
-        ssize_t got = read(descriptor, owned + offset, (size_t)bytes - offset);
-        if (got <= 0) {
-          if (got < 0 && errno == EINTR)
-            continue;
-          free(owned);
-          close(descriptor);
-          set_error(error, error_capacity, "raw source: read failed");
-          return 0;
-        }
-        offset += (size_t)got;
-      }
-      data = owned;
-    }
-  }
-  close(descriptor);
+  uint64_t bytes = 0;
+  if (!raw_map_file(path, &data, &owned, &mapped, &bytes, error,
+                    error_capacity))
+    return 0;
 
   aigen_raw_table *table = calloc(1, sizeof(*table));
   if (!table) {
-    if (mapped)
-      munmap((void *)data, (size_t)bytes);
-    free(owned);
+    raw_unmap_file(data, owned, bytes, mapped);
     set_error(error, error_capacity, "raw source: allocation failed");
     return 0;
   }
@@ -839,9 +868,7 @@ int aigen_raw_open(const char *path, const aigen_raw_column *columns,
   table->values = calloc(column_count, sizeof(*table->values));
   table->column_mapped = calloc(column_count, 1);
   if (!table->columns || !table->values || !table->column_mapped) {
-    if (mapped)
-      munmap((void *)data, (size_t)bytes);
-    free(owned);
+    raw_unmap_file(data, owned, bytes, mapped);
     table->rows = 0;
     table->bytes = 0;
     aigen_raw_close(table);
@@ -918,13 +945,15 @@ int aigen_raw_open(const char *path, const aigen_raw_column *columns,
     if (parser.field + 1u < parser.field_count) {                              \
       if ((delimiter) != '\t')                                                 \
         goto field_count_error;                                                \
-      if (!raw_store_field(&parser, parser.field_start, field_end, 0))         \
+      if (!raw_store_field(&parser, parser.field, parser.line,                 \
+                           parser.field_start, field_end, 0))                  \
         goto fail;                                                             \
       parser.field++;                                                          \
     } else {                                                                   \
       if ((delimiter) != '\n')                                                 \
         goto field_count_error;                                                \
-      if (!raw_store_field(&parser, parser.field_start, field_end, 1))         \
+      if (!raw_store_field(&parser, parser.field, parser.line,                 \
+                           parser.field_start, field_end, 1))                  \
         goto fail;                                                             \
       parser.field = 0;                                                        \
       parser.line++;                                                           \
@@ -966,7 +995,8 @@ int aigen_raw_open(const char *path, const aigen_raw_column *columns,
   if (parser.field > 0 || parser.field_start < limit) {
     if (parser.field + 1u != field_count)
       goto field_count_error;
-    if (!raw_store_field(&parser, parser.field_start, limit, 1))
+    if (!raw_store_field(&parser, parser.field, parser.line, parser.field_start,
+                         limit, 1))
       goto fail;
     parser.line++;
   }
@@ -979,10 +1009,282 @@ field_count_error:
   if (error && error_capacity)
     snprintf(error, error_capacity,
              "raw source: %s line %llu has wrong field count", path,
-             (unsigned long long)(parser.line + 1));
+             (unsigned long long)(parser.line_base + parser.line + 1));
 fail:
   aigen_raw_close(table);
   return 0;
+}
+
+struct aigen_raw_tile_reader {
+  aigen_raw_table *table;
+  RawParser parser;
+  char *path;
+  const char *field_start;
+  const unsigned char *data;
+  size_t length;
+  size_t cursor;
+  size_t chunk_start;
+  uint64_t mask;
+  uint32_t tile_rows;
+  uint64_t total_rows;
+  uint64_t row_bound;
+  int finished;
+  void *values[AIGEN_RAW_MAX_COLUMNS];
+};
+
+int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
+                        size_t column_count, uint32_t field_count,
+                        uint32_t tile_rows, aigen_raw_tile_reader **out,
+                        char *error, size_t error_capacity) {
+  if (out)
+    *out = NULL;
+  if (!path || !columns || column_count == 0 ||
+      column_count > AIGEN_RAW_MAX_COLUMNS || field_count == 0 ||
+      field_count > AIGEN_RAW_FIELD_LIMIT || tile_rows == 0 || !out) {
+    set_error(error, error_capacity, "raw source: invalid arguments");
+    return 0;
+  }
+  int32_t field_map[AIGEN_RAW_FIELD_LIMIT];
+  for (uint32_t field = 0; field < field_count; ++field)
+    field_map[field] = -1;
+  for (size_t column = 0; column < column_count; ++column) {
+    if (columns[column].field >= field_count ||
+        field_map[columns[column].field] != -1) {
+      set_error(error, error_capacity, "raw source: invalid field mapping");
+      return 0;
+    }
+    field_map[columns[column].field] = (int32_t)column;
+    size_t width = type_width(columns[column].type);
+    if (width == 0 || row_count_overflows(tile_rows, width)) {
+      set_error(error, error_capacity, "raw source: invalid tile");
+      return 0;
+    }
+  }
+  aigen_raw_table *table = calloc(1, sizeof(*table));
+  if (!table) {
+    set_error(error, error_capacity, "raw source: allocation failed");
+    return 0;
+  }
+  table->columns = calloc(column_count, sizeof(*table->columns));
+  if (!table->columns) {
+    aigen_raw_close(table);
+    set_error(error, error_capacity, "raw source: allocation failed");
+    return 0;
+  }
+  for (size_t column = 0; column < column_count; ++column)
+    table->columns[column] = columns[column];
+  table->column_count = column_count;
+  table->field_count = field_count;
+  const unsigned char *data = NULL;
+  unsigned char *owned = NULL;
+  int mapped = 0;
+  uint64_t bytes = 0;
+  if (!raw_map_file(path, &data, &owned, &mapped, &bytes, error,
+                    error_capacity)) {
+    aigen_raw_close(table);
+    return 0;
+  }
+  table->base = (const char *)data;
+  table->bytes = bytes;
+  table->owned = owned;
+  table->mapped = mapped;
+
+  aigen_raw_tile_reader *reader = calloc(1, sizeof(*reader));
+  if (!reader) {
+    aigen_raw_close(table);
+    set_error(error, error_capacity, "raw source: allocation failed");
+    return 0;
+  }
+  reader->table = table;
+  reader->data = data;
+  reader->length = (size_t)bytes;
+  reader->tile_rows = tile_rows;
+  reader->row_bound = bytes ? bytes / field_count + 1u : 0;
+  size_t path_length = strlen(path) + 1u;
+  reader->path = malloc(path_length);
+  if (!reader->path) {
+    aigen_raw_tile_close(reader);
+    set_error(error, error_capacity, "raw source: allocation failed");
+    return 0;
+  }
+  memcpy(reader->path, path, path_length);
+  for (size_t column = 0; column < column_count; ++column) {
+    size_t width = type_width(columns[column].type);
+    size_t needed = (size_t)tile_rows * width;
+    reader->values[column] = malloc(needed);
+    if (!reader->values[column]) {
+      aigen_raw_tile_close(reader);
+      set_error(error, error_capacity, "raw source: allocation failed");
+      return 0;
+    }
+  }
+  reader->field_start = (const char *)data;
+  RawParser *parser = &reader->parser;
+  parser->table = table;
+  parser->path = reader->path;
+  parser->field_count = field_count;
+  for (uint32_t field = 0; field < field_count; ++field) {
+    int32_t column = field_map[field];
+    parser->field_column[field] = column;
+    if (column >= 0) {
+      parser->field_type[field] = table->columns[column].type;
+      parser->field_target[field] = reader->values[column];
+    } else {
+      parser->field_type[field] = AIGEN_RAW_STR;
+      parser->field_target[field] = NULL;
+    }
+  }
+  *out = reader;
+  return 1;
+}
+
+int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
+                        char *error, size_t error_capacity) {
+  if (!reader || !tile) {
+    set_error(error, error_capacity, "raw source: invalid arguments");
+    return -1;
+  }
+  tile->rows = 0;
+  tile->base = NULL;
+  tile->data = NULL;
+  if (reader->finished)
+    return 0;
+  if (reader->length == 0) {
+    reader->finished = 1;
+    return 0;
+  }
+  RawParser *parser = &reader->parser;
+  parser->error = error;
+  parser->error_capacity = error_capacity;
+  parser->line_base = reader->total_rows;
+  uint32_t field = 0;
+  const char *field_start = reader->field_start;
+  uint64_t rows = 0;
+  const uint32_t field_count = parser->field_count;
+  const unsigned char *data = reader->data;
+  const size_t length = reader->length;
+
+#define TILE_STORE_DELIMITER(position, delimiter)                             \
+  do {                                                                        \
+    const char *field_end = (const char *)data + (position);                  \
+    if (field + 1u < field_count) {                                           \
+      if ((delimiter) != '\t')                                                \
+        goto field_count_error;                                               \
+      if (!raw_store_field(parser, field, rows, field_start, field_end, 0))   \
+        goto fail;                                                            \
+      field++;                                                                \
+      field_start = field_end + 1;                                            \
+    } else {                                                                  \
+      if ((delimiter) != '\n')                                                \
+        goto field_count_error;                                               \
+      if (!raw_store_field(parser, field, rows, field_start, field_end, 1))   \
+        goto fail;                                                            \
+      field = 0;                                                              \
+      rows++;                                                                 \
+      reader->total_rows++;                                                   \
+      field_start = field_end + 1;                                            \
+      if (rows == reader->tile_rows)                                          \
+        goto yield_tile;                                                      \
+    }                                                                         \
+  } while (0)
+
+  for (;;) {
+    if (reader->mask != 0) {
+      while (reader->mask != 0) {
+        unsigned bit = (unsigned)__builtin_ctzll(reader->mask);
+        reader->mask &= reader->mask - 1u;
+        size_t position = reader->chunk_start + bit;
+        TILE_STORE_DELIMITER(position, data[position]);
+      }
+      continue;
+    }
+    if (reader->cursor + 64u <= length) {
+      const unsigned char *block = data + reader->cursor;
+      reader->chunk_start = reader->cursor;
+      reader->mask =
+          (uint64_t)delimiter_mask16(block) |
+          ((uint64_t)delimiter_mask16(block + 16u) << 16) |
+          ((uint64_t)delimiter_mask16(block + 32u) << 32) |
+          ((uint64_t)delimiter_mask16(block + 48u) << 48);
+      reader->cursor += 64u;
+      continue;
+    }
+    if (reader->cursor + 16u <= length) {
+      reader->chunk_start = reader->cursor;
+      reader->mask = delimiter_mask16(data + reader->cursor);
+      reader->cursor += 16u;
+      continue;
+    }
+    if (reader->cursor < length) {
+      size_t tail_start = reader->cursor;
+      uint64_t tail_mask = 0;
+      while (reader->cursor < length) {
+        unsigned char byte = data[reader->cursor];
+        if (byte == '\t' || byte == '\n')
+          tail_mask |= 1ull << (reader->cursor - tail_start);
+        reader->cursor++;
+      }
+      reader->chunk_start = tail_start;
+      reader->mask = tail_mask;
+      if (tail_mask != 0)
+        continue;
+    }
+    reader->finished = 1;
+    const char *limit = (const char *)data + length;
+    if (field > 0 || field_start < limit) {
+      if (field + 1u != field_count)
+        goto field_count_error;
+      if (!raw_store_field(parser, field, rows, field_start, limit, 1))
+        goto fail;
+      rows++;
+      reader->total_rows++;
+    }
+    if (rows > 0)
+      goto yield_tile;
+    return 0;
+  }
+#undef TILE_STORE_DELIMITER
+
+yield_tile:
+  reader->field_start = field_start;
+  tile->rows = rows;
+  tile->base = (const char *)reader->data;
+  tile->data = (const void *const *)reader->values;
+  return 1;
+
+field_count_error:
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", reader->path,
+             (unsigned long long)(reader->total_rows + 1));
+  return -1;
+fail:
+  return -1;
+}
+
+uint64_t aigen_raw_tile_row_bound(const aigen_raw_tile_reader *reader) {
+  return reader ? reader->row_bound : 0;
+}
+
+aigen_raw_table *aigen_raw_tile_take_table(aigen_raw_tile_reader *reader) {
+  if (!reader)
+    return NULL;
+  aigen_raw_table *table = reader->table;
+  if (table)
+    table->rows = reader->total_rows;
+  reader->table = NULL;
+  return table;
+}
+
+void aigen_raw_tile_close(aigen_raw_tile_reader *reader) {
+  if (!reader)
+    return;
+  for (size_t column = 0; column < AIGEN_RAW_MAX_COLUMNS; ++column)
+    free(reader->values[column]);
+  if (reader->table)
+    aigen_raw_close(reader->table);
+  free(reader->path);
+  free(reader);
 }
 
 void aigen_raw_close(aigen_raw_table *table) {

@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "aigen_rel_exec.h"
 #include "aigen_rel_lane.h"
+#include "aigen_rel_policy.h"
 #include "aigen_rel_tpch.h"
 
 #include <stdio.h>
@@ -741,6 +742,88 @@ static void sorted_group_fixture(void) {
   unlink(path);
 }
 
+static void scan_filter_fusion_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_fusion_%ld.tsv",
+           (long)getpid());
+  FILE *file = fopen(path, "wb");
+  expect(file != NULL, "open fusion fixture");
+  if (file != NULL) {
+    for (uint32_t row = 0; row < 3000; ++row) {
+      fprintf(file, "%u\t%u\trow%04u\t%u.%02u\n", row, row % 10u, row,
+              row, row % 100u);
+    }
+    expect(fclose(file) == 0, "close fusion fixture");
+  }
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, path, 4, 4);
+  scan_col(&plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 0, 2, "name", AIGEN_REL_TYPE_STR, 2);
+  scan_col(&plan, 0, 3, "amount", AIGEN_REL_TYPE_DEC2, 3);
+  uint32_t grp = aigen_rel_expr_column(&plan, 1);
+  uint32_t two = aigen_rel_expr_const_i64(&plan, 2);
+  aigen_rel_node *filter = &plan.node[1];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate =
+      aigen_rel_expr_binary(&plan, AIGEN_REL_EXPR_LT, grp, two);
+  plan.node_count = 2;
+  plan.root = 1;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize scan/filter fusion plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_fusion", NULL);
+
+  aigen_rel_result reference;
+  expect(aigen_rel_run_reference(&plan, &reference, error, sizeof error),
+         "fusion reference run");
+  uint64_t digest = reference.table ? aigen_rel_digest(reference.table) : 0;
+  uint64_t rows = reference.table ? reference.table->rows : 0;
+  expect(rows == 600, "fusion reference rows");
+  aigen_rel_result_free(&reference);
+
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare fusion profile lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run fusion profile lane");
+  expect(actual.table != NULL && actual.table->rows == rows &&
+             aigen_rel_digest(actual.table) == digest,
+         "fusion profile digest");
+  if (actual.table != NULL) {
+    const uint64_t *selection = actual.table->selection;
+    expect(selection != NULL, "fusion identity selection present");
+    if (selection != NULL) {
+      int identity = 1;
+      for (uint64_t row = 0; row < rows; ++row)
+        if (selection[row] != row)
+          identity = 0;
+      expect(identity, "fusion identity selection maps dense rows");
+    }
+  }
+  expect(profile.node[0].kind == AIGEN_REL_NODE_SCAN &&
+             profile.node[0].output_rows == 3000 &&
+             profile.node[0].mode == 1,
+         "fusion scan profile");
+  expect(profile.node[1].kind == AIGEN_REL_NODE_FILTER &&
+             profile.node[1].input_rows == 3000 &&
+             profile.node[1].output_rows == 600 &&
+             profile.node[1].mode == AIGEN_REL_FILTER_MODE_FUSED &&
+             profile.node[1].selected_output == 1,
+         "fusion filter profile");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release fusion lane");
+  unlink(path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -750,6 +833,7 @@ int main(void) {
   operator_fixture();
   selection_fixture();
   sorted_group_fixture();
+  scan_filter_fusion_fixture();
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);
     return 1;
