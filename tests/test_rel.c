@@ -555,6 +555,16 @@ int main(void) {
          "policy scan/operator declined small dense output");
   expect(aigen_rel_policy_scan_operator_admit(4, 2048, 100, 600000, 24),
          "policy scan/operator admits large dense output");
+  expect(!aigen_rel_policy_scan_lazy_admit(0, 2048, 100),
+         "policy scan/lazy declined without deferred columns");
+  expect(!aigen_rel_policy_scan_lazy_admit(2, 63, 0),
+         "policy scan/lazy declined tiny sample");
+  expect(aigen_rel_policy_scan_lazy_admit(2, 64, 32),
+         "policy scan/lazy admits selective sample at half pass");
+  expect(!aigen_rel_policy_scan_lazy_admit(2, 2048, 1025),
+         "policy scan/lazy declined above half pass");
+  expect(!aigen_rel_policy_scan_lazy_admit(2, 2048, 4096),
+         "policy scan/lazy rejects impossible sampled counts");
 
   char heap_path[128];
   snprintf(heap_path, sizeof heap_path, "/tmp/aigen_rel_topn_heap_%ld.tsv",

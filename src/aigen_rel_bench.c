@@ -36,11 +36,13 @@ static int write_profile_json(const char *path, const char *query,
             ",\"probe_rows\":%" PRIu64 ",\"buckets\":%" PRIu64
             ",\"elapsed_ns\":%" PRIu64
             ",\"limit\":%" PRIu64
-            ",\"mode\":%u,\"selected_output\":%u,\"fused\":%u}",
+            ",\"mode\":%u,\"selected_output\":%u,\"fused\":%u"
+            ",\"lazy\":%u,\"lazy_columns\":%u,\"lazy_rows\":%" PRIu64 "}",
             index ? "," : "", node->node_index, node->kind, node->input_rows,
             node->output_rows, node->build_rows, node->probe_rows,
             node->buckets, node->elapsed_ns, node->limit, node->mode,
-            node->selected_output, node->fused);
+            node->selected_output, node->fused, node->lazy, node->lazy_columns,
+            node->lazy_rows);
   }
   fprintf(file, "]}\n");
   int ok = fclose(file) == 0;

@@ -32,6 +32,11 @@ typedef struct {
   uint32_t mode;
   uint32_t selected_output;
   uint32_t fused;
+  /* Scan late materialization: 1 when deferred payload columns decode only
+   * selected rows after the first sample tile. */
+  uint32_t lazy;
+  uint32_t lazy_columns;
+  uint64_t lazy_rows;
 } aigen_rel_node_profile;
 
 typedef struct {

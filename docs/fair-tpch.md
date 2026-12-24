@@ -66,8 +66,8 @@ and both relMAD values stay at or below 0.10.
 ### How this compares with the encoded suite
 
 Encoded-suite ratios for Q2/Q20/Q21 are
-0.000060-0.000231, or
-4329.35x-16541.95x. On the same raw input files and timed source/sink path those
+0.000061-0.000245, or
+4081.76x-16371.71x. On the same raw input files and timed source/sink path those
 ratios are 1.043x-1.292x.
 
 The >1000x figure measures pre-closed encoded rows against full standard SQL,

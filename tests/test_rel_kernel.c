@@ -811,6 +811,10 @@ static void scan_filter_fusion_fixture(void) {
              profile.node[0].output_rows == 3000 &&
              profile.node[0].mode == 1,
          "fusion scan profile");
+  expect(profile.node[0].lazy == 1 &&
+             profile.node[0].lazy_columns == 2 &&
+             profile.node[0].lazy_rows > 0,
+         "fusion scan lazy payload profile");
   expect(profile.node[1].kind == AIGEN_REL_NODE_FILTER &&
              profile.node[1].input_rows == 3000 &&
              profile.node[1].output_rows == 600 &&

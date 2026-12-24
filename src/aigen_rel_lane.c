@@ -617,13 +617,98 @@ static uint64_t lane_now_ns(void) {
   return (uint64_t)value.tv_sec * 1000000000ull + (uint64_t)value.tv_nsec;
 }
 
+static void lane_expr_column_mask(const aigen_rel_plan *plan,
+                                  uint32_t expr_index, uint64_t *mask) {
+  if (expr_index == AIGEN_REL_INVALID || expr_index >= plan->expr_count)
+    return;
+  const aigen_rel_expr *expr = &plan->expr[expr_index];
+  if (expr->kind == AIGEN_REL_EXPR_COLUMN) {
+    if (expr->column < 64u)
+      *mask |= 1ull << expr->column;
+    return;
+  }
+  if (expr->kind == AIGEN_REL_EXPR_CONST_I64 ||
+      expr->kind == AIGEN_REL_EXPR_CONST_STR)
+    return;
+  lane_expr_column_mask(plan, expr->left, mask);
+  lane_expr_column_mask(plan, expr->right, mask);
+}
+
+static uint64_t lane_filter_lazy_mask(const aigen_rel_plan *plan,
+                                      uint32_t scan_node,
+                                      const uint32_t *filter_nodes,
+                                      uint32_t filter_count) {
+  const aigen_rel_node *scan_spec = &plan->node[scan_node];
+  uint64_t eager = 0;
+  for (uint32_t index = 0; index < filter_count; ++index) {
+    uint32_t filter_node = filter_nodes[index];
+    if (filter_node >= plan->node_count)
+      continue;
+    lane_expr_column_mask(plan, plan->node[filter_node].u.filter.predicate,
+                          &eager);
+  }
+  uint64_t lazy = 0;
+  for (uint32_t column = 0; column < scan_spec->out_count; ++column) {
+    if ((eager & (1ull << column)) != 0)
+      continue;
+    aigen_rel_type type = scan_spec->out_types[column];
+    if (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_I64 ||
+        type == AIGEN_REL_TYPE_F64 || type == AIGEN_REL_TYPE_DATE ||
+        type == AIGEN_REL_TYPE_DEC2)
+      lazy |= 1ull << column;
+  }
+  return lazy;
+}
+
+static uint32_t lane_mask_count(uint64_t mask) {
+  uint32_t count = 0;
+  while (mask) {
+    mask &= mask - 1u;
+    count++;
+  }
+  return count;
+}
+
+static void lane_lazy_buffer_map(uint64_t lazy_mask,
+                                 unsigned char *storage, size_t stride,
+                                 void **buffers) {
+  uint32_t slot = 0;
+  for (uint32_t column = 0; column < AIGEN_REL_MAX_COLUMNS; ++column) {
+    buffers[column] = NULL;
+    if ((lazy_mask & (1ull << column)) != 0) {
+      buffers[column] = storage + (size_t)slot * stride;
+      slot++;
+    }
+  }
+}
+
+static int lane_lazy_decode_sparse(const aigen_raw_tile *tile,
+                                   const aigen_raw_column *columns,
+                                   uint64_t lazy_mask, const uint64_t *selected,
+                                   uint64_t count, void **buffers, char *error,
+                                   size_t capacity) {
+  if (count == 0 || lazy_mask == 0)
+    return 1;
+  for (uint32_t column = 0; column < AIGEN_REL_MAX_COLUMNS; ++column) {
+    if ((lazy_mask & (1ull << column)) == 0)
+      continue;
+    if (!aigen_raw_tile_decode_selected(tile, column, columns[column].type,
+                                        selected, count, buffers[column], 1,
+                                        error, capacity))
+      return 0;
+  }
+  return 1;
+}
+
 static void lane_compact_tile(aigen_rel_table *output,
                               const aigen_raw_tile *tile,
                               const uint64_t *selected, uint64_t count,
-                              uint64_t target_offset) {
+                              uint64_t target_offset, uint64_t lazy_mask) {
   if (count == 0)
     return;
   for (uint32_t column = 0; column < output->column_count; ++column) {
+    if ((lazy_mask & (1ull << column)) != 0)
+      continue;
     switch (output->types[column]) {
     case AIGEN_REL_TYPE_I32:
     case AIGEN_REL_TYPE_DATE: {
@@ -663,8 +748,8 @@ static void lane_compact_tile(aigen_rel_table *output,
 
 static int lane_scan_filter_execute(
     aigen_rel_lane *lane, const aigen_rel_plan *plan, aigen_rel_state *state,
-    uint32_t scan_node, uint32_t filter_node,
-    aigen_rel_node_profile *scan_profile,
+    uint32_t scan_node, uint32_t filter_node, const uint32_t *filter_nodes,
+    uint32_t filter_count, aigen_rel_node_profile *scan_profile,
     aigen_rel_node_profile *filter_profile, char *error, size_t capacity) {
   const aigen_rel_node *scan_spec = &plan->node[scan_node];
   const aigen_rel_node *filter_spec = &plan->node[filter_node];
@@ -673,6 +758,9 @@ static int lane_scan_filter_execute(
     lane_error(error, capacity, "rel lane: invalid scan node");
     return -1;
   }
+  uint64_t lazy_mask =
+      lane_filter_lazy_mask(plan, scan_node, filter_nodes, filter_count);
+  uint32_t lazy_columns = lane_mask_count(lazy_mask);
   aigen_raw_tile_reader *reader = NULL;
   if (!aigen_raw_tile_open(scan_spec->u.scan.path, columns,
                            scan_spec->u.scan.column_count,
@@ -742,12 +830,20 @@ static int lane_scan_filter_execute(
   }
   output->selection_capacity = row_bound;
   output->selection_mapped = (uint8_t)selection_mapped;
-  lane_compact_tile(output, &tile, selected, first_passed, 0);
+  lane_compact_tile(output, &tile, selected, first_passed, 0, 0);
   for (uint64_t index = 0; index < first_passed; ++index)
     output->selection[index] = index;
   output->rows = first_passed;
   uint64_t total_rows = tile.rows;
   uint64_t total_passed = first_passed;
+  int lazy = aigen_rel_policy_scan_lazy_admit(lazy_columns, tile.rows,
+                                               first_passed);
+  if (lazy &&
+      !aigen_raw_tile_set_lazy(reader, lazy_mask, error, capacity)) {
+    aigen_raw_tile_close(reader);
+    return -1;
+  }
+  uint64_t lazy_rows = 0;
   if (profiling)
     filter_ns += lane_now_ns() - filter_start;
   for (;;) {
@@ -779,7 +875,24 @@ static int lane_scan_filter_execute(
       return -1;
     }
     uint64_t previous_rows = output->rows;
-    lane_compact_tile(output, &tile, selected, passed, previous_rows);
+    lane_compact_tile(output, &tile, selected, passed, previous_rows,
+                      lazy ? lazy_mask : 0);
+    if (lazy) {
+      for (uint32_t column = 0; column < scan_spec->out_count; ++column) {
+        if ((lazy_mask & (1ull << column)) == 0)
+          continue;
+        size_t width = aigen_rel_type_width(scan_spec->out_types[column]);
+        unsigned char *target =
+            (unsigned char *)output->data[column] + previous_rows * width;
+        if (!aigen_raw_tile_decode_selected(
+                &tile, column, columns[column].type, selected, passed, target,
+                0, error, capacity)) {
+          aigen_raw_tile_close(reader);
+          return -1;
+        }
+      }
+      lazy_rows += tile.rows;
+    }
     for (uint64_t index = 0; index < passed; ++index)
       output->selection[previous_rows + index] = previous_rows + index;
     output->rows += passed;
@@ -798,6 +911,9 @@ static int lane_scan_filter_execute(
     scan_profile->mode = 1;
     scan_profile->fused = 1;
     scan_profile->elapsed_ns = parse_ns;
+    scan_profile->lazy = lazy ? 1u : 0u;
+    scan_profile->lazy_columns = lazy ? lazy_columns : 0u;
+    scan_profile->lazy_rows = lazy_rows;
   }
   if (filter_profile) {
     filter_profile->node_index = filter_node;
@@ -1282,6 +1398,9 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     lane_error(error, capacity, "rel lane: invalid scan node");
     return -1;
   }
+  uint64_t lazy_mask = lane_filter_lazy_mask(plan, chain->scan, chain->filters,
+                                             chain->filter_count);
+  uint32_t lazy_columns = lane_mask_count(lazy_mask);
   aigen_raw_tile_reader *reader = NULL;
   if (!aigen_raw_tile_open(scan_spec->u.scan.path, columns,
                            scan_spec->u.scan.column_count,
@@ -1349,6 +1468,26 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     aigen_raw_tile_close(reader);
     return 0;
   }
+  int lazy = aigen_rel_policy_scan_lazy_admit(lazy_columns, tile.rows,
+                                               first_rows);
+  unsigned char *lazy_storage = NULL;
+  void *lazy_buffers[AIGEN_REL_MAX_COLUMNS] = {0};
+  size_t lazy_stride = AIGEN_REL_SCAN_FILTER_TILE_ROWS * sizeof(int64_t);
+  if (lazy) {
+    lazy_storage = malloc((size_t)lazy_columns * lazy_stride);
+    if (!lazy_storage) {
+      lane_error(error, capacity, "rel lane: lazy tile allocation failed");
+      aigen_raw_tile_close(reader);
+      return -1;
+    }
+    lane_lazy_buffer_map(lazy_mask, lazy_storage, lazy_stride, lazy_buffers);
+    if (!aigen_raw_tile_set_lazy(reader, lazy_mask, error, capacity)) {
+      free(lazy_storage);
+      aigen_raw_tile_close(reader);
+      return -1;
+    }
+  }
+  uint64_t lazy_rows = 0;
 
   if (terminal->kind == AIGEN_REL_NODE_GROUP) {
     lane_chain_group_state group_state;
@@ -1356,6 +1495,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
                                  chain->terminal, &tile, first_rows, first_sel,
                                  row_bound, estimated_terminal_rows, profiling,
                                  &group_state, error, capacity) < 0) {
+      free(lazy_storage);
       aigen_raw_tile_close(reader);
       return -1;
     }
@@ -1367,12 +1507,14 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     if (status < 0) {
       lane_chain_group_release(&group_state, terminal, state,
                                chain->terminal);
+      free(lazy_storage);
       aigen_raw_tile_close(reader);
       return -1;
     }
     if (status == 0) {
       lane_chain_group_release(&group_state, terminal, state,
                                chain->terminal);
+      free(lazy_storage);
       aigen_raw_tile_close(reader);
       return 0;
     }
@@ -1384,6 +1526,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       if (got < 0) {
         lane_chain_group_release(&group_state, terminal, state,
                                  chain->terminal);
+        free(lazy_storage);
         aigen_raw_tile_close(reader);
         return -1;
       }
@@ -1394,20 +1537,41 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       lane_chain_apply_filters(lane, plan, chain, scan_spec, &tile,
                                sel_buffers, &rows, &sel, profiling, filter_in,
                                filter_out, filter_ns);
+      aigen_raw_tile effective = tile;
+      const void *effective_data[AIGEN_REL_MAX_COLUMNS];
+      if (lazy) {
+        if (!lane_lazy_decode_sparse(&tile, columns, lazy_mask, sel, rows,
+                                     lazy_buffers, error, capacity)) {
+          lane_chain_group_release(&group_state, terminal, state,
+                                   chain->terminal);
+          free(lazy_storage);
+          aigen_raw_tile_close(reader);
+          return -1;
+        }
+        for (uint32_t column = 0; column < scan_spec->out_count; ++column)
+          effective_data[column] =
+              (lazy_mask & (1ull << column)) != 0
+                  ? lazy_buffers[column]
+                  : tile.data[column];
+        effective.data = effective_data;
+        lazy_rows += tile.rows;
+      }
       total_rows += tile.rows;
       total_terminal_rows += rows;
       status = lane_chain_group_apply(lane, scan_spec, terminal,
-                                      &group_state, &tile, rows, sel,
+                                      &group_state, &effective, rows, sel,
                                       profiling, error, capacity);
       if (status < 0) {
         lane_chain_group_release(&group_state, terminal, state,
                                  chain->terminal);
+        free(lazy_storage);
         aigen_raw_tile_close(reader);
         return -1;
       }
       if (status == 0) {
         lane_chain_group_release(&group_state, terminal, state,
                                  chain->terminal);
+        free(lazy_storage);
         aigen_raw_tile_close(reader);
         return 0;
       }
@@ -1418,9 +1582,13 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       state->raw[chain->scan] = kept;
     aigen_rel_buffer_free(group_state.slots, group_state.slots_bytes,
                           group_state.slots_mapped);
+    free(lazy_storage);
     if (profile) {
       lane_chain_fill_scan_filters(profile, chain, total_rows, parse_ns,
                                    filter_in, filter_out, filter_ns);
+      profile->node[chain->scan].lazy = lazy ? 1u : 0u;
+      profile->node[chain->scan].lazy_columns = lazy ? lazy_columns : 0u;
+      profile->node[chain->scan].lazy_rows = lazy_rows;
       aigen_rel_node_profile *node_profile = &profile->node[chain->terminal];
       node_profile->node_index = chain->terminal;
       node_profile->kind = AIGEN_REL_NODE_GROUP;
@@ -1440,6 +1608,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
   if (lane_chain_join_prepare(lane, plan, state, terminal, chain->terminal,
                               &tile, row_bound, estimated_terminal_rows,
                               profiling, &join_state, error, capacity) < 0) {
+    free(lazy_storage);
     aigen_raw_tile_close(reader);
     return -1;
   }
@@ -1450,6 +1619,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
                                      profiling, error, capacity);
   if (status < 0) {
     lane_join_hash_free(&join_state.hash);
+    free(lazy_storage);
     aigen_raw_tile_close(reader);
     return -1;
   }
@@ -1460,6 +1630,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       parse_ns += lane_now_ns() - parse_start;
     if (got < 0) {
       lane_join_hash_free(&join_state.hash);
+      free(lazy_storage);
       aigen_raw_tile_close(reader);
       return -1;
     }
@@ -1470,13 +1641,32 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     lane_chain_apply_filters(lane, plan, chain, scan_spec, &tile, sel_buffers,
                              &rows, &sel, profiling, filter_in, filter_out,
                              filter_ns);
+    aigen_raw_tile effective = tile;
+    const void *effective_data[AIGEN_REL_MAX_COLUMNS];
+    if (lazy) {
+      if (!lane_lazy_decode_sparse(&tile, columns, lazy_mask, sel, rows,
+                                   lazy_buffers, error, capacity)) {
+        lane_join_hash_free(&join_state.hash);
+        free(lazy_storage);
+        aigen_raw_tile_close(reader);
+        return -1;
+      }
+      for (uint32_t column = 0; column < scan_spec->out_count; ++column)
+        effective_data[column] =
+            (lazy_mask & (1ull << column)) != 0
+                ? lazy_buffers[column]
+                : tile.data[column];
+      effective.data = effective_data;
+      lazy_rows += tile.rows;
+    }
     total_rows += tile.rows;
     total_terminal_rows += rows;
     status = lane_chain_join_apply(lane, scan_spec, terminal, &join_state,
-                                   right, &tile, rows, sel, profiling, error,
-                                   capacity);
+                                   right, &effective, rows, sel, profiling,
+                                   error, capacity);
     if (status < 0) {
       lane_join_hash_free(&join_state.hash);
+      free(lazy_storage);
       aigen_raw_tile_close(reader);
       return -1;
     }
@@ -1485,9 +1675,13 @@ static int lane_chain_execute(aigen_rel_lane *lane,
   aigen_raw_tile_close(reader);
   if (kept)
     state->raw[chain->scan] = kept;
+  free(lazy_storage);
   if (profile) {
     lane_chain_fill_scan_filters(profile, chain, total_rows, parse_ns,
                                  filter_in, filter_out, filter_ns);
+    profile->node[chain->scan].lazy = lazy ? 1u : 0u;
+    profile->node[chain->scan].lazy_columns = lazy ? lazy_columns : 0u;
+    profile->node[chain->scan].lazy_rows = lazy_rows;
     aigen_rel_node_profile *node_profile = &profile->node[chain->terminal];
     node_profile->node_index = chain->terminal;
     node_profile->kind = AIGEN_REL_NODE_JOIN;
@@ -1570,8 +1764,8 @@ static int lane_chain_fallback(aigen_rel_lane *lane,
     if (lane_scan_filter_target(plan, chain->scan, &first_filter) &&
         first_filter == chain->filters[0]) {
       int status = lane_scan_filter_execute(
-          lane, plan, state, chain->scan, first_filter,
-          profile ? &profile->node[chain->scan] : NULL,
+          lane, plan, state, chain->scan, first_filter, chain->filters,
+          chain->filter_count, profile ? &profile->node[chain->scan] : NULL,
           profile ? &profile->node[first_filter] : NULL, error, capacity);
       if (status < 0)
         return 0;
@@ -1680,8 +1874,9 @@ static int lane_run_internal(aigen_rel_lane *lane,
       uint32_t filter_node = AIGEN_REL_INVALID;
       if (lane_scan_filter_target(plan, node_index, &filter_node)) {
         int status = lane_scan_filter_execute(
-            lane, plan, state, node_index, filter_node, node_profile,
-            profile ? &profile->node[filter_node] : NULL, error, capacity);
+            lane, plan, state, node_index, filter_node, &filter_node, 1,
+            node_profile, profile ? &profile->node[filter_node] : NULL, error,
+            capacity);
         if (status < 0) {
           ok = 0;
         } else if (status > 0) {

@@ -1110,6 +1110,8 @@ int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
   memcpy(reader->path, path, path_length);
   for (size_t column = 0; column < column_count; ++column) {
     size_t width = type_width(columns[column].type);
+    if (width < sizeof(aigen_raw_slice))
+      width = sizeof(aigen_raw_slice);
     size_t needed = (size_t)tile_rows * width;
     reader->values[column] = malloc(needed);
     if (!reader->values[column]) {
@@ -1278,6 +1280,119 @@ uint64_t aigen_raw_tile_consumed_bytes(const aigen_raw_tile_reader *reader) {
   if (cursor < base || cursor > base + reader->length)
     return 0;
   return (uint64_t)(cursor - base);
+}
+
+int aigen_raw_tile_set_lazy(aigen_raw_tile_reader *reader, uint64_t lazy_mask,
+                            char *error, size_t error_capacity) {
+  if (!reader) {
+    set_error(error, error_capacity, "raw source: invalid arguments");
+    return 0;
+  }
+  uint32_t column_count = reader->table ? (uint32_t)reader->table->column_count
+                                        : 0u;
+  if (column_count < 64u && (lazy_mask >> column_count) != 0) {
+    set_error(error, error_capacity, "raw source: invalid lazy column mask");
+    return 0;
+  }
+  /* Deferred columns reuse the STR slice path so eager field parsing keeps
+   * the original hot loop; selected rows decode slices after filtering. */
+  RawParser *parser = &reader->parser;
+  for (uint32_t field = 0; field < parser->field_count; ++field) {
+    int32_t column = parser->field_column[field];
+    if (column < 0)
+      continue;
+    if ((lazy_mask & (1ull << (uint32_t)column)) != 0)
+      parser->field_type[field] = AIGEN_RAW_STR;
+    else
+      parser->field_type[field] = reader->table->columns[column].type;
+  }
+  return 1;
+}
+
+static int raw_lazy_decode_error(char *error, size_t error_capacity,
+                                 uint32_t column, uint64_t row,
+                                 const char *expected) {
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: lazy column %u row %llu is not %s", column,
+             (unsigned long long)(row + 1u), expected);
+  return 0;
+}
+
+int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
+                                   uint32_t column, aigen_raw_type type,
+                                   const uint64_t *selected, uint64_t count,
+                                   void *target, int sparse, char *error,
+                                   size_t error_capacity) {
+  if (!tile || !tile->data || !tile->base || !target ||
+      column >= AIGEN_RAW_MAX_COLUMNS) {
+    set_error(error, error_capacity, "raw source: invalid decode arguments");
+    return 0;
+  }
+  if (count == 0)
+    return 1;
+  const aigen_raw_slice *slices = tile->data[column];
+  if (!slices) {
+    set_error(error, error_capacity, "raw source: deferred column missing");
+    return 0;
+  }
+  for (uint64_t index = 0; index < count; ++index) {
+    uint64_t row = selected ? selected[index] : index;
+    if (row >= tile->rows) {
+      set_error(error, error_capacity, "raw source: decode row out of range");
+      return 0;
+    }
+    uint64_t target_index = (sparse && selected) ? row : index;
+    const char *start = tile->base + slices[row].offset;
+    const char *limit = start + slices[row].length;
+    const char *cursor = start;
+    switch (type) {
+    case AIGEN_RAW_STR:
+      ((aigen_raw_slice *)target)[target_index] = slices[row];
+      continue;
+    case AIGEN_RAW_DEC2: {
+      int64_t value = 0;
+      if (!parse_dec2_field(&cursor, limit, &value) || cursor != limit)
+        return raw_lazy_decode_error(error, error_capacity, column, row,
+                                     "numeric");
+      ((int64_t *)target)[target_index] = value;
+      continue;
+    }
+    case AIGEN_RAW_I32: {
+      int32_t value = 0;
+      if (!parse_i32_field(&cursor, limit, &value) || cursor != limit)
+        return raw_lazy_decode_error(error, error_capacity, column, row,
+                                     "i32");
+      ((int32_t *)target)[target_index] = value;
+      continue;
+    }
+    case AIGEN_RAW_DATE: {
+      int32_t value = 0;
+      if (!parse_date_field(&cursor, limit, &value) || cursor != limit)
+        return raw_lazy_decode_error(error, error_capacity, column, row,
+                                     "date");
+      ((int32_t *)target)[target_index] = value;
+      continue;
+    }
+    case AIGEN_RAW_I64: {
+      int64_t value = 0;
+      if (!parse_i64_field(&cursor, limit, &value) || cursor != limit)
+        return raw_lazy_decode_error(error, error_capacity, column, row,
+                                     "numeric");
+      ((int64_t *)target)[target_index] = value;
+      continue;
+    }
+    case AIGEN_RAW_F64: {
+      double value = 0.0;
+      if (!parse_f64(start, limit, &value))
+        return raw_lazy_decode_error(error, error_capacity, column, row,
+                                     "f64");
+      ((double *)target)[target_index] = value;
+      continue;
+    }
+    }
+  }
+  return 1;
 }
 
 aigen_raw_table *aigen_raw_tile_take_table(aigen_raw_tile_reader *reader) {

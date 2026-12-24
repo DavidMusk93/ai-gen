@@ -58,7 +58,10 @@ def node_facts(profile: dict) -> dict:
     fused_filter_output_rows = 0
     tiled_stream_scan_rows = 0
     stream_filter_rows = 0
+    stream_filter_output_rows = 0
     fused_operator_rows = 0
+    lazy_scan_rows = 0
+    max_lazy_columns = 0
     max_node_share = 0.0
     max_node_kind = "none"
     for node in nodes:
@@ -80,6 +83,10 @@ def node_facts(profile: dict) -> dict:
                 fused_scan_rows += output_rows
             elif mode == 2:
                 tiled_stream_scan_rows += output_rows
+            if int(node.get("lazy", 0)):
+                lazy_scan_rows += int(node.get("lazy_rows", 0))
+                max_lazy_columns = max(max_lazy_columns,
+                                       int(node.get("lazy_columns", 0)))
         elif kind == "filter":
             if int(node.get("selected_output", 0)):
                 selected_output_present = True
@@ -89,6 +96,7 @@ def node_facts(profile: dict) -> dict:
                 fused_filter_output_rows += output_rows
             elif mode == 3:
                 stream_filter_rows += input_rows
+                stream_filter_output_rows += output_rows
         elif kind in ("join", "group") and fused:
             fused_operator_rows += input_rows
         elif kind == "join":
@@ -149,8 +157,12 @@ def node_facts(profile: dict) -> dict:
         "fused_filter_present": fused_filter_rows > 0,
         "tiled_stream_scan_rows": tiled_stream_scan_rows,
         "stream_filter_rows": stream_filter_rows,
+        "stream_filter_output_rows": stream_filter_output_rows,
         "fused_operator_rows": fused_operator_rows,
         "tiled_operator_present": tiled_stream_scan_rows > 0,
+        "lazy_scan_rows": lazy_scan_rows,
+        "max_lazy_columns": max_lazy_columns,
+        "lazy_payload_present": lazy_scan_rows > 0,
         "max_node_share": max_node_share,
         "max_node_kind": max_node_kind,
     })
@@ -255,6 +267,22 @@ RULES = [
         "score": lambda f: f["scan_share"] * 0.5,
     },
     {
+        "id": "scan_payload_late_materialization",
+        "kind": "candidate",
+        "description": "Selective fused filters still decode payload columns for every row; consider deferring payload decode until after selection.",
+        "lever": "lazy payload column decoding",
+        "when": lambda f: (f["scan_share"] >= 0.45 and
+                           f["max_scan_rows"] >= 1000000 and
+                           f["lazy_scan_rows"] == 0 and
+                           ((f["fused_filter_rows"] > 0 and
+                             f["fused_filter_output_rows"] * 2 <=
+                             f["fused_filter_rows"]) or
+                            (f["stream_filter_rows"] > 0 and
+                             f["stream_filter_output_rows"] * 2 <=
+                             f["stream_filter_rows"]))),
+        "score": lambda f: f["scan_share"] * 0.5,
+    },
+    {
         "id": "group_compact_state_layout",
         "kind": "candidate",
         "description": "Hash group is a large share; consider compact group state/AoS accumulators or key-domain specialization.",
@@ -322,6 +350,14 @@ RULES = [
         "description": "Tiled raw scan tiles stream through filters directly into group or join-probe kernels without materializing full scan columns.",
         "lever": "tiled scan to downstream operator streaming",
         "when": lambda f: f["tiled_stream_scan_rows"] > 0,
+        "score": lambda f: 0.0,
+    },
+    {
+        "id": "scan_lazy_payload_fused",
+        "kind": "regime",
+        "description": "Selective fused filters defer payload column decoding to surviving rows after the sample tile.",
+        "lever": "lazy payload column decoding",
+        "when": lambda f: f["lazy_scan_rows"] > 0,
         "score": lambda f: 0.0,
     },
     {
@@ -393,7 +429,11 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "tiled_stream_scan_rows": int(
                         facts["tiled_stream_scan_rows"]),
                     "stream_filter_rows": int(facts["stream_filter_rows"]),
+                    "stream_filter_output_rows": int(
+                        facts["stream_filter_output_rows"]),
                     "fused_operator_rows": int(facts["fused_operator_rows"]),
+                    "lazy_scan_rows": int(facts["lazy_scan_rows"]),
+                    "max_lazy_columns": int(facts["max_lazy_columns"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))

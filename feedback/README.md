@@ -8,7 +8,7 @@ Current suite: 46 scenarios, 22 of 22 complete TPC-H queries, zero
 unresolved, claim `general-tpch-sota` (`general_sota=true`).
 
 No candidate hypothesis remains and `next_action=terminal`; latest receipts
-are under `docs/receipts/tpch-suite-small-merge-skip-2026-12-23/`.
+are under `docs/receipts/tpch-suite-native-lazy-2026-12-24/`.
 
 The input-aligned fair arm reads identical raw TSV files and lands at
 1.043x-1.292x of DuckDB time; see [0138](0138-tpch-input-aligned-fair-arm.md)
@@ -141,3 +141,4 @@ core note; this index is a map of the decision records.
 | [0147](0147-fullchain-optimization-framework.md)             | Full-chain optimization framework: policy module, node profiles, declarative rules and bounded heap top-N | done     |
 | [0148](0148-fullchain-scan-filter-fusion.md)                 | Full-chain tiled scan/filter fusion: tile reader, policy admission, dense compaction and next candidate   | done     |
 | [0149](0149-fullchain-tiled-operator-fusion.md)              | Full-chain tiled scan-to-operator streaming: deferred filter chains, persistent group/join offsets        | done     |
+| [0150](0150-fullchain-lazy-payload-materialization.md)       | Full-chain lazy payload materialization: deferred numeric decode after selective fused filters            | done     |
