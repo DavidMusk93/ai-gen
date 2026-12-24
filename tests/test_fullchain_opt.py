@@ -95,6 +95,34 @@ class FullchainOptFramework(unittest.TestCase):
             dict(facts, query="q99", scale="sf2"))
         self.assertEqual(candidates, renamed)
 
+    def test_lazy_payload_decode_is_regime_and_clears_candidate(self):
+        base = [
+            node(0, 600, output_rows=12_000_000, mode=1, fused=1),
+            node(1, 200, input_rows=12_000_000, output_rows=150_000,
+                 mode=2, selected_output=1, fused=1),
+        ]
+        before = fullchain_opt.node_facts(profile(base, execute_ns=1000))
+        _, candidates = fullchain_opt.match_rules(before)
+        names = [item["rule"] for item in candidates]
+        self.assertIn("scan_payload_late_materialization", names)
+        after_nodes = [
+            node(0, 500, output_rows=12_000_000, mode=1, fused=1, lazy=1,
+                 lazy_columns=3, lazy_rows=11_970_000),
+            node(1, 200, input_rows=12_000_000, output_rows=150_000,
+                 mode=2, selected_output=1, fused=1),
+        ]
+        facts = fullchain_opt.node_facts(profile(after_nodes, execute_ns=1000))
+        self.assertEqual(facts["lazy_scan_rows"], 11_970_000)
+        self.assertEqual(facts["max_lazy_columns"], 3)
+        self.assertTrue(facts["lazy_payload_present"])
+        regimes, candidates = fullchain_opt.match_rules(facts)
+        self.assertIn("scan_lazy_payload_fused", regimes)
+        names = [item["rule"] for item in candidates]
+        self.assertNotIn("scan_payload_late_materialization", names)
+        _, renamed = fullchain_opt.match_rules(
+            dict(facts, query="q99", scale="sf2"))
+        self.assertEqual(candidates, renamed)
+
     def test_sorted_group_and_heap_are_regimes_not_candidates(self):
         value = profile([
             node(4, 500, input_rows=12_000_000, output_rows=3_000_000,

@@ -25,8 +25,8 @@ the TPC-H optimization loop.
 The native full-chain engine reads the same raw TSV files as DuckDB, runs a
 plan-driven relational JIT pipeline and streams the TSV answer.
 
-On all 22 queries at SF1/SF2 it lands at 0.215-0.594x of DuckDB time
-(1.68x-4.64x faster) with exact answers and eligible paired receipts.
+On all 22 queries at SF1/SF2 it lands at 0.141-0.588x of DuckDB time
+(1.70x-7.12x faster) with exact answers and eligible paired receipts.
 
 The timed window includes JIT preparation, raw source parse, relational
 execution and sink write.
@@ -70,12 +70,12 @@ graph: flat
 
 | Line                         | Latest result                                                                               | Evidence                                                                        |
 | ---------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| TPC-H suite                  | 46 scenarios, 22/22 complete, geomean 0.029641 (33.74x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)                                             |
-| Native full-chain 22 queries | SF1+SF2: 0.215-0.594x DuckDB time (1.68x-4.64x faster), exact, 44/44 eligible               | [native-fullchain.md](docs/native-fullchain.md)                                 |
+| TPC-H suite                  | 46 scenarios, 22/22 complete, geomean 0.029464 (33.94x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)                                             |
+| Native full-chain 22 queries | SF1+SF2: 0.141-0.588x DuckDB time (1.70x-7.12x faster), exact, 44/44 eligible               | [native-fullchain.md](docs/native-fullchain.md)                                 |
 | Full-chain optimization      | node profiles -> policy -> tiled scan/filter fusion + top-N -> paired admission gates       | [fullchain-optimization-framework.md](docs/fullchain-optimization-framework.md) |
 | Legacy fair raw arm          | Q2/Q20/Q21 SF1+SF2: 1.043x-1.292x DuckDB time, exact answers, 6/6 eligible                  | [fair-tpch.md](docs/fair-tpch.md)                                               |
-| Parquet read Q6              | fused 0.233789 (SF1) / 0.256325 (SF2) of DuckDB; eager compact 4.50x slower                 | [parquet.md](docs/parquet.md)                                                   |
-| Parquet write Q6             | JIT 0.289645 (SF1) / 0.292897 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)                                                   |
+| Parquet read Q6              | fused 0.234256 (SF1) / 0.253754 (SF2) of DuckDB; eager compact 4.50x slower                 | [parquet.md](docs/parquet.md)                                                   |
+| Parquet write Q6             | JIT 0.287898 (SF1) / 0.291687 (SF2) of DuckDB; 5% byte budget                               | [parquet.md](docs/parquet.md)                                                   |
 | Writer reuse A/B             | 1.0454x at both scales, bit-identical output hashes                                         | [parquet.md](docs/parquet.md)                                                   |
 | Q6 encoded flow              | fused native scan with paired DuckDB and RAPL receipts                                      | [q6-pipeline.md](docs/q6-pipeline.md)                                           |
 
@@ -91,8 +91,9 @@ TSV files and times source parse, query execution and sink write over all
 22 TPC-H queries at SF1/SF2.
 
 With the shared-buffer reader, sorted-group fast path, tiled scan/filter
-fusion, tiled scan-to-operator streaming and policy-driven bounded top-N
-it lands at 0.215-0.594x of DuckDB time with all 44 receipts exact and eligible.
+fusion, tiled scan-to-operator streaming, lazy payload decode and bounded
+top-N it lands at 0.141-0.588x of DuckDB time with all 44 receipts exact
+and eligible.
 
 The long-cycle loop is documented in
 [fullchain-optimization-framework.md](docs/fullchain-optimization-framework.md):
@@ -116,16 +117,16 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
   checks margin/quiet/source gates and emits `optimize_or_measure`,
   `extend_coverage`, or `terminal`.
 
-| Area                     | Read next                                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------------------------ |
-| Flow IR and encoded data | [flow-pipeline.md](docs/flow-pipeline.md), [dataset-format.md](docs/dataset-format.md)                 |
-| Native full-chain engine | [native-fullchain.md](docs/native-fullchain.md), `docs/receipts/native-fullchain-opfusion-2026-12-24/` |
-| TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-native-opfusion-2026-12-24/`            |
-| Legacy fair raw arm      | [fair-tpch.md](docs/fair-tpch.md), `docs/receipts/fair-input-aligned-2026-12-22/`                      |
-| Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-native-opfusion-2026-12-24/`                     |
-| Optimization patterns    | [optimization-patterns.md](docs/optimization-patterns.md), `scripts/optimization_patterns.py`          |
-| Formal models            | [models](docs/models/) (admission, Q2/Q16/Q20/Q21 closures, flow allocator)                            |
-| Decision history         | [feedback](feedback/README.md) (0001-0149)                                                             |
+| Area                     | Read next                                                                                          |
+| ------------------------ | -------------------------------------------------------------------------------------------------- |
+| Flow IR and encoded data | [flow-pipeline.md](docs/flow-pipeline.md), [dataset-format.md](docs/dataset-format.md)             |
+| Native full-chain engine | [native-fullchain.md](docs/native-fullchain.md), `docs/receipts/native-fullchain-lazy-2026-12-24/` |
+| TPC-H suite and receipts | [tpch-suite.md](docs/tpch-suite.md), `docs/receipts/tpch-suite-native-lazy-2026-12-24/`            |
+| Legacy fair raw arm      | [fair-tpch.md](docs/fair-tpch.md), `docs/receipts/fair-input-aligned-2026-12-22/`                  |
+| Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-native-lazy-2026-12-24/`                     |
+| Optimization patterns    | [optimization-patterns.md](docs/optimization-patterns.md), `scripts/optimization_patterns.py`      |
+| Formal models            | [models](docs/models/) (admission, Q2/Q16/Q20/Q21 closures, flow allocator)                        |
+| Decision history         | [feedback](feedback/README.md) (0001-0150)                                                         |
 
 ## Measurement contract
 
@@ -140,7 +141,7 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
   finalization, JIT preparation, raw source parse, relational pipeline and
   sink in the timed window; raw manifests, per-phase medians and paired
   DuckDB `COPY` results live under
-  `docs/receipts/native-fullchain-opfusion-2026-12-24/`.
+  `docs/receipts/native-fullchain-lazy-2026-12-24/`.
 - Legacy fair receipts bind `fair_source_digest` plus their historical
   repository digest; raw TSV manifests and paired DuckDB `COPY` results live
   under `docs/receipts/fair-input-aligned-2026-12-22/`.

@@ -70,6 +70,16 @@ int aigen_rel_policy_scan_operator_admit(uint32_t column_count,
          AIGEN_REL_SCAN_OPERATOR_DENSE_MIN_BYTES;
 }
 
+int aigen_rel_policy_scan_lazy_admit(uint32_t lazy_columns,
+                                     uint64_t sampled_rows,
+                                     uint64_t sampled_passed) {
+  if (lazy_columns == 0 || sampled_rows < AIGEN_REL_SCAN_FILTER_MIN_SAMPLE)
+    return 0;
+  if (sampled_passed > sampled_rows)
+    sampled_passed = sampled_rows;
+  return sampled_passed <= sampled_rows / 2u;
+}
+
 const char *aigen_rel_policy_group_mode_name(aigen_rel_group_mode mode) {
   return mode == AIGEN_REL_GROUP_MODE_SORTED ? "sorted" : "hash";
 }

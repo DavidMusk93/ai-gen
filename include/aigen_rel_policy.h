@@ -49,6 +49,9 @@ int aigen_rel_policy_scan_operator_admit(uint32_t column_count,
                                          uint64_t sampled_passed,
                                          uint64_t estimated_terminal_rows,
                                          uint64_t row_bytes);
+int aigen_rel_policy_scan_lazy_admit(uint32_t lazy_columns,
+                                     uint64_t sampled_rows,
+                                     uint64_t sampled_passed);
 const char *aigen_rel_policy_group_mode_name(aigen_rel_group_mode mode);
 const char *aigen_rel_policy_topn_mode_name(aigen_rel_topn_mode mode);
 

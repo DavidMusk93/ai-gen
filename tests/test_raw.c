@@ -349,6 +349,87 @@ int main(void) {
   }
   aigen_raw_close(table);
 
+  expect(write_file(input_path,
+                    "10\ta\t0.04\n20\tb\t23619.12\n"
+                    "30\tc\t7.50\n40\td\t12.00\n"),
+         "write lazy fixture");
+  aigen_raw_tile_reader *lazy_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema7, 3, 3, 2, &lazy_reader,
+                             error, sizeof error),
+         "open lazy tile reader");
+  if (lazy_reader != NULL) {
+    aigen_raw_tile lazy_tile;
+    expect(aigen_raw_tile_next(lazy_reader, &lazy_tile, error, sizeof error) ==
+               1,
+           "lazy first tile");
+    expect(aigen_raw_tile_set_lazy(lazy_reader, 1ull << 3u, error,
+                                   sizeof error) == 0,
+           "reject lazy column mask");
+    expect(aigen_raw_tile_set_lazy(lazy_reader, 1ull << 2u, error,
+                                   sizeof error),
+           "set lazy payload column");
+    expect(aigen_raw_tile_next(lazy_reader, &lazy_tile, error, sizeof error) ==
+               1,
+           "lazy second tile");
+    expect(lazy_tile.rows == 2, "lazy tile rows");
+    const int32_t *ids = lazy_tile.data[0];
+    const aigen_raw_slice *amounts = lazy_tile.data[2];
+    expect(ids[0] == 30 && ids[1] == 40, "lazy eager column values");
+    expect(amounts[0].length == 4 && amounts[1].length == 5,
+           "lazy slice lengths");
+    int64_t dense[2] = {0, 0};
+    expect(aigen_raw_tile_decode_selected(
+               &lazy_tile, 2, AIGEN_RAW_DEC2, NULL, 2, dense, 0, error,
+               sizeof error),
+           "decode dense lazy rows");
+    expect(dense[0] == 750 && dense[1] == 1200,
+           "dense lazy decimal values");
+    uint64_t selected[2] = {1, 0};
+    int64_t sparse[2] = {0, 0};
+    expect(aigen_raw_tile_decode_selected(
+               &lazy_tile, 2, AIGEN_RAW_DEC2, selected, 2, sparse, 1, error,
+               sizeof error),
+           "decode sparse lazy rows");
+    expect(sparse[0] == 750 && sparse[1] == 1200,
+           "sparse lazy decimal values");
+    sparse[0] = 0;
+    sparse[1] = 0;
+    expect(aigen_raw_tile_decode_selected(
+               &lazy_tile, 2, AIGEN_RAW_DEC2, selected, 1, sparse, 1, error,
+               sizeof error),
+           "decode one sparse row");
+    expect(sparse[0] == 0 && sparse[1] == 1200,
+           "single sparse lazy row writes physical slot");
+    expect(aigen_raw_tile_decode_selected(
+               &lazy_tile, 3, AIGEN_RAW_DEC2, NULL, 1, sparse, 0, error,
+               sizeof error) == 0,
+           "reject missing lazy column");
+  }
+  aigen_raw_tile_close(lazy_reader);
+  expect(write_file(input_path, "1\tx\tbad\n2\ty\t2.00\n"),
+         "write lazy error fixture");
+  lazy_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema7, 3, 3, 1, &lazy_reader,
+                             error, sizeof error),
+         "open lazy error reader");
+  if (lazy_reader != NULL) {
+    aigen_raw_tile lazy_tile;
+    expect(aigen_raw_tile_set_lazy(lazy_reader, 1ull << 2u, error,
+                                   sizeof error),
+           "lazy error mask");
+    expect(aigen_raw_tile_next(lazy_reader, &lazy_tile, error, sizeof error) ==
+               1,
+           "lazy parse defers payload validation");
+    int64_t value = 0;
+    expect(aigen_raw_tile_decode_selected(
+               &lazy_tile, 2, AIGEN_RAW_DEC2, NULL, 1, &value, 0, error,
+               sizeof error) == 0,
+           "decode rejects invalid deferred payload");
+    expect(strstr(error, "lazy column") != NULL,
+           "lazy decode error identifies column");
+  }
+  aigen_raw_tile_close(lazy_reader);
+
   aigen_tsv_sink sink;
   expect(aigen_tsv_sink_open(&sink, output_path, error, sizeof error),
          "open sink");

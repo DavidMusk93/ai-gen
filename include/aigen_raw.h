@@ -61,6 +61,16 @@ int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
 uint64_t aigen_raw_tile_row_bound(const aigen_raw_tile_reader *reader);
 uint64_t aigen_raw_tile_bytes(const aigen_raw_tile_reader *reader);
 uint64_t aigen_raw_tile_consumed_bytes(const aigen_raw_tile_reader *reader);
+/* Late materialization: columns selected by lazy_mask store raw field slices in
+ * tile.data[column] instead of typed values. Eager fields still validate every
+ * row; deferred fields decode and validate only selected rows. */
+int aigen_raw_tile_set_lazy(aigen_raw_tile_reader *reader, uint64_t lazy_mask,
+                            char *error, size_t error_capacity);
+int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
+                                   uint32_t column, aigen_raw_type type,
+                                   const uint64_t *selected, uint64_t count,
+                                   void *target, int sparse, char *error,
+                                   size_t error_capacity);
 /* Detach the table metadata and file mapping so slices remain valid after the
  * reader is closed; caller owns the returned table and closes it normally. */
 aigen_raw_table *aigen_raw_tile_take_table(aigen_raw_tile_reader *reader);
