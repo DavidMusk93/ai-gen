@@ -1,8 +1,10 @@
 #include "aigen_rel_lane.h"
+#include "aigen_rel_policy.h"
 #include "aigen_rel_exec.h"
 #include "jitkit_ir.h"
 
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -223,10 +225,15 @@ fail:
 
 static int lane_project(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                         aigen_rel_state *state, uint32_t node_index,
-                        char *error, size_t capacity) {
+                        aigen_rel_node_profile *profile, char *error,
+                        size_t capacity) {
   const aigen_rel_node *node = &plan->node[node_index];
   const aigen_rel_table *input = &state->table[node->u.project.input];
   aigen_rel_table *output = &state->table[node_index];
+  if (profile) {
+    profile->input_rows = input->rows;
+    profile->mode = input->selection != NULL;
+  }
   const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
   for (uint32_t c = 0; c < node->out_count; ++c) {
     uint32_t expr = node->u.project.expr[c];
@@ -254,20 +261,26 @@ static int lane_project(aigen_rel_lane *lane, const aigen_rel_plan *plan,
 }
 
 static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
-                     aigen_rel_state *state, uint32_t node_index, char *error,
+                     aigen_rel_state *state, uint32_t node_index,
+                     aigen_rel_node_profile *profile, char *error,
                      size_t capacity) {
   const aigen_rel_node *node = &plan->node[node_index];
   const aigen_rel_table *left = &state->table[node->u.join.left];
   const aigen_rel_table *right = &state->table[node->u.join.right];
+  if (profile) {
+    profile->input_rows = left->rows;
+    profile->build_rows = right->rows;
+    profile->probe_rows = left->rows;
+  }
   if (right->rows >= UINT32_MAX || left->rows >= UINT32_MAX) {
     lane_error(error, capacity,
                "rel lane: join row count exceeds i32 slot space");
     return 0;
   }
-  uint64_t hash_target = left->rows > right->rows
-                             ? right->rows * 2u + 1u
-                             : right->rows + (right->rows >> 2) + 1u;
-  uint64_t hash_capacity = aigen_rel_next_power_of_two(hash_target);
+  uint64_t hash_capacity =
+      aigen_rel_policy_join_buckets(right->rows, left->rows);
+  if (profile)
+    profile->buckets = hash_capacity;
   size_t slots_bytes = (size_t)hash_capacity * sizeof(uint32_t);
   size_t next_bytes = (size_t)right->rows * sizeof(uint32_t);
   int slots_mapped = 0, next_mapped = 0;
@@ -403,7 +416,8 @@ static int group_input_sorted(const aigen_rel_plan *plan,
 
 static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                       aigen_rel_state *state, uint32_t node_index,
-                      char *error, size_t capacity) {
+                      aigen_rel_node_profile *profile, char *error,
+                      size_t capacity) {
   const aigen_rel_node *node = &plan->node[node_index];
   const aigen_rel_table *input = &state->table[node->u.group.input];
   if (input->rows >= UINT32_MAX) {
@@ -412,13 +426,19 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
     return 0;
   }
   int sorted = group_input_sorted(plan, node, input);
+  aigen_rel_group_mode mode = aigen_rel_policy_group_mode(sorted);
+  if (profile) {
+    profile->input_rows = input->rows;
+    profile->mode = mode == AIGEN_REL_GROUP_MODE_SORTED ? 1u : 0u;
+  }
   uint64_t hash_capacity = 1;
   size_t slots_bytes = 0;
   int slots_mapped = 0;
   uint32_t *slots = NULL;
   if (!sorted) {
-    hash_capacity =
-        aigen_rel_next_power_of_two(input->rows + (input->rows >> 2) + 1u);
+    hash_capacity = aigen_rel_policy_group_buckets(input->rows);
+    if (profile)
+      profile->buckets = hash_capacity;
     slots_bytes = (size_t)hash_capacity * sizeof(uint32_t);
     slots = aigen_rel_buffer_calloc(slots_bytes, &slots_mapped);
     if (!slots) {
@@ -451,7 +471,7 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
     io.out_col[c] = output->data[c];
   io.group_slots = slots;
   io.group_mask = hash_capacity - 1u;
-  io.group_cache = (uint64_t)sorted;
+  io.group_cache = (uint64_t)(mode == AIGEN_REL_GROUP_MODE_SORTED);
   io.out_rows = 0;
   lane->group[node_index](&io);
   output->rows = io.out_rows;
@@ -461,10 +481,15 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
 
 static int lane_filter(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                        aigen_rel_state *state, uint32_t node_index,
-                       char *error, size_t capacity) {
+                       aigen_rel_node_profile *profile, char *error,
+                       size_t capacity) {
   const aigen_rel_node *node = &plan->node[node_index];
   const aigen_rel_table *input = &state->table[node->u.filter.input];
   aigen_rel_table *output = &state->table[node_index];
+  if (profile) {
+    profile->input_rows = input->rows;
+    profile->mode = 1;
+  }
   memset(output, 0, sizeof(*output));
   output->column_count = node->out_count;
   for (uint32_t c = 0; c < node->out_count; ++c) {
@@ -499,39 +524,70 @@ static int lane_filter(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   io.out_rows = 0;
   lane->filter[node_index](&io);
   output->rows = io.out_rows;
+  if (profile)
+    profile->selected_output = 1;
   return 1;
 }
 
-int aigen_rel_lane_run(aigen_rel_lane *lane, const aigen_rel_plan *plan,
-                       aigen_rel_result *result, char *error,
-                       size_t capacity) {
+static int lane_run_internal(aigen_rel_lane *lane,
+                             const aigen_rel_plan *plan,
+                             aigen_rel_result *result,
+                             aigen_rel_profile *profile, char *error,
+                             size_t capacity) {
   if (result)
     memset(result, 0, sizeof(*result));
   if (!lane || !plan || !result) {
     lane_error(error, capacity, "rel lane: invalid run arguments");
     return 0;
   }
+  struct timespec run_start, run_end;
+  if (profile) {
+    memset(profile, 0, sizeof(*profile));
+    profile->node_count = plan->node_count;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &run_start);
+  }
   aigen_rel_state *state = NULL;
   if (!aigen_rel_state_create(plan, &state, error, capacity))
     return 0;
   for (uint32_t node_index = 0; node_index < plan->node_count; ++node_index) {
     const aigen_rel_node *node = &plan->node[node_index];
+    aigen_rel_node_profile *node_profile =
+        profile ? &profile->node[node_index] : NULL;
+    struct timespec node_start, node_end;
+    if (node_profile) {
+      node_profile->node_index = node_index;
+      node_profile->kind = (uint32_t)node->kind;
+      if (node->kind == AIGEN_REL_NODE_TOPN) {
+        uint64_t input_rows =
+            state->table[node->u.topn.input].rows;
+        node_profile->input_rows = input_rows;
+        node_profile->limit = node->u.topn.limit;
+        node_profile->mode =
+            (uint32_t)aigen_rel_policy_topn_mode(
+                input_rows, node->u.topn.limit, node->u.topn.key_count);
+      }
+      clock_gettime(CLOCK_MONOTONIC_RAW, &node_start);
+    }
     int ok = 0;
     switch (node->kind) {
     case AIGEN_REL_NODE_SCAN:
       ok = aigen_rel_state_scan(state, node_index, error, capacity);
       break;
     case AIGEN_REL_NODE_FILTER:
-      ok = lane_filter(lane, plan, state, node_index, error, capacity);
+      ok = lane_filter(lane, plan, state, node_index, node_profile, error,
+                       capacity);
       break;
     case AIGEN_REL_NODE_PROJECT:
-      ok = lane_project(lane, plan, state, node_index, error, capacity);
+      ok = lane_project(lane, plan, state, node_index, node_profile, error,
+                        capacity);
       break;
     case AIGEN_REL_NODE_JOIN:
-      ok = lane_join(lane, plan, state, node_index, error, capacity);
+      ok = lane_join(lane, plan, state, node_index, node_profile, error,
+                     capacity);
       break;
     case AIGEN_REL_NODE_GROUP:
-      ok = lane_group(lane, plan, state, node_index, error, capacity);
+      ok = lane_group(lane, plan, state, node_index, node_profile, error,
+                      capacity);
       break;
     case AIGEN_REL_NODE_TOPN: {
       aigen_rel_table *output = &state->table[node_index];
@@ -542,6 +598,13 @@ int aigen_rel_lane_run(aigen_rel_lane *lane, const aigen_rel_plan *plan,
       break;
     }
     }
+    if (node_profile) {
+      clock_gettime(CLOCK_MONOTONIC_RAW, &node_end);
+      node_profile->elapsed_ns =
+          (uint64_t)(node_end.tv_sec - node_start.tv_sec) * 1000000000ull +
+          (uint64_t)(node_end.tv_nsec - node_start.tv_nsec);
+      node_profile->output_rows = state->table[node_index].rows;
+    }
     if (!ok) {
       aigen_rel_state_destroy(state);
       return 0;
@@ -549,5 +612,25 @@ int aigen_rel_lane_run(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   }
   result->state = state;
   result->table = &state->table[plan->root];
+  if (profile) {
+    clock_gettime(CLOCK_MONOTONIC_RAW, &run_end);
+    profile->execute_ns =
+        (uint64_t)(run_end.tv_sec - run_start.tv_sec) * 1000000000ull +
+        (uint64_t)(run_end.tv_nsec - run_start.tv_nsec);
+  }
   return 1;
+}
+
+int aigen_rel_lane_run(aigen_rel_lane *lane, const aigen_rel_plan *plan,
+                       aigen_rel_result *result, char *error,
+                       size_t capacity) {
+  return lane_run_internal(lane, plan, result, NULL, error, capacity);
+}
+
+int aigen_rel_lane_run_profile(aigen_rel_lane *lane,
+                               const aigen_rel_plan *plan,
+                               aigen_rel_result *result,
+                               aigen_rel_profile *profile, char *error,
+                               size_t capacity) {
+  return lane_run_internal(lane, plan, result, profile, error, capacity);
 }

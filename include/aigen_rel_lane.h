@@ -3,6 +3,7 @@
 
 #include "aigen_rel.h"
 #include "aigen_rel_codegen.h"
+#include "aigen_rel_profile.h"
 #include "jitkit.h"
 
 typedef struct {
@@ -22,6 +23,11 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
 int aigen_rel_lane_run(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                        aigen_rel_result *result, char *error,
                        size_t capacity);
+int aigen_rel_lane_run_profile(aigen_rel_lane *lane,
+                               const aigen_rel_plan *plan,
+                               aigen_rel_result *result,
+                               aigen_rel_profile *profile, char *error,
+                               size_t capacity);
 int aigen_rel_lane_release(aigen_rel_lane *lane, char *error,
                            size_t capacity);
 

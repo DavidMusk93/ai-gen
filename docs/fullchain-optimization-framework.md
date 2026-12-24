@@ -1,0 +1,113 @@
+# Full-chain optimization framework
+
+The native relational engine uses one repeatable loop instead of ad-hoc
+hotspot patches. Every round starts from normalized node profiles and selects
+policy decisions through declarative rules.
+
+Implementation is generic and admission comes only from exact paired
+receipts.
+
+Query names are never rule inputs. Rules operate on execution facts such as
+row counts, node-time shares, sortedness probes, bucket sizes and selection
+use; query and scale labels are attached only after matching for reporting.
+
+## Components
+
+| Component                                              | Purpose                                                                                                |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure policy decisions for sorted group mode, group/join bucket counts and bounded top-N heap admission |
+| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in per-node profile API (`aigen_rel_lane_run_profile`) without clock calls on the normal lane path |
+| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                   |
+| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                 |
+| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses              |
+| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates        |
+| `tests/test_rel.c`                                     | Verifies policy decisions and stable bounded-heap top-N ordering                                       |
+
+## Policy layer
+
+Policy functions receive normalized facts and return decisions, never query
+names. Current defaults:
+
+| Decision      | Rule                                                                                  | Evidence                      |
+| ------------- | ------------------------------------------------------------------------------------- | ----------------------------- |
+| Group mode    | Host monotonicity probe on a single integer key selects hash-free sequential groups   | Q18/Q21 sorted group rounds   |
+| Group buckets | `1.25x` input rows rounded to power of two                                            | Group state locality round    |
+| Join buckets  | `2x` build rows when probe dominates; `1.25x` when build dominates                    | Q17 probe-heavy protection    |
+| Top-N mode    | Bounded heap when `limit <= 1024` and `rows >= 4 * limit`; otherwise full stable sort | Q10/Q21 limited-result rounds |
+
+## Rule catalog
+
+| Rule                              | Kind      | Fact condition                                                      | Action                                                                       |
+| --------------------------------- | --------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `source_tiled_scan_filter_fusion` | candidate | `scan_share + filter_share >= 0.45` and `max_scan_rows >= 1e6`      | Consider tiled scan/filter fusion so rejected rows never materialize columns |
+| `group_compact_state_layout`      | candidate | `group_share >= 0.12`, hash share `>= 0.5`, max input rows `>= 1e5` | Consider compact group state / key-domain layout                             |
+| `small_build_domain_probe`        | candidate | join share `>= 0.05`, probe/build `>= 4`, probe rows `>= 1e6`       | Consider dense small build domain and direct probe                           |
+| `join_build_probe_layout`         | candidate | join share `>= 0.08`, build-heavy join                              | Consider columnar build/probe kernel layout                                  |
+| `topn_bounded_heap`               | candidate | full sort with small limit                                          | Admit bounded heap selection                                                 |
+| `codegen_compile_budget`          | candidate | compile share `>= 0.10`                                             | Consider template sharing or selective optimization gates                    |
+| `shared_selection_filter`         | regime    | filter selection output present                                     | Record shared-buffer regime                                                  |
+| `sorted_group_sequential`         | regime    | sorted group rows present                                           | Record hash-free group regime                                                |
+| `bounded_topk_heap_admitted`      | regime    | heap-mode top-N rows present                                        | Record heap regime                                                           |
+| `probe_heavy_join_buckets`        | regime    | probe/build `>= 4`                                                  | Record wide-bucket join regime                                               |
+
+Candidate hypotheses are not promotion decisions. They carry evidence facts
+and a score; the next round must implement a generic mechanism and pass the
+paired admission gates before a rule becomes a recorded regime.
+
+## Long-cycle loop
+
+1. Collect `profile-suite.json` from a case manifest using
+   `scripts/fullchain_profile.py`; the bench still checks the C reference
+   oracle before timing.
+2. Normalize node facts with `fullchain_opt.py` and rank candidate
+   hypotheses; use `--receipts` to attach paired ratios.
+3. Choose the highest-value generic lever, add or extend a policy decision
+   and unit tests, and keep query-name branches out of `src/`.
+4. Run paired full-chain receipts, exact oracle checks, quiet-core gates and
+   regression comparison for all 22 queries at SF1/SF2.
+5. Refresh encoded suite and Parquet receipts at the new source digest.
+6. Record a feedback note, update regimes, and rerun the profile loop until
+   only measured regimes or genuinely unprofiled gaps remain.
+
+## Admission gates
+
+- Same raw input bytes and standard SQL semantics; no pre-closed inputs.
+- Exact answer digest against the C reference and DuckDB oracle.
+- Quiet host and core before and after each paired round.
+- Eleven alternating paired rounds with the declared relMAD gate.
+- Source digest and binary hash bound to every receipt.
+- Generic mechanism validated by unit and differential tests; no query names
+  in rule predicates.
+- `code-lint`, `mr-lint`, `nmem-lint`, `make test`, lane tests and docs gates
+  must pass before merge.
+
+## Commands
+
+```bash
+cat > .tmp/fullchain-cases.json <<'JSON'
+{"cases": [{"query": "q6", "scale": "sf2", "raw_dir": "/path/to/q6"}]}
+JSON
+python3 scripts/fullchain_profile.py --cases .tmp/fullchain-cases.json \
+  --out .tmp/fullchain-profile --bench build/aigen_rel_bench
+python3 scripts/fullchain_opt.py \
+  --profile-suite .tmp/fullchain-profile/profile-suite.json \
+  --receipts docs/receipts/native-fullchain-framework-2026-12-24 \
+  --out .tmp/fullchain-plan.json
+```
+
+## Evidence and extension
+
+The framework demo profile covers all 22 TPC-H queries at SF2 under
+`docs/receipts/fullchain-opt-framework-2026-12-24/profile-suite.json`; the
+corresponding ranked plan is `plan.json` in the same directory.
+
+To add a new optimization rule, add a generic fact, a declarative
+`when`/`score` entry in `scripts/fullchain_opt.py`, and a unit test that
+renaming query and scale does not change the match.
+
+To add a new runtime choice, extend `aigen_rel_policy.h`, record its mode in
+the profile node, and test both branches against the reference runner.
+
+Profiles are opt-in single-run node timings, not hardware counters; candidate
+scores rank investigation order, not measured speedups. Only paired receipts
+can accept or reject a change.

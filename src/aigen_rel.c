@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #define _DEFAULT_SOURCE
 #include "aigen_rel.h"
+#include "aigen_rel_policy.h"
 #include "aigen_rel_exec.h"
 #include "aigen_tsv_sink.h"
 
@@ -1613,36 +1614,105 @@ static void merge_sort_indices(const topn_context *context, uint64_t *order,
   }
 }
 
+static int topn_logical_better(const topn_context *context, uint64_t left,
+                               uint64_t right) {
+  const aigen_rel_table *table = context->table;
+  uint64_t left_physical = table->selection ? table->selection[left] : left;
+  uint64_t right_physical = table->selection ? table->selection[right] : right;
+  int cmp = compare_rows(context, left_physical, right_physical);
+  return cmp < 0 || (cmp == 0 && left < right);
+}
+
+static void topn_heap_swap(uint64_t *heap, uint64_t left, uint64_t right) {
+  uint64_t value = heap[left];
+  heap[left] = heap[right];
+  heap[right] = value;
+}
+
+static void topn_heap_sift_down(const topn_context *context, uint64_t *heap,
+                                uint64_t size, uint64_t index) {
+  for (;;) {
+    uint64_t left = index * 2u + 1u;
+    if (left >= size)
+      return;
+    uint64_t worst = left;
+    uint64_t right = left + 1u;
+    if (right < size &&
+        topn_logical_better(context, heap[left], heap[right]))
+      worst = right;
+    if (topn_logical_better(context, heap[worst], heap[index]))
+      return;
+    topn_heap_swap(heap, index, worst);
+    index = worst;
+  }
+}
+
+static int topn_heap_select(const topn_context *context, uint64_t *heap,
+                            uint64_t rows, uint64_t limit) {
+  for (uint64_t index = 0; index < limit; ++index)
+    heap[index] = index;
+  for (uint64_t index = limit / 2u; index > 0; --index)
+    topn_heap_sift_down(context, heap, limit, index - 1u);
+  for (uint64_t row = limit; row < rows; ++row) {
+    if (!topn_logical_better(context, row, heap[0]))
+      continue;
+    heap[0] = row;
+    topn_heap_sift_down(context, heap, limit, 0);
+  }
+  for (uint64_t end = limit; end > 1u; --end) {
+    topn_heap_swap(heap, 0, end - 1u);
+    topn_heap_sift_down(context, heap, end - 1u, 0);
+  }
+  return 1;
+}
+
 int aigen_rel_apply_topn(const aigen_rel_node *node,
                          const aigen_rel_table *input, aigen_rel_table *output,
                          char *error, size_t capacity) {
   uint64_t rows = input->rows;
-  if (rows == 0) {
+  if (rows == 0 || node->u.topn.limit == 0)
     return aigen_rel_table_alloc(output, input->types, input->column_count, 0,
                                  input->base, error, capacity);
-  }
   if (rows > (uint64_t)(SIZE_MAX / sizeof(uint64_t))) {
     set_error(error, capacity, "rel: top-n row count overflow");
     return 0;
   }
-  uint64_t *order = malloc((size_t)rows * sizeof(*order));
-  uint64_t *scratch = malloc((size_t)rows * sizeof(*scratch));
-  if (!order || !scratch) {
-    free(order);
-    free(scratch);
-    set_error(error, capacity, "rel: top-n allocation failed");
-    return 0;
-  }
-  for (uint64_t row = 0; row < rows; ++row)
-    order[row] = input->selection ? input->selection[row] : row;
-  topn_context context = {input, node};
-  merge_sort_indices(&context, order, scratch, rows);
   uint64_t emit = rows < node->u.topn.limit ? rows : node->u.topn.limit;
+  aigen_rel_topn_mode mode = aigen_rel_policy_topn_mode(
+      rows, node->u.topn.limit, node->u.topn.key_count);
+  uint64_t *order = NULL;
+  uint64_t *scratch = NULL;
+  if (mode == AIGEN_REL_TOPN_MODE_HEAP) {
+    order = malloc((size_t)emit * sizeof(*order));
+    if (!order) {
+      set_error(error, capacity, "rel: top-n allocation failed");
+      return 0;
+    }
+    topn_context context = {input, node};
+    topn_heap_select(&context, order, rows, emit);
+  } else {
+    order = malloc((size_t)rows * sizeof(*order));
+    scratch = malloc((size_t)rows * sizeof(*scratch));
+    if (!order || !scratch) {
+      free(order);
+      free(scratch);
+      set_error(error, capacity, "rel: top-n allocation failed");
+      return 0;
+    }
+    for (uint64_t row = 0; row < rows; ++row)
+      order[row] = input->selection ? input->selection[row] : row;
+    topn_context context = {input, node};
+    merge_sort_indices(&context, order, scratch, rows);
+  }
   int ok = aigen_rel_table_alloc(output, input->types, input->column_count,
                                  emit, input->base, error, capacity);
   if (ok) {
     for (uint64_t target = 0; target < emit; ++target) {
-      uint64_t source_row = order[target];
+      uint64_t source_row =
+          mode == AIGEN_REL_TOPN_MODE_HEAP
+              ? (input->selection ? input->selection[order[target]]
+                                  : order[target])
+              : order[target];
       for (uint32_t column = 0; column < input->column_count; ++column)
         aigen_rel_copy_cell(input->types[column], input->data[column],
                             source_row, output->data[column], target);

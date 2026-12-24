@@ -1,0 +1,43 @@
+/* Per-node telemetry for the native full-chain optimization loop.
+ *
+ * Profiling is opt-in through aigen_rel_lane_run_profile; the normal lane
+ * path does not call the clock per node. Fields are normalized facts for
+ * scripts/fullchain_opt.py, not query-name policy inputs.
+ */
+#ifndef AIGEN_REL_PROFILE_H
+#define AIGEN_REL_PROFILE_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define AIGEN_REL_PROFILE_MAX_NODES 32u
+
+typedef struct {
+  uint32_t node_index;
+  uint32_t kind;
+  uint64_t input_rows;
+  uint64_t output_rows;
+  uint64_t build_rows;
+  uint64_t probe_rows;
+  uint64_t buckets;
+  uint64_t elapsed_ns;
+  uint64_t limit;
+  /* Group: 0 hash, 1 sorted. Top-N: 0 full sort, 1 heap. */
+  uint32_t mode;
+  uint32_t selected_output;
+} aigen_rel_node_profile;
+
+typedef struct {
+  uint32_t node_count;
+  uint64_t execute_ns;
+  aigen_rel_node_profile node[AIGEN_REL_PROFILE_MAX_NODES];
+} aigen_rel_profile;
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
