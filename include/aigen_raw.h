@@ -43,6 +43,38 @@ typedef struct {
   const void *const *data;
 } aigen_raw_tile;
 
+/* Row-level raw predicate callback: receives one slice per projected column
+ * for the current input row and returns nonzero to keep the row. Kept rows are
+ * compacted densely into the yielded tile; rejected rows allocate no slices. */
+typedef int (*aigen_raw_row_filter_fn)(void *context, const char *base,
+                                       const aigen_raw_slice *columns);
+
+#define AIGEN_RAW_FILTER_MAX_LEAVES 32u
+
+typedef enum {
+  AIGEN_RAW_FILTER_EQ = 0,
+  AIGEN_RAW_FILTER_NE = 1,
+  AIGEN_RAW_FILTER_LT = 2,
+  AIGEN_RAW_FILTER_LE = 3,
+  AIGEN_RAW_FILTER_GT = 4,
+  AIGEN_RAW_FILTER_GE = 5
+} aigen_raw_filter_op;
+
+typedef struct {
+  uint8_t column;
+  uint8_t type;
+  uint8_t op;
+  uint8_t reserved;
+  int64_t constant;
+} aigen_raw_filter_leaf;
+
+/* Flat conjunction of numeric or date column-vs-constant comparisons,
+ * evaluated directly over raw fields during the filtered tile scan. */
+typedef struct {
+  uint32_t leaf_count;
+  aigen_raw_filter_leaf leaf[AIGEN_RAW_FILTER_MAX_LEAVES];
+} aigen_raw_filter;
+
 int aigen_raw_open(const char *path, const aigen_raw_column *columns,
                    size_t column_count, uint32_t field_count,
                    aigen_raw_table **out, char *error, size_t error_capacity);
@@ -75,11 +107,26 @@ int aigen_raw_tile_set_lazy(aigen_raw_tile_reader *reader, uint64_t lazy_mask,
 int aigen_raw_tile_skip_columns(aigen_raw_tile_reader *reader,
                                 uint64_t skip_mask, char *error,
                                 size_t error_capacity);
+/* Enables row-filtered tile scanning: every input row is still delimiter and
+ * field-count checked, the callback selects rows, and only kept rows are
+ * stored as dense slices in the returned tile. */
+int aigen_raw_tile_set_row_filter(aigen_raw_tile_reader *reader,
+                                  aigen_raw_row_filter_fn filter,
+                                  void *context, char *error,
+                                  size_t error_capacity);
+int aigen_raw_tile_set_filter(aigen_raw_tile_reader *reader,
+                              const aigen_raw_filter *filter, char *error,
+                              size_t error_capacity);
+uint64_t aigen_raw_tile_input_rows(const aigen_raw_tile_reader *reader);
 int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
                                    uint32_t column, aigen_raw_type type,
                                    const uint64_t *selected, uint64_t count,
                                    void *target, int sparse, char *error,
                                    size_t error_capacity);
+/* Strict single-field parse for raw-domain predicates. Returns 1 and the
+ * exact typed value when the bytes match the tile reader's grammar. */
+int aigen_raw_parse_scalar(aigen_raw_type type, const char *text,
+                           uint32_t length, int64_t *out);
 /* Detach the table metadata and file mapping so slices remain valid after the
  * reader is closed; caller owns the returned table and closes it normally. */
 aigen_raw_table *aigen_raw_tile_take_table(aigen_raw_tile_reader *reader);

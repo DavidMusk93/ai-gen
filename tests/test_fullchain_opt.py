@@ -123,6 +123,38 @@ class FullchainOptFramework(unittest.TestCase):
             dict(facts, query="q99", scale="sf2"))
         self.assertEqual(candidates, renamed)
 
+    def test_raw_predicate_pushdown_is_regime_and_clears_candidates(self):
+        base = profile([
+            node(0, 600, output_rows=12_000_000, mode=1, fused=1),
+            node(1, 200, input_rows=12_000_000, output_rows=150_000,
+                 mode=2, selected_output=1, fused=1),
+        ], execute_ns=1000)
+        before = fullchain_opt.node_facts(base)
+        self.assertFalse(before["raw_predicate_present"])
+        _, candidates = fullchain_opt.match_rules(before)
+        names = [item["rule"] for item in candidates]
+        self.assertIn("scan_raw_predicate_pushdown", names)
+        self.assertIn("scan_payload_late_materialization", names)
+        after = profile([
+            node(0, 450, output_rows=12_000_000, mode=1, fused=1,
+                 raw_predicate=1, raw_rows=11_995_948,
+                 raw_candidates=227_633),
+            node(1, 50, input_rows=12_000_000, output_rows=150_000,
+                 mode=2, selected_output=1, fused=1),
+        ], execute_ns=800)
+        facts = fullchain_opt.node_facts(after)
+        self.assertEqual(facts["raw_predicate_rows"], 11_995_948)
+        self.assertEqual(facts["raw_candidate_rows"], 227_633)
+        self.assertTrue(facts["raw_predicate_present"])
+        regimes, candidates = fullchain_opt.match_rules(facts)
+        self.assertIn("scan_raw_predicate_fused", regimes)
+        names = [item["rule"] for item in candidates]
+        self.assertNotIn("scan_raw_predicate_pushdown", names)
+        self.assertNotIn("scan_payload_late_materialization", names)
+        _, renamed = fullchain_opt.match_rules(
+            dict(facts, query="q99", scale="sf2"))
+        self.assertEqual(candidates, renamed)
+
     def test_multi_consumer_fanout_is_regime_and_clears_candidate(self):
         base = profile([
             node(0, 700, output_rows=12_000_000, mode=0, consumers=2),

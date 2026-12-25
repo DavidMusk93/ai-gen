@@ -8,8 +8,8 @@ claim about arbitrary SQL text or schemas.
 
 | Scenario | fused feature scan | eager compact | DuckDB read_parquet | fused / DuckDB | eager / fused |
 | -------- | -----------------: | ------------: | ------------------: | -------------: | ------------: |
-| Q6 SF1   | 28.385 ms          | 127.266 ms    | 121.650 ms          | 0.233331       | 4.4836        |
-| Q6 SF2   | 56.618 ms          | 253.639 ms    | 222.849 ms          | 0.254065       | 4.4798        |
+| Q6 SF1   | 28.271 ms          | 115.111 ms    | 121.543 ms          | 0.232598       | 4.0717        |
+| Q6 SF2   | 56.826 ms          | 231.641 ms    | 222.736 ms          | 0.255127       | 4.0763        |
 
 - Feature probe selects dictionary-mask JIT decoding or eager compact+flow.
 - Admitted pages use fast Snappy, compiled op plans, mapped RLE decoders and a
@@ -22,8 +22,8 @@ claim about arbitrary SQL text or schemas.
 
 | Scenario | writer JIT | bytes      | DuckDB COPY | bytes      | time ratio | bytes ratio |
 | -------- | ---------: | ---------: | ----------: | ---------: | ---------: | ----------: |
-| SF1      | 126.341 ms | 53.301 MB  | 442.839 ms  | 51.860 MB  | 0.285298   | 1.027783    |
-| SF2      | 259.349 ms | 106.565 MB | 901.973 ms  | 103.683 MB | 0.287535   | 1.027797    |
+| SF1      | 123.094 ms | 53.301 MB  | 443.048 ms  | 51.860 MB  | 0.277834   | 1.027783    |
+| SF2      | 253.402 ms | 106.565 MB | 896.597 ms  | 103.683 MB | 0.282626   | 1.027797    |
 
 - Writer selects dictionary/plain layouts and per-column codecs under a 5% byte
   budget.
@@ -46,6 +46,25 @@ claim about arbitrary SQL text or schemas.
   128 KiB hash table.
 - Page writes are unbuffered and bit-identical to the baseline output.
 - Historical A/B receipts: `docs/receipts/parquet-writer-reuse-2026-12-22/ab-writer-sf*.json`.
+
+## Lightweight codec probe (LZ4_RAW)
+
+The writer supports optional Parquet codec 7 (`LZ4_RAW`) through
+`adaptive_mixed_lz4`, with checked LZ4 block decode in the reader and
+roundtrip coverage.
+
+Auto stays on `adaptive_mixed_turbo` because LZ4 was slower despite fewer
+bytes:
+
+| Strategy                      | median write | bytes       | decision         |
+| ----------------------------- | -----------: | ----------: | ---------------- |
+| adaptive_mixed_turbo (Snappy) | 254.025 ms   | 106,565,198 | default          |
+| adaptive_mixed_lz4            | 486.035 ms   | 94,386,169  | slower, optional |
+
+A BYTE_STREAM_SPLIT probe on `l_extendedprice` also lost (69,115,113 plain
+Snappy bytes vs 84,830,926 split bytes). Receipt:
+`docs/receipts/parquet-lz4-probe-2026-12-25/ab-parquet-write-sf2.json`;
+details in `feedback/0156`.
 
 ## Rejected probes and history
 

@@ -132,6 +132,8 @@ int main(void) {
   roundtrip(path, 6, 1, features.recommended_dictionary_mask, 14, 6);
   roundtrip(path, 5, 0, features.recommended_dictionary_mask, 21, 9);
   roundtrip(path, 12, 1, 0, 4, 0);
+  roundtrip(path, 12, 7, 0x7, 7, 3);
+  roundtrip(path, 6, 7, 0x7, 14, 6);
   spec.codec_policy = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
   spec.snappy_mask = features.recommended_snappy_mask;
   aigen_parquet_write_stats mixed_stats;

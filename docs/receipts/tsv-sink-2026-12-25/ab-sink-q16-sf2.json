@@ -1,0 +1,35 @@
+{
+  "tool": "tsv_sink_ab",
+  "query": "q16",
+  "scale": "sf2",
+  "rows": 24623,
+  "protocol": {
+    "order": "alternating paired",
+    "threads": 1,
+    "binary_pair": "same source except sink formatting/batch change",
+    "output_sha256_prefix": "e4fd1901f57d",
+    "outputs_identical": true
+  },
+  "samples_ns": {
+    "baseline": [
+      1964379,
+      2271724,
+      2231466,
+      2236329,
+      2285792
+    ],
+    "candidate": [
+      1807465,
+      2023273,
+      2043879,
+      2008897,
+      2485987
+    ]
+  },
+  "median_ns": {
+    "baseline": 2236329,
+    "candidate": 2023273
+  },
+  "candidate_over_baseline": 0.9047295813809149,
+  "exact": true
+}

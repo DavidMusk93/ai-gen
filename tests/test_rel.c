@@ -2,6 +2,7 @@
 #include "aigen_rel.h"
 #include "aigen_rel_exec.h"
 #include "aigen_rel_policy.h"
+#include "aigen_rel_raw.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -581,6 +582,16 @@ int main(void) {
          "policy scan/filter admits selective sample");
   expect(!aigen_rel_policy_scan_filter_admit(1, 3, 2048, 1290),
          "policy scan/filter declines high-pass sample");
+  expect(!aigen_rel_policy_scan_raw_admit(0, 3, 2048, 100),
+         "policy scan/raw declines unsupported predicate");
+  expect(!aigen_rel_policy_scan_raw_admit(1, 1, 2048, 100),
+         "policy scan/raw declines single predicate column");
+  expect(!aigen_rel_policy_scan_raw_admit(1, 3, 63, 0),
+         "policy scan/raw declines tiny sample");
+  expect(aigen_rel_policy_scan_raw_admit(1, 3, 2048, 1024),
+         "policy scan/raw admits selective sample");
+  expect(!aigen_rel_policy_scan_raw_admit(1, 3, 2048, 1025),
+         "policy scan/raw declines high-pass sample");
   expect(aigen_rel_policy_scan_fanout_admit(2, 2048),
          "policy scan/fanout admits two branches at row bound");
   expect(!aigen_rel_policy_scan_fanout_admit(1, 2048),
@@ -593,6 +604,111 @@ int main(void) {
          "policy join stream keeps smaller streamed side");
   expect(!aigen_rel_policy_join_stream_order(1000, 1000),
          "policy join stream keeps tie order");
+
+  char raw_path[128];
+  snprintf(raw_path, sizeof raw_path, "/tmp/aigen_rel_raw_%ld.tsv",
+           (long)getpid());
+  expect(write_file(raw_path,
+                    "1994-01-01\t10.00\t100.00\tALPHA\t1\n"
+                    "1994-06-15\t24.00\t200.00\tBETA\t2\n"
+                    "1995-01-01\t5.00\t300.00\tGAMMA\t3\n"
+                    "1994-02-31\t1.00\t400.00\tDELTA\t4\n"
+                    "bad-date\t2.00\t500.00\tEPSILON\t5\n"),
+         "write raw predicate fixture");
+  expect(aigen_raw_parse_scalar(AIGEN_RAW_DEC2, "12.34", 5, &(int64_t){0}),
+         "parse scalar dec2");
+  expect(aigen_raw_parse_scalar(AIGEN_RAW_DATE, "1994-01-01", 10,
+                                &(int64_t){0}),
+         "parse scalar date");
+  expect(!aigen_raw_parse_scalar(AIGEN_RAW_DEC2, "bad", 3, &(int64_t){0}),
+         "parse scalar rejects bad dec2");
+  static aigen_rel_plan raw_plan;
+  memset(&raw_plan, 0, sizeof raw_plan);
+  scan_table(&raw_plan, 0, raw_path, "raw", 5, 5);
+  scan_col(&raw_plan, 0, 0, "day", AIGEN_REL_TYPE_DATE, 0);
+  scan_col(&raw_plan, 0, 1, "qty", AIGEN_REL_TYPE_DEC2, 1);
+  scan_col(&raw_plan, 0, 2, "price", AIGEN_REL_TYPE_DEC2, 2);
+  scan_col(&raw_plan, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  scan_col(&raw_plan, 0, 4, "id", AIGEN_REL_TYPE_I32, 4);
+  raw_plan.root = 0;
+  expect(aigen_rel_finalize(&raw_plan, error, sizeof error),
+         "finalize raw predicate plan");
+  uint32_t date_lo = aigen_rel_expr_binary(
+      &raw_plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&raw_plan, 0),
+      aigen_rel_expr_const_i64(&raw_plan, 8766));
+  uint32_t date_hi = aigen_rel_expr_binary(
+      &raw_plan, AIGEN_REL_EXPR_LT, aigen_rel_expr_column(&raw_plan, 0),
+      aigen_rel_expr_const_i64(&raw_plan, 9131));
+  uint32_t qty_hi = aigen_rel_expr_binary(
+      &raw_plan, AIGEN_REL_EXPR_LT, aigen_rel_expr_column(&raw_plan, 1),
+      aigen_rel_expr_const_i64(&raw_plan, 2400));
+  uint32_t raw_pred = aigen_rel_expr_binary(
+      &raw_plan, AIGEN_REL_EXPR_AND,
+      aigen_rel_expr_binary(&raw_plan, AIGEN_REL_EXPR_AND, date_lo, date_hi),
+      qty_hi);
+  aigen_rel_raw_program raw_program;
+  expect(aigen_rel_raw_compile(&raw_plan, &raw_plan.node[0], raw_pred,
+                               &raw_program),
+         "compile raw predicate");
+  expect(raw_program.flat_all && raw_program.flat_count == 3,
+         "compile flattens conjunction");
+  expect(raw_program.fast_filter_supported &&
+             raw_program.fast_filter.leaf_count == 3,
+         "compile builds flat fast filter");
+  static const aigen_raw_column raw_columns[] = {
+      {"day", AIGEN_RAW_DATE, 0},
+      {"qty", AIGEN_RAW_DEC2, 1},
+      {"price", AIGEN_RAW_DEC2, 2},
+      {"name", AIGEN_RAW_STR, 3},
+      {"id", AIGEN_RAW_I32, 4},
+  };
+  aigen_raw_tile_reader *raw_reader = NULL;
+  expect(aigen_raw_tile_open(raw_path, raw_columns, 5, 5, 8, &raw_reader,
+                             error, sizeof error),
+         "open raw predicate tile");
+  if (raw_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy(raw_reader, 0x1fu, error, sizeof error),
+           "raw predicate lazy slices");
+    aigen_raw_tile raw_tile;
+    expect(aigen_raw_tile_next(raw_reader, &raw_tile, error, sizeof error) ==
+               1,
+           "read raw predicate tile");
+    uint64_t selected[8];
+    uint64_t selected_count = 0;
+    uint64_t unknown_count = 0;
+    expect(aigen_rel_raw_select(&raw_program, &raw_plan.node[0], &raw_tile,
+                                NULL, 0, selected, &selected_count,
+                                &unknown_count),
+           "select raw predicate rows");
+    expect(selected_count == 3 && selected[0] == 0 && selected[1] == 3 &&
+               selected[2] == 4 && unknown_count == 1,
+           "raw predicate keeps matches and unknown rows");
+    uint32_t like = aigen_rel_expr_binary(
+        &raw_plan, AIGEN_REL_EXPR_STR_LIKE,
+        aigen_rel_expr_column(&raw_plan, 3),
+        aigen_rel_expr_const_str(&raw_plan, "%TA%", 4));
+    uint32_t not_like =
+        aigen_rel_expr_unary(&raw_plan, AIGEN_REL_EXPR_NOT, like);
+    uint32_t id_one = aigen_rel_expr_binary(
+        &raw_plan, AIGEN_REL_EXPR_EQ, aigen_rel_expr_column(&raw_plan, 4),
+        aigen_rel_expr_const_i64(&raw_plan, 1));
+    uint32_t string_pred = aigen_rel_expr_binary(
+        &raw_plan, AIGEN_REL_EXPR_OR, not_like, id_one);
+    aigen_rel_raw_program string_program;
+    expect(aigen_rel_raw_compile(&raw_plan, &raw_plan.node[0], string_pred,
+                                 &string_program),
+           "compile raw string predicate");
+    expect(!string_program.fast_filter_supported,
+           "string predicate declines numeric fast filter");
+    expect(aigen_rel_raw_select(&string_program, &raw_plan.node[0],
+                                &raw_tile, NULL, 0, selected,
+                                &selected_count, &unknown_count),
+           "select raw string rows");
+    expect(selected_count == 3 && selected[0] == 0 && selected[1] == 2 &&
+               selected[2] == 4 && unknown_count == 0,
+           "raw string predicate matches");
+  }
+  aigen_raw_tile_close(raw_reader);
 
   char heap_path[128];
   snprintf(heap_path, sizeof heap_path, "/tmp/aigen_rel_topn_heap_%ld.tsv",
@@ -640,6 +756,7 @@ int main(void) {
   }
   aigen_rel_result_free(&heap_result);
   unlink(heap_path);
+  unlink(raw_path);
 
   unlink(left_path);
   unlink(right_path);

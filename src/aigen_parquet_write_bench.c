@@ -63,6 +63,13 @@ static int parse_strategy(const char *name, uint32_t *mask_out, uint32_t *codec,
     *adaptive = 1;
     return 1;
   }
+  if (!strcmp(name, "adaptive_mixed_lz4")) {
+    *codec = 7;
+    *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
+    *snappy_skip_out = 96;
+    *adaptive = 1;
+    return 1;
+  }
   if (!strcmp(name, "adaptive_mixed_max")) {
     *codec = 1;
     *policy_out = AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN;
@@ -158,7 +165,7 @@ int main(int argc, char **argv) {
     fprintf(stderr,
             "usage: aigen_parquet_write_bench input.flow out.parquet "
             "plain_snappy|adaptive_snappy|adaptive_raw|adaptive_mixed|"
-            "adaptive_mixed_fast|adaptive_mixed_turbo|adaptive_mixed_max|"
+            "adaptive_mixed_fast|adaptive_mixed_turbo|adaptive_mixed_lz4|adaptive_mixed_max|"
             "adaptive_mixed_turbo_scalar|auto [serve]\n");
     return 2;
   }

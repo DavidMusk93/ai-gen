@@ -1,0 +1,47 @@
+{
+  "tool": "parquet_lz4_probe",
+  "scenario": "Q6 write SF2, 11997996 rows, li_sf2.flow",
+  "protocol": {
+    "rounds": 5,
+    "order": "alternating paired",
+    "threads": 1,
+    "affinity": [
+      60
+    ],
+    "include_verify_in_timer": false,
+    "duckdb_sql_exact": true
+  },
+  "samples_ms": {
+    "snappy": [
+      254.0,
+      250.9,
+      324.4,
+      254.7,
+      250.4
+    ],
+    "lz4_raw": [
+      488.6,
+      480.7,
+      486.0,
+      501.3,
+      483.8
+    ]
+  },
+  "median_ms": {
+    "snappy": 254.0,
+    "lz4_raw": 486.0
+  },
+  "bytes": {
+    "snappy": 106565198,
+    "lz4_raw": 94386169
+  },
+  "payload_bytes": 129952600,
+  "byte_stream_split_probe": {
+    "plain_snappy": 69115113,
+    "byte_stream_split_snappy": 84830926,
+    "column": "l_extendedprice",
+    "source": "li_sf2.parquet"
+  },
+  "decision": "keep adaptive_mixed_turbo (Snappy) as auto; retain LZ4_RAW as optional codec 7 probe",
+  "exact": true
+}

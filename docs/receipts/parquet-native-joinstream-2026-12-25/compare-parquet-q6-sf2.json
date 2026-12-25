@@ -27,14 +27,14 @@
   },
   "source_identity": {
     "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
-    "repo_digest": "7932e675c3785e2cbb1dec139a058f647591e32faaa9fcd9cadf819870977cb2",
+    "repo_digest": "bbf0f5608ddc7154d3ebdaeb1edcf232eac06cb9274cd73e0b050a3250a06248",
     "files_sha256": {
-      "Makefile": "29c22d9ec6671d5ebeb80a40133dbabb1ae9e937129f1232f1efa4c4da56918c",
+      "Makefile": "e1ae9429cdbc8735d82486798f795f68d87b2284c433b4a300ebf746a7280d07",
       "include/aigen_flow.h": "c32176316d5603151461588997311e433d2ad51d3e1e2f231651e1de80752476",
       "include/aigen_flow_alloc.h": "807762f1b671a818a99f91284c21c51cf56f1ea5aedfce87217c3e15222862c2",
       "include/aigen_flow_codegen.h": "4917896878e4f4028c060928991c6af3ed8f2559cb653fdc73b8ce60feabecdc",
       "include/aigen_flow_lane.h": "19b3835e5d6c5acb4c7fd5f4e13e8cda981e8dc66ee5c8c4257b6ce56cf123cb",
-      "include/aigen_parquet.h": "48f63668d660442facb84f8e371de8829421c3d205a742b5488a1513825ee659",
+      "include/aigen_parquet.h": "241742f4a2b663d2b80b54c5bdf15cba1f0615c6beebc82cbdc994615a0149bd",
       "include/aigen_parquet_codegen.h": "8700d4e28beeca83dfedbac24e3d74925c62cc92f57738bfb4ee19f018429866",
       "include/aigen_parquet_lane.h": "649e6eee2292ce60ca4c8d87595591d4cf357c9874e49d13e53a520ef4f7a631",
       "include/aigen_parquet_plan.h": "182bca7d93cb141363be6da4524b0422c50ff8607d53ba4de674a6b208fc02ad",
@@ -54,18 +54,18 @@
       "src/aigen_flow_data.c": "7469ee752f34e6b6b0aff125519c051c05afe167bc3390ad480b66389aa33f4e",
       "src/aigen_flow_lane.c": "c3fa780412619921dd5f073c4f5ce1722535c8a181cd4755bf88b71752a0e6ab",
       "src/aigen_flow_plan.c": "126cb5913ae64a772ec36f10f8e7c8ab98907cb9ddbbde0b375dd2208f9b6a87",
-      "src/aigen_parquet.c": "734b1736b2e50330b76f368410096fe6ae31572660a3893dc485a59e97c4251a",
+      "src/aigen_parquet.c": "554bd763efd262508153ae8e113978ae6a281724ac86edc7cdc170af25f9ff11",
       "src/aigen_parquet_bench.c": "4afcbf3af29b820cd2e76662ef3b6b56fe90b02cd45232ed019bbc187fc9eb12",
       "src/aigen_parquet_codegen.c": "17aaab60ab2f99b6498319ec3a699126fefded57e6dddd06a7b2e7130d659c9a",
       "src/aigen_parquet_lane.c": "e9b42f479e165235ddde26d3251598cf1df5d2234e01c9959c72aa6cdb5d4221",
       "src/aigen_parquet_plan.c": "0192c09a55839e9b97330ab65168c163e2700fccf34d3a46e65b346832e26034",
-      "src/aigen_parquet_write.c": "dd2c55f1a306b0eacd369e8f096fec633ea8531f254c13dacde2f39460ef9b18",
-      "src/aigen_parquet_write_bench.c": "2f10568d60ee4b55f4df7f9f08cfd2c8daa588eaecd9fe79c9f0820050ea2455",
+      "src/aigen_parquet_write.c": "79a203842cfd06a7f8d481216f0e9c28a2702bb14caa9d0ffabad2d22d438656",
+      "src/aigen_parquet_write_bench.c": "b6f6b8b0e1c0e37414abf8c5825c8c11bbc326958b47190d3298e88e3335a8e3",
       "src/aigen_parquet_write_codegen.c": "5722daa3f9d782b36f2f4febd5eefd143a2fefb1feaf26524d34918edb62ee36",
       "src/aigen_parquet_write_lane.c": "671396bc702ae202bc2e90198d135030be42afac946998a0154cc2eae0c2d64e"
     }
   },
-  "binary_sha256": "503d8e833ff60643d773a608c8c493a1575d37b222f9eeafef8103117a21e86b",
+  "binary_sha256": "946a52cec0a0f984f6a4600cbe6081d584ac12eb988d37267a05464397af44d1",
   "lane_sha256": "5fdbe9611194dae6bce12f8a26c286430a1dda64e38f061d97504f0242dd692c",
   "data_sha256": "fd549681e1d9ea971541d69463b276db8f79d7a19c24e97217fe755d28db15ee",
   "tool": "compare_parquet_q6",
@@ -209,78 +209,78 @@
   "count": 227679,
   "samples_ns": {
     "aigen": [
-      56983663,
-      57052301,
-      56391315,
-      56440669,
-      56392728,
-      56618136,
-      57114696,
-      56394416,
-      56483024,
-      57098016,
-      104664085
+      56713343,
+      57153614,
+      56100788,
+      58024703,
+      57069164,
+      56825808,
+      56662510,
+      56670404,
+      62867594,
+      56829850,
+      52572861
     ],
     "eager": [
-      253626568,
-      254045644,
-      287913255,
-      254495197,
-      254136781,
-      253486250,
-      253597946,
-      253620611,
-      253638861,
-      254078433,
-      253382237
+      231711148,
+      233010588,
+      230502874,
+      231641311,
+      232488088,
+      229631817,
+      232625668,
+      229215472,
+      229813288,
+      231643505,
+      229895577
     ],
     "duckdb": [
-      225423208,
-      223096352,
-      223255926,
-      220862060,
-      222999934,
-      219943170,
-      223855793,
-      222848634,
-      222644211,
-      222099621,
-      222162516
+      223568896,
+      223259758,
+      223581496,
+      220548061,
+      223940682,
+      222735698,
+      222993281,
+      220276511,
+      222102437,
+      221512394,
+      221852421
     ]
   },
   "median_ns": {
-    "aigen": 56618136,
-    "eager": 253638861,
-    "duckdb": 222848634
+    "aigen": 56825808,
+    "eager": 231641311,
+    "duckdb": 222735698
   },
   "relative_mad": {
-    "aigen": 0.004006154494383213,
-    "eager": 0.0010117692493501616,
-    "duckdb": 0.00307885216832875
+    "aigen": 0.004282490800658743,
+    "eager": 0.004914654450388601,
+    "duckdb": 0.0037973167641946644
   },
-  "aigen_over_duckdb": 0.2540654388754297,
-  "eager_over_duckdb": 1.1381665503051726,
-  "eager_over_aigen": 4.479816520275412,
+  "aigen_over_duckdb": 0.2551266299486488,
+  "eager_over_duckdb": 1.0399828724356524,
+  "eager_over_aigen": 4.076339943991646,
   "host_quiet": {
     "before": {
       "idle_fraction": {
-        "cpu": 0.994140625,
+        "cpu": 0.9898635477582846,
         "cpu60": 1.0,
         "cpu124": 1.0
       },
       "minimum_idle": 0.95,
       "quiet": true,
-      "loadavg": "6.47 4.75 4.06 2/7993 2914828"
+      "loadavg": "2.71 2.90 3.21 2/7983 3189847"
     },
     "after": {
       "idle_fraction": {
-        "cpu": 0.9804839968774395,
+        "cpu": 0.9992190550566185,
         "cpu60": 1.0,
         "cpu124": 1.0
       },
       "minimum_idle": 0.95,
       "quiet": true,
-      "loadavg": "4.81 4.53 4.01 3/7940 2915474"
+      "loadavg": "2.70 2.88 3.19 1/7922 3191020"
     },
     "verified": true
   },
@@ -293,16 +293,16 @@
       "reason": "dictionary predicates (max 2525/50/11) with plain double price",
       "object_hash": "bb8460717bf8fddb",
       "object_bytes": 11336,
-      "compile_cpu_ns": 162180753,
+      "compile_cpu_ns": 160360933,
       "target": {
         "cpu": "icelake-server",
         "triple": "x86_64-pc-linux-gnu",
         "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
       },
-      "input_load_ns": 61812157,
-      "oracle_ns": 646477483,
-      "prepare_wall_ns": 1232954354,
-      "startup_wall_ns": 1412715601,
+      "input_load_ns": 62575352,
+      "oracle_ns": 617849781,
+      "prepare_wall_ns": 1185821844,
+      "startup_wall_ns": 1366175298,
       "decode_plans": 98,
       "plan_ops": 23904068,
       "plan_bytes": 95616272
@@ -314,194 +314,194 @@
       "reason": "dictionary predicates (max 2525/50/11) with plain double price",
       "object_hash": "7d101d61f096ee40",
       "object_bytes": 1880,
-      "compile_cpu_ns": 18057131,
+      "compile_cpu_ns": 18118924,
       "target": {
         "cpu": "icelake-server",
         "triple": "x86_64-pc-linux-gnu",
         "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
       },
-      "input_load_ns": 58434276,
-      "oracle_ns": 639497996,
-      "prepare_wall_ns": 881390479,
-      "startup_wall_ns": 1449500463
+      "input_load_ns": 59065486,
+      "oracle_ns": 613693417,
+      "prepare_wall_ns": 838480853,
+      "startup_wall_ns": 1356528652
     }
   },
   "aigen_region_perf": [
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 170146882,
-      "instructions": 751018953,
-      "time_enabled": 56989255,
-      "time_running": 56989255
+      "cycles": 169496101,
+      "instructions": 679003928,
+      "time_enabled": 56718815,
+      "time_running": 56718815
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 757214677,
-      "instructions": 2414514744,
-      "time_enabled": 253631457,
-      "time_running": 253631457
+      "cycles": 691706031,
+      "instructions": 2191334331,
+      "time_enabled": 231703505,
+      "time_running": 231703505
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 758233997,
-      "instructions": 2414514745,
-      "time_enabled": 254028306,
-      "time_running": 254028306
+      "cycles": 695492634,
+      "instructions": 2191334332,
+      "time_enabled": 233007280,
+      "time_running": 233007280
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 170243700,
-      "instructions": 751018953,
-      "time_enabled": 57030758,
-      "time_running": 57030758
+      "cycles": 170596026,
+      "instructions": 679003929,
+      "time_enabled": 57159038,
+      "time_running": 57159038
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 168504404,
-      "instructions": 751018952,
-      "time_enabled": 56396276,
-      "time_running": 56396276
+      "cycles": 167603560,
+      "instructions": 679003928,
+      "time_enabled": 56108648,
+      "time_running": 56108648
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 859598014,
-      "instructions": 2414514779,
-      "time_enabled": 287909803,
-      "time_running": 287909803
+      "cycles": 688238069,
+      "instructions": 2191334330,
+      "time_enabled": 230488003,
+      "time_running": 230488003
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 168600930,
-      "instructions": 751018952,
-      "time_enabled": 56445787,
-      "time_running": 56445787
+      "cycles": 173169325,
+      "instructions": 679003930,
+      "time_enabled": 58031016,
+      "time_running": 58031016
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 759979517,
-      "instructions": 2414514745,
-      "time_enabled": 254500936,
-      "time_running": 254500936
+      "cycles": 691644780,
+      "instructions": 2191334330,
+      "time_enabled": 231639982,
+      "time_running": 231639982
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 758435726,
-      "instructions": 2414514745,
-      "time_enabled": 254143034,
-      "time_running": 254143034
+      "cycles": 694105008,
+      "instructions": 2191334333,
+      "time_enabled": 232480543,
+      "time_running": 232480543
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 168513660,
-      "instructions": 751018952,
-      "time_enabled": 56397523,
-      "time_running": 56397523
+      "cycles": 170301718,
+      "instructions": 679003929,
+      "time_enabled": 57049010,
+      "time_running": 57049010
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 169089207,
-      "instructions": 751018952,
-      "time_enabled": 56623072,
-      "time_running": 56623072
+      "cycles": 169785029,
+      "instructions": 679003928,
+      "time_enabled": 56831968,
+      "time_running": 56831968
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 756588888,
-      "instructions": 2414514747,
-      "time_enabled": 253418730,
-      "time_running": 253418730
+      "cycles": 685735097,
+      "instructions": 2191334328,
+      "time_enabled": 229629788,
+      "time_running": 229629788
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 170543118,
-      "instructions": 751018953,
-      "time_enabled": 57120256,
-      "time_running": 57120256
+      "cycles": 169345255,
+      "instructions": 679003928,
+      "time_enabled": 56667590,
+      "time_running": 56667590
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 756738282,
-      "instructions": 2414514744,
-      "time_enabled": 253604345,
-      "time_running": 253604345
+      "cycles": 694637296,
+      "instructions": 2191334333,
+      "time_enabled": 232631188,
+      "time_running": 232631188
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 756933581,
-      "instructions": 2414514744,
-      "time_enabled": 253626514,
-      "time_running": 253626514
+      "cycles": 684535686,
+      "instructions": 2191334328,
+      "time_enabled": 229212156,
+      "time_running": 229212156
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 168387366,
-      "instructions": 751018952,
-      "time_enabled": 56370773,
-      "time_running": 56370773
+      "cycles": 169373929,
+      "instructions": 679003928,
+      "time_enabled": 56675947,
+      "time_running": 56675947
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 168621022,
-      "instructions": 751018952,
-      "time_enabled": 56459696,
-      "time_running": 56459696
+      "cycles": 187781399,
+      "instructions": 679003934,
+      "time_enabled": 62875735,
+      "time_running": 62875735
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 757295093,
-      "instructions": 2414514745,
-      "time_enabled": 253645307,
-      "time_running": 253645307
+      "cycles": 686210522,
+      "instructions": 2191334328,
+      "time_enabled": 229810872,
+      "time_running": 229810872
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 170552201,
-      "instructions": 751018953,
-      "time_enabled": 57103474,
-      "time_running": 57103474
+      "cycles": 169816312,
+      "instructions": 679003928,
+      "time_enabled": 56834771,
+      "time_running": 56834771
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 758774447,
-      "instructions": 2414514745,
-      "time_enabled": 254083659,
-      "time_running": 254083659
+      "cycles": 691851856,
+      "instructions": 2191334330,
+      "time_enabled": 231649598,
+      "time_running": 231649598
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 756648950,
-      "instructions": 2414514744,
-      "time_enabled": 253358746,
-      "time_running": 253358746
+      "cycles": 686348565,
+      "instructions": 2191334330,
+      "time_enabled": 229888304,
+      "time_running": 229888304
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 312447098,
-      "instructions": 751019001,
-      "time_enabled": 104670477,
-      "time_running": 104670477
+      "cycles": 157031834,
+      "instructions": 679003924,
+      "time_enabled": 52578584,
+      "time_running": 52578584
     }
   ],
   "scope": "TPC-H Q6 plan-driven vertical slice; not unmodified SQL text parsing; TPC-H completeness remains 4/22 and general_sota stays false"

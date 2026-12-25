@@ -892,6 +892,84 @@ static int snappy_decompress(const unsigned char *src, size_t src_len,
   return 1;
 }
 
+static int lz4_decompress_block(const unsigned char *src, size_t src_len,
+                                unsigned char *dst, size_t dst_len,
+                                char *error, size_t cap) {
+  size_t ip = 0, op = 0;
+  while (ip < src_len) {
+    unsigned char token = src[ip++];
+    size_t literal_length = token >> 4;
+    if (literal_length == 15u) {
+      unsigned char byte;
+      do {
+        if (ip >= src_len || literal_length > dst_len - op) {
+          if (error && cap)
+            snprintf(error, cap, "parquet: lz4 literal length overflow");
+          return 0;
+        }
+        byte = src[ip++];
+        literal_length += byte;
+      } while (byte == 255);
+    }
+    if (literal_length > src_len - ip || literal_length > dst_len - op) {
+      if (error && cap)
+        snprintf(error, cap, "parquet: lz4 literals out of bounds");
+      return 0;
+    }
+    if (literal_length) {
+      memcpy(dst + op, src + ip, literal_length);
+      ip += literal_length;
+      op += literal_length;
+    }
+    if (ip >= src_len)
+      break;
+    if (src_len - ip < 2) {
+      if (error && cap)
+        snprintf(error, cap, "parquet: lz4 truncated offset");
+      return 0;
+    }
+    size_t offset = (size_t)src[ip] | ((size_t)src[ip + 1] << 8);
+    ip += 2;
+    if (!offset || offset > op) {
+      if (error && cap)
+        snprintf(error, cap, "parquet: lz4 offset out of range");
+      return 0;
+    }
+    size_t match_length = token & 15u;
+    if (match_length == 15u) {
+      unsigned char byte;
+      do {
+        if (ip >= src_len || match_length > dst_len - op) {
+          if (error && cap)
+            snprintf(error, cap, "parquet: lz4 match length overflow");
+          return 0;
+        }
+        byte = src[ip++];
+        match_length += byte;
+      } while (byte == 255);
+    }
+    match_length += 4;
+    if (match_length > dst_len - op) {
+      if (error && cap)
+        snprintf(error, cap, "parquet: lz4 match out of bounds");
+      return 0;
+    }
+    if (offset >= match_length) {
+      memcpy(dst + op, dst + op - offset, match_length);
+    } else {
+      for (size_t index = 0; index < match_length; ++index)
+        dst[op + index] = dst[op + index - offset];
+    }
+    op += match_length;
+  }
+  if (op != dst_len) {
+    if (error && cap)
+      snprintf(error, cap, "parquet: lz4 short output");
+    return 0;
+  }
+  return 1;
+}
+
 /* Trusted fast path for admitted Snappy pages: admission runs the checked
  * decoder over the same immutable bytes, so the hot path skips per-tag bounds
  * branches, uses 16-byte overcopy into padded scratch/file buffers, and keeps
@@ -1365,7 +1443,8 @@ static int column_supported(const aigen_parquet *pq, uint32_t ci) {
   for (uint32_t g = 0; g < pq->row_groups; ++g) {
     const parquet_chunk *chunk = &pq->rg[g].chunk[ci];
     if (chunk->codec != AIGEN_PARQUET_CODEC_UNCOMPRESSED &&
-        chunk->codec != AIGEN_PARQUET_CODEC_SNAPPY)
+        chunk->codec != AIGEN_PARQUET_CODEC_SNAPPY &&
+        chunk->codec != AIGEN_PARQUET_CODEC_LZ4_RAW)
       return 0;
     if (chunk->encoding != AIGEN_PARQUET_ENCODING_PLAIN &&
         chunk->encoding != AIGEN_PARQUET_ENCODING_PLAIN_DICTIONARY &&
@@ -1556,6 +1635,9 @@ static int decompress_dict(const parquet_chunk *chunk, unsigned char *scratch,
   if (chunk->codec == AIGEN_PARQUET_CODEC_SNAPPY)
     return snappy_decompress(chunk->dict_body, chunk->dict_body_len, scratch,
                              chunk->dict_uncompressed, error, cap);
+  if (chunk->codec == AIGEN_PARQUET_CODEC_LZ4_RAW)
+    return lz4_decompress_block(chunk->dict_body, chunk->dict_body_len,
+                                scratch, chunk->dict_uncompressed, error, cap);
   snprintf(error, cap, "parquet: unsupported dictionary codec");
   return 0;
 }
@@ -1799,7 +1881,8 @@ int aigen_parquet_prepare_read(const aigen_parquet *pq,
       const parquet_chunk *chunk = &rg->chunk[ci[k]];
       parquet_prep_col *col = &prg->col[k];
       if (chunk->codec != AIGEN_PARQUET_CODEC_UNCOMPRESSED &&
-          chunk->codec != AIGEN_PARQUET_CODEC_SNAPPY) {
+          chunk->codec != AIGEN_PARQUET_CODEC_SNAPPY &&
+          chunk->codec != AIGEN_PARQUET_CODEC_LZ4_RAW) {
         snprintf(error, cap, "parquet: unsupported codec");
         goto fail;
       }
@@ -1923,6 +2006,9 @@ static int decompress_data(const parquet_prep_col *col, unsigned char *scratch,
     memcpy(scratch, col->data_body, col->data_uncompressed);
     return 1;
   }
+  if (col->codec == AIGEN_PARQUET_CODEC_LZ4_RAW)
+    return lz4_decompress_block(col->data_body, col->data_body_len, scratch,
+                                col->data_uncompressed, error, cap);
   return snappy_decompress(col->data_body, col->data_body_len, scratch,
                            col->data_uncompressed, error, cap);
 }
@@ -2018,6 +2104,9 @@ static int decompress_data_fast(const parquet_prep_col *col,
   if (col->codec == AIGEN_PARQUET_CODEC_SNAPPY)
     return snappy_decompress_fast(col->data_body, col->data_body_len, scratch,
                                   col->data_uncompressed);
+  if (col->codec == AIGEN_PARQUET_CODEC_LZ4_RAW)
+    return lz4_decompress_block(col->data_body, col->data_body_len, scratch,
+                                col->data_uncompressed, NULL, 0);
   return 0;
 }
 
