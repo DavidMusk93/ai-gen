@@ -299,19 +299,198 @@ static void store_zero_cell(RelGen *g, aigen_rel_type type,
   }
 }
 
+static LLVMValueRef host_hash_bytes_function(RelGen *g);
+
+static LLVMTypeRef int_type_for_bytes(RelGen *g, unsigned bytes) {
+  switch (bytes) {
+  case 8:
+    return g->t_i64;
+  case 4:
+    return g->t_i32;
+  case 2:
+    return LLVMInt16TypeInContext(g->context);
+  default:
+    return g->t_i8;
+  }
+}
+
+static LLVMValueRef emit_unaligned_load(RelGen *g, LLVMValueRef pointer,
+                                        uint32_t offset, unsigned bytes) {
+  LLVMTypeRef type = int_type_for_bytes(g, bytes);
+  LLVMValueRef index = c_i64(g, offset);
+  LLVMValueRef address = LLVMBuildInBoundsGEP2(g->builder, g->t_i8, pointer,
+                                                &index, 1, "");
+  LLVMValueRef typed = cast_ptr(g, address, type);
+  LLVMValueRef value = LLVMBuildLoad2(g->builder, type, typed, "");
+  LLVMSetAlignment(value, 1);
+  return value;
+}
+
 static LLVMValueRef emit_const_bytes_equal(RelGen *g, LLVMValueRef pointer,
                                            const char *text, uint32_t length) {
   LLVMValueRef equal = c_i1(g, 1);
-  for (uint32_t index = 0; index < length; ++index) {
-    LLVMValueRef offset = c_i64(g, index);
-    LLVMValueRef address = LLVMBuildInBoundsGEP2(g->builder, g->t_i8, pointer,
-                                                 &offset, 1, "");
-    LLVMValueRef byte = LLVMBuildLoad2(g->builder, g->t_i8, address, "");
-    LLVMValueRef compared = LLVMBuildICmp(
-        g->builder, LLVMIntEQ, byte, c_i8(g, (unsigned char)text[index]), "");
-    equal = LLVMBuildAnd(g->builder, equal, compared, "");
+  static const unsigned chunk_sizes[4] = {8, 4, 2, 1};
+  uint32_t offset = 0;
+  for (unsigned chunk_index = 0; chunk_index < 4; ++chunk_index) {
+    unsigned bytes = chunk_sizes[chunk_index];
+    while (length - offset >= bytes) {
+      uint64_t packed = 0;
+      for (unsigned byte_index = 0; byte_index < bytes; ++byte_index)
+        packed |= (uint64_t)(unsigned char)text[offset + byte_index]
+                  << (8u * byte_index);
+      LLVMValueRef loaded = emit_unaligned_load(g, pointer, offset, bytes);
+      LLVMValueRef expected =
+          LLVMConstInt(int_type_for_bytes(g, bytes), packed, 0);
+      LLVMValueRef compared =
+          LLVMBuildICmp(g->builder, LLVMIntEQ, loaded, expected, "");
+      equal = LLVMBuildAnd(g->builder, equal, compared, "");
+      offset += bytes;
+    }
   }
   return equal;
+}
+
+static LLVMValueRef emit_hash_string_inline(RelGen *g, LLVMValueRef pointer,
+                                            LLVMValueRef length) {
+  LLVMBasicBlockRef start = LLVMGetInsertBlock(g->builder);
+  LLVMValueRef function = LLVMGetBasicBlockParent(start);
+  LLVMBasicBlockRef block0 =
+      LLVMAppendBasicBlockInContext(g->context, function, "str.hash0");
+  LLVMBasicBlockRef block1 =
+      LLVMAppendBasicBlockInContext(g->context, function, "str.hash1");
+  LLVMBasicBlockRef block2 =
+      LLVMAppendBasicBlockInContext(g->context, function, "str.hash2");
+  LLVMBasicBlockRef block4 =
+      LLVMAppendBasicBlockInContext(g->context, function, "str.hash4");
+  LLVMBasicBlockRef block8 =
+      LLVMAppendBasicBlockInContext(g->context, function, "str.hash8");
+  LLVMBasicBlockRef fallback =
+      LLVMAppendBasicBlockInContext(g->context, function, "str.hash.host");
+  LLVMBasicBlockRef merge =
+      LLVMAppendBasicBlockInContext(g->context, function, "str.hash.merge");
+  LLVMValueRef switch_value = LLVMBuildSwitch(g->builder, length, fallback, 5);
+  LLVMAddCase(switch_value, c_i32(g, 0), block0);
+  LLVMAddCase(switch_value, c_i32(g, 1), block1);
+  LLVMAddCase(switch_value, c_i32(g, 2), block2);
+  LLVMAddCase(switch_value, c_i32(g, 4), block4);
+  LLVMAddCase(switch_value, c_i32(g, 8), block8);
+  LLVMValueRef basis = c_i64(g, (int64_t)0xcbf29ce484222325ull);
+  LLVMValueRef prime = c_i64(g, (int64_t)0x100000001b3ull);
+  LLVMValueRef component[6];
+  LLVMBasicBlockRef incoming_block[6];
+  LLVMPositionBuilderAtEnd(g->builder, block0);
+  component[0] = basis;
+  incoming_block[0] = block0;
+  LLVMBuildBr(g->builder, merge);
+  const unsigned widths[4] = {1, 2, 4, 8};
+  LLVMBasicBlockRef *blocks[4] = {&block1, &block2, &block4, &block8};
+  for (unsigned index = 0; index < 4; ++index) {
+    LLVMPositionBuilderAtEnd(g->builder, *blocks[index]);
+    LLVMValueRef loaded =
+        emit_unaligned_load(g, pointer, 0, widths[index]);
+    LLVMValueRef wide = widths[index] == 8
+                            ? loaded
+                            : LLVMBuildZExt(g->builder, loaded, g->t_i64, "");
+    LLVMValueRef hashed = LLVMBuildMul(
+        g->builder, LLVMBuildXor(g->builder, basis, wide, ""), prime, "");
+    component[index + 1] = hashed;
+    incoming_block[index + 1] = *blocks[index];
+    LLVMBuildBr(g->builder, merge);
+  }
+  LLVMPositionBuilderAtEnd(g->builder, fallback);
+  LLVMValueRef function_call = host_hash_bytes_function(g);
+  LLVMTypeRef params[2] = {g->p_i8, g->t_i32};
+  LLVMTypeRef type = LLVMFunctionType(g->t_i64, params, 2, 0);
+  LLVMValueRef args[2] = {pointer, length};
+  LLVMValueRef host = LLVMBuildCall2(g->builder, type, function_call, args, 2,
+                                     "str.hash.host");
+  component[5] = host;
+  incoming_block[5] = fallback;
+  LLVMBuildBr(g->builder, merge);
+  LLVMPositionBuilderAtEnd(g->builder, merge);
+  LLVMValueRef result = LLVMBuildPhi(g->builder, g->t_i64, "str.hash");
+  LLVMAddIncoming(result, component, incoming_block, 6);
+  return result;
+}
+
+static LLVMValueRef emit_inline_string_equal(RelGen *g, EmitValue key,
+                                             LLVMValueRef stored_ptr,
+                                             LLVMValueRef stored_len) {
+  LLVMBasicBlockRef start = LLVMGetInsertBlock(g->builder);
+  LLVMValueRef function = LLVMGetBasicBlockParent(start);
+  LLVMBasicBlockRef compare =
+      LLVMAppendBasicBlockInContext(g->context, function, "key.equal.same");
+  LLVMBasicBlockRef block0 =
+      LLVMAppendBasicBlockInContext(g->context, function, "key.equal0");
+  LLVMBasicBlockRef block1 =
+      LLVMAppendBasicBlockInContext(g->context, function, "key.equal1");
+  LLVMBasicBlockRef block2 =
+      LLVMAppendBasicBlockInContext(g->context, function, "key.equal2");
+  LLVMBasicBlockRef block4 =
+      LLVMAppendBasicBlockInContext(g->context, function, "key.equal4");
+  LLVMBasicBlockRef block8 =
+      LLVMAppendBasicBlockInContext(g->context, function, "key.equal8");
+  LLVMBasicBlockRef fallback =
+      LLVMAppendBasicBlockInContext(g->context, function, "key.equal.host");
+  LLVMBasicBlockRef merge =
+      LLVMAppendBasicBlockInContext(g->context, function, "key.equal.merge");
+  LLVMBuildCondBr(g->builder,
+                  LLVMBuildICmp(g->builder, LLVMIntEQ, key.len, stored_len, ""),
+                  compare, merge);
+  LLVMPositionBuilderAtEnd(g->builder, compare);
+  LLVMValueRef switch_value =
+      LLVMBuildSwitch(g->builder, key.len, fallback, 5);
+  LLVMAddCase(switch_value, c_i32(g, 0), block0);
+  LLVMAddCase(switch_value, c_i32(g, 1), block1);
+  LLVMAddCase(switch_value, c_i32(g, 2), block2);
+  LLVMAddCase(switch_value, c_i32(g, 4), block4);
+  LLVMAddCase(switch_value, c_i32(g, 8), block8);
+  LLVMValueRef values[6];
+  LLVMBasicBlockRef incoming_block[6];
+  LLVMPositionBuilderAtEnd(g->builder, block0);
+  values[0] = c_i1(g, 1);
+  incoming_block[0] = block0;
+  LLVMBuildBr(g->builder, merge);
+  const unsigned widths[4] = {1, 2, 4, 8};
+  LLVMBasicBlockRef *blocks[4] = {&block1, &block2, &block4, &block8};
+  for (unsigned index = 0; index < 4; ++index) {
+    LLVMPositionBuilderAtEnd(g->builder, *blocks[index]);
+    LLVMValueRef left = emit_unaligned_load(g, key.ptr, 0, widths[index]);
+    LLVMValueRef right =
+        emit_unaligned_load(g, stored_ptr, 0, widths[index]);
+    values[index + 1] =
+        LLVMBuildICmp(g->builder, LLVMIntEQ, left, right, "");
+    incoming_block[index + 1] = *blocks[index];
+    LLVMBuildBr(g->builder, merge);
+  }
+  LLVMPositionBuilderAtEnd(g->builder, fallback);
+  LLVMValueRef function_call =
+      LLVMGetNamedFunction(g->module, "aigen_rel_key_equal");
+  if (!function_call) {
+    LLVMTypeRef params[4] = {g->p_i8, g->t_i32, g->p_i8, g->t_i32};
+    LLVMTypeRef type = LLVMFunctionType(g->t_i32, params, 4, 0);
+    function_call = LLVMAddFunction(g->module, "aigen_rel_key_equal", type);
+  }
+  LLVMTypeRef params[4] = {g->p_i8, g->t_i32, g->p_i8, g->t_i32};
+  LLVMTypeRef type = LLVMFunctionType(g->t_i32, params, 4, 0);
+  LLVMValueRef args[4] = {key.ptr, key.len, stored_ptr, stored_len};
+  LLVMValueRef called =
+      LLVMBuildCall2(g->builder, type, function_call, args, 4, "key.equal");
+  values[5] = LLVMBuildICmp(g->builder, LLVMIntNE, called, c_i32(g, 0), "");
+  incoming_block[5] = fallback;
+  LLVMBuildBr(g->builder, merge);
+  LLVMPositionBuilderAtEnd(g->builder, merge);
+  LLVMValueRef result = LLVMBuildPhi(g->builder, g->t_i1, "key.equal");
+  LLVMValueRef incoming_values[7];
+  LLVMBasicBlockRef phi_blocks[7];
+  incoming_values[0] = c_i1(g, 0);
+  phi_blocks[0] = start;
+  for (unsigned index = 1; index < 7; ++index) {
+    incoming_values[index] = values[index - 1];
+    phi_blocks[index] = incoming_block[index - 1];
+  }
+  LLVMAddIncoming(result, incoming_values, phi_blocks, 7);
+  return result;
 }
 
 /* Dynamic byte equality over `length` bytes; leaves the builder in the done
@@ -593,6 +772,38 @@ static EmitValue emit_expr(FnGen *f, uint32_t index,
   case AIGEN_REL_EXPR_STR_LIKE: {
     EmitValue left = emit_expr(f, expr->left, schema, side, row);
     const aigen_rel_expr *literal = &g->plan->expr[expr->right];
+    const char *pattern_text = literal->text ? literal->text : "";
+    aigen_rel_like_program program;
+    aigen_rel_like_compile_pattern(pattern_text, literal->text_length,
+                                   &program);
+    result.kind = EV_BOOL;
+    result.typed = AIGEN_REL_TYPE_I64;
+    if (!(program.flags & AIGEN_REL_LIKE_FALLBACK)) {
+      LLVMValueRef matched = NULL;
+      if (program.flags & AIGEN_REL_LIKE_EXACT) {
+        matched = emit_branch_equal(g, left.ptr, left.len, pattern_text,
+                                    literal->text_length);
+      } else if (program.segment_count == 0) {
+        matched = c_i1(g, 1);
+      } else if (program.segment_count == 1) {
+        const char *segment = pattern_text + program.offset[0];
+        uint32_t segment_length = program.length[0];
+        int anchored_start =
+            (program.flags & AIGEN_REL_LIKE_ANCHORED_START) != 0;
+        int anchored_end =
+            (program.flags & AIGEN_REL_LIKE_ANCHORED_END) != 0;
+        if (anchored_start && !anchored_end)
+          matched = emit_affix(g, left.ptr, left.len, segment, segment_length,
+                               0);
+        else if (!anchored_start && anchored_end)
+          matched = emit_affix(g, left.ptr, left.len, segment, segment_length,
+                               1);
+      }
+      if (matched) {
+        result.value = LLVMBuildZExt(g->builder, matched, g->t_i64, "");
+        return result;
+      }
+    }
     LLVMValueRef function = LLVMGetNamedFunction(
         g->module, "aigen_rel_like_program_bytes");
     if (!function) {
@@ -604,12 +815,8 @@ static EmitValue emit_expr(FnGen *f, uint32_t index,
     }
     LLVMTypeRef params[5] = {g->p_i8, g->t_i32, g->p_i8, g->t_i32, g->p_i8};
     LLVMTypeRef type = LLVMFunctionType(g->t_i64, params, 5, 0);
-    const char *pattern_text = literal->text ? literal->text : "";
     LLVMValueRef pattern = LLVMBuildGlobalStringPtr(g->builder, pattern_text,
                                                     "like");
-    aigen_rel_like_program program;
-    aigen_rel_like_compile_pattern(pattern_text, literal->text_length,
-                                   &program);
     char name[48];
     snprintf(name, sizeof name, "like.program.%u", g->like_global++);
     LLVMTypeRef program_type =
@@ -626,8 +833,6 @@ static EmitValue emit_expr(FnGen *f, uint32_t index,
     LLVMValueRef args[5] = {left.ptr, left.len, pattern,
                             c_i32(g, (int32_t)literal->text_length),
                             program_pointer};
-    result.kind = EV_BOOL;
-    result.typed = AIGEN_REL_TYPE_I64;
     result.value =
         LLVMBuildCall2(g->builder, type, function, args, 5, "like.match");
     return result;
@@ -752,14 +957,8 @@ static LLVMValueRef emit_group_hash_keys(RelGen *g, const EmitValue *keys,
   LLVMValueRef multiplier = c_i64(g, (int64_t)0x100000001b3ull);
   for (uint32_t k = 0; k < count; ++k) {
     LLVMValueRef component = keys[k].value;
-    if (keys[k].kind == EV_STR) {
-      LLVMValueRef function = host_hash_bytes_function(g);
-      LLVMTypeRef params[2] = {g->p_i8, g->t_i32};
-      LLVMTypeRef type = LLVMFunctionType(g->t_i64, params, 2, 0);
-      LLVMValueRef args[2] = {keys[k].ptr, keys[k].len};
-      component =
-          LLVMBuildCall2(g->builder, type, function, args, 2, "str.hash");
-    }
+    if (keys[k].kind == EV_STR)
+      component = emit_hash_string_inline(g, keys[k].ptr, keys[k].len);
     hash = LLVMBuildXor(g->builder, hash, component, "");
     hash = LLVMBuildMul(g->builder, hash, multiplier, "");
     hash = LLVMBuildXor(g->builder, hash,
@@ -1351,21 +1550,7 @@ static LLVMValueRef emit_group_keys_equal(FnGen *f,
       LLVMValueRef wide = LLVMBuildZExt(g->builder, offset_value, g->t_i64, "");
       LLVMValueRef stored_ptr =
           LLVMBuildInBoundsGEP2(g->builder, g->t_i8, base, &wide, 1, "");
-      LLVMValueRef function = LLVMGetNamedFunction(g->module,
-                                                   "aigen_rel_key_equal");
-      if (!function) {
-        LLVMTypeRef params[4] = {g->p_i8, g->t_i32, g->p_i8, g->t_i32};
-        LLVMTypeRef type = LLVMFunctionType(g->t_i32, params, 4, 0);
-        function = LLVMAddFunction(g->module, "aigen_rel_key_equal", type);
-      }
-      LLVMTypeRef params[4] = {g->p_i8, g->t_i32, g->p_i8, g->t_i32};
-      LLVMTypeRef type = LLVMFunctionType(g->t_i32, params, 4, 0);
-      LLVMValueRef args[4] = {keys[k].ptr, keys[k].len, stored_ptr,
-                              length_value};
-      LLVMValueRef compared =
-          LLVMBuildCall2(g->builder, type, function, args, 4, "key.cmp");
-      equal =
-          LLVMBuildICmp(g->builder, LLVMIntNE, compared, c_i32(g, 0), "");
+      equal = emit_inline_string_equal(g, keys[k], stored_ptr, length_value);
     } else {
       LLVMValueRef stored = load_i64_cell(g, f->out_col[k], node->out_types[k],
                                           group_id);

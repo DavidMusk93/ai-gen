@@ -186,9 +186,9 @@ build/aigen_autobench: build/aigen_autobench.o build/aigen_codegen.o \
 # --- root-native raw source/sink and relational full chain ------------------
 
 RAW_CORE = src/aigen_raw.c src/aigen_tsv_sink.c
-REL_CORE = src/aigen_rel.c src/aigen_rel_tpch.c src/aigen_rel_policy.c src/aigen_rel_raw.c
+REL_CORE = src/aigen_rel.c src/aigen_rel_tpch.c src/aigen_rel_policy.c src/aigen_rel_raw.c src/aigen_search_index.c
 REL_LANE = src/aigen_rel_lane.c src/aigen_rel_codegen.c
-REL_HEADERS = $(wildcard include/aigen_rel*.h) include/aigen_raw.h include/aigen_tsv_sink.h
+REL_HEADERS = $(wildcard include/aigen_rel*.h) include/aigen_raw.h include/aigen_tsv_sink.h include/aigen_search_index.h
 
 build/test_raw: tests/test_raw.c $(RAW_CORE) include/aigen_raw.h include/aigen_tsv_sink.h | build
 	$(CC) $(CFLAGS) -Iinclude tests/test_raw.c $(RAW_CORE) -o $@
@@ -201,6 +201,12 @@ build/aigen_vortex_source_bench: src/aigen_vortex_source_bench.c src/aigen_vorte
 
 build/test_rel: tests/test_rel.c $(REL_CORE) $(RAW_CORE) $(REL_HEADERS) | build
 	$(CC) $(CFLAGS) -Iinclude tests/test_rel.c $(REL_CORE) $(RAW_CORE) -o $@
+
+build/test_search_index: tests/test_search_index.c $(REL_CORE) $(RAW_CORE) $(REL_HEADERS) | build
+	$(CC) $(CFLAGS) -Iinclude tests/test_search_index.c $(REL_CORE) $(RAW_CORE) -o $@
+
+build/aigen_search_index_bench: src/aigen_search_index_bench.c src/aigen_search_index.c include/aigen_search_index.h | build
+	$(CC) $(CFLAGS) -Iinclude src/aigen_search_index_bench.c src/aigen_search_index.c -o $@
 
 build/test_rel_kernel: tests/test_rel_kernel.c $(REL_CORE) $(REL_LANE) $(RAW_CORE) $(REL_HEADERS) | build
 	$(CC) $(CFLAGS) $(INC) tests/test_rel_kernel.c $(REL_CORE) $(REL_LANE) $(RAW_CORE) $(LD) -o $@
@@ -246,7 +252,7 @@ verify:
 
 # `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
 # Anything that links the lane is built by `make check-env` targets instead.
-test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc build/test_parquet build/test_parquet_write build/test_raw build/test_rel build/test_vortex_source
+test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc build/test_parquet build/test_parquet_write build/test_raw build/test_rel build/test_search_index build/test_vortex_source
 	./build/test_plan
 	./build/test_join
 	./build/test_q6
@@ -256,6 +262,7 @@ test: verify build/test_plan build/test_join build/test_q6 build/test_flow build
 	./build/test_parquet_write
 	./build/test_raw
 	./build/test_rel
+	./build/test_search_index
 	./build/test_vortex_source
 
 # Optional comparison tooling requires the operator's DuckDB Python environment.
@@ -307,7 +314,7 @@ test-lane: check-env test build/aigen_bench build/aigen_autobench \
            build/aigen_join_bench build/test_join_kernel build/test_join_policy \
            build/aigen_q6_bench build/test_q6_kernel build/aigen_flow_bench build/test_flow_kernel \
            build/aigen_parquet_bench build/test_parquet_kernel build/test_parquet_write_kernel \
-           build/aigen_rel_bench build/test_rel_kernel
+           build/aigen_rel_bench build/test_rel_kernel build/test_search_index build/aigen_search_index_bench
 	./build/test_flow_kernel
 	./build/test_q6_kernel
 	./build/test_parquet_kernel
@@ -315,6 +322,7 @@ test-lane: check-env test build/aigen_bench build/aigen_autobench \
 	./build/test_join_policy
 	./build/test_join_kernel
 	./build/test_rel_kernel
+	./build/test_search_index
 	@# The order-preserving slot must be exact too: it changes where every key lives.
 	AIGEN_GATE_LOW_HASH=1 ./build/test_join_kernel
 	AIGEN_GATE_COUNTS32=1 ./build/test_join_kernel

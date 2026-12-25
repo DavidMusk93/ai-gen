@@ -66,6 +66,10 @@ def node_facts(profile: dict) -> dict:
     raw_predicate_rows = 0
     raw_candidate_rows = 0
     raw_predicate_nodes = 0
+    string_kernel_nodes = 0
+    string_kernel_rows = 0
+    indexed_search_nodes = 0
+    indexed_search_rows = 0
     fanout_scan_rows = 0
     max_fanout_branches = 0
     multi_consumer_scan_rows = 0
@@ -121,6 +125,12 @@ def node_facts(profile: dict) -> dict:
             elif mode == 3:
                 stream_filter_rows += input_rows
                 stream_filter_output_rows += output_rows
+            elif mode in (4, 5):
+                string_kernel_nodes += 1
+                string_kernel_rows += input_rows
+                if mode == 5:
+                    indexed_search_nodes += 1
+                    indexed_search_rows += input_rows
         if kind in ("join", "group") and fused:
             fused_operator_rows += input_rows
         if kind == "join":
@@ -195,6 +205,12 @@ def node_facts(profile: dict) -> dict:
         "raw_candidate_rows": raw_candidate_rows,
         "raw_predicate_nodes": raw_predicate_nodes,
         "raw_predicate_present": raw_predicate_nodes > 0,
+        "string_kernel_nodes": string_kernel_nodes,
+        "string_kernel_rows": string_kernel_rows,
+        "string_kernel_present": string_kernel_nodes > 0,
+        "indexed_search_nodes": indexed_search_nodes,
+        "indexed_search_rows": indexed_search_rows,
+        "indexed_search_present": indexed_search_nodes > 0,
         "fanout_scan_rows": fanout_scan_rows,
         "max_fanout_branches": max_fanout_branches,
         "multi_consumer_scan_rows": multi_consumer_scan_rows,
@@ -333,6 +349,16 @@ RULES = [
         "score": lambda f: f["scan_share"] * 0.55,
     },
     {
+        "id": "filter_string_like_kernel",
+        "kind": "candidate",
+        "description": "String-heavy filter still uses generic row-at-a-time evaluation; consider pattern-shaped host word/SIMD kernels and an optional row-signature search index.",
+        "lever": "pattern-shaped string filter routing",
+        "when": lambda f: (f["filter_share"] >= 0.25 and
+                           f["selected_output_present"] and
+                           not f["string_kernel_present"]),
+        "score": lambda f: f["filter_share"] * 0.6,
+    },
+    {
         "id": "scan_payload_late_materialization",
         "kind": "candidate",
         "description": "Selective fused filters still decode payload columns for every row; consider deferring payload decode until after selection.",
@@ -433,6 +459,22 @@ RULES = [
         "description": "Raw-domain flat predicates filter input rows before typed decoding and validation of kept rows.",
         "lever": "raw-domain predicate pushdown",
         "when": lambda f: f["raw_predicate_present"],
+        "score": lambda f: 0.0,
+    },
+    {
+        "id": "string_like_kernel_routed",
+        "kind": "regime",
+        "description": "Simple LIKE filters route to a host word/SIMD column kernel; selective unanchored literals scan contiguous bytes after data-sampled anchor selection.",
+        "lever": "pattern-shaped string filter routing",
+        "when": lambda f: f["string_kernel_nodes"] > 0,
+        "score": lambda f: 0.0,
+    },
+    {
+        "id": "search_index_kernel_routed",
+        "kind": "regime",
+        "description": "Optional row-signature search index rejects non-candidate rows before exact LIKE verification.",
+        "lever": "row-signature search index prefilter",
+        "when": lambda f: f["indexed_search_nodes"] > 0,
         "score": lambda f: 0.0,
     },
     {
@@ -546,6 +588,11 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                         facts["dead_column_scan_rows"]),
                     "raw_predicate_rows": int(facts["raw_predicate_rows"]),
                     "raw_candidate_rows": int(facts["raw_candidate_rows"]),
+                    "string_kernel_nodes": int(facts["string_kernel_nodes"]),
+                    "string_kernel_rows": int(facts["string_kernel_rows"]),
+                    "indexed_search_nodes": int(
+                        facts["indexed_search_nodes"]),
+                    "indexed_search_rows": int(facts["indexed_search_rows"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))

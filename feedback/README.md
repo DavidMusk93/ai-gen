@@ -148,3 +148,4 @@ core note; this index is a map of the decision records.
 | [0154](0154-raw-domain-predicate-pushdown.md)                | Same-input raw-domain predicate pushdown with fast flat filter and conservative typed fallback            | done     |
 | [0155](0155-tsv-sink-fast-formatting.md)                     | TSV sink fast-path formatting: single reserve, two-digit table and direct row terminators                 | done     |
 | [0156](0156-parquet-lz4-probe.md)                            | Parquet write codec probe: optional LZ4_RAW support, rejected BSS/LZ4 auto defaults                       | done     |
+| [0157](0157-string-search-routing.md)                        | String search routing: data-sampled anchor buffer scan, word kernels and optional signature index         | done     |

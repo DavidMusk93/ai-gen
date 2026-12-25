@@ -58,7 +58,7 @@ admitted while q14/q15/q10 stay on baseline. Q6 ratio moves from
 - Remote `test-flow-tools` passes: flow tools 4, auto-plan 42, framework 12;
   `test-parquet-tools` passes 5.
 - Full-chain receipts refreshed at the new source digest; all 44 exact and
-  eligible in `0.140502-0.583367` of DuckDB time. Q6 ratios: SF1
+  eligible in `0.136386-0.617196` of DuckDB time. Q6 ratios: SF1
   `0.189256` -> `0.173697`, SF2 `0.186362` -> `0.169719`.
 - Changed-line coverage: 73.61% (1233/1675 executable changed lines).
 - `code-lint`, `make lint-docs`, `check-public-tree.py`, `git diff --check` pass.
