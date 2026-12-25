@@ -463,61 +463,6 @@ uint64_t aigen_rel_filter_like_rows(const char *base,
   return count;
 }
 
-uint64_t aigen_rel_filter_like_indexed_rows(
-    const char *base, const aigen_raw_slice *slices, uint64_t rows,
-    const char *pattern, uint32_t pattern_length,
-    const aigen_rel_like_program *program,
-    const aigen_search_signature *signatures,
-    const aigen_search_signature *masks, uint32_t mask_count, int negate,
-    uint64_t *output_sel) {
-  uint64_t count = 0;
-  if (mask_count == 2u) {
-    uint64_t mask0_lo = masks[0].lo, mask0_hi = masks[0].hi;
-    uint64_t mask1_lo = masks[1].lo, mask1_hi = masks[1].hi;
-    for (uint64_t row = 0; row < rows; ++row) {
-      aigen_search_signature signature = signatures[row];
-      int possible =
-          (signature.lo & mask0_lo) == mask0_lo &&
-          (signature.hi & mask0_hi) == mask0_hi &&
-          (signature.lo & mask1_lo) == mask1_lo &&
-          (signature.hi & mask1_hi) == mask1_hi;
-      int matched = 0;
-      if (possible) {
-        aigen_raw_slice slice = slices[row];
-        matched = (int)like_program_match(base + slice.offset, slice.length,
-                                          pattern, pattern_length, program);
-      }
-      if (negate)
-        matched = !matched;
-      if (matched)
-        output_sel[count++] = row;
-    }
-    return count;
-  }
-  for (uint64_t row = 0; row < rows; ++row) {
-    aigen_search_signature signature = signatures[row];
-    int possible = 1;
-    for (uint32_t mask = 0; mask < mask_count; ++mask) {
-      if ((signature.lo & masks[mask].lo) != masks[mask].lo ||
-          (signature.hi & masks[mask].hi) != masks[mask].hi) {
-        possible = 0;
-        break;
-      }
-    }
-    int matched = 0;
-    if (possible) {
-      aigen_raw_slice slice = slices[row];
-      matched = (int)like_program_match(base + slice.offset, slice.length,
-                                        pattern, pattern_length, program);
-    }
-    if (negate)
-      matched = !matched;
-    if (matched)
-      output_sel[count++] = row;
-  }
-  return count;
-}
-
 int64_t aigen_rel_like_bytes(const char *text, uint32_t text_length,
                              const char *pattern, uint32_t pattern_length) {
   aigen_rel_like_program program;

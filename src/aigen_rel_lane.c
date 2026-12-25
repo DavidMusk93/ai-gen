@@ -637,51 +637,6 @@ static int lane_filter_string_like(const aigen_rel_plan *plan,
   const char *pattern = literal->text ? literal->text : "";
   aigen_rel_like_program program;
   aigen_rel_like_compile_pattern(pattern, literal->text_length, &program);
-  const char *index_dir = getenv("AIGEN_REL_SEARCH_INDEX_DIR");
-  if (index_dir && index_dir[0] && !input->selection &&
-      !(program.flags & AIGEN_REL_LIKE_FALLBACK) &&
-      !(program.flags & AIGEN_REL_LIKE_EXACT)) {
-    aigen_search_signature masks[AIGEN_REL_LIKE_MAX_SEGMENTS];
-    uint32_t mask_count = 0;
-    for (uint32_t slot = 0; slot < program.segment_count; ++slot) {
-      if (program.length[slot] < AIGEN_SEARCH_INDEX_MIN_SEGMENT)
-        continue;
-      aigen_search_index_segment_mask(pattern + program.offset[slot],
-                                      program.length[slot],
-                                      &masks[mask_count]);
-      if (masks[mask_count].lo || masks[mask_count].hi)
-        mask_count++;
-    }
-    uint32_t input_index = node->u.filter.input;
-    if (mask_count > 0 && input_index < plan->node_count &&
-        plan->node[input_index].kind == AIGEN_REL_NODE_SCAN) {
-      const aigen_rel_node *scan = &plan->node[input_index];
-      uint32_t field = scan->u.scan.columns[column].field;
-      char index_path[1024];
-      snprintf(index_path, sizeof(index_path), "%s/%s.f%u.sidx", index_dir,
-               scan->u.scan.table_name ? scan->u.scan.table_name : "", field);
-      struct stat scan_status;
-      aigen_search_index *index = NULL;
-      if (stat(scan->u.scan.path, &scan_status) == 0 &&
-          aigen_search_index_open(index_path, input->rows,
-                                  (uint64_t)scan_status.st_size, field,
-                                  scan->u.scan.field_count, &index, NULL, 0)) {
-        uint64_t indexed_selected = aigen_rel_filter_like_indexed_rows(
-            (const char *)input->base[column],
-            (const aigen_raw_slice *)input->data[column], input->rows, pattern,
-            literal->text_length, &program,
-            aigen_search_index_signatures(index), masks, mask_count, negate,
-            output->selection);
-        aigen_search_index_close(index);
-        output->rows = indexed_selected;
-        if (profile) {
-          profile->mode = 5;
-          profile->selected_output = 1;
-        }
-        return 1;
-      }
-    }
-  }
   uint64_t selected = aigen_rel_filter_like_rows(
       (const char *)input->base[column],
       (const aigen_raw_slice *)input->data[column], input->rows,

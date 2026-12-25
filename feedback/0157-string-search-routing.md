@@ -1,24 +1,24 @@
 ---
 id: "0157"
-title: "String search acceleration: data-sampled anchor scan, word kernels and optional row-signature search index with exact fallback"
+title: "String search acceleration: data-sampled anchor scan and word kernels for fair full-chain filters"
 status: done
 priority: P0
-area: [fullchain, string, like, search, index, routing, optimization-loop, fair-duel]
+area: [fullchain, string, like, routing, optimization-loop, fair-duel]
 created: 2026-12-25
 updated: 2026-12-25
-target_gain: "Reduce string predicate and formatting overhead by measuring string data, modeling literal patterns as small programs or row signatures, and dynamically routing filters to word, contiguous-buffer SIMD or optional indexed kernels while preserving exact fallback."
-compat: "Adds word-width constant string compares, inline anchored LIKE, a host column LIKE kernel with contiguous-buffer anchor scanning, an optional AISX0001 row-signature search index sidecar, profile modes 4/5, framework facts/rule/regime and tests; default full-chain semantics and same-input protocol are unchanged, and the indexed slice is explicitly separate."
+target_gain: "Reduce string predicate overhead by measuring string data, modeling literal patterns as small programs, and dynamically routing filters to word or contiguous-buffer SIMD kernels while preserving exact fallback."
+compat: "Adds word-width constant string compares, inline anchored LIKE, a host column LIKE kernel with contiguous-buffer anchor scanning, profile mode 4, framework facts/rule/regime and tests; default full-chain semantics and same-input protocol are unchanged. The initial custom signature index was removed in 0158."
 ---
 
-# String search acceleration
+# String search acceleration (fair string kernels)
 
 ## Summary
 
 The Databricks Search Optimization lesson is a data/model/route loop: measure
-string distributions, model selective search as a compact index or pattern
-program, and skip work only when an exact fallback preserves correctness.
+string distributions, model selective search as a small pattern program, and
+skip work only when an exact fallback preserves correctness.
 
-This round applies that loop to ai-gen string paths:
+This round applies that loop to ai-gen's same-input string paths:
 
 - Word-sized 8/4/2/1-byte unaligned compares replace byte-by-byte chains for
   constant string equality, `STARTS`/`ENDS` and anchored single-segment LIKE.
@@ -29,18 +29,14 @@ This round applies that loop to ai-gen string paths:
   host scans the mapped raw byte range once with AVX2/SSE2 and maps hits to
   rows before exact verification. Underscore patterns and dense anchors keep
   the per-row exact path.
-- An optional `AISX0001` sidecar stores 128-bit 4-gram Bloom signatures per
-  row. Queries with literal segments of at least five bytes check masks before
-  exact verification; missing, stale, short-segment or unsupported cases fall
-  back to the buffer/per-row path.
 - Short group string keys use length-class inline hash and equality routing;
   longer keys keep the host hash/key-equal path.
-- Profile modes 4 (host string kernel) and 5 (indexed search kernel) feed the
-  framework rule/regimes `filter_string_like_kernel`,
-  `string_like_kernel_routed` and `search_index_kernel_routed`.
+- Profile mode 4 feeds the framework rule/regime `filter_string_like_kernel`
+  and `string_like_kernel_routed`.
 
-The indexed route is a storage-optimization slice and is recorded separately
-from the fair same-input full-chain protocol.
+A custom row-signature index and its DuckDB sidecar comparison were later
+found weak and unfair; both were removed in 0158. Index testing now uses the
+user's `fidx` library directly and stays outside every comparison.
 
 ### Measured data and routing
 
@@ -66,67 +62,45 @@ cardinality free text is the expensive target.
 | Constant EQ/NE/STARTS/ENDS (length 1-17)              | Inline 8/4/2/1-byte unaligned loads             | Generic JIT compare        |
 | LIKE exact or one anchored literal                    | Inline length + word affix compare              | Per-row program            |
 | Simple LIKE, unanchored, sampled anchor matches <=25% | Mapped-buffer anchor scan + exact check         | Per-row host scan          |
-| Dense scan, literal segments >=5, valid sidecar       | Row-signature masks + exact check               | Buffer then per-row route  |
 | Underscore / unsupported pattern                      | Exact backtracking program                      | JIT fallback               |
 | Group string key len 0/1/2/4/8                        | Inline hash and stored-key length-class compare | Host string hash/key-equal |
 
-The routing depends on pattern shape, sampled data rate, slice ordering and
-index metadata, never on query identity. `AIGEN_SEARCH_INDEX_DIR` only selects
-the sidecar route; when unset, the default same-input paths run.
+The routing depends on pattern shape, sampled data rate and slice ordering,
+never on query identity.
 
 ### Results
 
-| Slice / query                   | Previous            | This round          | Notes                                 |
-| ------------------------------- | ------------------: | ------------------: | ------------------------------------- |
-| q13 SF1 fair full chain         | 134.6 ms, 0.302323x | 103.0 ms, 0.225563x | exact, eligible                       |
-| q13 SF2 fair full chain         | 258.7 ms, 0.283162x | 193.6 ms, 0.200905x | relMAD 0.0037 / 0.0026                |
-| q13 SF2 profile filter node     | 110.4 ms (mode 1)   | 47.1 ms (mode 4)    | 57% lower filter node                 |
-| q13 SF2 indexed slice           | n/a                 | 177.3 ms, 0.191221x | vs DuckDB 927.1 ms; separate protocol |
-| q19 SF2 profile total           | 499.5 ms            | 487.3 ms            | filter 147.7 -> 142.2 ms              |
-| q16 SF2 profile total           | 114.8 ms            | 109.5 ms            | part filter 7.7 -> 5.2 ms             |
-| All 44 fair full-chain receipts | 0.140502-0.583367x  | 0.136386-0.617196x  | all exact, eligible, quiet-verified   |
-
-Q13 orders field 2 index build: `3,000,000` rows, `48,000,064` bytes (24.9% of
-raw), `1.030 s`; two-mask false-positive rate `61,386 / 3,000,000` (2.05%).
-
-The index is bound to raw size, row count, field index/count and version;
-stale metadata rejects open and falls back.
+| Slice / query                   | Previous            | This round          | Notes                               |
+| ------------------------------- | ------------------: | ------------------: | ----------------------------------- |
+| q13 SF1 fair full chain         | 134.6 ms, 0.302323x | 103.6 ms, 0.223596x | exact, eligible                     |
+| q13 SF2 fair full chain         | 258.7 ms, 0.283162x | 194.6 ms, 0.203441x | relMAD 0.0022 / 0.0100              |
+| q13 SF2 profile filter node     | 110.4 ms (mode 1)   | 47.1 ms (mode 4)    | 57% lower filter node               |
+| q19 SF2 profile total           | 499.5 ms            | 490.3 ms            | filter 147.7 -> 142.9 ms            |
+| q16 SF2 profile total           | 114.8 ms            | 110.6 ms            | part filter 7.7 -> 5.3 ms           |
+| All 44 fair full-chain receipts | 0.140502-0.583367x  | 0.136950-0.619932x  | all exact, eligible, quiet-verified |
 
 The same-input q13 win is bounded by the fixed ~88 ms raw scan and ~42 ms
-group/join; Databricks sees larger end-to-end gains on 1 TB tables because its
-prebuilt index can skip reading most file data.
-
-The separate sidecar slice shows the storage-optimization boundary without
-mixing it into fair receipts.
+group/join. No index result is included in any table or receipt.
 
 ### Verification gates
 
-- Local `make test` passes including new `test_search_index`; remote
-  `test_rel`, `test_rel_kernel`, `test_search_index`, `test_raw` pass.
-- Remote `test-flow-tools` and `test-parquet-tools` pass.
+- Local `make test` passes; remote `test_rel`, `test_rel_kernel`, `test_raw`
+  pass; remote `test-flow-tools` and `test-parquet-tools` pass.
 - All 44 fair full-chain receipts refreshed at the new source digest; exact,
-  eligible, quiet-verified, ratios `0.136386-0.617196` of DuckDB time; q13
-  ratios `0.225563`/`0.200905` (SF1/SF2).
+  eligible, quiet-verified, ratios `0.136950-0.619932` of DuckDB time.
 - SF2 profile suite: 22 cases, plan includes `string_like_kernel_routed`;
   q13 filter profile mode 4 at 47.1 ms.
-- Indexed q13 slice receipt records exact answer, `same_input: false`,
-  relMAD 0.0038 / 0.0047 and `aigen_over_duckdb=0.191221`.
-- `code-lint` passes with zero findings for all changed sources, scripts,
-  tests and design snippets; `make lint-docs`, `check-public-tree.py` and
-  `git diff --check` pass.
-- Changed-line coverage: 85.68% (718/838 executable changed lines, including the new search index module, CLI and tests).
-- Fil-C gate remains blocked by the environment's missing
-  `bits/libc-header-start.h`; the C sources still build cleanly with cc.
+- `code-lint` passes with zero findings for changed sources, scripts and
+  tests; `make lint-docs`, `check-public-tree.py` and `git diff --check` pass.
+- Fil-C gate remains blocked by the environment's missing Fil-C libc header
+  path; the C sources still build cleanly with cc.
 
 ### Files
 
-| Component                                                  | Role                                                              |
-| ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| `src/aigen_rel.c`, `src/aigen_rel_codegen.c`               | Word kernels, LIKE shape routing, buffer scan and indexed check   |
-| `src/aigen_rel_lane.c`                                     | Host route mode 4, indexed route mode 5 and sidecar open          |
-| `include/aigen_search_index.h`, `src/aigen_search_index.c` | `AISX0001` builder/reader, signature masks and validation         |
-| `src/aigen_search_index_bench.c`                           | Index build CLI                                                   |
-| `tests/test_search_index.c`                                | Build/open/stale, superset, host/index filter and selection tests |
-| `scripts/fullchain_opt.py`, `tests/test_fullchain_opt.py`  | String rule/regimes and facts                                     |
-| `scripts/compare_rel_tpch.py`                              | `--index-dir` storage-optimized receipt mode                      |
-| `docs/string-search.md`                                    | Data, model, routing table, results and commands                  |
+| Component                                                 | Role                                                              |
+| --------------------------------------------------------- | ----------------------------------------------------------------- |
+| `src/aigen_rel.c`, `src/aigen_rel_codegen.c`              | Word kernels, LIKE shape routing and contiguous buffer scan       |
+| `src/aigen_rel_lane.c`                                    | Host route mode 4                                                 |
+| `scripts/fullchain_opt.py`, `tests/test_fullchain_opt.py` | String rule/regime and facts                                      |
+| `docs/string-search.md`                                   | Data, model, routing table, results and commands                  |
+| `feedback/0158-fidx-test-only.md`                         | Replaces the removed custom index with test-only fidx integration |

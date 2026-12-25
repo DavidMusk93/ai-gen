@@ -62,22 +62,10 @@ class FullchainOptFramework(unittest.TestCase):
         facts = fullchain_opt.node_facts(value)
         self.assertEqual(facts["string_kernel_nodes"], 1)
         self.assertEqual(facts["string_kernel_rows"], 3_000_000)
-        self.assertFalse(facts["indexed_search_present"])
         regimes, candidates = fullchain_opt.match_rules(facts)
         self.assertIn("string_like_kernel_routed", regimes)
-        self.assertNotIn("search_index_kernel_routed", regimes)
         names = [item["rule"] for item in candidates]
         self.assertNotIn("filter_string_like_kernel", names)
-        indexed = profile([
-            node(0, 150, output_rows=3_000_000),
-            node(1, 80, input_rows=3_000_000, output_rows=2_967_659,
-                 mode=5, selected_output=1),
-        ], compile_ns=100, execute_ns=1000)
-        indexed_facts = fullchain_opt.node_facts(indexed)
-        self.assertEqual(indexed_facts["indexed_search_nodes"], 1)
-        self.assertEqual(indexed_facts["indexed_search_rows"], 3_000_000)
-        indexed_regimes, _ = fullchain_opt.match_rules(indexed_facts)
-        self.assertIn("search_index_kernel_routed", indexed_regimes)
 
     def test_fused_scan_filter_is_regime_and_advances_candidate(self):
         value = profile([
