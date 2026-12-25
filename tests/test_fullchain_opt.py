@@ -67,6 +67,18 @@ class FullchainOptFramework(unittest.TestCase):
         names = [item["rule"] for item in candidates]
         self.assertNotIn("filter_string_like_kernel", names)
 
+    def test_dense_domain_join_regime(self):
+        value = profile([
+            node(3, 120, input_rows=59_000, build_rows=1_600_000,
+                 probe_rows=59_000, buckets=400_000, join_domain=1),
+        ], compile_ns=100, execute_ns=1000)
+        facts = fullchain_opt.node_facts(value)
+        self.assertEqual(facts["join_domain_nodes"], 1)
+        self.assertEqual(facts["join_domain_rows"], 59_000)
+        self.assertTrue(facts["join_domain_present"])
+        regimes, _ = fullchain_opt.match_rules(facts)
+        self.assertIn("join_dense_domain_probed", regimes)
+
     def test_fused_scan_filter_is_regime_and_advances_candidate(self):
         value = profile([
             node(0, 600, output_rows=12_000_000, mode=1),

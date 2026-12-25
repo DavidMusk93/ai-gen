@@ -13,37 +13,37 @@ use; query and scale labels are attached only after matching for reporting.
 
 ## Components
 
-| Component                                              | Purpose                                                                                                                                  |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure decisions for group domain buckets, top-N heap, scan/filter, fan-out, operator-stream, join order, lazy and raw-predicate admission |
-| `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict validation, skip/lazy masks, raw filter row scanning and selected-row decode                  |
-| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in node profile API, deferred chains, scan fan-out, joined scan probes, liveness, lazy payload and raw predicate pushdown            |
-| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles                             |
-| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                                     |
-| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                                   |
-| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                                                |
-| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                                          |
-| `tests/test_rel.c`                                     | Verifies policy decisions and stable bounded-heap top-N ordering                                                                         |
+| Component                                              | Purpose                                                                                                                                                  |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure decisions for group domain buckets, top-N heap, scan/filter, fan-out, operator-stream, join order, lazy and raw-predicate admission                 |
+| `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict validation, skip/lazy masks, raw filter row scanning and selected-row decode                                  |
+| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in node profile API, deferred chains, scan fan-out, joined scan probes, liveness, lazy payload, raw predicate pushdown and dense-domain direct joins |
+| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles                                             |
+| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                                                     |
+| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                                                   |
+| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                                                                |
+| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                                                          |
+| `tests/test_rel.c`                                     | Verifies policy decisions and stable bounded-heap top-N ordering                                                                                         |
 
 ## Policy layer
 
 Policy functions receive normalized facts and return decisions, never query
 names. Current defaults:
 
-| Decision        | Rule                                                                                                                            | Evidence                            |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Group mode      | Host monotonicity probe on a single integer key selects hash-free sequential groups                                             | Q18/Q21 sorted group rounds         |
-| Group buckets   | `1.25x` input rows, or smaller `1.5x` bounded integer key domain when it is below row count                                     | Dense key domain group round        |
-| Join buckets    | `2x` build rows when probe dominates; `1.25x` when build dominates                                                              | Q17 probe-heavy protection          |
-| Top-N mode      | Bounded heap when `limit <= 1024` and `rows >= 4 * limit`; otherwise full stable sort                                           | Q10/Q21 limited-result rounds       |
-| Fusion mode     | Tiled scan/filter when sample rows `>= 64` and passing rows `<= 50%`; decline otherwise                                         | Q6/Q10/Q12/Q14/Q19 fusion round     |
-| Operator stream | Chain scan -> filter* -> group/join probe admitted with `>= 3` columns and high-pass sample or `>= 12 MiB` dense output         | Q1/Q3/Q10/Q18 operator fusion round |
-| Lazy payload    | After a `<= 50%` sample, defer non-predicate numeric payload columns and decode only selected rows                              | Q10/Q14/Q15/Q19 lazy payload round  |
-| Raw predicate   | Flat numeric/date constant conjunction over `>= 2` predicate columns and `<= 50%` sample filters raw fields before typed decode | Q6 raw-domain pushdown round        |
-| Fan-out         | Multi-consumer scan with at least two group branches and row bound `>= 2048` streams one tile parse across branches             | Q21 multi-consumer fan-out round    |
-| Liveness        | Backward node liveness marks unobserved scan columns dead and skips raw storage/parsing for them                                | Q18 dead-column projection round    |
-| Join stream     | Semi/anti chain streams the side with the larger raw row bound and builds on the materialized other side                        | Q4 semi-join build-swap round       |
-| String filter   | Pattern shape routes LIKE to word/affix or sampled-anchor buffer scan; exact check always follows                               | Q13 string search round             |
+| Decision        | Rule                                                                                                                                        | Evidence                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Group mode      | Host monotonicity probe on a single integer key selects hash-free sequential groups                                                         | Q18/Q21 sorted group rounds         |
+| Group buckets   | `1.25x` input rows, or smaller `1.5x` bounded integer key domain when it is below row count                                                 | Dense key domain group round        |
+| Join buckets    | `2x` build rows when probe dominates; `1.25x` when build dominates; dense single integer key domains with build dominance use direct arrays | Q16/Q9/Q7 join domain round         |
+| Top-N mode      | Bounded heap when `limit <= 1024` and `rows >= 4 * limit`; otherwise full stable sort                                                       | Q10/Q21 limited-result rounds       |
+| Fusion mode     | Tiled scan/filter when sample rows `>= 64` and passing rows `<= 50%`; decline otherwise                                                     | Q6/Q10/Q12/Q14/Q19 fusion round     |
+| Operator stream | Chain scan -> filter* -> group/join probe admitted with `>= 3` columns and high-pass sample or `>= 12 MiB` dense output                     | Q1/Q3/Q10/Q18 operator fusion round |
+| Lazy payload    | After a `<= 50%` sample, defer non-predicate numeric payload columns and decode only selected rows                                          | Q10/Q14/Q15/Q19 lazy payload round  |
+| Raw predicate   | Flat numeric/date constant conjunction over `>= 2` predicate columns and `<= 50%` sample filters raw fields before typed decode             | Q6 raw-domain pushdown round        |
+| Fan-out         | Multi-consumer scan with at least two group branches and row bound `>= 2048` streams one tile parse across branches                         | Q21 multi-consumer fan-out round    |
+| Liveness        | Backward node liveness marks unobserved scan columns dead and skips raw storage/parsing for them                                            | Q18 dead-column projection round    |
+| Join stream     | Semi/anti chain streams the side with the larger raw row bound and builds on the materialized other side                                    | Q4 semi-join build-swap round       |
+| String filter   | Pattern shape routes LIKE to word/affix or sampled-anchor buffer scan; exact check always follows                                           | Q13 string search round             |
 
 ## Rule catalog
 
@@ -71,6 +71,7 @@ names. Current defaults:
 | `sorted_group_sequential`           | regime    | sorted group rows present                                                                          | Record hash-free group regime                                                |
 | `bounded_topk_heap_admitted`        | regime    | heap-mode top-N rows present                                                                       | Record heap regime                                                           |
 | `probe_heavy_join_buckets`          | regime    | probe/build `>= 4`                                                                                 | Record wide-bucket join regime                                               |
+| `join_dense_domain_probed`          | regime    | profile join domain nodes `> 0`                                                                    | Record dense-domain direct join regime                                       |
 | `string_like_kernel_routed`         | regime    | string kernel filter rows present                                                                  | Record pattern-shaped string filter regime                                   |
 
 Candidate hypotheses are not promotion decisions. They carry evidence facts

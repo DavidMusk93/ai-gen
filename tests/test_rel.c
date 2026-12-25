@@ -604,6 +604,16 @@ int main(void) {
          "policy join stream keeps smaller streamed side");
   expect(!aigen_rel_policy_join_stream_order(1000, 1000),
          "policy join stream keeps tie order");
+  expect(aigen_rel_policy_join_domain_admit(1599200, 59269, 400000),
+         "policy join domain admits build-dominant dense keys");
+  expect(!aigen_rel_policy_join_domain_admit(455620, 11997996, 400000),
+         "policy join domain declines probe-heavy join");
+  expect(!aigen_rel_policy_join_domain_admit(20000, 3000000, 400000),
+         "policy join domain declines sparse build domain");
+  expect(!aigen_rel_policy_join_domain_admit(1023, 1024, 1024),
+         "policy join domain declines below build row minimum");
+  expect(!aigen_rel_policy_join_domain_admit(6000000, 1000000, 4194305),
+         "policy join domain declines oversized span");
 
   char raw_path[128];
   snprintf(raw_path, sizeof raw_path, "/tmp/aigen_rel_raw_%ld.tsv",

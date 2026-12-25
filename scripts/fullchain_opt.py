@@ -68,6 +68,8 @@ def node_facts(profile: dict) -> dict:
     raw_predicate_nodes = 0
     string_kernel_nodes = 0
     string_kernel_rows = 0
+    join_domain_nodes = 0
+    join_domain_rows = 0
     fanout_scan_rows = 0
     max_fanout_branches = 0
     multi_consumer_scan_rows = 0
@@ -130,6 +132,9 @@ def node_facts(profile: dict) -> dict:
             fused_operator_rows += input_rows
         if kind == "join":
             join_share_ns += elapsed
+            if int(node.get("join_domain", 0)):
+                join_domain_nodes += 1
+                join_domain_rows += input_rows
             build_rows = int(node.get("build_rows", 0))
             probe_rows = int(node.get("probe_rows", 0))
             if build_rows and probe_rows > build_rows:
@@ -177,6 +182,9 @@ def node_facts(profile: dict) -> dict:
         "join_build_heavy": join_build_heavy,
         "join_swap_probe_rows": join_swap_probe_rows,
         "join_swap_present": join_swap_probe_rows > 0,
+        "join_domain_nodes": join_domain_nodes,
+        "join_domain_rows": join_domain_rows,
+        "join_domain_present": join_domain_nodes > 0,
         "max_join_probe_over_build": max_probe_over_build,
         "max_join_probe_rows": max_probe_rows,
         "topn_heap_rows": topn_heap_rows,
@@ -502,6 +510,14 @@ RULES = [
         "score": lambda f: 0.0,
     },
     {
+        "id": "join_dense_domain_probed",
+        "kind": "regime",
+        "description": "Build-dominant single integer/date join keys with dense span use direct domain arrays and host copy instead of hash chains.",
+        "lever": "dense-domain direct join probe",
+        "when": lambda f: f["join_domain_nodes"] > 0,
+        "score": lambda f: 0.0,
+    },
+    {
         "id": "probe_heavy_join_buckets",
         "kind": "regime",
         "description": "Probe-heavy joins keep wider bucket tables to protect lookup chains.",
@@ -574,6 +590,8 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "raw_candidate_rows": int(facts["raw_candidate_rows"]),
                     "string_kernel_nodes": int(facts["string_kernel_nodes"]),
                     "string_kernel_rows": int(facts["string_kernel_rows"]),
+                    "join_domain_nodes": int(facts["join_domain_nodes"]),
+                    "join_domain_rows": int(facts["join_domain_rows"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))
