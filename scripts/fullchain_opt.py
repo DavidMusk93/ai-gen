@@ -70,6 +70,8 @@ def node_facts(profile: dict) -> dict:
     string_kernel_rows = 0
     join_domain_nodes = 0
     join_domain_rows = 0
+    string_short_circuit_nodes = 0
+    string_short_circuit_rows = 0
     fanout_scan_rows = 0
     max_fanout_branches = 0
     multi_consumer_scan_rows = 0
@@ -128,6 +130,9 @@ def node_facts(profile: dict) -> dict:
             elif mode == 4:
                 string_kernel_nodes += 1
                 string_kernel_rows += input_rows
+            if int(node.get("string_short_circuit", 0)):
+                string_short_circuit_nodes += 1
+                string_short_circuit_rows += input_rows
         if kind in ("join", "group") and fused:
             fused_operator_rows += input_rows
         if kind == "join":
@@ -210,6 +215,9 @@ def node_facts(profile: dict) -> dict:
         "raw_predicate_present": raw_predicate_nodes > 0,
         "string_kernel_nodes": string_kernel_nodes,
         "string_kernel_rows": string_kernel_rows,
+        "string_short_circuit_nodes": string_short_circuit_nodes,
+        "string_short_circuit_rows": string_short_circuit_rows,
+        "string_short_circuit_present": string_short_circuit_nodes > 0,
         "string_kernel_present": string_kernel_nodes > 0,
         "fanout_scan_rows": fanout_scan_rows,
         "max_fanout_branches": max_fanout_branches,
@@ -306,7 +314,8 @@ RULES = [
                            f["max_scan_rows"] >= 1000000 and
                            f["filter_share"] >= 0.02 and
                            f["fused_filter_rows"] == 0 and
-                           f["tiled_stream_scan_rows"] == 0),
+                           f["tiled_stream_scan_rows"] == 0 and
+                           f["string_kernel_rows"] == 0),
         "score": lambda f: _scan_filter_score(f) * 0.5,
     },
     {
@@ -351,11 +360,12 @@ RULES = [
     {
         "id": "filter_string_like_kernel",
         "kind": "candidate",
-        "description": "String-heavy filter still uses generic row-at-a-time evaluation; consider pattern-shaped host word/SIMD kernels and an optional row-signature search index.",
+        "description": "String-heavy filter still uses generic row-at-a-time evaluation; consider pattern-shaped host word/SIMD kernels, short-circuit routing or an optional search index.",
         "lever": "pattern-shaped string filter routing",
         "when": lambda f: (f["filter_share"] >= 0.25 and
                            f["selected_output_present"] and
-                           not f["string_kernel_present"]),
+                           not f["string_kernel_present"] and
+                           not f["string_short_circuit_present"]),
         "score": lambda f: f["filter_share"] * 0.6,
     },
     {
@@ -459,6 +469,14 @@ RULES = [
         "description": "Raw-domain flat predicates filter input rows before typed decoding and validation of kept rows.",
         "lever": "raw-domain predicate pushdown",
         "when": lambda f: f["raw_predicate_present"],
+        "score": lambda f: 0.0,
+    },
+    {
+        "id": "filter_string_short_circuit_routed",
+        "kind": "regime",
+        "description": "Boolean AND/OR with string-bearing operands on both sides short-circuits when the avoided string evaluation exceeds branch cost.",
+        "lever": "cost-gated boolean short-circuit routing",
+        "when": lambda f: f["string_short_circuit_nodes"] > 0,
         "score": lambda f: 0.0,
     },
     {
@@ -592,6 +610,10 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "string_kernel_rows": int(facts["string_kernel_rows"]),
                     "join_domain_nodes": int(facts["join_domain_nodes"]),
                     "join_domain_rows": int(facts["join_domain_rows"]),
+                    "string_short_circuit_nodes": int(
+                        facts["string_short_circuit_nodes"]),
+                    "string_short_circuit_rows": int(
+                        facts["string_short_circuit_rows"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))

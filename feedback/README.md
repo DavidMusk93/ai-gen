@@ -154,3 +154,4 @@ core note; this index is a map of the decision records.
 | [0160](0160-dense-domain-direct-join.md)                     | Wave 1: build-dominant dense-domain direct join; q16 improves, 44 receipts refreshed                       | done     |
 | [0161](0161-host-only-join-compile-budget.md)                | Wave 1b: host-only join JIT skip cuts q16 compile; q16 SF1 0.514113, 44 receipts refreshed                 | done     |
 | [0162](0162-cached-topn-string-compare.md)                   | Wave 1c: cached top-N mixed keys and byte-swapped string compare; terminal <=0.50 met                      | done     |
+| [0163](0163-w2-short-circuit-closure.md)                     | Wave 2: cost-gated string short-circuit; q19 -5%; candidate closure audit and terminal state               | done     |

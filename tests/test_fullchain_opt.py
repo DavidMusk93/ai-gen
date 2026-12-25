@@ -67,6 +67,21 @@ class FullchainOptFramework(unittest.TestCase):
         names = [item["rule"] for item in candidates]
         self.assertNotIn("filter_string_like_kernel", names)
 
+    def test_string_short_circuit_regime(self):
+        value = profile([
+            node(1, 500, input_rows=12_000_000, output_rows=400_000,
+                 mode=2, selected_output=1,
+                 string_short_circuit=1),
+        ], compile_ns=100, execute_ns=1000)
+        facts = fullchain_opt.node_facts(value)
+        self.assertEqual(facts["string_short_circuit_nodes"], 1)
+        self.assertEqual(facts["string_short_circuit_rows"], 12_000_000)
+        self.assertTrue(facts["string_short_circuit_present"])
+        regimes, candidates = fullchain_opt.match_rules(facts)
+        self.assertIn("filter_string_short_circuit_routed", regimes)
+        self.assertNotIn("filter_string_like_kernel",
+                         [c["rule"] for c in candidates])
+
     def test_dense_domain_join_regime(self):
         value = profile([
             node(3, 120, input_rows=59_000, build_rows=1_600_000,

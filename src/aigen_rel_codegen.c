@@ -488,6 +488,90 @@ static LLVMValueRef emit_string_equality(RelGen *g,
   return result;
 }
 
+static int plan_expr_has_string(const aigen_rel_plan *plan, uint32_t index,
+                                const aigen_rel_node *schema) {
+  if (index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  switch (expr->kind) {
+  case AIGEN_REL_EXPR_COLUMN:
+    return expr->column < schema->out_count &&
+           schema->out_types[expr->column] == AIGEN_REL_TYPE_STR;
+  case AIGEN_REL_EXPR_CONST_STR:
+  case AIGEN_REL_EXPR_STR_STARTS:
+  case AIGEN_REL_EXPR_STR_ENDS:
+  case AIGEN_REL_EXPR_STR_LIKE:
+  case AIGEN_REL_EXPR_STR_SUBSTR:
+    return 1;
+  case AIGEN_REL_EXPR_NOT:
+  case AIGEN_REL_EXPR_DATE_YEAR:
+    return plan_expr_has_string(plan, expr->left, schema);
+  case AIGEN_REL_EXPR_CONST_I64:
+    return 0;
+  default:
+    return plan_expr_has_string(plan, expr->left, schema) ||
+           plan_expr_has_string(plan, expr->right, schema);
+  }
+}
+
+static int plan_expr_is_string_leaf(const aigen_rel_plan *plan, uint32_t index,
+                                    const aigen_rel_node *schema) {
+  if (index >= plan->expr_count)
+    return 0;
+  aigen_rel_expr_kind kind = plan->expr[index].kind;
+  if (kind != AIGEN_REL_EXPR_EQ && kind != AIGEN_REL_EXPR_NE &&
+      kind != AIGEN_REL_EXPR_LT && kind != AIGEN_REL_EXPR_LE &&
+      kind != AIGEN_REL_EXPR_GT && kind != AIGEN_REL_EXPR_GE)
+    return 0;
+  return plan_expr_has_string(plan, index, schema);
+}
+
+static int plan_expr_uses_short_circuit(const aigen_rel_plan *plan,
+                                        uint32_t index,
+                                        const aigen_rel_node *schema) {
+  if (index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind == AIGEN_REL_EXPR_AND || expr->kind == AIGEN_REL_EXPR_OR) {
+    int leaf_or =
+        expr->kind == AIGEN_REL_EXPR_OR &&
+        plan_expr_is_string_leaf(plan, expr->left, schema) &&
+        plan_expr_is_string_leaf(plan, expr->right, schema);
+    if (plan_expr_has_string(plan, expr->left, schema) &&
+        plan_expr_has_string(plan, expr->right, schema) && !leaf_or)
+      return 1;
+    return plan_expr_uses_short_circuit(plan, expr->left, schema) ||
+           plan_expr_uses_short_circuit(plan, expr->right, schema);
+  }
+  if (expr->kind == AIGEN_REL_EXPR_NOT ||
+      expr->kind == AIGEN_REL_EXPR_DATE_YEAR)
+    return plan_expr_uses_short_circuit(plan, expr->left, schema);
+  if (expr->kind == AIGEN_REL_EXPR_COLUMN ||
+      expr->kind == AIGEN_REL_EXPR_CONST_I64 ||
+      expr->kind == AIGEN_REL_EXPR_CONST_STR ||
+      expr->kind == AIGEN_REL_EXPR_STR_STARTS ||
+      expr->kind == AIGEN_REL_EXPR_STR_ENDS ||
+      expr->kind == AIGEN_REL_EXPR_STR_LIKE ||
+      expr->kind == AIGEN_REL_EXPR_STR_SUBSTR)
+    return 0;
+  return plan_expr_uses_short_circuit(plan, expr->left, schema) ||
+         plan_expr_uses_short_circuit(plan, expr->right, schema);
+}
+
+int aigen_rel_filter_short_circuit(const aigen_rel_plan *plan,
+                                   uint32_t node_index) {
+  if (!plan || node_index >= plan->node_count)
+    return 0;
+  const aigen_rel_node *node = &plan->node[node_index];
+  if (node->kind != AIGEN_REL_NODE_FILTER)
+    return 0;
+  uint32_t input = node->u.filter.input;
+  if (input >= plan->node_count)
+    return 0;
+  return plan_expr_uses_short_circuit(plan, node->u.filter.predicate,
+                                      &plan->node[input]);
+}
+
 static EmitValue emit_expr(FnGen *f, uint32_t index,
                            const aigen_rel_node *schema,
                            rel_column_side side, LLVMValueRef row) {
@@ -580,13 +664,55 @@ static EmitValue emit_expr(FnGen *f, uint32_t index,
   case AIGEN_REL_EXPR_AND:
   case AIGEN_REL_EXPR_OR: {
     EmitValue left = emit_expr(f, expr->left, schema, side, row);
+    int leaf_or = expr->kind == AIGEN_REL_EXPR_OR &&
+                  (plan_expr_is_string_leaf(g->plan, expr->left, schema) &&
+                   plan_expr_is_string_leaf(g->plan, expr->right, schema));
+    if (!plan_expr_has_string(g->plan, expr->left, schema) ||
+        !plan_expr_has_string(g->plan, expr->right, schema) || leaf_or) {
+      EmitValue right = emit_expr(f, expr->right, schema, side, row);
+      result.kind = EV_BOOL;
+      result.typed = AIGEN_REL_TYPE_I64;
+      result.value =
+          expr->kind == AIGEN_REL_EXPR_AND
+              ? LLVMBuildAnd(g->builder, left.value, right.value, "")
+              : LLVMBuildOr(g->builder, left.value, right.value, "");
+      return result;
+    }
+    LLVMBasicBlockRef left_end = LLVMGetInsertBlock(g->builder);
+    LLVMValueRef function = LLVMGetBasicBlockParent(left_end);
+    LLVMBasicBlockRef rhs =
+        LLVMAppendBasicBlockInContext(g->context, function, "logic.rhs");
+    LLVMBasicBlockRef done =
+        LLVMAppendBasicBlockInContext(g->context, function, "logic.done");
+    LLVMValueRef non_zero =
+        LLVMBuildICmp(g->builder, LLVMIntNE, left.value, c_i64(g, 0), "");
+    if (expr->kind == AIGEN_REL_EXPR_AND)
+      LLVMBuildCondBr(g->builder, non_zero, rhs, done);
+    else
+      LLVMBuildCondBr(g->builder, non_zero, done, rhs);
+    LLVMPositionBuilderAtEnd(g->builder, rhs);
     EmitValue right = emit_expr(f, expr->right, schema, side, row);
+    LLVMBasicBlockRef right_end = LLVMGetInsertBlock(g->builder);
+    LLVMBuildBr(g->builder, done);
+    LLVMPositionBuilderAtEnd(g->builder, done);
+    LLVMValueRef phi = LLVMBuildPhi(g->builder, g->t_i64, "logic");
+    LLVMValueRef values[2];
+    LLVMBasicBlockRef blocks[2];
+    if (expr->kind == AIGEN_REL_EXPR_AND) {
+      values[0] = c_i64(g, 0);
+      values[1] = right.value;
+      blocks[0] = left_end;
+      blocks[1] = right_end;
+    } else {
+      values[0] = c_i64(g, 1);
+      values[1] = right.value;
+      blocks[0] = left_end;
+      blocks[1] = right_end;
+    }
+    LLVMAddIncoming(phi, values, blocks, 2);
     result.kind = EV_BOOL;
     result.typed = AIGEN_REL_TYPE_I64;
-    result.value =
-        expr->kind == AIGEN_REL_EXPR_AND
-            ? LLVMBuildAnd(g->builder, left.value, right.value, "")
-            : LLVMBuildOr(g->builder, left.value, right.value, "");
+    result.value = phi;
     return result;
   }
   case AIGEN_REL_EXPR_NOT: {
