@@ -35,6 +35,7 @@ names. Current defaults:
 | Group mode      | Host monotonicity probe on a single integer key selects hash-free sequential groups                                                         | Q18/Q21 sorted group rounds         |
 | Group buckets   | `1.25x` input rows, or smaller `1.5x` bounded integer key domain when it is below row count                                                 | Dense key domain group round        |
 | Join buckets    | `2x` build rows when probe dominates; `1.25x` when build dominates; dense single integer key domains with build dominance use direct arrays | Q16/Q9/Q7 join domain round         |
+| Host join only  | Single integer/date key join with semi/anti build-side join uses host dense/hash join and skips JIT join kernels                            | Q16 compile-budget wave             |
 | Top-N mode      | Bounded heap when `limit <= 1024` and `rows >= 4 * limit`; otherwise full stable sort                                                       | Q10/Q21 limited-result rounds       |
 | Fusion mode     | Tiled scan/filter when sample rows `>= 64` and passing rows `<= 50%`; decline otherwise                                                     | Q6/Q10/Q12/Q14/Q19 fusion round     |
 | Operator stream | Chain scan -> filter* -> group/join probe admitted with `>= 3` columns and high-pass sample or `>= 12 MiB` dense output                     | Q1/Q3/Q10/Q18 operator fusion round |
