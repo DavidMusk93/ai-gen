@@ -1,5 +1,6 @@
 #include "aigen_rel_codegen.h"
 #include "aigen_rel_exec.h"
+#include "aigen_rel_policy.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -947,21 +948,26 @@ static void emit_project_function(RelGen *g, const aigen_rel_plan *plan,
 }
 
 static void emit_join_build_function(RelGen *g, const aigen_rel_plan *plan,
-                                     uint32_t node_index) {
+                                     uint32_t node_index, int swap) {
   const aigen_rel_node *node = &plan->node[node_index];
-  const aigen_rel_node *right = &plan->node[node->u.join.right];
+  uint32_t build_node = swap ? node->u.join.left : node->u.join.right;
+  const aigen_rel_node *build = &plan->node[build_node];
+  const uint32_t *key_expr = swap ? node->u.join.left_key
+                                  : node->u.join.right_key;
   char name[48];
-  snprintf(name, sizeof name, "rel_join_build_%u", node_index);
+  snprintf(name, sizeof name, swap ? "rel_join_build_swap_%u"
+                                   : "rel_join_build_%u",
+           node_index);
   FnGen f;
   LLVMValueRef function;
   function_entry(g, &f, name, &function);
-  if (right->out_count == 0) {
+  if (build->out_count == 0) {
     LLVMBuildRetVoid(g->builder);
     return;
   }
   preload_columns(&f, f.build_col, offsetof(aigen_rel_io, build_col),
-                  right->out_count);
-  if (node_has_selection(plan, node->u.join.right))
+                  build->out_count);
+  if (node_has_selection(plan, build_node))
     f.build_sel = load_pointer_field(&f, offsetof(aigen_rel_io, build_sel));
   LLVMValueRef slots =
       load_pointer_field(&f, offsetof(aigen_rel_io, hash_slots));
@@ -986,8 +992,8 @@ static void emit_join_build_function(RelGen *g, const aigen_rel_plan *plan,
       f.build_sel ? selected_row(&f, f.build_sel, row) : row;
   LLVMValueRef keys[AIGEN_REL_MAX_KEYS];
   for (uint32_t k = 0; k < node->u.join.key_count; ++k) {
-    EmitValue key = emit_expr(&f, node->u.join.right_key[k], right,
-                              REL_SIDE_BUILD, build_physical);
+    EmitValue key = emit_expr(&f, key_expr[k], build, REL_SIDE_BUILD,
+                              build_physical);
     keys[k] = key.value;
   }
   LLVMValueRef hash = emit_hash_keys(g, keys, node->u.join.key_count);
@@ -1204,6 +1210,115 @@ static void emit_join_probe_function(RelGen *g, const aigen_rel_plan *plan,
   LLVMPositionBuilderAtEnd(g->builder, done);
   store_i64_field(&f, offsetof(aigen_rel_io, out_rows),
                   load_alloca(&f, out_slot, g->t_i64, 8));
+  LLVMBuildRetVoid(g->builder);
+}
+
+static void emit_join_probe_swap_function(RelGen *g,
+                                          const aigen_rel_plan *plan,
+                                          uint32_t node_index) {
+  const aigen_rel_node *node = &plan->node[node_index];
+  const aigen_rel_node *left = &plan->node[node->u.join.left];
+  const aigen_rel_node *right = &plan->node[node->u.join.right];
+  char name[48];
+  snprintf(name, sizeof name, "rel_join_probe_swap_%u", node_index);
+  FnGen f;
+  LLVMValueRef function;
+  function_entry(g, &f, name, &function);
+  preload_columns(&f, f.in_col, offsetof(aigen_rel_io, in_col),
+                  right->out_count);
+  preload_columns(&f, f.build_col, offsetof(aigen_rel_io, build_col),
+                  left->out_count);
+  if (node_has_selection(plan, node->u.join.right))
+    f.in_sel = load_pointer_field(&f, offsetof(aigen_rel_io, in_sel));
+  if (node_has_selection(plan, node->u.join.left))
+    f.build_sel = load_pointer_field(&f, offsetof(aigen_rel_io, build_sel));
+  LLVMValueRef slots =
+      load_pointer_field(&f, offsetof(aigen_rel_io, hash_slots));
+  LLVMValueRef next =
+      load_pointer_field(&f, offsetof(aigen_rel_io, build_next));
+  LLVMValueRef mask = load_i64_field(&f, offsetof(aigen_rel_io, hash_mask));
+  LLVMValueRef rows = load_i64_field(&f, offsetof(aigen_rel_io, in_rows));
+  LLVMValueRef flags =
+      load_pointer_field(&f, offsetof(aigen_rel_io, match_flags));
+  LLVMValueRef row_slot = alloca_i64(&f, 0);
+  LLVMValueRef idx_slot = alloca_i64(&f, 0);
+  LLVMBasicBlockRef cond =
+      LLVMAppendBasicBlockInContext(g->context, function, "cond");
+  LLVMBasicBlockRef body =
+      LLVMAppendBasicBlockInContext(g->context, function, "body");
+  LLVMBasicBlockRef chain_cond =
+      LLVMAppendBasicBlockInContext(g->context, function, "chain.cond");
+  LLVMBasicBlockRef chain_body =
+      LLVMAppendBasicBlockInContext(g->context, function, "chain.body");
+  LLVMBasicBlockRef match =
+      LLVMAppendBasicBlockInContext(g->context, function, "match");
+  LLVMBasicBlockRef next_chain =
+      LLVMAppendBasicBlockInContext(g->context, function, "next.chain");
+  LLVMBasicBlockRef cont =
+      LLVMAppendBasicBlockInContext(g->context, function, "cont");
+  LLVMBasicBlockRef done =
+      LLVMAppendBasicBlockInContext(g->context, function, "done");
+  LLVMBuildBr(g->builder, cond);
+  LLVMPositionBuilderAtEnd(g->builder, cond);
+  LLVMValueRef row = load_alloca(&f, row_slot, g->t_i64, 8);
+  LLVMValueRef more = LLVMBuildICmp(g->builder, LLVMIntULT, row, rows, "");
+  LLVMBuildCondBr(g->builder, more, body, done);
+  LLVMPositionBuilderAtEnd(g->builder, body);
+  LLVMValueRef probe_physical =
+      f.in_sel ? selected_row(&f, f.in_sel, row) : row;
+  LLVMValueRef probe_keys[AIGEN_REL_MAX_KEYS];
+  for (uint32_t k = 0; k < node->u.join.key_count; ++k) {
+    EmitValue key = emit_expr(&f, node->u.join.right_key[k], right,
+                              REL_SIDE_IN, probe_physical);
+    probe_keys[k] = key.value;
+  }
+  LLVMValueRef hash = emit_hash_keys(g, probe_keys, node->u.join.key_count);
+  LLVMValueRef slot = LLVMBuildAnd(g->builder, hash, mask, "");
+  LLVMValueRef head = LLVMBuildLoad2(
+      g->builder, g->t_i32, slot_index(g, slots, slot), "");
+  LLVMSetAlignment(head, 4);
+  LLVMValueRef head64 = LLVMBuildZExt(g->builder, head, g->t_i64, "");
+  LLVMValueRef idx_store = LLVMBuildStore(g->builder, head64, idx_slot);
+  LLVMSetAlignment(idx_store, 8);
+  LLVMBuildBr(g->builder, chain_cond);
+  LLVMPositionBuilderAtEnd(g->builder, chain_cond);
+  LLVMValueRef index = load_alloca(&f, idx_slot, g->t_i64, 8);
+  LLVMValueRef has_entry =
+      LLVMBuildICmp(g->builder, LLVMIntNE, index, c_i64(g, 0), "");
+  LLVMBuildCondBr(g->builder, has_entry, chain_body, cont);
+  LLVMPositionBuilderAtEnd(g->builder, chain_body);
+  LLVMValueRef build_row = LLVMBuildSub(g->builder, index, c_i64(g, 1), "");
+  LLVMValueRef build_physical =
+      f.build_sel ? selected_row(&f, f.build_sel, build_row) : build_row;
+  LLVMValueRef equal = c_i1(g, 1);
+  for (uint32_t k = 0; k < node->u.join.key_count; ++k) {
+    EmitValue key = emit_expr(&f, node->u.join.left_key[k], left,
+                              REL_SIDE_BUILD, build_physical);
+    LLVMValueRef same = LLVMBuildICmp(g->builder, LLVMIntEQ, key.value,
+                                      probe_keys[k], "");
+    equal = LLVMBuildAnd(g->builder, equal, same, "");
+  }
+  LLVMBuildCondBr(g->builder, equal, match, next_chain);
+  LLVMPositionBuilderAtEnd(g->builder, match);
+  LLVMValueRef flag_ptr =
+      LLVMBuildInBoundsGEP2(g->builder, g->t_i8, flags, &build_row, 1, "");
+  LLVMValueRef flag_store = LLVMBuildStore(g->builder, c_i8(g, 1), flag_ptr);
+  LLVMSetAlignment(flag_store, 1);
+  LLVMBuildBr(g->builder, next_chain);
+  LLVMPositionBuilderAtEnd(g->builder, next_chain);
+  LLVMValueRef next_value = LLVMBuildLoad2(
+      g->builder, g->t_i32, slot_index(g, next, build_row), "");
+  LLVMSetAlignment(next_value, 4);
+  LLVMValueRef next64 = LLVMBuildZExt(g->builder, next_value, g->t_i64, "");
+  LLVMValueRef next_store = LLVMBuildStore(g->builder, next64, idx_slot);
+  LLVMSetAlignment(next_store, 8);
+  LLVMBuildBr(g->builder, chain_cond);
+  LLVMPositionBuilderAtEnd(g->builder, cont);
+  LLVMValueRef row_next = LLVMBuildAdd(g->builder, row, c_i64(g, 1), "");
+  LLVMValueRef row_store = LLVMBuildStore(g->builder, row_next, row_slot);
+  LLVMSetAlignment(row_store, 8);
+  LLVMBuildBr(g->builder, cond);
+  LLVMPositionBuilderAtEnd(g->builder, done);
   LLVMBuildRetVoid(g->builder);
 }
 
@@ -1524,6 +1639,31 @@ static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
   LLVMBuildRetVoid(g->builder);
 }
 
+int aigen_rel_join_swap_emit(const aigen_rel_plan *plan,
+                             uint32_t node_index) {
+  if (!plan || node_index >= plan->node_count)
+    return 0;
+  const aigen_rel_node *join = &plan->node[node_index];
+  if (join->kind != AIGEN_REL_NODE_JOIN ||
+      (join->u.join.kind != AIGEN_REL_JOIN_SEMI &&
+       join->u.join.kind != AIGEN_REL_JOIN_ANTI))
+    return 0;
+  uint32_t current = join->u.join.right;
+  for (uint32_t depth = 0; depth < plan->node_count; ++depth) {
+    if (current >= plan->node_count)
+      return 0;
+    const aigen_rel_node *node = &plan->node[current];
+    if (node->kind == AIGEN_REL_NODE_FILTER) {
+      current = node->u.filter.input;
+      continue;
+    }
+    if (node->kind == AIGEN_REL_NODE_SCAN)
+      return node->out_count >= AIGEN_REL_SCAN_OPERATOR_MIN_COLUMNS;
+    return 0;
+  }
+  return 0;
+}
+
 LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
                                 LLVMContextRef context, const char **error) {
   if (!plan || !context) {
@@ -1556,8 +1696,12 @@ LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
       emit_project_function(&g, plan, node);
       break;
     case AIGEN_REL_NODE_JOIN:
-      emit_join_build_function(&g, plan, node);
+      emit_join_build_function(&g, plan, node, 0);
       emit_join_probe_function(&g, plan, node);
+      if (aigen_rel_join_swap_emit(plan, node)) {
+        emit_join_build_function(&g, plan, node, 1);
+        emit_join_probe_swap_function(&g, plan, node);
+      }
       break;
     case AIGEN_REL_NODE_GROUP:
       emit_group_function(&g, plan, node);

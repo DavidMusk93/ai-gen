@@ -159,6 +159,30 @@ class FullchainOptFramework(unittest.TestCase):
             dict(facts, query="q99", scale="sf2"))
         self.assertEqual(candidates, renamed)
 
+    def test_swapped_semi_join_stream_is_regime_and_counts_join_facts(self):
+        value = profile([
+            node(0, 500, output_rows=12_000_000, mode=2, fused=1),
+            node(1, 75, input_rows=12_000_000, output_rows=7_500_000,
+                 mode=3, fused=1),
+            node(3, 75, input_rows=7_500_000, build_rows=115_000,
+                 probe_rows=7_500_000, output_rows=105_000, mode=2, fused=1),
+        ], execute_ns=650)
+        facts = fullchain_opt.node_facts(value)
+        self.assertEqual(facts["join_swap_probe_rows"], 7_500_000)
+        self.assertTrue(facts["join_swap_present"])
+        self.assertAlmostEqual(facts["join_share"], 75 / 650)
+        self.assertAlmostEqual(facts["group_share"], 0.0)
+        regimes, candidates = fullchain_opt.match_rules(facts)
+        self.assertIn("scan_join_build_swapped", regimes)
+        self.assertIn("scan_tiled_operator_fused", regimes)
+        names = [item["rule"] for item in candidates]
+        self.assertNotIn("scan_tiled_operator_fusion", names)
+        self.assertNotIn("join_build_probe_layout", names)
+        self.assertIn("small_build_domain_probe", names)
+        _, renamed = fullchain_opt.match_rules(
+            dict(facts, query="q99", scale="sf2"))
+        self.assertEqual(candidates, renamed)
+
     def test_sorted_group_and_heap_are_regimes_not_candidates(self):
         value = profile([
             node(4, 500, input_rows=12_000_000, output_rows=3_000_000,

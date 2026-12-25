@@ -8,7 +8,7 @@ Current suite: 46 scenarios, 22 of 22 complete TPC-H queries, zero
 unresolved, claim `general-tpch-sota` (`general_sota=true`).
 
 No candidate hypothesis remains and `next_action=terminal`; latest receipts
-are under `docs/receipts/tpch-suite-native-multi-2026-12-24/`.
+are under `docs/receipts/tpch-suite-native-joinstream-2026-12-25/`.
 
 The input-aligned fair arm reads identical raw TSV files and lands at
 1.043x-1.292x of DuckDB time; see [0138](0138-tpch-input-aligned-fair-arm.md)
@@ -143,3 +143,4 @@ core note; this index is a map of the decision records.
 | [0149](0149-fullchain-tiled-operator-fusion.md)              | Full-chain tiled scan-to-operator streaming: deferred filter chains, persistent group/join offsets        | done     |
 | [0150](0150-fullchain-lazy-payload-materialization.md)       | Full-chain lazy payload materialization: deferred numeric decode after selective fused filters            | done     |
 | [0151](0151-fullchain-fanout-liveness-like-domain.md)        | Full-chain multi-lever extensibility: fan-out, liveness, group domains and two-byte LIKE                  | done     |
+| [0152](0152-fullchain-join-build-swap.md)                    | Full-chain semi/anti join build-swap: stream the larger scan chain and hash the materialized side         | done     |

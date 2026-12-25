@@ -488,6 +488,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0149-fullchain-tiled-operator-fusion.md \
        feedback/0150-fullchain-lazy-payload-materialization.md \
        feedback/0151-fullchain-fanout-liveness-like-domain.md \
+       feedback/0152-fullchain-join-build-swap.md \
        docs/models/optimization-admission/README.md \
        docs/models/q16-distinct/README.md \
        docs/models/q21-late-closure/README.md \
