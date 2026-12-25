@@ -1766,6 +1766,50 @@ typedef struct {
   const aigen_rel_node *node;
 } topn_context;
 
+static inline int compare_bytes_fast(const char *left, const char *right,
+                                    size_t length) {
+  size_t offset = 0;
+  while (offset + 8u <= length) {
+    uint64_t a;
+    uint64_t b;
+    memcpy(&a, left + offset, 8);
+    memcpy(&b, right + offset, 8);
+    if (a != b) {
+      uint64_t x = __builtin_bswap64(a);
+      uint64_t y = __builtin_bswap64(b);
+      return x < y ? -1 : 1;
+    }
+    offset += 8u;
+  }
+  if (offset + 4u <= length) {
+    uint32_t a;
+    uint32_t b;
+    memcpy(&a, left + offset, 4);
+    memcpy(&b, right + offset, 4);
+    if (a != b) {
+      uint32_t x = __builtin_bswap32(a);
+      uint32_t y = __builtin_bswap32(b);
+      return x < y ? -1 : 1;
+    }
+    offset += 4u;
+  }
+  if (offset + 2u <= length) {
+    uint16_t a;
+    uint16_t b;
+    memcpy(&a, left + offset, 2);
+    memcpy(&b, right + offset, 2);
+    if (a != b) {
+      uint16_t x = __builtin_bswap16(a);
+      uint16_t y = __builtin_bswap16(b);
+      return x < y ? -1 : 1;
+    }
+    offset += 2u;
+  }
+  if (offset < length && left[offset] != right[offset])
+    return (unsigned char)left[offset] < (unsigned char)right[offset] ? -1 : 1;
+  return 0;
+}
+
 static int compare_cells(aigen_rel_type type, const aigen_rel_table *table,
                          uint32_t column, uint64_t left_row, uint64_t right_row) {
   switch (type) {
@@ -1794,8 +1838,9 @@ static int compare_cells(aigen_rel_type type, const aigen_rel_table *table,
     const aigen_raw_slice *a = &slices[left_row];
     const aigen_raw_slice *b = &slices[right_row];
     size_t common = a->length < b->length ? a->length : b->length;
-    int cmp = common ? memcmp(table->base[column] + a->offset,
-                              table->base[column] + b->offset, common)
+    int cmp = common ? compare_bytes_fast(table->base[column] + a->offset,
+                                          table->base[column] + b->offset,
+                                          common)
                      : 0;
     if (cmp != 0)
       return cmp;
@@ -1816,6 +1861,89 @@ static int compare_rows(const topn_context *context, uint64_t left_row,
       return node->u.topn.descending[k] ? -cmp : cmp;
   }
   return 0;
+}
+
+typedef struct {
+  uint64_t row;
+  uint64_t key[AIGEN_REL_MAX_SORT_KEYS];
+} topn_cached_row;
+
+static int topn_cache_type_supported(aigen_rel_type type) {
+  return type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE ||
+         type == AIGEN_REL_TYPE_I64 || type == AIGEN_REL_TYPE_DEC2 ||
+         type == AIGEN_REL_TYPE_DEC4 || type == AIGEN_REL_TYPE_DEC6 ||
+         type == AIGEN_REL_TYPE_STR;
+}
+
+static int topn_key_is_integer_type(aigen_rel_type type) {
+  return type != AIGEN_REL_TYPE_STR && type != AIGEN_REL_TYPE_F64;
+}
+
+static uint64_t topn_cache_value(const aigen_rel_table *table, uint32_t column,
+                                 uint64_t physical_row) {
+  aigen_rel_type type = table->types[column];
+  if (type == AIGEN_REL_TYPE_STR) {
+    const aigen_raw_slice *slice =
+        &((const aigen_raw_slice *)table->data[column])[physical_row];
+    const char *text = table->base[column] + slice->offset;
+    uint64_t prefix = 0;
+    for (uint32_t index = 0; index < 8u; ++index) {
+      prefix <<= 8;
+      if (index < slice->length)
+        prefix |= (unsigned char)text[index];
+    }
+    return prefix;
+  }
+  if (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE)
+    return (uint64_t)(int64_t)((const int32_t *)table->data[column])[physical_row];
+  return (uint64_t)((const int64_t *)table->data[column])[physical_row];
+}
+
+static inline int topn_cached_compare(const topn_context *context,
+                                      const topn_cached_row *left,
+                                      const topn_cached_row *right) {
+  const aigen_rel_node *node = context->node;
+  const aigen_rel_table *table = context->table;
+  for (uint32_t k = 0; k < node->u.topn.key_count; ++k) {
+    uint32_t column = node->u.topn.key_column[k];
+    aigen_rel_type type = table->types[column];
+    int cmp = 0;
+    if (topn_key_is_integer_type(type)) {
+      int64_t a = (int64_t)left->key[k];
+      int64_t b = (int64_t)right->key[k];
+      cmp = a < b ? -1 : (a > b ? 1 : 0);
+    } else if (left->key[k] != right->key[k]) {
+      cmp = left->key[k] < right->key[k] ? -1 : 1;
+    } else {
+      cmp = compare_cells(type, table, column, left->row, right->row);
+    }
+    if (cmp != 0)
+      return node->u.topn.descending[k] ? -cmp : cmp;
+  }
+  return 0;
+}
+
+static void merge_sort_cached_rows(const topn_context *context,
+                                   topn_cached_row *rows,
+                                   topn_cached_row *scratch, uint64_t count) {
+  for (uint64_t width = 1; width < count; width *= 2u) {
+    for (uint64_t start = 0; start < count; start += 2u * width) {
+      uint64_t middle = start + width < count ? start + width : count;
+      uint64_t end = start + 2u * width < count ? start + 2u * width : count;
+      uint64_t left = start, right = middle, target = start;
+      while (left < middle && right < end) {
+        if (topn_cached_compare(context, &rows[right], &rows[left]) < 0)
+          scratch[target++] = rows[right++];
+        else
+          scratch[target++] = rows[left++];
+      }
+      while (left < middle)
+        scratch[target++] = rows[left++];
+      while (right < end)
+        scratch[target++] = rows[right++];
+    }
+    memcpy(rows, scratch, (size_t)count * sizeof(*rows));
+  }
 }
 
 static void merge_sort_indices(const topn_context *context, uint64_t *order,
@@ -1908,6 +2036,8 @@ int aigen_rel_apply_topn(const aigen_rel_node *node,
       rows, node->u.topn.limit, node->u.topn.key_count);
   uint64_t *order = NULL;
   uint64_t *scratch = NULL;
+  topn_cached_row *cached = NULL;
+  topn_cached_row *cached_scratch = NULL;
   if (mode == AIGEN_REL_TOPN_MODE_HEAP) {
     order = malloc((size_t)emit * sizeof(*order));
     if (!order) {
@@ -1917,18 +2047,45 @@ int aigen_rel_apply_topn(const aigen_rel_node *node,
     topn_context context = {input, node};
     topn_heap_select(&context, order, rows, emit);
   } else {
-    order = malloc((size_t)rows * sizeof(*order));
-    scratch = malloc((size_t)rows * sizeof(*scratch));
-    if (!order || !scratch) {
-      free(order);
-      free(scratch);
-      set_error(error, capacity, "rel: top-n allocation failed");
-      return 0;
+    int cacheable = 1;
+    for (uint32_t k = 0; k < node->u.topn.key_count; ++k) {
+      uint32_t column = node->u.topn.key_column[k];
+      if (!topn_cache_type_supported(input->types[column])) {
+        cacheable = 0;
+        break;
+      }
     }
-    for (uint64_t row = 0; row < rows; ++row)
-      order[row] = input->selection ? input->selection[row] : row;
     topn_context context = {input, node};
-    merge_sort_indices(&context, order, scratch, rows);
+    if (cacheable) {
+      cached = malloc((size_t)rows * sizeof(*cached));
+      cached_scratch = malloc((size_t)rows * sizeof(*cached_scratch));
+      if (!cached || !cached_scratch) {
+        free(cached);
+        free(cached_scratch);
+        set_error(error, capacity, "rel: top-n allocation failed");
+        return 0;
+      }
+      for (uint64_t row = 0; row < rows; ++row) {
+        uint64_t physical = input->selection ? input->selection[row] : row;
+        cached[row].row = physical;
+        for (uint32_t k = 0; k < node->u.topn.key_count; ++k)
+          cached[row].key[k] = topn_cache_value(
+              input, node->u.topn.key_column[k], physical);
+      }
+      merge_sort_cached_rows(&context, cached, cached_scratch, rows);
+    } else {
+      order = malloc((size_t)rows * sizeof(*order));
+      scratch = malloc((size_t)rows * sizeof(*scratch));
+      if (!order || !scratch) {
+        free(order);
+        free(scratch);
+        set_error(error, capacity, "rel: top-n allocation failed");
+        return 0;
+      }
+      for (uint64_t row = 0; row < rows; ++row)
+        order[row] = input->selection ? input->selection[row] : row;
+      merge_sort_indices(&context, order, scratch, rows);
+    }
   }
   int ok = aigen_rel_table_alloc(output, input->types, input->column_count,
                                  emit, input->base, error, capacity);
@@ -1938,7 +2095,7 @@ int aigen_rel_apply_topn(const aigen_rel_node *node,
           mode == AIGEN_REL_TOPN_MODE_HEAP
               ? (input->selection ? input->selection[order[target]]
                                   : order[target])
-              : order[target];
+              : (cached ? cached[target].row : order[target]);
       for (uint32_t column = 0; column < input->column_count; ++column)
         aigen_rel_copy_cell(input->types[column], input->data[column],
                             source_row, output->data[column], target);
@@ -1947,6 +2104,8 @@ int aigen_rel_apply_topn(const aigen_rel_node *node,
   }
   free(order);
   free(scratch);
+  free(cached);
+  free(cached_scratch);
   return ok;
 }
 

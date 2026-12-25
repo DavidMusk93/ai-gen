@@ -117,72 +117,72 @@
   "answer_sha256": "406c5a09b02dcd79dc26844eff6a538b2108c038ff7b3f63d9ad2baa7eed8c65",
   "samples_ns": {
     "aigen": [
-      99454755,
-      99353491,
-      102255237,
-      98893107,
-      98523029,
-      99764656,
-      101397337,
-      98969202,
-      139375099,
-      98605845,
-      98055541
+      96938263,
+      97237863,
+      97259135,
+      97664650,
+      96551591,
+      96696034,
+      96789639,
+      96797395,
+      96648659,
+      96979543,
+      96930836
     ],
     "duckdb": [
-      312200715,
-      403179354,
-      303458323,
-      345337580,
-      312766672,
-      304973894,
-      351777224,
-      311250224,
-      315261650,
-      307326053,
-      310067515
+      307686120,
+      301230887,
+      310778337,
+      305173626,
+      296557703,
+      302420455,
+      305763996,
+      302067858,
+      302016338,
+      307152640,
+      302315356
     ]
   },
   "phase_median_ns": {
-    "compile_ns": 20530954,
-    "execute_ns": 78717384,
-    "sink_ns": 108261
+    "compile_ns": 20483207,
+    "execute_ns": 76365765,
+    "sink_ns": 100222
   },
-  "warmup_ns": 99958181,
+  "warmup_ns": 98180062,
   "median_ns": {
-    "aigen": 99353491,
-    "duckdb": 312200715
+    "aigen": 96930836,
+    "duckdb": 302420455
   },
   "relative_mad": {
-    "aigen": 0.00752511051675074,
-    "duckdb": 0.015613871992573752
+    "aigen": 0.002422366397417639,
+    "duckdb": 0.00910378565497496
   },
-  "aigen_over_duckdb": 0.3182359495877516,
+  "aigen_over_duckdb": 0.3205167983759564,
   "host_quiet": {
     "before": {
       "quiet": true,
       "result": {
         "idle_fraction": {
-          "cpu": 0.963671875,
+          "cpu": 0.965234375,
           "cpu35": 0.95,
           "cpu99": 1.0
         },
         "minimum_idle": 0.95,
         "quiet": true,
-        "loadavg": "6.65 7.77 5.15 8/8911 4017096"
+        "loadavg": "6.02 5.55 4.10 5/8585 4129392"
       }
     },
     "after": {
       "quiet": true,
       "result": {
         "idle_fraction": {
-          "cpu": 0.9582194455290902,
+          "cpu": 0.9703240921515033,
           "cpu35": 1.0,
           "cpu99": 1.0
         },
         "minimum_idle": 0.95,
         "quiet": true,
-        "loadavg": "6.68 7.75 5.16 6/8904 4018093"
+        "loadavg": "5.85 5.53 4.11 4/8586 4129498"
       }
     },
     "verified": true
@@ -190,7 +190,7 @@
   "eligible": true,
   "source_identity": {
     "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
-    "repo_digest": "d6e2babd574e6ab2a43b72d6514d1d7a770367dc2bed3844b05f61f02a70f391",
+    "repo_digest": "8a4c6e64efb6cf718ca0bd8bebdc55fcd303224c59b7d4fc188abf71b49bbdd4",
     "source_files_sha256": {
       "Makefile": "dc30bbbb45cb7ce9729728c1bed3cd0271df15daec7fbf41577458e345bbced5",
       "include/aigen.h": "13e45de82af00f175b26d97daad358e0d371a88da4c1ab902d87ec65c33670e4",
@@ -304,7 +304,7 @@
       "src/aigen_q6_codegen.c": "eddbb4718d260782e184ba447e7e5e70ebce038e9070e05d1314e36ce9f64ba5",
       "src/aigen_q6_lane.c": "f9addf673ce3049b985b69832c0ae2f837f658daf4045dfc2e2339aab89f5b36",
       "src/aigen_raw.c": "6737006dcd208d9703fdea1e61ea007339d63a6ae2044938cf5b62fc6edd10a0",
-      "src/aigen_rel.c": "93fee404f53ec57a1f07984bd24896d3a17cefeeaaee97fa3cfb29f41c7ef63d",
+      "src/aigen_rel.c": "3c6467e27718f9c6961d4d9589eaba62109a82a6161780c37da5d3d2e05e1b83",
       "src/aigen_rel_bench.c": "3fe9e80721fae034852d7692686d74cc5058517b2d402a960785cac9c94197a5",
       "src/aigen_rel_codegen.c": "a7f9d27c15c5b0b144a75ded214ee23416adc95618909c33ca71383a3a269d60",
       "src/aigen_rel_lane.c": "e4c85a4f87086ab98e4c850c2edc5cc8dc82f3b62ff737a5477c006afd5099e8",
@@ -360,7 +360,7 @@
       "tests/test_rel_kernel.c": "7167cfe7353222c110fe4bb20778e2f5d37b5ccbde6919c82dbc2509a9d9d163",
       "tests/test_vortex_source.c": "571ad3575505e045722a76239e667c98606211f06c0e17d52a4a9fd4cf586aa8"
     },
-    "binary_sha256": "26ca70d7c71539605761b8b6064bf8dca1c6885a9883958fbdf52e4c3d56a141",
+    "binary_sha256": "780acbb7006219c70296066e30d43949bb4a9ecc7aa15a250c11d93c3560a7c9",
     "raw_manifest_sha256": "4ea011c86bf6caf8b01f6b061b41653c0779c4fb814e153dd7de3101725de4d0",
     "raw_tables": [
       {
