@@ -62,6 +62,8 @@ int aigen_rel_policy_scan_lazy_admit(uint32_t lazy_columns,
                                      uint64_t sampled_passed);
 int aigen_rel_policy_scan_fanout_admit(uint32_t branch_count,
                                        uint64_t row_bound);
+int aigen_rel_policy_join_stream_order(uint64_t candidate_rows,
+                                       uint64_t current_rows);
 const char *aigen_rel_policy_group_mode_name(aigen_rel_group_mode mode);
 const char *aigen_rel_policy_topn_mode_name(aigen_rel_topn_mode mode);
 

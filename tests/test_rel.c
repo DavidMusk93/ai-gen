@@ -587,6 +587,12 @@ int main(void) {
          "policy scan/fanout declined single branch");
   expect(!aigen_rel_policy_scan_fanout_admit(2, 2047),
          "policy scan/fanout declined below row bound");
+  expect(aigen_rel_policy_join_stream_order(12000000, 3000000),
+         "policy join stream prefers larger streamed side");
+  expect(!aigen_rel_policy_join_stream_order(3000000, 12000000),
+         "policy join stream keeps smaller streamed side");
+  expect(!aigen_rel_policy_join_stream_order(1000, 1000),
+         "policy join stream keeps tie order");
 
   char heap_path[128];
   snprintf(heap_path, sizeof heap_path, "/tmp/aigen_rel_topn_heap_%ld.tsv",

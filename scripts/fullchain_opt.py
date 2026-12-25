@@ -45,6 +45,7 @@ def node_facts(profile: dict) -> dict:
     group_sorted_rows = 0
     join_share_ns = 0
     join_build_heavy = False
+    join_swap_probe_rows = 0
     max_probe_over_build = 0.0
     max_probe_rows = 0
     topn_share_ns = 0
@@ -113,9 +114,9 @@ def node_facts(profile: dict) -> dict:
             elif mode == 3:
                 stream_filter_rows += input_rows
                 stream_filter_output_rows += output_rows
-        elif kind in ("join", "group") and fused:
+        if kind in ("join", "group") and fused:
             fused_operator_rows += input_rows
-        elif kind == "join":
+        if kind == "join":
             join_share_ns += elapsed
             build_rows = int(node.get("build_rows", 0))
             probe_rows = int(node.get("probe_rows", 0))
@@ -124,6 +125,8 @@ def node_facts(profile: dict) -> dict:
                                            probe_rows / build_rows)
             if build_rows > probe_rows:
                 join_build_heavy = True
+            if mode == 2:
+                join_swap_probe_rows += probe_rows
             max_probe_rows = max(max_probe_rows, probe_rows)
         elif kind == "group":
             max_group_rows = max(max_group_rows, input_rows)
@@ -160,6 +163,8 @@ def node_facts(profile: dict) -> dict:
         "group_hash_share": group_hash_rows / group_rows if group_rows else 0.0,
         "join_share_ns": join_share_ns,
         "join_build_heavy": join_build_heavy,
+        "join_swap_probe_rows": join_swap_probe_rows,
+        "join_swap_present": join_swap_probe_rows > 0,
         "max_join_probe_over_build": max_probe_over_build,
         "max_join_probe_rows": max_probe_rows,
         "topn_heap_rows": topn_heap_rows,
@@ -411,6 +416,14 @@ RULES = [
         "score": lambda f: 0.0,
     },
     {
+        "id": "scan_join_build_swapped",
+        "kind": "regime",
+        "description": "Semi/anti join chains stream the larger right scan into a probe kernel and build on the left input.",
+        "lever": "semi/anti join build-side swap with streamed probe",
+        "when": lambda f: f["join_swap_probe_rows"] > 0,
+        "score": lambda f: 0.0,
+    },
+    {
         "id": "sorted_group_sequential",
         "kind": "regime",
         "description": "Monotonic single integer group keys use the hash-free sequential group path.",
@@ -482,6 +495,8 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "stream_filter_output_rows": int(
                         facts["stream_filter_output_rows"]),
                     "fused_operator_rows": int(facts["fused_operator_rows"]),
+                    "join_swap_probe_rows": int(
+                        facts["join_swap_probe_rows"]),
                     "lazy_scan_rows": int(facts["lazy_scan_rows"]),
                     "max_lazy_columns": int(facts["max_lazy_columns"]),
                     "fanout_scan_rows": int(facts["fanout_scan_rows"]),

@@ -1174,6 +1174,144 @@ static void scan_fanout_fixture(void) {
   unlink(unsorted_path);
 }
 
+static void build_semi_swap_plan(aigen_rel_plan *plan, const char *left_path,
+                                 const char *right_path,
+                                 aigen_rel_join_kind kind, int64_t threshold) {
+  memset(plan, 0, sizeof(*plan));
+  scan_table(plan, 0, left_path, 2, 2);
+  scan_col(plan, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(plan, 0, 1, "label", AIGEN_REL_TYPE_STR, 1);
+  scan_table(plan, 1, right_path, 3, 3);
+  scan_col(plan, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(plan, 1, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  scan_col(plan, 1, 2, "tag", AIGEN_REL_TYPE_STR, 2);
+  aigen_rel_node *filter = &plan->node[2];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 1;
+  filter->u.filter.predicate = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(plan, 1),
+      aigen_rel_expr_const_i64(plan, threshold));
+  aigen_rel_node *join = &plan->node[3];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = kind;
+  join->u.join.left = 0;
+  join->u.join.right = 2;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(plan, 0);
+  plan->node_count = 4;
+  plan->root = 3;
+}
+
+static void semi_join_stream_fixture(void) {
+  char left_path[128], right_path[128];
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_swap_left_%ld.tsv",
+           (long)getpid());
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_swap_right_%ld.tsv",
+           (long)getpid());
+  FILE *left = fopen(left_path, "wb");
+  expect(left != NULL, "open swapped join left fixture");
+  if (left != NULL) {
+    for (uint32_t row = 0; row < 90; ++row)
+      fprintf(left, "%u\tL%02u\n", row % 30u, row);
+    expect(fclose(left) == 0, "close swapped join left fixture");
+  }
+  FILE *right = fopen(right_path, "wb");
+  expect(right != NULL, "open swapped join right fixture");
+  if (right != NULL) {
+    for (uint32_t row = 0; row < 3000; ++row)
+      fprintf(right, "%u\t%u\tT%04u\n", row % 25u, row % 1000u, row);
+    expect(fclose(right) == 0, "close swapped join right fixture");
+  }
+  char error[512] = "";
+  static aigen_rel_plan plan;
+  build_semi_swap_plan(&plan, left_path, right_path, AIGEN_REL_JOIN_SEMI, 200);
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize swapped semi plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_swap_semi", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare swapped semi lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run swapped semi profile");
+  expect(actual.table != NULL && actual.table->rows == 75,
+         "swapped semi profile rows");
+  expect(profile.node[1].kind == AIGEN_REL_NODE_SCAN &&
+             profile.node[1].mode == 2 && profile.node[1].fused == 1 &&
+             profile.node[1].skipped_columns == 1,
+         "swapped semi scan profile");
+  expect(profile.node[2].kind == AIGEN_REL_NODE_FILTER &&
+             profile.node[2].mode == 3 && profile.node[2].fused == 1 &&
+             profile.node[2].output_rows == 2400,
+         "swapped semi filter profile");
+  expect(profile.node[3].kind == AIGEN_REL_NODE_JOIN &&
+             profile.node[3].mode == 2 && profile.node[3].fused == 1 &&
+             profile.node[3].build_rows == 90 &&
+             profile.node[3].probe_rows == 2400 &&
+             profile.node[3].output_rows == 75,
+         "swapped semi join profile");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release swapped semi lane");
+
+  static aigen_rel_plan anti_plan;
+  build_semi_swap_plan(&anti_plan, left_path, right_path,
+                       AIGEN_REL_JOIN_ANTI, 200);
+  expect(aigen_rel_finalize(&anti_plan, error, sizeof error),
+         "finalize swapped anti plan");
+  check_plan_against_reference(&anti_plan, "/tmp/aigen_rel_swap_anti", NULL);
+  aigen_rel_lane *anti_lane = NULL;
+  expect(aigen_rel_lane_prepare(&anti_plan, 1, &anti_lane, error,
+                                sizeof error),
+         "prepare swapped anti lane");
+  aigen_rel_result anti_actual;
+  aigen_rel_profile anti_profile;
+  expect(aigen_rel_lane_run_profile(anti_lane, &anti_plan, &anti_actual,
+                                    &anti_profile, error, sizeof error),
+         "run swapped anti profile");
+  expect(anti_actual.table != NULL && anti_actual.table->rows == 15,
+         "swapped anti profile rows");
+  expect(anti_profile.node[3].mode == 2 && anti_profile.node[3].fused == 1,
+         "swapped anti join profile");
+  aigen_rel_result_free(&anti_actual);
+  expect(aigen_rel_lane_release(anti_lane, release_error,
+                                sizeof(release_error)),
+         "release swapped anti lane");
+
+  static aigen_rel_plan fallback_plan;
+  build_semi_swap_plan(&fallback_plan, left_path, right_path,
+                       AIGEN_REL_JOIN_SEMI, 950);
+  expect(aigen_rel_finalize(&fallback_plan, error, sizeof error),
+         "finalize swapped fallback plan");
+  check_plan_against_reference(&fallback_plan, "/tmp/aigen_rel_swap_fallback",
+                               NULL);
+  aigen_rel_lane *fallback_lane = NULL;
+  expect(aigen_rel_lane_prepare(&fallback_plan, 1, &fallback_lane, error,
+                                sizeof error),
+         "prepare swapped fallback lane");
+  aigen_rel_result fallback_actual;
+  aigen_rel_profile fallback_profile;
+  expect(aigen_rel_lane_run_profile(fallback_lane, &fallback_plan,
+                                    &fallback_actual, &fallback_profile, error,
+                                    sizeof error),
+         "run swapped fallback profile");
+  expect(fallback_profile.node[3].mode == 0 &&
+             fallback_profile.node[3].fused == 0,
+         "swapped fallback join profile");
+  aigen_rel_result_free(&fallback_actual);
+  expect(aigen_rel_lane_release(fallback_lane, release_error,
+                                sizeof(release_error)),
+         "release swapped fallback lane");
+  unlink(left_path);
+  unlink(right_path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -1186,6 +1324,7 @@ int main(void) {
   scan_filter_fusion_fixture();
   scan_operator_fusion_fixture();
   scan_fanout_fixture();
+  semi_join_stream_fixture();
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);
     return 1;

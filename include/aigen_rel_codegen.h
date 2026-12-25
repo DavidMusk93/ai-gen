@@ -28,11 +28,14 @@ typedef struct {
   const uint64_t *in_sel;
   const uint64_t *build_sel;
   uint64_t *out_sel;
+  uint8_t *match_flags;
 } aigen_rel_io;
 
 typedef void (*aigen_rel_kernel_fn)(aigen_rel_io *);
 
 LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
                                 LLVMContextRef context, const char **error);
+int aigen_rel_join_swap_emit(const aigen_rel_plan *plan,
+                             uint32_t node_index);
 
 #endif
