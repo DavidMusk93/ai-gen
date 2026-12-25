@@ -40,14 +40,14 @@ static int write_profile_json(const char *path, const char *query,
             ",\"lazy\":%u,\"lazy_columns\":%u,\"lazy_rows\":%" PRIu64
             ",\"consumers\":%u,\"branches\":%u,\"skipped_columns\":%u"
             ",\"raw_predicate\":%u,\"raw_rows\":%" PRIu64
-            ",\"raw_candidates\":%" PRIu64 "}",
+            ",\"raw_candidates\":%" PRIu64 ",\"join_domain\":%u}",
             index ? "," : "", node->node_index, node->kind, node->input_rows,
             node->output_rows, node->build_rows, node->probe_rows,
             node->buckets, node->elapsed_ns, node->limit, node->mode,
             node->selected_output, node->fused, node->lazy, node->lazy_columns,
             node->lazy_rows, node->consumers, node->branches,
             node->skipped_columns, node->raw_predicate, node->raw_rows,
-            node->raw_candidates);
+            node->raw_candidates, node->join_domain);
   }
   fprintf(file, "]}\n");
   int ok = fclose(file) == 0;

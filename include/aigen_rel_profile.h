@@ -46,6 +46,8 @@ typedef struct {
   uint32_t raw_predicate;
   uint64_t raw_rows;
   uint64_t raw_candidates;
+  /* Join: 1 when build side uses dense-domain direct arrays instead of hash. */
+  uint32_t join_domain;
 } aigen_rel_node_profile;
 
 typedef struct {

@@ -72,12 +72,12 @@ never on query identity.
 
 | Slice / query                   | Previous            | This round          | Notes                               |
 | ------------------------------- | ------------------: | ------------------: | ----------------------------------- |
-| q13 SF1 fair full chain         | 134.6 ms, 0.302323x | 102.3 ms, 0.227032x | exact, eligible                     |
-| q13 SF2 fair full chain         | 258.7 ms, 0.283162x | 191.6 ms, 0.207917x | relMAD 0.0049 / 0.0064              |
+| q13 SF1 fair full chain         | 134.6 ms, 0.302323x | 102.9 ms, 0.227861x | exact, eligible                     |
+| q13 SF2 fair full chain         | 258.7 ms, 0.283162x | 194.4 ms, 0.203133x | relMAD 0.0026 / 0.0076              |
 | q13 SF2 profile filter node     | 110.4 ms (mode 1)   | 47.0 ms (mode 4)    | 57% lower filter node               |
-| q19 SF2 profile total           | 499.5 ms            | 490.5 ms            | filter 147.7 -> 142.5 ms            |
-| q16 SF2 profile total           | 114.8 ms            | 111.4 ms            | part filter 7.7 -> 5.1 ms           |
-| All 44 fair full-chain receipts | 0.140502-0.583367x  | 0.140595-0.562564x  | all exact, eligible, quiet-verified |
+| q19 SF2 profile total           | 499.5 ms            | 493.0 ms            | filter 147.7 -> 142.8 ms            |
+| q16 SF2 profile total           | 114.8 ms            | 103.2 ms            | part filter 7.7 -> 5.2 ms           |
+| All 44 fair full-chain receipts | 0.140502-0.583367x  | 0.140634-0.536392x  | all exact, eligible, quiet-verified |
 
 The same-input q13 win is bounded by the fixed ~88 ms raw scan and ~42 ms
 group/join. No index result is included in any table or receipt.
@@ -87,7 +87,7 @@ group/join. No index result is included in any table or receipt.
 - Local `make test` passes; remote `test_rel`, `test_rel_kernel`, `test_raw`
   pass; remote `test-flow-tools` and `test-parquet-tools` pass.
 - All 44 fair full-chain receipts refreshed at the new source digest; exact,
-  eligible, quiet-verified, ratios `0.140595-0.562564` of DuckDB time.
+  eligible, quiet-verified, ratios `0.140634-0.536392` of DuckDB time.
 - SF2 profile suite: 22 cases, plan includes `string_like_kernel_routed`;
   q13 filter profile mode 4 at 47.1 ms.
 - `code-lint` passes with zero findings for changed sources, scripts and

@@ -35,6 +35,8 @@ typedef enum {
 #define AIGEN_REL_SCAN_OPERATOR_DENSE_MIN_BYTES (12u << 20)
 #define AIGEN_REL_SCAN_FANOUT_MIN_BRANCHES 2u
 #define AIGEN_REL_SCAN_RAW_MIN_PREDICATE_COLUMNS 2u
+#define AIGEN_REL_JOIN_DOMAIN_MIN_ROWS 1024u
+#define AIGEN_REL_JOIN_DOMAIN_MAX_SPAN (4u << 20)
 
 uint64_t aigen_rel_policy_next_power_of_two(uint64_t value);
 uint64_t aigen_rel_policy_group_buckets(uint64_t input_rows);
@@ -61,6 +63,9 @@ int aigen_rel_policy_scan_lazy_admit(uint32_t lazy_columns,
                                      uint32_t column_count,
                                      uint64_t sampled_rows,
                                      uint64_t sampled_passed);
+int aigen_rel_policy_join_domain_admit(uint64_t build_rows,
+                                       uint64_t probe_rows,
+                                       uint64_t span);
 int aigen_rel_policy_scan_raw_admit(int predicate_supported,
                                     uint32_t predicate_columns,
                                     uint64_t sampled_rows,
