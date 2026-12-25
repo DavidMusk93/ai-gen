@@ -1758,6 +1758,8 @@ LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
       emit_project_function(&g, plan, node);
       break;
     case AIGEN_REL_NODE_JOIN:
+      if (aigen_rel_join_host_only(plan, node))
+        break;
       emit_join_build_function(&g, plan, node, 0);
       emit_join_probe_function(&g, plan, node);
       if (aigen_rel_join_swap_emit(plan, node)) {

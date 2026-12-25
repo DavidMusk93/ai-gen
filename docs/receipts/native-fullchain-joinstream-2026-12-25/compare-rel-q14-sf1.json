@@ -98,72 +98,72 @@
   "answer_sha256": "91ab74aa6e6182397a75bfffe7bd31e84e09104b849f259085193b9d32d60106",
   "samples_ns": {
     "aigen": [
-      179087284,
-      176113619,
-      177630265,
-      179997819,
-      177103034,
-      177133725,
-      176566332,
-      177310375,
-      176866235,
-      175843772,
-      175330718
+      174237538,
+      174057148,
+      174829142,
+      175349903,
+      175548675,
+      175421900,
+      175622301,
+      174804324,
+      174418937,
+      174507639,
+      174148630
     ],
     "duckdb": [
-      1206373521,
-      1210032944,
-      1205969270,
-      1206883427,
-      1205984317,
-      1202000167,
-      1202694714,
-      1211122106,
-      1196666097,
-      1196406980,
-      1207594428
+      1185401929,
+      1198917069,
+      1198346313,
+      1209567672,
+      1190555227,
+      1185052581,
+      1190197595,
+      1191123746,
+      1198113343,
+      1197406617,
+      1186867032
     ]
   },
   "phase_median_ns": {
-    "compile_ns": 12367294,
-    "execute_ns": 164617075,
-    "sink_ns": 119686
+    "compile_ns": 12260658,
+    "execute_ns": 162271395,
+    "sink_ns": 116457
   },
-  "warmup_ns": 175863166,
+  "warmup_ns": 173332950,
   "median_ns": {
-    "aigen": 177103034,
-    "duckdb": 1205984317
+    "aigen": 174804324,
+    "duckdb": 1191123746
   },
   "relative_mad": {
-    "aigen": 0.003030450624578233,
-    "duckdb": 0.0027277328184359797
+    "aigen": 0.0032424026307266863,
+    "duckdb": 0.005097006100657488
   },
-  "aigen_over_duckdb": 0.14685351335294355,
+  "aigen_over_duckdb": 0.14675580483306055,
   "host_quiet": {
     "before": {
       "quiet": true,
       "result": {
         "idle_fraction": {
-          "cpu": 0.9531433033971105,
+          "cpu": 0.971473231731145,
           "cpu37": 1.0,
           "cpu101": 1.0
         },
         "minimum_idle": 0.95,
         "quiet": true,
-        "loadavg": "13.86 5.68 3.59 6/8901 3734164"
+        "loadavg": "27.87 9.05 4.38 5/8907 3986452"
       }
     },
     "after": {
       "quiet": true,
       "result": {
         "idle_fraction": {
-          "cpu": 0.970714564623194,
-          "cpu37": 0.9523809523809523,
-          "cpu101": 0.9523809523809523
+          "cpu": 0.9706802189210321,
+          "cpu37": 1.0,
+          "cpu101": 1.0
         },
         "minimum_idle": 0.95,
         "quiet": true,
-        "loadavg": "11.54 5.79 3.68 4/8887 3736123"
+        "loadavg": "20.73 8.87 4.44 6/8902 3988283"
       }
     },
     "verified": true
@@ -171,7 +171,7 @@
   "eligible": true,
   "source_identity": {
     "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
-    "repo_digest": "c754fa5ce9cfd3c04f7f08cd53362c9e56536bd284c58dbae33038c503ee4aa6",
+    "repo_digest": "d6e2babd574e6ab2a43b72d6514d1d7a770367dc2bed3844b05f61f02a70f391",
     "source_files_sha256": {
       "Makefile": "dc30bbbb45cb7ce9729728c1bed3cd0271df15daec7fbf41577458e345bbced5",
       "include/aigen.h": "13e45de82af00f175b26d97daad358e0d371a88da4c1ab902d87ec65c33670e4",
@@ -200,7 +200,7 @@
       "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
       "include/aigen_rel.h": "e3cfc9af153e9f263ed10e275ea84b7d294876a333844ad5118658c7d0f8f39a",
       "include/aigen_rel_codegen.h": "d7cc3fb6626af6b2c2bd8a60117dac8c1477acfcf2030035f6096c51b55ab654",
-      "include/aigen_rel_exec.h": "f7cd2e271a74b10124754cb287a97ce75d1025bef97e6b3eb422cb5312a3a44c",
+      "include/aigen_rel_exec.h": "65974ec15ba3271798b60f7d13c255162f3583da8da1788b58a4a288ccd23d80",
       "include/aigen_rel_lane.h": "0f389bd5c96c4ea3986a3b00927bcf030f2f3672062eb8e2cf1b41a4bf90e517",
       "include/aigen_rel_policy.h": "9913212054dc38e4c96269f96921ea618e249fb71363d7d7b3a5149273659cbb",
       "include/aigen_rel_profile.h": "fcc4509cea4cb0c1b6850efaf3073440217637aebeb8ffaa29e32a232c5324d6",
@@ -287,8 +287,8 @@
       "src/aigen_raw.c": "6737006dcd208d9703fdea1e61ea007339d63a6ae2044938cf5b62fc6edd10a0",
       "src/aigen_rel.c": "93fee404f53ec57a1f07984bd24896d3a17cefeeaaee97fa3cfb29f41c7ef63d",
       "src/aigen_rel_bench.c": "3fe9e80721fae034852d7692686d74cc5058517b2d402a960785cac9c94197a5",
-      "src/aigen_rel_codegen.c": "1b125676e425fc10c0d670088dfae7ee1192d17362c255d05da992b394b04875",
-      "src/aigen_rel_lane.c": "e15977f50d858bd9c1720ee550ff55521e4455ad9acc3aef966653a3736ab164",
+      "src/aigen_rel_codegen.c": "a7f9d27c15c5b0b144a75ded214ee23416adc95618909c33ca71383a3a269d60",
+      "src/aigen_rel_lane.c": "e4c85a4f87086ab98e4c850c2edc5cc8dc82f3b62ff737a5477c006afd5099e8",
       "src/aigen_rel_policy.c": "f1308af371e79d608ab4e03622e0a073eedeced0431c481a55e18c6127270834",
       "src/aigen_rel_raw.c": "dcca3a01dc2b810562b57b704889170ebf64e86d6b8d0032a3a38220b320ce3f",
       "src/aigen_rel_tpch.c": "e72b7fb8d317438b577f4f59967e2d3ffaed6d13ea29f936698bd9bd88290b15",
@@ -341,7 +341,7 @@
       "tests/test_rel_kernel.c": "7167cfe7353222c110fe4bb20778e2f5d37b5ccbde6919c82dbc2509a9d9d163",
       "tests/test_vortex_source.c": "571ad3575505e045722a76239e667c98606211f06c0e17d52a4a9fd4cf586aa8"
     },
-    "binary_sha256": "3d4412c875dc99655fd50dfca1bb49b9a992828040601e1bfb8a5ff48aedd7c8",
+    "binary_sha256": "26ca70d7c71539605761b8b6064bf8dca1c6885a9883958fbdf52e4c3d56a141",
     "raw_manifest_sha256": "9e410975866b7d28cbaece852c71c8978db889f801dc0ab25ef68196535f19c5",
     "raw_tables": [
       {
