@@ -29,11 +29,11 @@
   },
   "source_identity": {
     "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
-    "repo_digest": "7932e675c3785e2cbb1dec139a058f647591e32faaa9fcd9cadf819870977cb2",
+    "repo_digest": "bbf0f5608ddc7154d3ebdaeb1edcf232eac06cb9274cd73e0b050a3250a06248",
     "files_sha256": {
-      "Makefile": "29c22d9ec6671d5ebeb80a40133dbabb1ae9e937129f1232f1efa4c4da56918c",
+      "Makefile": "e1ae9429cdbc8735d82486798f795f68d87b2284c433b4a300ebf746a7280d07",
       "include/aigen_flow.h": "c32176316d5603151461588997311e433d2ad51d3e1e2f231651e1de80752476",
-      "include/aigen_parquet.h": "48f63668d660442facb84f8e371de8829421c3d205a742b5488a1513825ee659",
+      "include/aigen_parquet.h": "241742f4a2b663d2b80b54c5bdf15cba1f0615c6beebc82cbdc994615a0149bd",
       "include/aigen_parquet_codegen.h": "8700d4e28beeca83dfedbac24e3d74925c62cc92f57738bfb4ee19f018429866",
       "include/aigen_parquet_lane.h": "649e6eee2292ce60ca4c8d87595591d4cf357c9874e49d13e53a520ef4f7a631",
       "include/aigen_parquet_plan.h": "182bca7d93cb141363be6da4524b0422c50ff8607d53ba4de674a6b208fc02ad",
@@ -47,18 +47,18 @@
       "scripts/compare_parquet_write.py": "4e421222f7a22efce180aaedd2e1867f8eb5bfced7dbf8eb019f422fa1df24c9",
       "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
       "scripts/q6_protocol.py": "3ec7109c6a95200c8fff89f0cc8f1880e087c1f784c13733b9f931bd533c44f9",
-      "src/aigen_parquet.c": "734b1736b2e50330b76f368410096fe6ae31572660a3893dc485a59e97c4251a",
+      "src/aigen_parquet.c": "554bd763efd262508153ae8e113978ae6a281724ac86edc7cdc170af25f9ff11",
       "src/aigen_parquet_bench.c": "4afcbf3af29b820cd2e76662ef3b6b56fe90b02cd45232ed019bbc187fc9eb12",
       "src/aigen_parquet_codegen.c": "17aaab60ab2f99b6498319ec3a699126fefded57e6dddd06a7b2e7130d659c9a",
       "src/aigen_parquet_lane.c": "e9b42f479e165235ddde26d3251598cf1df5d2234e01c9959c72aa6cdb5d4221",
       "src/aigen_parquet_plan.c": "0192c09a55839e9b97330ab65168c163e2700fccf34d3a46e65b346832e26034",
-      "src/aigen_parquet_write.c": "dd2c55f1a306b0eacd369e8f096fec633ea8531f254c13dacde2f39460ef9b18",
-      "src/aigen_parquet_write_bench.c": "2f10568d60ee4b55f4df7f9f08cfd2c8daa588eaecd9fe79c9f0820050ea2455",
+      "src/aigen_parquet_write.c": "79a203842cfd06a7f8d481216f0e9c28a2702bb14caa9d0ffabad2d22d438656",
+      "src/aigen_parquet_write_bench.c": "b6f6b8b0e1c0e37414abf8c5825c8c11bbc326958b47190d3298e88e3335a8e3",
       "src/aigen_parquet_write_codegen.c": "5722daa3f9d782b36f2f4febd5eefd143a2fefb1feaf26524d34918edb62ee36",
       "src/aigen_parquet_write_lane.c": "671396bc702ae202bc2e90198d135030be42afac946998a0154cc2eae0c2d64e"
     }
   },
-  "binary_sha256": "4db7c98691135db0d1af07d53513d1a1bbacb85107d13fe4f67870d402f8cc82",
+  "binary_sha256": "db69f6c215cc0ad4a15212345013317e10c1c205576a795b9cddf93595f33e0b",
   "lane_sha256": "5fdbe9611194dae6bce12f8a26c286430a1dda64e38f061d97504f0242dd692c",
   "data_sha256": "f08d1b87f663acc01c19e522cbfd2e83c465fa268516acdbaca1782e8540ba30",
   "source_parquet": "li_sf2.parquet",
@@ -94,68 +94,68 @@
   "count": 227679,
   "samples_ns": {
     "aigen": [
-      259673906,
-      259657963,
-      255116899,
-      258929959,
-      260633085,
-      259348914,
-      254520674,
-      259221415,
-      308557001,
-      261016432,
-      252369728
+      250884608,
+      250626195,
+      254493158,
+      248377854,
+      249046200,
+      408209563,
+      253402094,
+      259743905,
+      254088140,
+      254447590,
+      252646980
     ],
     "duckdb": [
-      880406952,
-      902135039,
-      902024618,
-      900381499,
-      898003238,
-      909101927,
-      902807484,
-      910920706,
-      901972896,
-      894833746,
-      883605447
+      871819804,
+      892381105,
+      902067189,
+      902358497,
+      890535960,
+      903044300,
+      891871964,
+      896597243,
+      909115070,
+      896862763,
+      887425836
     ]
   },
   "median_ns": {
-    "aigen": 259348914,
-    "duckdb": 901972896
+    "aigen": 253402094,
+    "duckdb": 896597243
   },
   "relative_mad": {
-    "aigen": 0.004951518709656135,
-    "duckdb": 0.004401083466703194
+    "aigen": 0.009934748210881004,
+    "duckdb": 0.006425687838078708
   },
-  "aigen_over_duckdb": 0.28753515227579524,
+  "aigen_over_duckdb": 0.2826264479155888,
   "aigen_bytes": 106565198,
   "duckdb_bytes": 103683163,
   "aigen_over_duckdb_bytes": 1.0277965574796364,
   "aigen_payload_bytes": 129952600,
   "aigen_bytes_per_row": 8.881916,
-  "aigen_throughput_bytes_per_s": 410895100.1815261,
-  "duckdb_throughput_bytes_per_s": 114951528.43262377,
+  "aigen_throughput_bytes_per_s": 420537953.40775675,
+  "duckdb_throughput_bytes_per_s": 115640733.68447778,
   "host_quiet": {
     "before": {
       "idle_fraction": {
-        "cpu": 0.9894490035169988,
+        "cpu": 0.9839968774395004,
         "cpu60": 1.0,
         "cpu124": 1.0
       },
       "minimum_idle": 0.95,
       "quiet": true,
-      "loadavg": "3.13 3.91 3.86 1/8007 2920531"
+      "loadavg": "3.05 2.93 3.19 2/7994 3192393"
     },
     "after": {
       "idle_fraction": {
-        "cpu": 0.979264475743349,
+        "cpu": 0.9957048028114018,
         "cpu60": 1.0,
         "cpu124": 1.0
       },
       "minimum_idle": 0.95,
       "quiet": true,
-      "loadavg": "3.54 3.92 3.87 7/7967 2923025"
+      "loadavg": "2.84 2.91 3.17 1/7920 3193695"
     },
     "verified": true
   },
@@ -180,8 +180,8 @@
       "recommended_snappy_mask": 4,
       "reason": "unique ship/qty/disc 2526/50/11; price sample 63195/65536; dict mask 0xb; snappy mask 0x4"
     },
-    "compile_wall_ns": 333422320,
-    "compile_cpu_ns": 327191452,
+    "compile_wall_ns": 331801984,
+    "compile_cpu_ns": 325585324,
     "object_bytes": 28232,
     "object_hash": "1e3559ed8f4ee745",
     "target": {
@@ -189,98 +189,98 @@
       "triple": "x86_64-pc-linux-gnu",
       "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
     },
-    "input_load_ns": 121164947,
-    "probe_ns": 26257433,
-    "startup_wall_ns": 2192125625
+    "input_load_ns": 121401149,
+    "probe_ns": 26083006,
+    "startup_wall_ns": 2179396827
   },
   "aigen_region_perf": [
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 524551713,
-      "instructions": 1691334683,
-      "time_enabled": 247681259,
-      "time_running": 247681259
+      "cycles": 502093683,
+      "instructions": 1691337054,
+      "time_enabled": 243182081,
+      "time_running": 243182081
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 525857631,
-      "instructions": 1691334732,
-      "time_enabled": 247662278,
-      "time_running": 247662278
+      "cycles": 502384044,
+      "instructions": 1691336443,
+      "time_enabled": 238611925,
+      "time_running": 238611925
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 524656136,
-      "instructions": 1691335213,
-      "time_enabled": 247404292,
-      "time_running": 247404292
+      "cycles": 503148928,
+      "instructions": 1691336434,
+      "time_enabled": 240147549,
+      "time_running": 240147549
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 524325600,
-      "instructions": 1691334106,
-      "time_enabled": 251244639,
-      "time_running": 251244639
+      "cycles": 501971417,
+      "instructions": 1691336511,
+      "time_enabled": 240692384,
+      "time_running": 240692384
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 524266975,
-      "instructions": 1691334609,
-      "time_enabled": 248098542,
-      "time_running": 248098542
+      "cycles": 501576315,
+      "instructions": 1691336977,
+      "time_enabled": 241335475,
+      "time_running": 241335475
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 523863582,
-      "instructions": 1691335492,
-      "time_enabled": 247346580,
-      "time_running": 247346580
+      "cycles": 919052613,
+      "instructions": 1691335061,
+      "time_enabled": 400356067,
+      "time_running": 400356067
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 522658944,
-      "instructions": 1691335833,
-      "time_enabled": 246815034,
-      "time_running": 246815034
+      "cycles": 503851756,
+      "instructions": 1691335620,
+      "time_enabled": 241423800,
+      "time_running": 241423800
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 534512556,
-      "instructions": 1691335878,
-      "time_enabled": 251518603,
-      "time_running": 251518603
+      "cycles": 518582936,
+      "instructions": 1691336266,
+      "time_enabled": 247723306,
+      "time_running": 247723306
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 633937703,
-      "instructions": 1691335324,
-      "time_enabled": 299155083,
-      "time_running": 299155083
+      "cycles": 500829197,
+      "instructions": 1691335156,
+      "time_enabled": 242063557,
+      "time_running": 242063557
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 525932105,
-      "instructions": 1691335554,
-      "time_enabled": 251454720,
-      "time_running": 251454720
+      "cycles": 502688587,
+      "instructions": 1691335630,
+      "time_enabled": 242449586,
+      "time_running": 242449586
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 520574703,
-      "instructions": 1691334809,
-      "time_enabled": 248490631,
-      "time_running": 248490631
+      "cycles": 504354011,
+      "instructions": 1691335013,
+      "time_enabled": 240720638,
+      "time_running": 240720638
     }
   ],
   "scope": "plan-driven Parquet write vertical slice with a width-specialized JIT encode lane and scalar fallback; output is externally read back by DuckDB with exact Q6 atoms/count"

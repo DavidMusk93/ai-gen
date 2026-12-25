@@ -41,6 +41,11 @@ typedef struct {
   uint32_t consumers;
   uint32_t branches;
   uint32_t skipped_columns;
+  /* Scan raw-domain predicate pushdown: admitted flag, raw tile rows and
+   * rows kept for typed verification after raw selection. */
+  uint32_t raw_predicate;
+  uint64_t raw_rows;
+  uint64_t raw_candidates;
 } aigen_rel_node_profile;
 
 typedef struct {

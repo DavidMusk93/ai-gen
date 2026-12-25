@@ -517,9 +517,107 @@ typedef struct {
   unsigned char *snappy_out;
   size_t snappy_out_cap;
   uint16_t *snappy_table;
+  uint32_t *lz4_table;
   uint32_t *unique;
   uint32_t *indices;
 } parquet_write_scratch;
+
+static int lz4_compress_into(const unsigned char *src, size_t len,
+                             unsigned char *out, uint32_t *table,
+                             size_t *out_len, char *error, size_t cap) {
+  if (len > 0x7e000000u) {
+    snprintf(error, cap, "parquet write: lz4 input too large");
+    return 0;
+  }
+  memset(table, 0, (size_t)(1u << 16) * sizeof *table);
+  const unsigned char *ip = src;
+  const unsigned char *anchor = src;
+  const unsigned char *iend = src + len;
+  unsigned char *op = out;
+  if (len >= 12u) {
+    const unsigned char *mflimit = iend - 12;
+    const unsigned char *matchlimit = iend - 5;
+    while (ip < mflimit) {
+      uint32_t sequence;
+      memcpy(&sequence, ip, sizeof sequence);
+      uint32_t hash = (sequence * 2654435761u) >> 16;
+      uint32_t reference = table[hash];
+      table[hash] = (uint32_t)(ip - src) + 1u;
+      if (reference == 0) {
+        ip++;
+        continue;
+      }
+      const unsigned char *match = src + (reference - 1u);
+      size_t offset = (size_t)(ip - match);
+      if (offset == 0 || offset > 65535u || memcmp(match, ip, 4) != 0) {
+        ip++;
+        continue;
+      }
+      size_t match_length = 4;
+      while (ip + match_length < matchlimit &&
+             match[match_length] == ip[match_length])
+        match_length++;
+      size_t literal_length = (size_t)(ip - anchor);
+      unsigned char *token = op++;
+      if (literal_length >= 15u) {
+        *token = (unsigned char)(15u << 4);
+        size_t remaining = literal_length - 15u;
+        while (remaining >= 255u) {
+          *op++ = 255;
+          remaining -= 255u;
+        }
+        *op++ = (unsigned char)remaining;
+      } else {
+        *token = (unsigned char)(literal_length << 4);
+      }
+      if (literal_length) {
+        memcpy(op, anchor, literal_length);
+        op += literal_length;
+      }
+      *op++ = (unsigned char)(offset & 0xffu);
+      *op++ = (unsigned char)(offset >> 8);
+      size_t match_extra = match_length - 4u;
+      if (match_extra >= 15u) {
+        *token |= 15u;
+        size_t remaining = match_extra - 15u;
+        while (remaining >= 255u) {
+          *op++ = 255;
+          remaining -= 255u;
+        }
+        *op++ = (unsigned char)remaining;
+      } else {
+        *token |= (unsigned char)match_extra;
+      }
+      ip += match_length;
+      anchor = ip;
+      if (ip < mflimit) {
+        uint32_t tail;
+        memcpy(&tail, ip - 2, sizeof tail);
+        uint32_t tail_hash = (tail * 2654435761u) >> 16;
+        table[tail_hash] = (uint32_t)((ip - 2) - src) + 1u;
+      }
+    }
+  }
+  size_t literal_length = (size_t)(iend - anchor);
+  unsigned char *token = op++;
+  if (literal_length >= 15u) {
+    *token = (unsigned char)(15u << 4);
+    size_t remaining = literal_length - 15u;
+    while (remaining >= 255u) {
+      *op++ = 255;
+      remaining -= 255u;
+    }
+    *op++ = (unsigned char)remaining;
+  } else {
+    *token = (unsigned char)(literal_length << 4);
+  }
+  if (literal_length) {
+    memcpy(op, anchor, literal_length);
+    op += literal_length;
+  }
+  *out_len = (size_t)(op - out);
+  return 1;
+}
 
 static int compress_body(const unsigned char *raw, size_t raw_len,
                          uint32_t codec, uint32_t snappy_skip,
@@ -531,19 +629,26 @@ static int compress_body(const unsigned char *raw, size_t raw_len,
     *body_len = raw_len;
     return 1;
   }
-  if (raw_len > SIZE_MAX - raw_len / 6 - 64) {
-    snprintf(error, cap, "parquet write: snappy input too large");
+  if (raw_len > SIZE_MAX - raw_len / 5 - 64) {
+    snprintf(error, cap, "parquet write: compressed input too large");
     return 0;
   }
-  size_t need = raw_len + raw_len / 6 + 64;
+  size_t need = raw_len + raw_len / 5 + 64;
   if (need > scratch->snappy_out_cap) {
     unsigned char *grown = realloc(scratch->snappy_out, need);
     if (!grown) {
-      snprintf(error, cap, "parquet write: snappy output allocation failed");
+      snprintf(error, cap, "parquet write: output allocation failed");
       return 0;
     }
     scratch->snappy_out = grown;
     scratch->snappy_out_cap = need;
+  }
+  if (codec == 7u) {
+    if (!lz4_compress_into(raw, raw_len, scratch->snappy_out,
+                           scratch->lz4_table, body_len, error, cap))
+      return 0;
+    *body = scratch->snappy_out;
+    return 1;
   }
   if (!snappy_compress_into(raw, raw_len, snappy_skip, scratch->snappy_out,
                             scratch->snappy_table, body_len, error, cap))
@@ -847,7 +952,7 @@ int aigen_parquet_write_q6_encoders(
     aigen_parquet_write_stats *stats, char *error, size_t cap) {
   if (!spec || !spec->path || !stats || !spec->rows || !spec->shipdate ||
       !spec->quantity || !spec->discount || !spec->price ||
-      (spec->codec != 0 && spec->codec != 1) ||
+      (spec->codec != 0 && spec->codec != 1 && spec->codec != 7) ||
       spec->codec_policy > AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN ||
       (spec->codec_policy == AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN &&
        (spec->snappy_mask & ~0xfu))) {
@@ -891,7 +996,9 @@ int aigen_parquet_write_q6_encoders(
   scratch.indices =
       malloc(((size_t)row_group_rows + 8) * sizeof *scratch.indices);
   scratch.snappy_table = malloc((1u << 16) * sizeof *scratch.snappy_table);
-  if (!scratch.unique || !scratch.indices || !scratch.snappy_table) {
+  scratch.lz4_table = malloc((1u << 16) * sizeof *scratch.lz4_table);
+  if (!scratch.unique || !scratch.indices || !scratch.snappy_table ||
+      !scratch.lz4_table) {
     snprintf(error, cap, "parquet write: scratch allocation failed");
     goto done;
   }
@@ -929,7 +1036,7 @@ int aigen_parquet_write_q6_encoders(
       int use_dict = (spec->dictionary_mask & (1u << column)) != 0;
       uint32_t column_codec = spec->codec;
       if (spec->codec_policy == AIGEN_PARQUET_WRITE_CODEC_POLICY_PER_COLUMN)
-        column_codec = (spec->snappy_mask & (1u << column)) ? 1u : 0u;
+        column_codec = (spec->snappy_mask & (1u << column)) ? spec->codec : 0u;
       uint32_t snappy_skip =
           spec->snappy_skip >= AIGEN_PARQUET_WRITE_SNAPPY_SKIP_DEFAULT
               ? spec->snappy_skip
@@ -1032,6 +1139,7 @@ done_no_close:
   free(scratch.data_raw.data);
   free(scratch.snappy_out);
   free(scratch.snappy_table);
+  free(scratch.lz4_table);
   free(scratch.unique);
   free(scratch.indices);
   free(chunks);

@@ -1,0 +1,113 @@
+{
+  "tool": "compare_vortex_source",
+  "duckdb_version": "2.0.1",
+  "query": "SELECT SUM(CAST(l_extendedprice AS DECIMAL(15,2)) * CAST(l_discount AS DECIMAL(4,2))),\nCOUNT(*) FROM read_parquet(?) WHERE CAST(l_shipdate AS INTEGER) >= 8766\nAND CAST(l_shipdate AS INTEGER) < 9131 AND CAST(l_quantity AS INTEGER) < 24\nAND CAST(l_discount AS DECIMAL(4,2)) >= 0.05\nAND CAST(l_discount AS DECIMAL(4,2)) <= 0.07",
+  "rows": 11997996,
+  "blocks": 1465,
+  "aigen_bytes": 69187757,
+  "duckdb_parquet_bytes": 103686782,
+  "encode_ns": 190407880,
+  "samples_ns": {
+    "aigen": [
+      70974952,
+      70886809,
+      71082764,
+      70911868,
+      70773897,
+      70744257,
+      70589793,
+      70749751,
+      70966661,
+      70829624,
+      71198898
+    ],
+    "duckdb": [
+      219067803,
+      208488598,
+      207535827,
+      204483417,
+      208822075,
+      204011798,
+      207162682,
+      204582899,
+      208217528,
+      204275293,
+      206075525
+    ]
+  },
+  "median_ns": {
+    "aigen": 70886809,
+    "duckdb": 207162682
+  },
+  "relative_mad": {
+    "aigen": 0.001592849242233488,
+    "duckdb": 0.008010096142701996
+  },
+  "aigen_over_duckdb": 0.3421794326837302,
+  "bytes_ratio": 0.6672765386816615,
+  "exact": true,
+  "revenue_atoms": 2460935814185,
+  "count": 227679,
+  "scan": {
+    "operation": "scan",
+    "open_ns": 118848,
+    "scan_ns": 71080050,
+    "scan_best_ns": 71080050,
+    "rounds": 1,
+    "sum": 2460935814185,
+    "count": 227679,
+    "blocks_total": 1465,
+    "blocks_pruned": 0,
+    "rows_scanned": 11997996,
+    "rows_selected": 227679
+  },
+  "host_quiet": {
+    "before": {
+      "idle_fraction": {
+        "cpu": 0.9789144865286997,
+        "cpu60": 1.0,
+        "cpu124": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "12.34 4.54 2.87 3/7934 3107745"
+    },
+    "after": {
+      "idle_fraction": {
+        "cpu": 0.9839906286606794,
+        "cpu60": 1.0,
+        "cpu124": 1.0
+      },
+      "minimum_idle": 0.95,
+      "quiet": true,
+      "loadavg": "11.75 4.55 2.88 3/7934 3107782"
+    },
+    "verified": true
+  },
+  "eligible": true,
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "repo_digest": "7c016c50d2992c067f6eb8544bc13f8bbd53eeceda2c2ac0db1615fcd26aa39f",
+    "files_sha256": {
+      "Makefile": "e1ae9429cdbc8735d82486798f795f68d87b2284c433b4a300ebf746a7280d07",
+      "include/aigen_vortex_source.h": "631911d6bb1cfd08436638ac9c6f7651a8b4db958df883dbbdf1a597df7eb94c",
+      "scripts/compare_vortex_source.py": "afd51e1751a1f8edfab8eb87b6803645c2e0dca9b340d8e682f2d4e7c0f4c96f",
+      "src/aigen_vortex_source.c": "622a2ccb0056ed4cc84c63699580c9959be04194c322dbefd8fccaef75ed019b",
+      "src/aigen_vortex_source_bench.c": "93e590d3383187bd01bc62a97a8decb3363093227c32233ad2e65449034e3546"
+    },
+    "binary_sha256": "98f3df2bce63f763c6845c9dbb25980dd9c5891270aebc1e5d7bc265b632f542",
+    "input_flow": "li_sf2.flow",
+    "input_flow_sha256": "f08d1b87f663acc01c19e522cbfd2e83c465fa268516acdbaca1782e8540ba30",
+    "input_parquet": "li_sf2.parquet",
+    "input_parquet_sha256": "fd549681e1d9ea971541d69463b276db8f79d7a19c24e97217fe755d28db15ee",
+    "core": 60
+  },
+  "protocol": {
+    "rounds": 11,
+    "order": "alternating paired",
+    "threads": 1,
+    "aigen_scope": "open includes mmap and footer parse; scan includes block zone pruning, compressed-domain predicate evaluation and late price bit extraction",
+    "duckdb_scope": "read_parquet on the same four-column SNAPPY Parquet copy",
+    "load_or_oracle_timed": false
+  }
+}

@@ -4,18 +4,18 @@
     "model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
     "logical_cpus": 128,
     "affinity": [
-      60
+      56
     ],
     "smt_siblings": [
-      60,
-      124
+      56,
+      120
     ],
     "kernel": "5.15.152.bsk.15-amd64"
   },
   "engine_config": {
     "threads": 1,
     "affinity": [
-      60
+      56
     ],
     "batch_rows": "parquet row group",
     "llvm": "14",
@@ -27,14 +27,14 @@
   },
   "source_identity": {
     "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
-    "repo_digest": "7932e675c3785e2cbb1dec139a058f647591e32faaa9fcd9cadf819870977cb2",
+    "repo_digest": "bbf0f5608ddc7154d3ebdaeb1edcf232eac06cb9274cd73e0b050a3250a06248",
     "files_sha256": {
-      "Makefile": "29c22d9ec6671d5ebeb80a40133dbabb1ae9e937129f1232f1efa4c4da56918c",
+      "Makefile": "e1ae9429cdbc8735d82486798f795f68d87b2284c433b4a300ebf746a7280d07",
       "include/aigen_flow.h": "c32176316d5603151461588997311e433d2ad51d3e1e2f231651e1de80752476",
       "include/aigen_flow_alloc.h": "807762f1b671a818a99f91284c21c51cf56f1ea5aedfce87217c3e15222862c2",
       "include/aigen_flow_codegen.h": "4917896878e4f4028c060928991c6af3ed8f2559cb653fdc73b8ce60feabecdc",
       "include/aigen_flow_lane.h": "19b3835e5d6c5acb4c7fd5f4e13e8cda981e8dc66ee5c8c4257b6ce56cf123cb",
-      "include/aigen_parquet.h": "48f63668d660442facb84f8e371de8829421c3d205a742b5488a1513825ee659",
+      "include/aigen_parquet.h": "241742f4a2b663d2b80b54c5bdf15cba1f0615c6beebc82cbdc994615a0149bd",
       "include/aigen_parquet_codegen.h": "8700d4e28beeca83dfedbac24e3d74925c62cc92f57738bfb4ee19f018429866",
       "include/aigen_parquet_lane.h": "649e6eee2292ce60ca4c8d87595591d4cf357c9874e49d13e53a520ef4f7a631",
       "include/aigen_parquet_plan.h": "182bca7d93cb141363be6da4524b0422c50ff8607d53ba4de674a6b208fc02ad",
@@ -54,18 +54,18 @@
       "src/aigen_flow_data.c": "7469ee752f34e6b6b0aff125519c051c05afe167bc3390ad480b66389aa33f4e",
       "src/aigen_flow_lane.c": "c3fa780412619921dd5f073c4f5ce1722535c8a181cd4755bf88b71752a0e6ab",
       "src/aigen_flow_plan.c": "126cb5913ae64a772ec36f10f8e7c8ab98907cb9ddbbde0b375dd2208f9b6a87",
-      "src/aigen_parquet.c": "734b1736b2e50330b76f368410096fe6ae31572660a3893dc485a59e97c4251a",
+      "src/aigen_parquet.c": "554bd763efd262508153ae8e113978ae6a281724ac86edc7cdc170af25f9ff11",
       "src/aigen_parquet_bench.c": "4afcbf3af29b820cd2e76662ef3b6b56fe90b02cd45232ed019bbc187fc9eb12",
       "src/aigen_parquet_codegen.c": "17aaab60ab2f99b6498319ec3a699126fefded57e6dddd06a7b2e7130d659c9a",
       "src/aigen_parquet_lane.c": "e9b42f479e165235ddde26d3251598cf1df5d2234e01c9959c72aa6cdb5d4221",
       "src/aigen_parquet_plan.c": "0192c09a55839e9b97330ab65168c163e2700fccf34d3a46e65b346832e26034",
-      "src/aigen_parquet_write.c": "dd2c55f1a306b0eacd369e8f096fec633ea8531f254c13dacde2f39460ef9b18",
-      "src/aigen_parquet_write_bench.c": "2f10568d60ee4b55f4df7f9f08cfd2c8daa588eaecd9fe79c9f0820050ea2455",
+      "src/aigen_parquet_write.c": "79a203842cfd06a7f8d481216f0e9c28a2702bb14caa9d0ffabad2d22d438656",
+      "src/aigen_parquet_write_bench.c": "b6f6b8b0e1c0e37414abf8c5825c8c11bbc326958b47190d3298e88e3335a8e3",
       "src/aigen_parquet_write_codegen.c": "5722daa3f9d782b36f2f4febd5eefd143a2fefb1feaf26524d34918edb62ee36",
       "src/aigen_parquet_write_lane.c": "671396bc702ae202bc2e90198d135030be42afac946998a0154cc2eae0c2d64e"
     }
   },
-  "binary_sha256": "503d8e833ff60643d773a608c8c493a1575d37b222f9eeafef8103117a21e86b",
+  "binary_sha256": "946a52cec0a0f984f6a4600cbe6081d584ac12eb988d37267a05464397af44d1",
   "lane_sha256": "5fdbe9611194dae6bce12f8a26c286430a1dda64e38f061d97504f0242dd692c",
   "data_sha256": "c7cecc67239e57c3af0328897a3bde23b0df11d51a6c29095c42c87d29721dfb",
   "tool": "compare_parquet_q6",
@@ -209,78 +209,78 @@
   "count": 114160,
   "samples_ns": {
     "aigen": [
-      28591127,
-      28478265,
-      28329374,
-      28065670,
-      28468731,
-      28325155,
-      28639640,
-      28516808,
-      28291895,
-      28335820,
-      28384660
+      28200727,
+      28288286,
+      28241901,
+      59952519,
+      28247741,
+      28307952,
+      28305064,
+      26218833,
+      28270695,
+      28198700,
+      28414690
     ],
     "eager": [
-      127768613,
-      127422730,
-      127006234,
-      126929715,
-      127266342,
-      127376557,
-      126589866,
-      127630718,
-      126710446,
-      126771003,
-      127863662
+      115325202,
+      113998847,
+      114126885,
+      116047185,
+      115201885,
+      114801400,
+      115138704,
+      114659614,
+      115797612,
+      114788891,
+      115110851
     ],
     "duckdb": [
-      122906255,
-      122584207,
-      122728779,
-      126445390,
-      121649906,
-      121036097,
-      120416990,
-      121393370,
-      121815991,
-      120555765,
-      121492146
+      121543183,
+      121768113,
+      122477902,
+      123018062,
+      120789067,
+      122126451,
+      119068154,
+      121352435,
+      119119438,
+      117907485,
+      122199277
     ]
   },
   "median_ns": {
-    "aigen": 28384660,
-    "eager": 127266342,
-    "duckdb": 121649906
+    "aigen": 28270695,
+    "eager": 115110851,
+    "duckdb": 121543183
   },
   "relative_mad": {
-    "aigen": 0.0032681384945248597,
-    "eager": 0.0028630979273373,
-    "duckdb": 0.00768024432341115
+    "aigen": 0.0013178664337753282,
+    "eager": 0.002796956127098739,
+    "duckdb": 0.006204510869194531
   },
-  "aigen_over_duckdb": 0.23333071872657263,
-  "eager_over_duckdb": 1.0461688478411155,
-  "eager_over_aigen": 4.483631017598943,
+  "aigen_over_duckdb": 0.2325979483357779,
+  "eager_over_duckdb": 0.947077805260374,
+  "eager_over_aigen": 4.07173757136144,
   "host_quiet": {
     "before": {
       "idle_fraction": {
-        "cpu": 0.975,
-        "cpu60": 0.9523809523809523,
-        "cpu124": 1.0
+        "cpu": 0.994535519125683,
+        "cpu56": 1.0,
+        "cpu120": 1.0
       },
       "minimum_idle": 0.95,
       "quiet": true,
-      "loadavg": "8.27 4.94 4.10 4/8003 2913532"
+      "loadavg": "2.48 2.88 3.21 1/7981 3189136"
     },
     "after": {
       "idle_fraction": {
-        "cpu": 0.9906213364595545,
-        "cpu60": 1.0,
-        "cpu124": 1.0
+        "cpu": 0.9863387978142076,
+        "cpu56": 1.0,
+        "cpu120": 1.0
       },
       "minimum_idle": 0.95,
       "quiet": true,
-      "loadavg": "6.47 4.75 4.06 2/7930 2914376"
+      "loadavg": "2.71 2.90 3.21 2/7920 3189393"
     },
     "verified": true
   },
@@ -293,16 +293,16 @@
       "reason": "dictionary predicates (max 2525/50/11) with plain double price",
       "object_hash": "bb8460717bf8fddb",
       "object_bytes": 11336,
-      "compile_cpu_ns": 162803164,
+      "compile_cpu_ns": 160033942,
       "target": {
         "cpu": "icelake-server",
         "triple": "x86_64-pc-linux-gnu",
         "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
       },
-      "input_load_ns": 36157760,
-      "oracle_ns": 319782591,
-      "prepare_wall_ns": 704401949,
-      "startup_wall_ns": 800278313,
+      "input_load_ns": 35753566,
+      "oracle_ns": 311605196,
+      "prepare_wall_ns": 685056275,
+      "startup_wall_ns": 780398744,
       "decode_plans": 49,
       "plan_ops": 11956541,
       "plan_bytes": 47826164
@@ -314,194 +314,194 @@
       "reason": "dictionary predicates (max 2525/50/11) with plain double price",
       "object_hash": "7d101d61f096ee40",
       "object_bytes": 1880,
-      "compile_cpu_ns": 18420778,
+      "compile_cpu_ns": 18040134,
       "target": {
         "cpu": "icelake-server",
         "triple": "x86_64-pc-linux-gnu",
         "features": "-avx512pf,-tsxldtrk,+cx16,+sahf,-tbm,+avx512ifma,+sha,+crc32,-fma4,+vpclmulqdq,+prfchw,+bmi2,-cldemote,+fsgsbase,-ptwrite,-amx-tile,-uintr,+gfni,+popcnt,-widekl,+aes,+avx512bitalg,-movdiri,+xsaves,-avx512er,-avxvnni,-avx512fp16,+avx512vnni,-amx-bf16,+avx512vpopcntdq,+pconfig,+clwb,+avx512f,+xsavec,-clzero,+pku,+mmx,-lwp,+rdpid,-xop,+rdseed,-waitpkg,-kl,-movdir64b,-sse4a,+avx512bw,+clflushopt,+xsave,+avx512vbmi2,+64bit,+avx512vl,-serialize,-hreset,+invpcid,+avx512cd,+avx,+vaes,-avx512bf16,+cx8,+fma,-rtm,+bmi,-enqcmd,+rdrnd,-mwaitx,+sse4.1,+sse4.2,+avx2,+fxsr,+wbnoinvd,+sse,+lzcnt,+pclmul,-prefetchwt1,+f16c,+ssse3,-sgx,-shstk,+cmov,+avx512vbmi,-amx-int8,+movbe,-avx512vp2intersect,+xsaveopt,+avx512dq,+sse2,+adx,+sse3"
       },
-      "input_load_ns": 34458417,
-      "oracle_ns": 320416639,
-      "prepare_wall_ns": 451871372,
-      "startup_wall_ns": 742255917
+      "input_load_ns": 34173929,
+      "oracle_ns": 312169249,
+      "prepare_wall_ns": 435302970,
+      "startup_wall_ns": 700074493
     }
   },
   "aigen_region_perf": [
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 85269916,
-      "instructions": 375640987,
-      "time_enabled": 28596133,
-      "time_running": 28596133
+      "cycles": 84339454,
+      "instructions": 339621532,
+      "time_enabled": 28205660,
+      "time_running": 28205660
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 380863290,
-      "instructions": 1207706120,
-      "time_enabled": 127774136,
-      "time_running": 127774136
+      "cycles": 344328745,
+      "instructions": 1096075626,
+      "time_enabled": 115331803,
+      "time_running": 115331803
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 379123819,
-      "instructions": 1207706134,
-      "time_enabled": 127147357,
-      "time_running": 127147357
+      "cycles": 340389680,
+      "instructions": 1096075624,
+      "time_enabled": 114004212,
+      "time_running": 114004212
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 84989348,
-      "instructions": 375640986,
-      "time_enabled": 28484302,
-      "time_running": 28484302
+      "cycles": 84469550,
+      "instructions": 339621532,
+      "time_enabled": 28293821,
+      "time_running": 28293821
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 84602732,
-      "instructions": 375640986,
-      "time_enabled": 28334271,
-      "time_running": 28334271
+      "cycles": 84381837,
+      "instructions": 339621532,
+      "time_enabled": 28247071,
+      "time_running": 28247071
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 379126628,
-      "instructions": 1207706120,
-      "time_enabled": 127012167,
-      "time_running": 127012167
+      "cycles": 340476460,
+      "instructions": 1096075624,
+      "time_enabled": 114106353,
+      "time_running": 114106353
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 83865084,
-      "instructions": 375640986,
-      "time_enabled": 28070355,
-      "time_running": 28070355
+      "cycles": 178864209,
+      "instructions": 339621564,
+      "time_enabled": 59946294,
+      "time_running": 59946294
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 378540960,
-      "instructions": 1207706119,
-      "time_enabled": 126935210,
-      "time_running": 126935210
+      "cycles": 346313993,
+      "instructions": 1096075626,
+      "time_enabled": 116022335,
+      "time_running": 116022335
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 378575582,
-      "instructions": 1207706142,
-      "time_enabled": 126881189,
-      "time_running": 126881189
+      "cycles": 343929878,
+      "instructions": 1096075626,
+      "time_enabled": 115200918,
+      "time_running": 115200918
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 84931925,
-      "instructions": 375640987,
-      "time_enabled": 28474153,
-      "time_running": 28474153
+      "cycles": 84367779,
+      "instructions": 339621532,
+      "time_enabled": 28254344,
+      "time_running": 28254344
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 84598615,
-      "instructions": 375640986,
-      "time_enabled": 28330648,
-      "time_running": 28330648
+      "cycles": 84600630,
+      "instructions": 339621532,
+      "time_enabled": 28312961,
+      "time_running": 28312961
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 379811406,
-      "instructions": 1207706120,
-      "time_enabled": 127358907,
-      "time_running": 127358907
+      "cycles": 342763600,
+      "instructions": 1096075624,
+      "time_enabled": 114806370,
+      "time_running": 114806370
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 85473000,
-      "instructions": 375640986,
-      "time_enabled": 28644868,
-      "time_running": 28644868
+      "cycles": 84560897,
+      "instructions": 339621532,
+      "time_enabled": 28309769,
+      "time_running": 28309769
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 377608755,
-      "instructions": 1207706119,
-      "time_enabled": 126574636,
-      "time_running": 126574636
+      "cycles": 343780285,
+      "instructions": 1096075625,
+      "time_enabled": 115144345,
+      "time_running": 115144345
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 379082703,
-      "instructions": 1207706138,
-      "time_enabled": 127249709,
-      "time_running": 127249709
+      "cycles": 342558303,
+      "instructions": 1096075624,
+      "time_enabled": 114664464,
+      "time_running": 114664464
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 85035245,
-      "instructions": 375640987,
-      "time_enabled": 28521800,
-      "time_running": 28521800
+      "cycles": 78281997,
+      "instructions": 339621530,
+      "time_enabled": 26223574,
+      "time_running": 26223574
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 84460834,
-      "instructions": 375640986,
-      "time_enabled": 28296906,
-      "time_running": 28296906
+      "cycles": 84471992,
+      "instructions": 339621532,
+      "time_enabled": 28275997,
+      "time_running": 28275997
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 377711076,
-      "instructions": 1207706118,
-      "time_enabled": 126707333,
-      "time_running": 126707333
+      "cycles": 345726250,
+      "instructions": 1096075626,
+      "time_enabled": 115803959,
+      "time_running": 115803959
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 84625984,
-      "instructions": 375640986,
-      "time_enabled": 28340974,
-      "time_running": 28340974
+      "cycles": 84282874,
+      "instructions": 339621532,
+      "time_enabled": 28204524,
+      "time_running": 28204524
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 378432886,
-      "instructions": 1207706119,
-      "time_enabled": 126776623,
-      "time_running": 126776623
+      "cycles": 342726138,
+      "instructions": 1096075625,
+      "time_enabled": 114793582,
+      "time_running": 114793582
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 379292204,
-      "instructions": 1207706144,
-      "time_enabled": 127366901,
-      "time_running": 127366901
+      "cycles": 343656816,
+      "instructions": 1096075625,
+      "time_enabled": 115117042,
+      "time_running": 115117042
     },
     {
       "status": "ok",
       "errno": 0,
-      "cycles": 84717680,
-      "instructions": 375640987,
-      "time_enabled": 28390216,
-      "time_running": 28390216
+      "cycles": 84858452,
+      "instructions": 339621532,
+      "time_enabled": 28419916,
+      "time_running": 28419916
     }
   ],
   "scope": "TPC-H Q6 plan-driven vertical slice; not unmodified SQL text parsing; TPC-H completeness remains 4/22 and general_sota stays false"

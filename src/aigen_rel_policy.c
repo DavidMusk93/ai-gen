@@ -104,6 +104,15 @@ int aigen_rel_policy_scan_filter_admit(uint32_t lazy_columns,
   return aigen_rel_policy_scan_filter_fuse(sampled_rows, sampled_passed);
 }
 
+int aigen_rel_policy_scan_raw_admit(int predicate_supported,
+                                    uint32_t predicate_columns,
+                                    uint64_t sampled_rows,
+                                    uint64_t sampled_passed) {
+  return predicate_supported &&
+         predicate_columns >= AIGEN_REL_SCAN_RAW_MIN_PREDICATE_COLUMNS &&
+         aigen_rel_policy_scan_filter_fuse(sampled_rows, sampled_passed);
+}
+
 int aigen_rel_policy_scan_fanout_admit(uint32_t branch_count,
                                        uint64_t row_bound) {
   return branch_count >= AIGEN_REL_SCAN_FANOUT_MIN_BRANCHES &&

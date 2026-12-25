@@ -632,6 +632,125 @@ static int parse_f64(const char *start, const char *end, double *out) {
   return 1;
 }
 
+int aigen_raw_parse_scalar(aigen_raw_type type, const char *text,
+                           uint32_t length, int64_t *out) {
+  if (!text || !out)
+    return 0;
+  const char *cursor = text;
+  const char *limit = text + length;
+  switch (type) {
+  case AIGEN_RAW_I32: {
+    int32_t value = 0;
+    if (!parse_i32_field(&cursor, limit, &value) || cursor != limit)
+      return 0;
+    *out = (int64_t)value;
+    return 1;
+  }
+  case AIGEN_RAW_I64: {
+    int64_t value = 0;
+    if (!parse_i64_field(&cursor, limit, &value) || cursor != limit)
+      return 0;
+    *out = value;
+    return 1;
+  }
+  case AIGEN_RAW_DEC2: {
+    int64_t value = 0;
+    if (!parse_dec2_field(&cursor, limit, &value) || cursor != limit)
+      return 0;
+    *out = value;
+    return 1;
+  }
+  case AIGEN_RAW_DATE: {
+    int32_t value = 0;
+    if (!parse_date_field(&cursor, limit, &value) || cursor != limit)
+      return 0;
+    *out = (int64_t)value;
+    return 1;
+  }
+  case AIGEN_RAW_F64:
+  case AIGEN_RAW_STR:
+    return 0;
+  }
+  return 0;
+}
+
+static RAW_ALWAYS_INLINE int raw_filter_keep(const aigen_raw_filter *filter,
+                                             const char *base,
+                                             const aigen_raw_slice *row_slices) {
+  int32_t cached_column = -1;
+  int64_t cached_value = 0;
+  int cached_valid = 0;
+  for (uint32_t index = 0; index < filter->leaf_count; ++index) {
+    const aigen_raw_filter_leaf *leaf = &filter->leaf[index];
+    if ((int32_t)leaf->column != cached_column) {
+      const aigen_raw_slice slice = row_slices[leaf->column];
+      const char *start = base + slice.offset;
+      const char *limit = start + slice.length;
+      const char *cursor = start;
+      int64_t value = 0;
+      int valid = 0;
+      switch ((aigen_raw_type)leaf->type) {
+      case AIGEN_RAW_DATE: {
+        int32_t parsed = 0;
+        valid = parse_date_field(&cursor, limit, &parsed) && cursor == limit;
+        value = parsed;
+        break;
+      }
+      case AIGEN_RAW_I32: {
+        int32_t parsed = 0;
+        valid = parse_i32_field(&cursor, limit, &parsed) && cursor == limit;
+        value = parsed;
+        break;
+      }
+      case AIGEN_RAW_I64: {
+        int64_t parsed = 0;
+        valid = parse_i64_field(&cursor, limit, &parsed) && cursor == limit;
+        value = parsed;
+        break;
+      }
+      case AIGEN_RAW_DEC2: {
+        int64_t parsed = 0;
+        valid = parse_dec2_field(&cursor, limit, &parsed) && cursor == limit;
+        value = parsed;
+        break;
+      }
+      default:
+        valid = 0;
+        break;
+      }
+      cached_column = (int32_t)leaf->column;
+      cached_value = value;
+      cached_valid = valid;
+    }
+    if (!cached_valid)
+      continue;
+    int keep = 0;
+    switch ((aigen_raw_filter_op)leaf->op) {
+    case AIGEN_RAW_FILTER_EQ:
+      keep = cached_value == leaf->constant;
+      break;
+    case AIGEN_RAW_FILTER_NE:
+      keep = cached_value != leaf->constant;
+      break;
+    case AIGEN_RAW_FILTER_LT:
+      keep = cached_value < leaf->constant;
+      break;
+    case AIGEN_RAW_FILTER_LE:
+      keep = cached_value <= leaf->constant;
+      break;
+    case AIGEN_RAW_FILTER_GT:
+      keep = cached_value > leaf->constant;
+      break;
+    case AIGEN_RAW_FILTER_GE:
+      keep = cached_value >= leaf->constant;
+      break;
+    }
+    if (!keep)
+      return 0;
+  }
+  return 1;
+}
+
 typedef struct {
   aigen_raw_table *table;
   const char *path;
@@ -1055,6 +1174,10 @@ struct aigen_raw_tile_reader {
   uint64_t total_rows;
   uint64_t row_bound;
   int finished;
+  aigen_raw_row_filter_fn row_filter;
+  void *row_filter_context;
+  int has_filter;
+  aigen_raw_filter filter;
   void *values[AIGEN_RAW_MAX_COLUMNS];
 };
 
@@ -1166,6 +1289,145 @@ int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
   return 1;
 }
 
+static int aigen_raw_tile_next_filtered(aigen_raw_tile_reader *reader,
+                                        aigen_raw_tile *tile, char *error,
+                                        size_t error_capacity) {
+  RawParser *parser = &reader->parser;
+  parser->error = error;
+  parser->error_capacity = error_capacity;
+  parser->line_base = 0;
+  uint32_t field_count = parser->field_count;
+  uint32_t column_count =
+      reader->table ? (uint32_t)reader->table->column_count : 0u;
+  const unsigned char *data = reader->data;
+  const size_t length = reader->length;
+  aigen_raw_slice row_slices[AIGEN_RAW_FIELD_LIMIT];
+  memset(row_slices, 0, sizeof(row_slices));
+  uint32_t field = 0;
+  const char *field_start = reader->field_start;
+  uint64_t rows = 0;
+
+#define FILTER_STORE_SLICE(field_index, start, end, strip_cr)                   \
+  do {                                                                         \
+    const char *slice_start = (start);                                         \
+    const char *slice_end = (end);                                             \
+    if ((strip_cr) && slice_end > slice_start && slice_end[-1] == '\r')        \
+      slice_end--;                                                             \
+    int32_t mapped = parser->field_column[(field_index)];                      \
+    if (mapped >= 0) {                                                         \
+      row_slices[mapped].offset = (uint32_t)(slice_start - (const char *)data);\
+      row_slices[mapped].length = (uint32_t)(slice_end - slice_start);         \
+    }                                                                          \
+  } while (0)
+
+#define FILTER_FINISH_ROW()                                                    \
+  do {                                                                         \
+    int kept = reader->has_filter                                               \
+                   ? raw_filter_keep(&reader->filter, (const char *)data,      \
+                                     row_slices)                               \
+                   : reader->row_filter(reader->row_filter_context,            \
+                                        (const char *)data, row_slices);       \
+    reader->total_rows++;                                                      \
+    if (kept) {                                                                \
+      for (uint32_t copy = 0; copy < column_count; ++copy) {                   \
+        if (reader->values[copy])                                              \
+          ((aigen_raw_slice *)reader->values[copy])[rows] = row_slices[copy];  \
+      }                                                                        \
+      rows++;                                                                  \
+    }                                                                          \
+  } while (0)
+
+  for (;;) {
+    if (reader->mask != 0) {
+      while (reader->mask != 0) {
+        unsigned bit = (unsigned)__builtin_ctzll(reader->mask);
+        reader->mask &= reader->mask - 1u;
+        size_t position = reader->chunk_start + bit;
+        const char *field_end = (const char *)data + position;
+        unsigned char delimiter = data[position];
+        if (field + 1u < field_count) {
+          if (delimiter != '\t')
+            goto filtered_field_count_error;
+          FILTER_STORE_SLICE(field, field_start, field_end, 0);
+          field++;
+          field_start = field_end + 1;
+        } else {
+          if (delimiter != '\n')
+            goto filtered_field_count_error;
+          FILTER_STORE_SLICE(field, field_start, field_end, 1);
+          field = 0;
+          field_start = field_end + 1;
+          FILTER_FINISH_ROW();
+          if (rows == reader->tile_rows) {
+            reader->field_start = field_start;
+            tile->rows = rows;
+            tile->base = (const char *)data;
+            tile->data = (const void *const *)reader->values;
+            return 1;
+          }
+        }
+      }
+      continue;
+    }
+    if (reader->cursor + 64u <= length) {
+      const unsigned char *block = data + reader->cursor;
+      reader->chunk_start = reader->cursor;
+      reader->mask =
+          (uint64_t)delimiter_mask16(block) |
+          ((uint64_t)delimiter_mask16(block + 16u) << 16) |
+          ((uint64_t)delimiter_mask16(block + 32u) << 32) |
+          ((uint64_t)delimiter_mask16(block + 48u) << 48);
+      reader->cursor += 64u;
+      continue;
+    }
+    if (reader->cursor + 16u <= length) {
+      reader->chunk_start = reader->cursor;
+      reader->mask = delimiter_mask16(data + reader->cursor);
+      reader->cursor += 16u;
+      continue;
+    }
+    if (reader->cursor < length) {
+      size_t tail_start = reader->cursor;
+      uint64_t tail_mask = 0;
+      while (reader->cursor < length) {
+        unsigned char byte = data[reader->cursor];
+        if (byte == '\t' || byte == '\n')
+          tail_mask |= 1ull << (reader->cursor - tail_start);
+        reader->cursor++;
+      }
+      reader->chunk_start = tail_start;
+      reader->mask = tail_mask;
+      if (tail_mask != 0)
+        continue;
+    }
+    reader->finished = 1;
+    const char *limit = (const char *)data + length;
+    if (field > 0 || field_start < limit) {
+      if (field + 1u != field_count)
+        goto filtered_field_count_error;
+      FILTER_STORE_SLICE(field, field_start, limit, 1);
+      FILTER_FINISH_ROW();
+    }
+    if (rows > 0) {
+      reader->field_start = field_start;
+      tile->rows = rows;
+      tile->base = (const char *)data;
+      tile->data = (const void *const *)reader->values;
+      return 1;
+    }
+    return 0;
+  }
+#undef FILTER_FINISH_ROW
+#undef FILTER_STORE_SLICE
+
+filtered_field_count_error:
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", reader->path,
+             (unsigned long long)(reader->total_rows + 1));
+  return -1;
+}
+
 int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
                         char *error, size_t error_capacity) {
   if (!reader || !tile) {
@@ -1181,6 +1443,8 @@ int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
     reader->finished = 1;
     return 0;
   }
+  if (reader->row_filter || reader->has_filter)
+    return aigen_raw_tile_next_filtered(reader, tile, error, error_capacity);
   RawParser *parser = &reader->parser;
   parser->error = error;
   parser->error_capacity = error_capacity;
@@ -1306,6 +1570,38 @@ uint64_t aigen_raw_tile_consumed_bytes(const aigen_raw_tile_reader *reader) {
   if (cursor < base || cursor > base + reader->length)
     return 0;
   return (uint64_t)(cursor - base);
+}
+
+int aigen_raw_tile_set_row_filter(aigen_raw_tile_reader *reader,
+                                  aigen_raw_row_filter_fn filter,
+                                  void *context, char *error,
+                                  size_t error_capacity) {
+  if (!reader || !filter) {
+    set_error(error, error_capacity, "raw source: invalid arguments");
+    return 0;
+  }
+  reader->row_filter = filter;
+  reader->row_filter_context = context;
+  reader->has_filter = 0;
+  return 1;
+}
+
+int aigen_raw_tile_set_filter(aigen_raw_tile_reader *reader,
+                              const aigen_raw_filter *filter, char *error,
+                              size_t error_capacity) {
+  if (!reader || !filter || filter->leaf_count > AIGEN_RAW_FILTER_MAX_LEAVES) {
+    set_error(error, error_capacity, "raw source: invalid filter");
+    return 0;
+  }
+  reader->filter = *filter;
+  reader->has_filter = 1;
+  reader->row_filter = NULL;
+  reader->row_filter_context = NULL;
+  return 1;
+}
+
+uint64_t aigen_raw_tile_input_rows(const aigen_raw_tile_reader *reader) {
+  return reader ? reader->total_rows : 0;
 }
 
 int aigen_raw_tile_set_lazy(aigen_raw_tile_reader *reader, uint64_t lazy_mask,

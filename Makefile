@@ -186,12 +186,18 @@ build/aigen_autobench: build/aigen_autobench.o build/aigen_codegen.o \
 # --- root-native raw source/sink and relational full chain ------------------
 
 RAW_CORE = src/aigen_raw.c src/aigen_tsv_sink.c
-REL_CORE = src/aigen_rel.c src/aigen_rel_tpch.c src/aigen_rel_policy.c
+REL_CORE = src/aigen_rel.c src/aigen_rel_tpch.c src/aigen_rel_policy.c src/aigen_rel_raw.c
 REL_LANE = src/aigen_rel_lane.c src/aigen_rel_codegen.c
 REL_HEADERS = $(wildcard include/aigen_rel*.h) include/aigen_raw.h include/aigen_tsv_sink.h
 
 build/test_raw: tests/test_raw.c $(RAW_CORE) include/aigen_raw.h include/aigen_tsv_sink.h | build
 	$(CC) $(CFLAGS) -Iinclude tests/test_raw.c $(RAW_CORE) -o $@
+
+build/test_vortex_source: tests/test_vortex_source.c src/aigen_vortex_source.c include/aigen_vortex_source.h | build
+	$(CC) $(CFLAGS) -Iinclude tests/test_vortex_source.c src/aigen_vortex_source.c -o $@
+
+build/aigen_vortex_source_bench: src/aigen_vortex_source_bench.c src/aigen_vortex_source.c src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c include/aigen_vortex_source.h | build
+	$(CC) $(CFLAGS) -Iinclude src/aigen_vortex_source_bench.c src/aigen_vortex_source.c src/aigen_flow_data.c src/aigen_flow_alloc.c src/aigen_flow_plan.c -o $@
 
 build/test_rel: tests/test_rel.c $(REL_CORE) $(RAW_CORE) $(REL_HEADERS) | build
 	$(CC) $(CFLAGS) -Iinclude tests/test_rel.c $(REL_CORE) $(RAW_CORE) -o $@
@@ -240,7 +246,7 @@ verify:
 
 # `make test` is the toolchain-free gate: it must pass on a host with no LLVM.
 # Anything that links the lane is built by `make check-env` targets instead.
-test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc build/test_parquet build/test_parquet_write build/test_raw build/test_rel
+test: verify build/test_plan build/test_join build/test_q6 build/test_flow build/test_flow_alloc build/test_parquet build/test_parquet_write build/test_raw build/test_rel build/test_vortex_source
 	./build/test_plan
 	./build/test_join
 	./build/test_q6
@@ -250,6 +256,7 @@ test: verify build/test_plan build/test_join build/test_q6 build/test_flow build
 	./build/test_parquet_write
 	./build/test_raw
 	./build/test_rel
+	./build/test_vortex_source
 
 # Optional comparison tooling requires the operator's DuckDB Python environment.
 .PHONY: test-compare-q3

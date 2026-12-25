@@ -63,6 +63,9 @@ def node_facts(profile: dict) -> dict:
     fused_operator_rows = 0
     lazy_scan_rows = 0
     max_lazy_columns = 0
+    raw_predicate_rows = 0
+    raw_candidate_rows = 0
+    raw_predicate_nodes = 0
     fanout_scan_rows = 0
     max_fanout_branches = 0
     multi_consumer_scan_rows = 0
@@ -93,6 +96,10 @@ def node_facts(profile: dict) -> dict:
                 lazy_scan_rows += int(node.get("lazy_rows", 0))
                 max_lazy_columns = max(max_lazy_columns,
                                        int(node.get("lazy_columns", 0)))
+            if int(node.get("raw_predicate", 0)):
+                raw_predicate_nodes += 1
+                raw_predicate_rows += int(node.get("raw_rows", 0))
+                raw_candidate_rows += int(node.get("raw_candidates", 0))
             consumers = int(node.get("consumers", 0))
             branches = int(node.get("branches", 0))
             if consumers > 1:
@@ -184,6 +191,10 @@ def node_facts(profile: dict) -> dict:
         "lazy_scan_rows": lazy_scan_rows,
         "max_lazy_columns": max_lazy_columns,
         "lazy_payload_present": lazy_scan_rows > 0,
+        "raw_predicate_rows": raw_predicate_rows,
+        "raw_candidate_rows": raw_candidate_rows,
+        "raw_predicate_nodes": raw_predicate_nodes,
+        "raw_predicate_present": raw_predicate_nodes > 0,
         "fanout_scan_rows": fanout_scan_rows,
         "max_fanout_branches": max_fanout_branches,
         "multi_consumer_scan_rows": multi_consumer_scan_rows,
@@ -306,6 +317,22 @@ RULES = [
         "score": lambda f: f["scan_share"] * 0.5,
     },
     {
+        "id": "scan_raw_predicate_pushdown",
+        "kind": "candidate",
+        "description": "Selective multi-column predicates still parse typed columns for every row; consider raw-domain predicate filtering before typed decoding.",
+        "lever": "raw-domain predicate pushdown",
+        "when": lambda f: (f["scan_share"] >= 0.45 and
+                           f["max_scan_rows"] >= 1000000 and
+                           not f["raw_predicate_present"] and
+                           ((f["fused_filter_rows"] > 0 and
+                             f["fused_filter_output_rows"] * 2 <=
+                             f["fused_filter_rows"]) or
+                            (f["stream_filter_rows"] > 0 and
+                             f["stream_filter_output_rows"] * 2 <=
+                             f["stream_filter_rows"]))),
+        "score": lambda f: f["scan_share"] * 0.55,
+    },
+    {
         "id": "scan_payload_late_materialization",
         "kind": "candidate",
         "description": "Selective fused filters still decode payload columns for every row; consider deferring payload decode until after selection.",
@@ -313,6 +340,7 @@ RULES = [
         "when": lambda f: (f["scan_share"] >= 0.45 and
                            f["max_scan_rows"] >= 1000000 and
                            f["lazy_scan_rows"] == 0 and
+                           not f["raw_predicate_present"] and
                            ((f["fused_filter_rows"] > 0 and
                              f["fused_filter_output_rows"] * 2 <=
                              f["fused_filter_rows"]) or
@@ -397,6 +425,14 @@ RULES = [
         "description": "Selective fused filters defer payload column decoding to surviving rows after the sample tile.",
         "lever": "lazy payload column decoding",
         "when": lambda f: f["lazy_scan_rows"] > 0,
+        "score": lambda f: 0.0,
+    },
+    {
+        "id": "scan_raw_predicate_fused",
+        "kind": "regime",
+        "description": "Raw-domain flat predicates filter input rows before typed decoding and validation of kept rows.",
+        "lever": "raw-domain predicate pushdown",
+        "when": lambda f: f["raw_predicate_present"],
         "score": lambda f: 0.0,
     },
     {
@@ -508,6 +544,8 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                         facts["skipped_column_slots"]),
                     "dead_column_scan_rows": int(
                         facts["dead_column_scan_rows"]),
+                    "raw_predicate_rows": int(facts["raw_predicate_rows"]),
+                    "raw_candidate_rows": int(facts["raw_candidate_rows"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))

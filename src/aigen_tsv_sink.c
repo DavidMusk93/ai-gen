@@ -33,15 +33,54 @@ static int flush_buffer(aigen_tsv_sink *sink) {
   return 1;
 }
 
-static unsigned char *reserve(aigen_tsv_sink *sink, size_t length) {
-  if (sink->failed || length > sink->capacity)
-    return NULL;
-  if (sink->used + length > sink->capacity && !flush_buffer(sink))
-    return NULL;
+static const char sink_digits[200] =
+    "0001020304050607080910111213141516171819"
+    "2021222324252627282930313233343536373839"
+    "4041424344454647484950515253545556575859"
+    "6061626364656667686970717273747576777879"
+    "8081828384858687888990919293949596979899";
+
+static char *sink_format_u64_backward(uint64_t magnitude, char *end) {
+  while (magnitude >= 100u) {
+    unsigned pair = (unsigned)(magnitude % 100u);
+    magnitude /= 100u;
+    end -= 2;
+    end[0] = sink_digits[pair * 2u];
+    end[1] = sink_digits[pair * 2u + 1u];
+  }
+  if (magnitude >= 10u) {
+    unsigned pair = (unsigned)magnitude;
+    end -= 2;
+    end[0] = sink_digits[pair * 2u];
+    end[1] = sink_digits[pair * 2u + 1u];
+  } else {
+    end -= 1;
+    end[0] = (char)('0' + magnitude);
+  }
+  return end;
+}
+
+static int sink_write_field(aigen_tsv_sink *sink, const void *data,
+                            size_t length) {
+  if (!sink || sink->fd < 0 || sink->failed)
+    return 0;
+  size_t prefix = sink->field_index > 0 ? 1u : 0u;
+  if (length > sink->capacity - prefix) {
+    sink->failed = 1;
+    return 0;
+  }
+  size_t need = prefix + length;
+  if (sink->used + need > sink->capacity && !flush_buffer(sink))
+    return 0;
   unsigned char *target = sink->buffer + sink->used;
-  sink->used += length;
-  sink->bytes += length;
-  return target;
+  if (prefix)
+    *target++ = '\t';
+  if (length)
+    memcpy(target, data, length);
+  sink->field_index++;
+  sink->used += need;
+  sink->bytes += need;
+  return 1;
 }
 
 int aigen_tsv_sink_open(aigen_tsv_sink *sink, const char *path, char *error,
@@ -69,35 +108,11 @@ int aigen_tsv_sink_open(aigen_tsv_sink *sink, const char *path, char *error,
   return 1;
 }
 
-static int separator(aigen_tsv_sink *sink) {
-  if (!sink || sink->fd < 0 || sink->failed)
-    return 0;
-  if (sink->field_index > 0) {
-    unsigned char *target = reserve(sink, 1);
-    if (!target)
-      return 0;
-    *target = '\t';
-  }
-  sink->field_index++;
-  return 1;
-}
-
 int aigen_tsv_sink_str(aigen_tsv_sink *sink, const char *value,
                        size_t length) {
-  if (!separator(sink) || !value)
+  if (!value)
     return 0;
-  if (length == 0)
-    return 1;
-  if (length > sink->capacity) {
-    sink->failed = 1;
-    return 0;
-  }
-  if (sink->used + length > sink->capacity && !flush_buffer(sink))
-    return 0;
-  memcpy(sink->buffer + sink->used, value, length);
-  sink->used += length;
-  sink->bytes += length;
-  return 1;
+  return sink_write_field(sink, value, length);
 }
 
 int aigen_tsv_sink_i32(aigen_tsv_sink *sink, int32_t value) {
@@ -105,27 +120,15 @@ int aigen_tsv_sink_i32(aigen_tsv_sink *sink, int32_t value) {
 }
 
 int aigen_tsv_sink_i64(aigen_tsv_sink *sink, int64_t value) {
-  char digits[32];
-  size_t count = 0;
+  char buffer[32];
+  char *end = buffer + sizeof buffer;
   int negative = value < 0;
   uint64_t magnitude =
       negative ? (uint64_t)(-(value + 1)) + 1u : (uint64_t)value;
-  do {
-    digits[count++] = (char)('0' + magnitude % 10u);
-    magnitude /= 10u;
-  } while (magnitude != 0);
-  if (!separator(sink))
-    return 0;
-  size_t length = count + (negative ? 1u : 0u);
-  unsigned char *target = reserve(sink, length);
-  if (!target)
-    return 0;
-  size_t position = 0;
+  char *start = sink_format_u64_backward(magnitude, end);
   if (negative)
-    target[position++] = '-';
-  while (count > 0)
-    target[position++] = (unsigned char)digits[--count];
-  return 1;
+    *--start = '-';
+  return sink_write_field(sink, start, (size_t)(end - start));
 }
 
 static int sink_dec_scaled(aigen_tsv_sink *sink, int64_t value,
@@ -133,36 +136,32 @@ static int sink_dec_scaled(aigen_tsv_sink *sink, int64_t value,
   static const uint64_t powers[7] = {1, 10, 100, 1000, 10000, 100000, 1000000};
   if (scale < 2u || scale > 6u || (scale & 1u) != 0u)
     return 0;
-  char digits[32];
-  size_t count = 0;
   int negative = value < 0;
   uint64_t magnitude =
       negative ? (uint64_t)(-(value + 1)) + 1u : (uint64_t)value;
   uint64_t divisor = powers[scale];
   uint64_t whole = magnitude / divisor;
   uint64_t fraction = magnitude % divisor;
-  do {
-    digits[count++] = (char)('0' + whole % 10u);
-    whole /= 10u;
-  } while (whole != 0);
-  if (!separator(sink))
-    return 0;
-  size_t length = count + (negative ? 1u : 0u) + 1u + scale;
-  unsigned char *target = reserve(sink, length);
-  if (!target)
-    return 0;
-  size_t position = 0;
+  char whole_buffer[24];
+  char *whole_end = whole_buffer + sizeof whole_buffer;
+  char *whole_start = sink_format_u64_backward(whole, whole_end);
   if (negative)
-    target[position++] = '-';
-  while (count > 0)
-    target[position++] = (unsigned char)digits[--count];
-  target[position++] = '.';
-  for (unsigned index = 0; index < scale; ++index) {
-    uint64_t digit_power = powers[scale - index - 1u];
-    target[position++] =
-        (unsigned char)('0' + (fraction / digit_power) % 10u);
+    *--whole_start = '-';
+  char fraction_digits[8];
+  char *fraction_cursor = fraction_digits + scale;
+  for (unsigned pair = 0; pair < scale / 2u; ++pair) {
+    unsigned value_pair = (unsigned)(fraction % 100u);
+    fraction /= 100u;
+    fraction_cursor -= 2;
+    fraction_cursor[0] = sink_digits[value_pair * 2u];
+    fraction_cursor[1] = sink_digits[value_pair * 2u + 1u];
   }
-  return 1;
+  char field[48];
+  size_t whole_length = (size_t)(whole_end - whole_start);
+  memcpy(field, whole_start, whole_length);
+  field[whole_length] = '.';
+  memcpy(field + whole_length + 1u, fraction_digits, scale);
+  return sink_write_field(sink, field, whole_length + 1u + scale);
 }
 
 int aigen_tsv_sink_dec2(aigen_tsv_sink *sink, int64_t cents) {
@@ -198,23 +197,19 @@ int aigen_tsv_sink_date(aigen_tsv_sink *sink, int32_t days) {
   int year = 0;
   unsigned month = 0, day = 0;
   civil_from_days(days, &year, &month, &day);
-  if (!separator(sink))
-    return 0;
-  unsigned char *target = reserve(sink, 10u);
-  if (!target)
-    return 0;
+  char field[10];
   int magnitude = year < 0 ? -year : year;
-  target[0] = (unsigned char)('0' + (magnitude / 1000) % 10);
-  target[1] = (unsigned char)('0' + (magnitude / 100) % 10);
-  target[2] = (unsigned char)('0' + (magnitude / 10) % 10);
-  target[3] = (unsigned char)('0' + magnitude % 10);
-  target[4] = '-';
-  target[5] = (unsigned char)('0' + month / 10u);
-  target[6] = (unsigned char)('0' + month % 10u);
-  target[7] = '-';
-  target[8] = (unsigned char)('0' + day / 10u);
-  target[9] = (unsigned char)('0' + day % 10u);
-  return 1;
+  field[0] = (char)('0' + (magnitude / 1000) % 10);
+  field[1] = (char)('0' + (magnitude / 100) % 10);
+  field[2] = (char)('0' + (magnitude / 10) % 10);
+  field[3] = (char)('0' + magnitude % 10);
+  field[4] = '-';
+  field[5] = (char)('0' + month / 10u);
+  field[6] = (char)('0' + month % 10u);
+  field[7] = '-';
+  field[8] = (char)('0' + day / 10u);
+  field[9] = (char)('0' + day % 10u);
+  return sink_write_field(sink, field, sizeof field);
 }
 
 int aigen_tsv_sink_f64(aigen_tsv_sink *sink, double value) {
@@ -228,10 +223,10 @@ int aigen_tsv_sink_f64(aigen_tsv_sink *sink, double value) {
 int aigen_tsv_sink_end_row(aigen_tsv_sink *sink) {
   if (!sink || sink->fd < 0 || sink->failed || sink->field_index == 0)
     return 0;
-  unsigned char *target = reserve(sink, 1);
-  if (!target)
+  if (sink->used + 1u > sink->capacity && !flush_buffer(sink))
     return 0;
-  *target = '\n';
+  sink->buffer[sink->used++] = '\n';
+  sink->bytes++;
   sink->field_index = 0;
   sink->rows++;
   return 1;

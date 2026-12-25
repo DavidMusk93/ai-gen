@@ -478,6 +478,87 @@ int main(void) {
   }
   aigen_raw_tile_close(lazy_reader);
 
+  expect(write_file(input_path,
+                    "10\ta\t0.04\n20\tb\t23619.12\n"
+                    "30\tc\t7.50\n40\td\t12.00\n"),
+         "write raw filter fixture");
+  aigen_raw_tile_reader *filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema7, 3, 3, 2, &filter_reader,
+                             error, sizeof error),
+         "open raw filter tile reader");
+  if (filter_reader != NULL) {
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.leaf_count = 2;
+    filter.leaf[0].column = 0;
+    filter.leaf[0].type = AIGEN_RAW_I32;
+    filter.leaf[0].op = AIGEN_RAW_FILTER_GE;
+    filter.leaf[0].constant = 20;
+    filter.leaf[1].column = 2;
+    filter.leaf[1].type = AIGEN_RAW_DEC2;
+    filter.leaf[1].op = AIGEN_RAW_FILTER_LE;
+    filter.leaf[1].constant = 800;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set raw tile filter");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 1,
+           "raw filter yields compact tile");
+    expect(filtered_tile.rows == 1 && aigen_raw_tile_input_rows(filter_reader) == 4,
+           "raw filter keeps one of four input rows");
+    if (filtered_tile.rows == 1) {
+      const aigen_raw_slice *id_slice = filtered_tile.data[0];
+      const aigen_raw_slice *amount_slice = filtered_tile.data[2];
+      expect(id_slice[0].length == 2 &&
+                 memcmp(filtered_tile.base + id_slice[0].offset, "30", 2) ==
+                     0,
+             "raw filter keeps row slice");
+      int32_t id = 0;
+      int64_t amount = 0;
+      expect(aigen_raw_tile_decode_selected(&filtered_tile, 0, AIGEN_RAW_I32,
+                                            NULL, 1, &id, 0, error,
+                                            sizeof error) &&
+                 id == 30,
+             "raw filter decodes kept id");
+      expect(amount_slice[0].length == 4 &&
+                 aigen_raw_tile_decode_selected(
+                     &filtered_tile, 2, AIGEN_RAW_DEC2, NULL, 1, &amount, 0,
+                     error, sizeof error) &&
+                 amount == 750,
+             "raw filter decodes kept decimal");
+    }
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 0,
+           "raw filter reaches end of file");
+  }
+  aigen_raw_tile_close(filter_reader);
+  expect(write_file(input_path, "30\tc\t7.50\n1\tbad\n"),
+         "write raw filter error fixture");
+  filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema7, 3, 3, 2, &filter_reader,
+                             error, sizeof error),
+         "open raw filter error reader");
+  if (filter_reader != NULL) {
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.leaf_count = 1;
+    filter.leaf[0].column = 0;
+    filter.leaf[0].type = AIGEN_RAW_I32;
+    filter.leaf[0].op = AIGEN_RAW_FILTER_GE;
+    filter.leaf[0].constant = 20;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set raw filter error mask");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) < 0,
+           "raw filtered scan validates later field counts");
+    expect(strstr(error, "line 2") != NULL,
+           "raw filtered error keeps global line");
+  }
+  aigen_raw_tile_close(filter_reader);
+
   aigen_tsv_sink sink;
   expect(aigen_tsv_sink_open(&sink, output_path, error, sizeof error),
          "open sink");
