@@ -1312,6 +1312,130 @@ static void semi_join_stream_fixture(void) {
   unlink(right_path);
 }
 
+static void dense_group_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_dense_group_%ld.tsv",
+           (long)getpid());
+  FILE *file = fopen(path, "wb");
+  expect(file != NULL, "open dense group fixture");
+  if (file != NULL) {
+    for (uint32_t row = 0; row < 4096; ++row) {
+      int key = -25 + (int)((row * 13u) % 50u);
+      fprintf(file, "%d\t%u\n", key, row % 1000u);
+    }
+    expect(fclose(file) == 0, "close dense group fixture");
+  }
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, path, 2, 2);
+  scan_col(&plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "val", AIGEN_REL_TYPE_I64, 1);
+  aigen_rel_node *filter = &plan.node[1];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&plan, 1),
+      aigen_rel_expr_const_i64(&plan, 100));
+  aigen_rel_node *group = &plan.node[2];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 1;
+  group->u.group.group_count = 1;
+  group->u.group.group_key[0] = aigen_rel_expr_column(&plan, 0);
+  group->u.group.aggregate_count = 4;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = aigen_rel_expr_column(&plan, 1);
+  group->u.group.aggregate[2].kind = AIGEN_REL_AGG_MIN;
+  group->u.group.aggregate[2].expr = aigen_rel_expr_column(&plan, 1);
+  group->u.group.aggregate[3].kind = AIGEN_REL_AGG_MAX;
+  group->u.group.aggregate[3].expr = aigen_rel_expr_column(&plan, 1);
+  plan.node_count = 3;
+  plan.root = 2;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize dense group plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_dense_group_out", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare dense group lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run dense group profile");
+  expect(actual.table != NULL && actual.table->rows == 50,
+         "dense group output rows");
+  expect(profile.node[2].kind == AIGEN_REL_NODE_GROUP &&
+             profile.node[2].group_domain == 1 && profile.node[2].mode == 0 &&
+             profile.node[2].buckets == 50,
+         "dense group profile uses direct domain slots");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release dense group lane");
+  unlink(path);
+}
+
+static void host_group_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_host_group_%ld.tsv",
+           (long)getpid());
+  FILE *file = fopen(path, "wb");
+  expect(file != NULL, "open host group fixture");
+  if (file != NULL) {
+    for (uint32_t row = 0; row < 4096; ++row)
+      fprintf(file, "g%02u\t%u\t%u\n", row % 20u, row % 7u,
+              (row * 17u) % 1000u);
+    expect(fclose(file) == 0, "close host group fixture");
+  }
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, path, 3, 3);
+  scan_col(&plan, 0, 0, "label", AIGEN_REL_TYPE_STR, 0);
+  scan_col(&plan, 0, 1, "bucket", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  aigen_rel_node *group = &plan.node[1];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 0;
+  group->u.group.group_count = 2;
+  group->u.group.group_key[0] = aigen_rel_expr_column(&plan, 0);
+  group->u.group.group_key[1] = aigen_rel_expr_column(&plan, 1);
+  group->u.group.aggregate_count = 2;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = aigen_rel_expr_column(&plan, 2);
+  plan.node_count = 2;
+  plan.root = 1;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize host group plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_host_group_out", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare host group lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run host group profile");
+  expect(actual.table != NULL && actual.table->rows == 140,
+         "host group output rows");
+  expect(profile.node[1].kind == AIGEN_REL_NODE_GROUP &&
+             profile.node[1].group_host == 1 &&
+             profile.node[1].output_rows == 140,
+         "host group profile marks host kernel");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release host group lane");
+  unlink(path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -1321,6 +1445,8 @@ int main(void) {
   operator_fixture();
   selection_fixture();
   sorted_group_fixture();
+  dense_group_fixture();
+  host_group_fixture();
   scan_filter_fusion_fixture();
   scan_operator_fusion_fixture();
   scan_fanout_fixture();

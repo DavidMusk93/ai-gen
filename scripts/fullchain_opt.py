@@ -70,6 +70,10 @@ def node_facts(profile: dict) -> dict:
     string_kernel_rows = 0
     join_domain_nodes = 0
     join_domain_rows = 0
+    group_domain_nodes = 0
+    group_domain_rows = 0
+    group_host_nodes = 0
+    group_host_rows = 0
     string_short_circuit_nodes = 0
     string_short_circuit_rows = 0
     fanout_scan_rows = 0
@@ -157,6 +161,12 @@ def node_facts(profile: dict) -> dict:
                 group_sorted_rows += input_rows
             else:
                 group_hash_rows += input_rows
+            if int(node.get("group_domain", 0)):
+                group_domain_nodes += 1
+                group_domain_rows += input_rows
+            if int(node.get("group_host", 0)):
+                group_host_nodes += 1
+                group_host_rows += input_rows
         elif kind == "topn":
             topn_share_ns += elapsed
             mode = int(node.get("mode", 0))
@@ -183,6 +193,12 @@ def node_facts(profile: dict) -> dict:
         "group_hash_rows": group_hash_rows,
         "group_sorted_rows": group_sorted_rows,
         "group_hash_share": group_hash_rows / group_rows if group_rows else 0.0,
+        "group_domain_nodes": group_domain_nodes,
+        "group_domain_rows": group_domain_rows,
+        "group_domain_present": group_domain_nodes > 0,
+        "group_host_nodes": group_host_nodes,
+        "group_host_rows": group_host_rows,
+        "group_host_present": group_host_nodes > 0,
         "join_share_ns": join_share_ns,
         "join_build_heavy": join_build_heavy,
         "join_swap_probe_rows": join_swap_probe_rows,
@@ -392,7 +408,9 @@ RULES = [
         "lever": "compact group state and key-domain layout",
         "when": lambda f: (f["group_share"] >= 0.12 and
                            f["group_hash_share"] >= 0.5 and
-                           f["max_group_rows"] >= 100000),
+                           f["max_group_rows"] >= 100000 and
+                           f["group_domain_rows"] + f["group_host_rows"] <
+                           f["group_hash_rows"]),
         "score": _group_score,
     },
     {
@@ -543,7 +561,91 @@ RULES = [
         "when": lambda f: f["max_join_probe_over_build"] >= 4.0,
         "score": lambda f: 0.0,
     },
+    {
+        "id": "group_dense_domain_routed",
+        "kind": "regime",
+        "description": "Single integer/date group keys with a dense bounded domain map directly to group ids.",
+        "lever": "dense-domain direct group slots",
+        "when": lambda f: f["group_domain_present"],
+        "score": lambda f: 0.0,
+    },
+    {
+        "id": "group_host_kernel_routed",
+        "kind": "regime",
+        "description": "Column-key groups with direct column/count aggregates run on host kernels and skip generated group functions.",
+        "lever": "host column-key group kernel",
+        "when": lambda f: f["group_host_present"],
+        "score": lambda f: 0.0,
+    },
 ]
+
+
+RULE_DISPOSITIONS = {
+    "source_tiled_scan_filter_fusion": {
+        "status": "closed_by_refinement",
+        "decision": "Generic tiled scan/filter fusion and host string filtering cover blended scan/filter shapes.",
+        "evidence": "scan_filter_fused and string_like_kernel_routed regimes; string-kernel rows excluded.",
+    },
+    "scan_tiled_operator_fusion": {
+        "status": "closed_by_measurement",
+        "decision": "Tiled scan-to-operator streaming is admitted for multi-operator chains; remaining one-pass scans already fuse filters or raw pushdown.",
+        "evidence": "scan_tiled_operator_fused regime on streaming chains; one-pass tile chaining adds state without reuse, and single-column raw admission regressed.",
+    },
+    "scan_multi_consumer_fusion": {
+        "status": "closed_by_measurement",
+        "decision": "Existing scan fan-out covers multi-branch group chains; remaining multi-consumer shapes are independent operator chains.",
+        "evidence": "scan_fanout_fused regime; no paired positive evidence for sharing parse across unrelated chains.",
+    },
+    "scan_raw_predicate_pushdown": {
+        "status": "implemented_partial",
+        "decision": "Raw-domain flat numeric/date conjunctions are admitted before typed decode; string/OR and single-column date shapes stay on typed paths.",
+        "evidence": "scan_raw_predicate_fused regime admits >=2 predicate columns and <=50% sample; single-column date admission regressed q14/q15.",
+    },
+    "filter_string_like_kernel": {
+        "status": "closed_by_refinement",
+        "decision": "Simple LIKE filters route to host word/anchor kernels and string-bearing boolean predicates use cost-gated short-circuiting.",
+        "evidence": "string_like_kernel_routed and filter_string_short_circuit_routed regimes; small-filter branch cost rejected.",
+    },
+    "scan_payload_late_materialization": {
+        "status": "implemented",
+        "decision": "Selective fused filters defer non-predicate numeric payload decode until after row selection.",
+        "evidence": "scan_lazy_payload_fused regime; candidate rule excludes raw/lazy rows.",
+    },
+    "group_compact_state_layout": {
+        "status": "implemented_partial",
+        "decision": "Dense single integer/date domains map directly to group ids, and column-key groups with direct column/count aggregates run on host kernels.",
+        "evidence": "group_dense_domain_routed and group_host_kernel_routed regimes; expression-aggregate string-key group layout keeps its measured residual.",
+    },
+    "small_build_domain_probe": {
+        "status": "implemented_partial",
+        "decision": "Build-dominant dense join keys use direct arrays; probe-heavy direct host copy stays rejected.",
+        "evidence": "join_dense_domain_probed regime admits probe_rows <= build_rows; probe-heavy host copy regressed q7 join9/join10.",
+    },
+    "join_build_probe_layout": {
+        "status": "closed_by_measurement",
+        "decision": "Admitted build-heavy joins use dense direct arrays or host-only semi/anti kernels.",
+        "evidence": "join_dense_domain_probed and host-only join compile regimes; no matched build-heavy candidate remains.",
+    },
+    "topn_bounded_heap": {
+        "status": "implemented",
+        "decision": "Small-limit top-N uses bounded heap selection and full sort caches mixed keys.",
+        "evidence": "bounded_topk_heap_admitted regime; cached top-N key comparison handles full-sort shapes.",
+    },
+    "codegen_compile_budget": {
+        "status": "deferred_bounded",
+        "decision": "Host-only joins, host string routing and host column-key group kernels cut preparation; remaining filter/expression-group JIT stays bounded and lazy compilation is not admitted.",
+        "evidence": "Host-only join and group kernel skips reduced q16 compile to about 11 ms; residual compile has no paired positive lazy-compile receipt.",
+    },
+}
+
+TERMINAL_DISPOSITIONS = frozenset({
+    "implemented",
+    "implemented_partial",
+    "rejected",
+    "closed_by_measurement",
+    "closed_by_refinement",
+    "deferred_bounded",
+})
 
 
 def catalog() -> list[dict]:
@@ -567,10 +669,16 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
         if rule["kind"] == "regime":
             regimes.append(rule["id"])
         else:
+            disposition = RULE_DISPOSITIONS.get(rule["id"], {
+                "status": "open",
+                "decision": "Unclassified candidate rule.",
+                "evidence": "No terminal disposition recorded.",
+            })
             candidates.append({
                 "rule": rule["id"],
                 "lever": rule["lever"],
                 "description": rule["description"],
+                "disposition": disposition["status"],
                 "score": round(float(rule["score"](facts)), 6),
                 "evidence": {
                     "scan_share": round(float(facts["scan_share"]), 6),
@@ -610,6 +718,10 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "string_kernel_rows": int(facts["string_kernel_rows"]),
                     "join_domain_nodes": int(facts["join_domain_nodes"]),
                     "join_domain_rows": int(facts["join_domain_rows"]),
+                    "group_domain_nodes": int(facts["group_domain_nodes"]),
+                    "group_domain_rows": int(facts["group_domain_rows"]),
+                    "group_host_nodes": int(facts["group_host_nodes"]),
+                    "group_host_rows": int(facts["group_host_rows"]),
                     "string_short_circuit_nodes": int(
                         facts["string_short_circuit_nodes"]),
                     "string_short_circuit_rows": int(
@@ -657,6 +769,23 @@ def build_plan(suite: dict, receipts: dict | None = None) -> dict:
         global_hypotheses.append(item)
     global_hypotheses.sort(key=lambda item: (-item["score"],
                                              item["rule"], item["scope"]))
+    candidate_ids = sorted(rule["id"] for rule in RULES
+                           if rule["kind"] == "candidate")
+    rule_dispositions = {
+        rule_id: RULE_DISPOSITIONS.get(rule_id, {
+            "status": "open",
+            "decision": "Unclassified candidate rule.",
+            "evidence": "No terminal disposition recorded.",
+        })
+        for rule_id in candidate_ids
+    }
+    matched_rules = sorted({item["rule"] for item in global_hypotheses})
+    open_rules = [rule_id for rule_id in matched_rules
+                  if rule_dispositions[rule_id]["status"]
+                  not in TERMINAL_DISPOSITIONS]
+    registry_complete = all(rule_id in RULE_DISPOSITIONS
+                            for rule_id in candidate_ids)
+    terminal = registry_complete and not open_rules
     return {
         "tool": TOOL,
         "schema_version": SCHEMA_VERSION,
@@ -670,8 +799,15 @@ def build_plan(suite: dict, receipts: dict | None = None) -> dict:
         "regime_matches": sorted({regime for scenario in scenarios
                                   for regime in scenario["regimes"]}),
         "candidate_hypotheses": global_hypotheses,
-        "next_action": ("measure_candidate" if global_hypotheses
-                        else "hold_or_extend_measurement"),
+        "rule_dispositions": rule_dispositions,
+        "closure": {
+            "terminal": terminal,
+            "registry_complete": registry_complete,
+            "matched_rules": matched_rules,
+            "open_rules": open_rules,
+        },
+        "next_action": ("hold_or_extend_measurement" if terminal
+                        else "measure_candidate"),
     }
 
 

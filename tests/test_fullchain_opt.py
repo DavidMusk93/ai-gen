@@ -94,6 +94,40 @@ class FullchainOptFramework(unittest.TestCase):
         regimes, _ = fullchain_opt.match_rules(facts)
         self.assertIn("join_dense_domain_probed", regimes)
 
+    def test_dense_group_domain_regime_clears_group_candidate(self):
+        before = profile([
+            node(4, 240, input_rows=12_000_000, output_rows=400_000,
+                 mode=0, buckets=1_048_576),
+        ], execute_ns=1000)
+        before_facts = fullchain_opt.node_facts(before)
+        _, before_candidates = fullchain_opt.match_rules(before_facts)
+        self.assertIn("group_compact_state_layout",
+                      [item["rule"] for item in before_candidates])
+        after = profile([
+            node(4, 60, input_rows=12_000_000, output_rows=400_000,
+                 mode=0, buckets=400_000, group_domain=1),
+        ], execute_ns=1000)
+        facts = fullchain_opt.node_facts(after)
+        self.assertEqual(facts["group_domain_nodes"], 1)
+        self.assertEqual(facts["group_domain_rows"], 12_000_000)
+        self.assertTrue(facts["group_domain_present"])
+        regimes, candidates = fullchain_opt.match_rules(facts)
+        self.assertIn("group_dense_domain_routed", regimes)
+        self.assertNotIn("group_compact_state_layout",
+                         [item["rule"] for item in candidates])
+        host_profile = profile([
+            node(4, 200, input_rows=236_958, output_rows=236_900,
+                 mode=0, buckets=524_288, group_host=1),
+        ], execute_ns=1000)
+        host_facts = fullchain_opt.node_facts(host_profile)
+        self.assertEqual(host_facts["group_host_nodes"], 1)
+        self.assertEqual(host_facts["group_host_rows"], 236_958)
+        self.assertTrue(host_facts["group_host_present"])
+        host_regimes, host_candidates = fullchain_opt.match_rules(host_facts)
+        self.assertIn("group_host_kernel_routed", host_regimes)
+        self.assertNotIn("group_compact_state_layout",
+                         [item["rule"] for item in host_candidates])
+
     def test_fused_scan_filter_is_regime_and_advances_candidate(self):
         value = profile([
             node(0, 600, output_rows=12_000_000, mode=1),
@@ -300,14 +334,32 @@ class FullchainOptFramework(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertFalse(first["admission_gates"]["query_names_in_rules"])
         self.assertTrue(first["admission_gates"]["exact_oracle_required"])
-        self.assertEqual(first["next_action"], "measure_candidate")
+        self.assertEqual(first["next_action"],
+                         "hold_or_extend_measurement")
+        self.assertTrue(first["closure"]["terminal"])
+        self.assertTrue(first["closure"]["registry_complete"])
+        self.assertEqual(first["closure"]["open_rules"], [])
+        self.assertIn("small_build_domain_probe",
+                      first["closure"]["matched_rules"])
         self.assertEqual(first["source_identity"]["repo_digest"], "digest")
         rules = [item["rule"] for item in first["candidate_hypotheses"]]
         self.assertIn("source_tiled_scan_filter_fusion", rules)
         self.assertIn("group_compact_state_layout", rules)
         self.assertIn("small_build_domain_probe", rules)
+        self.assertTrue(all(item["disposition"] != "open"
+                            for item in first["candidate_hypotheses"]))
         self.assertTrue(all("query" not in item for item in
                             fullchain_opt.catalog()))
+
+    def test_every_candidate_rule_has_terminal_disposition(self):
+        candidate_ids = {rule["id"] for rule in fullchain_opt.RULES
+                         if rule["kind"] == "candidate"}
+        self.assertEqual(candidate_ids,
+                         set(fullchain_opt.RULE_DISPOSITIONS))
+        for rule_id in candidate_ids:
+            self.assertIn(
+                fullchain_opt.RULE_DISPOSITIONS[rule_id]["status"],
+                fullchain_opt.TERMINAL_DISPOSITIONS)
 
     def test_profile_pipeline_and_cli(self):
         with tempfile.TemporaryDirectory() as directory:

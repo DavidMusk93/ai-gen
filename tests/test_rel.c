@@ -535,6 +535,18 @@ int main(void) {
   expect(aigen_rel_policy_group_domain_buckets(12000000, 12000000) ==
              aigen_rel_policy_group_buckets(12000000),
          "policy group domain keeps standard range at row bound");
+  expect(aigen_rel_policy_group_domain_admit(12000000, 400000),
+         "policy group direct domain admits dense key range");
+  expect(aigen_rel_policy_group_domain_admit(1024, 1024),
+         "policy group direct domain admits span equal to rows");
+  expect(!aigen_rel_policy_group_domain_admit(1023, 10),
+         "policy group direct domain declines small inputs");
+  expect(!aigen_rel_policy_group_domain_admit(12000000, 12000001),
+         "policy group direct domain declines sparse spans");
+  expect(!aigen_rel_policy_group_domain_admit(12000000, 0),
+         "policy group direct domain declines empty spans");
+  expect(!aigen_rel_policy_group_domain_admit(12000000, (4u << 20) + 1u),
+         "policy group direct domain caps slot span");
   expect(aigen_rel_policy_join_buckets(1000, 100000) == 2048,
          "policy probe-heavy join buckets");
   expect(aigen_rel_policy_join_buckets(100000, 1000) == 131072,
