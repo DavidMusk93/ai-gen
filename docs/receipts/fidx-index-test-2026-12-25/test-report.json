@@ -1,0 +1,18 @@
+{
+  "tool": "aigen_fidx_test",
+  "protocol": "test-only-no-comparison",
+  "fidx_ref": "0097796dd49ffe1ac8513a255002b2b7716f68b8",
+  "rows": 4096,
+  "columns": 2,
+  "eq_candidates": 65,
+  "eq_exact_rows": 16,
+  "prefix_candidates": 1105,
+  "prefix_exact_rows": 1024,
+  "and_candidates": 65,
+  "and_exact_rows": 16,
+  "false_negatives": 0,
+  "exact_oracle": true,
+  "source_mismatch_rejected": true,
+  "column_mismatch_rejected": true,
+  "corrupt_rejected": true
+}

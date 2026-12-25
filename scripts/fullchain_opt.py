@@ -68,8 +68,6 @@ def node_facts(profile: dict) -> dict:
     raw_predicate_nodes = 0
     string_kernel_nodes = 0
     string_kernel_rows = 0
-    indexed_search_nodes = 0
-    indexed_search_rows = 0
     fanout_scan_rows = 0
     max_fanout_branches = 0
     multi_consumer_scan_rows = 0
@@ -125,12 +123,9 @@ def node_facts(profile: dict) -> dict:
             elif mode == 3:
                 stream_filter_rows += input_rows
                 stream_filter_output_rows += output_rows
-            elif mode in (4, 5):
+            elif mode == 4:
                 string_kernel_nodes += 1
                 string_kernel_rows += input_rows
-                if mode == 5:
-                    indexed_search_nodes += 1
-                    indexed_search_rows += input_rows
         if kind in ("join", "group") and fused:
             fused_operator_rows += input_rows
         if kind == "join":
@@ -208,9 +203,6 @@ def node_facts(profile: dict) -> dict:
         "string_kernel_nodes": string_kernel_nodes,
         "string_kernel_rows": string_kernel_rows,
         "string_kernel_present": string_kernel_nodes > 0,
-        "indexed_search_nodes": indexed_search_nodes,
-        "indexed_search_rows": indexed_search_rows,
-        "indexed_search_present": indexed_search_nodes > 0,
         "fanout_scan_rows": fanout_scan_rows,
         "max_fanout_branches": max_fanout_branches,
         "multi_consumer_scan_rows": multi_consumer_scan_rows,
@@ -470,14 +462,6 @@ RULES = [
         "score": lambda f: 0.0,
     },
     {
-        "id": "search_index_kernel_routed",
-        "kind": "regime",
-        "description": "Optional row-signature search index rejects non-candidate rows before exact LIKE verification.",
-        "lever": "row-signature search index prefilter",
-        "when": lambda f: f["indexed_search_nodes"] > 0,
-        "score": lambda f: 0.0,
-    },
-    {
         "id": "scan_fanout_fused",
         "kind": "regime",
         "description": "One tiled scan parse feeds multiple consumer branches into persistent group states.",
@@ -590,9 +574,6 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "raw_candidate_rows": int(facts["raw_candidate_rows"]),
                     "string_kernel_nodes": int(facts["string_kernel_nodes"]),
                     "string_kernel_rows": int(facts["string_kernel_rows"]),
-                    "indexed_search_nodes": int(
-                        facts["indexed_search_nodes"]),
-                    "indexed_search_rows": int(facts["indexed_search_rows"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))

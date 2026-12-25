@@ -4,7 +4,6 @@
 
 #include "aigen_rel.h"
 #include "aigen_raw.h"
-#include "aigen_search_index.h"
 
 #define AIGEN_REL_LIKE_MAX_SEGMENTS 8u
 #define AIGEN_REL_LIKE_FALLBACK 1u
@@ -37,13 +36,6 @@ uint64_t aigen_rel_filter_like_rows(const char *base,
                                     uint32_t pattern_length,
                                     const aigen_rel_like_program *program,
                                     int negate, uint64_t *output_sel);
-uint64_t aigen_rel_filter_like_indexed_rows(
-    const char *base, const aigen_raw_slice *slices, uint64_t rows,
-    const char *pattern, uint32_t pattern_length,
-    const aigen_rel_like_program *program,
-    const aigen_search_signature *signatures,
-    const aigen_search_signature *masks, uint32_t mask_count, int negate,
-    uint64_t *output_sel);
 
 typedef struct {
   const aigen_rel_plan *plan;

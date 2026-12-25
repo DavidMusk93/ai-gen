@@ -2,15 +2,17 @@
 
 This round applies the lakehouse search-optimization lesson to native
 full-chain string paths: measure string data first, model literal patterns
-as small search programs or row signatures, then route each filter to the
-cheapest exact kernel.
+as small search programs, then route each filter to the cheapest exact kernel.
 
-Unsupported or stale cases fall back to the existing per-row path and every
-candidate is verified exactly against raw text.
+Unsupported cases fall back to the existing per-row path and every candidate
+is verified exactly against raw text.
 
-The same-input raw TSV full-chain protocol remains the fairness baseline. The
-row-signature sidecar is a separate storage-optimization slice and is never
-used by the fair full-chain receipts.
+The same-input raw TSV full-chain protocol remains the fairness baseline.
+Index experiments are test-only and use the user's `fidx` library through
+[`tests/test_fidx.c`](../tests/test_fidx.c).
+
+They are not wired into the full-chain engine or any comparison. See
+[fidx-test.md](fidx-test.md) for the test-only index contract.
 
 ## Data observations
 
@@ -64,28 +66,18 @@ selected at runtime when available; SSE2 and scalar tails remain the fallback.
 Underscore patterns and low-selectivity anchors keep the exact per-row path.
 
 This is the same-input fair route. It removes per-row function/branch overhead
-on long free-text columns while still reading only the captured raw TSV.
+on long free-text columns while still reading the captured raw TSV.
 
-### Optional row-signature search index
+### Index testing (not in comparisons)
 
-Search optimization is modeled as an optional sidecar, separate from the fair
-input protocol, enabled by `AIGEN_REL_SEARCH_INDEX_DIR`:
+The earlier custom row-signature prototype was removed because it was weak
+and its DuckDB comparison was not fair. The only index test now builds a
+`fidx` sidecar directly with the user's `fidx` library from ai-gen raw TSV
+slices.
 
-- Format `AISX0001`: 64-byte header (magic, rows, raw size, field index,
-  field count, version) followed by 16 bytes per row.
-- Each row stores a 128-bit Bloom signature over all 4-byte grams; the build
-  also records field metadata and row count.
-- A query builds masks for literal segments of at least five bytes. A row can
-  match only if every required segment mask is a subset of its signature,
-  because a matching row contains every 4-gram of every segment. Every
-  signature hit is still verified exactly with the pattern program.
-- Open validates magic, version, exact file size, row count, raw byte size and
-  field metadata. Missing, stale, short-segment or unsupported patterns fall
-  back to the buffer/per-row kernels.
-
-Q13 orders field 2 index build: `3,000,000` rows, `48,000,064` bytes (24.9% of
-the raw file), `1.030 s`. Two-mask index false positives measured `61,386 /
-3,000,000` (2.05%), so exact verification sees few candidates.
+It checks EQ, PREFIX and multi-column AND candidate masks plus exact
+verification. It records no DuckDB comparison or performance claim. Details
+are in [fidx-test.md](fidx-test.md).
 
 ## Dynamic routing table
 
@@ -94,57 +86,42 @@ the raw file), `1.030 s`. Two-mask index false positives measured `61,386 /
 | Constant string EQ/NE/STARTS/ENDS (length 1-17)      | Inline word-width compare by constant chunks       | JIT generic compare               |
 | LIKE exact or one anchored literal                   | Inline length + word affix compare                 | Per-row program                   |
 | Simple LIKE filter, unanchored literal, sample <=25% | Contiguous mapped-buffer anchor scan + exact check | Per-row host scan                 |
-| Simple LIKE filter, dense scan, segments >=5         | Optional signature sidecar masks + exact check     | Buffer then per-row route         |
 | Underscore / unsupported pattern                     | Exact backtracking program                         | JIT fallback                      |
 | Group string key length 0/1/2/4/8                    | Inline hash and length-class stored-key compare    | Host string hash and key equality |
 
 The routing decision depends on data distributions (anchor sample rate, ordinal
-slices), pattern shape (anchors, segment lengths, wildcards) and index
-availability, never on a query name.
+slices) and pattern shape (anchors, segment lengths, wildcards), never on a
+query name. `fidx` is not part of this routing or any full-chain comparison.
 
 ## Results
 
-| Slice / query                   | Previous             | This round               | Notes                                   |
-| ------------------------------- | -------------------: | -----------------------: | --------------------------------------- |
-| q13 SF1 fair full chain         | 134.6 ms, 0.302323x  | 103.0 ms, 0.225563x      | Filter node 110.4 -> 47.1 ms at SF2     |
-| q13 SF2 fair full chain         | 258.7 ms, 0.283162x  | 193.6 ms, 0.200905x      | exact, eligible, relMAD 0.0037 / 0.0026 |
-| q13 SF2 indexed slice           | n/a (2.05% FA index) | 177.3 ms, 0.191221x      | Fair-vs-storage protocol split          |
-| q19 SF2 profile total           | 499.5 ms             | 487.3 ms                 | filter 147.7 -> 142.2 ms                |
-| q12 SF2 profile total           | 701.7 ms             | 701.7 ms                 | filter/group small string effects       |
-| q16 SF2 profile total           | 114.8 ms             | 109.5 ms                 | part filter 7.7 -> 5.2 ms               |
-| q1 SF2 profile total            | 866.7 ms             | 866.7 ms                 | short string group keys unchanged       |
-| All 44 fair full-chain receipts | 0.140502-0.583367x   | 0.136386-0.617196x       | all exact, eligible, quiet-verified     |
-| q13 SF2 indexed receipt         | n/a                  | 177.283 ms vs 927.115 ms | `fair_same_input: false`, exact oracle  |
+| Slice / query                   | Previous            | This round          | Notes                               |
+| ------------------------------- | ------------------: | ------------------: | ----------------------------------- |
+| q13 SF1 fair full chain         | 134.6 ms, 0.302323x | 103.6 ms, 0.223596x | exact, eligible                     |
+| q13 SF2 fair full chain         | 258.7 ms, 0.283162x | 194.6 ms, 0.203441x | relMAD 0.0022 / 0.0100              |
+| q13 SF2 filter node             | 110.4 ms (mode 1)   | 47.1 ms (mode 4)    | 57% lower filter node               |
+| q19 SF2 profile total           | 499.5 ms            | 490.3 ms            | filter 147.7 -> 142.9 ms            |
+| q16 SF2 profile total           | 114.8 ms            | 110.6 ms            | part filter 7.7 -> 5.3 ms           |
+| q1 SF2 profile total            | 866.7 ms            | 850.9 ms            | short string group keys unchanged   |
+| All 44 fair full-chain receipts | 0.140502-0.583367x  | 0.136950-0.619932x  | all exact, eligible, quiet-verified |
 
 The same-input q13 total improves by 24-29% because scan parse (~88 ms) and
 group/join (~42 ms) dominate after the filter drops.
 
-Databricks reports larger end-to-end speedups on 1 TB tables because an index
-can skip raw file reads as well; here the fair route still scans every raw TSV
-byte, and the separate sidecar slice demonstrates the storage boundary.
-
-All paired receipts remain exact and quiet-host eligible. The indexed slice is
-recorded under `docs/receipts/search-optimized-2026-12-25/` and is explicitly
-marked not same-input.
+All paired receipts remain exact and quiet-host eligible. No index result is
+included in these tables or receipts.
 
 ## Files and commands
 
-| Component                                                  | Role                                                              |
-| ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| `src/aigen_rel.c`, `src/aigen_rel_codegen.c`               | Word kernels, LIKE shape routing, buffer scan, indexed host check |
-| `src/aigen_rel_lane.c`                                     | Host column route, profile modes 4/5 and optional sidecar open    |
-| `include/aigen_search_index.h`, `src/aigen_search_index.c` | `AISX0001` builder/reader, signature masks and strict validation  |
-| `src/aigen_search_index_bench.c`                           | Offline sidecar build CLI                                         |
-| `tests/test_search_index.c`                                | Roundtrip, stale rejection, superset property and exact filters   |
-| `scripts/fullchain_opt.py`, `tests/test_fullchain_opt.py`  | String kernel and search-index regimes/candidate rule             |
-| `scripts/compare_rel_tpch.py`                              | Optional `--index-dir` storage-optimized receipt mode             |
+| Component                                                 | Role                                                           |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| `src/aigen_rel.c`, `src/aigen_rel_codegen.c`              | Word kernels, LIKE shape routing and contiguous buffer scan    |
+| `src/aigen_rel_lane.c`                                    | Host column LIKE route and profile mode 4                      |
+| `tests/test_fidx.c`                                       | Test-only fidx sidecar build/lookup/exact verification adapter |
+| `scripts/fullchain_opt.py`, `tests/test_fullchain_opt.py` | String kernel regime/candidate rule                            |
+| `docs/fidx-test.md`                                       | fidx integration test contract and pinned fidx revision        |
 
 ```bash
-make build/test_search_index build/aigen_search_index_bench
-./build/test_search_index
-./build/aigen_search_index_bench build orders.tsv 2 3 search_dir/orders.f2.sidx
-AIGEN_REL_SEARCH_INDEX_DIR=search_dir ./build/aigen_rel_bench raw/q13 q13 out.tsv
-python3 scripts/compare_rel_tpch.py --query q13 --raw-dir raw/q13 \
-  --bench build/aigen_rel_bench --rounds 11 --core 33 \
-  --index-dir search_dir --out compare-q13-indexed-sf2.json
+make build/test_rel test
+make FIDX_DIR=/path/to/fidx test-fidx
 ```

@@ -43,7 +43,7 @@ names. Current defaults:
 | Fan-out         | Multi-consumer scan with at least two group branches and row bound `>= 2048` streams one tile parse across branches             | Q21 multi-consumer fan-out round    |
 | Liveness        | Backward node liveness marks unobserved scan columns dead and skips raw storage/parsing for them                                | Q18 dead-column projection round    |
 | Join stream     | Semi/anti chain streams the side with the larger raw row bound and builds on the materialized other side                        | Q4 semi-join build-swap round       |
-| String filter   | Pattern shape routes LIKE to word/affix, sampled-anchor buffer scan or optional signature index; exact check always follows     | Q13 string search round             |
+| String filter   | Pattern shape routes LIKE to word/affix or sampled-anchor buffer scan; exact check always follows                               | Q13 string search round             |
 
 ## Rule catalog
 
@@ -54,7 +54,7 @@ names. Current defaults:
 | `scan_multi_consumer_fusion`        | candidate | scan share `>= 0.45`, rows `>= 1e6`, multi-consumer rows `> 0`, fan-out rows `== 0`                | Consider sharing one raw parse across branch pipelines                       |
 | `scan_raw_predicate_pushdown`       | candidate | scan share `>= 0.45`, rows `>= 1e6`, no raw rows, selective fused or stream filter (`<= 50%`)      | Consider raw-domain predicate filtering before typed decoding                |
 | `scan_payload_late_materialization` | candidate | scan share `>= 0.45`, rows `>= 1e6`, no lazy/raw rows, selective fused or stream filter (`<= 50%`) | Consider deferring payload decode until after selection                      |
-| `filter_string_like_kernel`         | candidate | filter share `>= 0.25`, selection output present, no string kernel rows                            | Consider pattern-shaped string kernels or optional signature index           |
+| `filter_string_like_kernel`         | candidate | filter share `>= 0.25`, selection output present, no string kernel rows                            | Consider pattern-shaped string kernels                                       |
 | `group_compact_state_layout`        | candidate | `group_share >= 0.12`, hash share `>= 0.5`, max input rows `>= 1e5`                                | Consider compact group state / key-domain layout                             |
 | `small_build_domain_probe`          | candidate | join share `>= 0.05`, probe/build `>= 4`, probe rows `>= 1e6`                                      | Consider dense small build domain and direct probe                           |
 | `join_build_probe_layout`           | candidate | join share `>= 0.08`, build-heavy join                                                             | Consider columnar build/probe kernel layout                                  |
@@ -72,7 +72,6 @@ names. Current defaults:
 | `bounded_topk_heap_admitted`        | regime    | heap-mode top-N rows present                                                                       | Record heap regime                                                           |
 | `probe_heavy_join_buckets`          | regime    | probe/build `>= 4`                                                                                 | Record wide-bucket join regime                                               |
 | `string_like_kernel_routed`         | regime    | string kernel filter rows present                                                                  | Record pattern-shaped string filter regime                                   |
-| `search_index_kernel_routed`        | regime    | indexed search filter rows present                                                                 | Record row-signature search index regime                                     |
 
 Candidate hypotheses are not promotion decisions. They carry evidence facts
 and a score; the next round must implement a generic mechanism and pass the

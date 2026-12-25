@@ -706,8 +706,6 @@ def main() -> None:
     parser.add_argument("--rounds", type=int, default=11)
     parser.add_argument("--core", type=int, default=16)
     parser.add_argument("--memory-limit", default="4GB")
-    parser.add_argument("--index-dir", type=Path, default=None,
-                        help="optional prebuilt row-signature search index directory")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.rounds < 3 or args.rounds % 2 == 0:
@@ -718,21 +716,6 @@ def main() -> None:
     binary = args.bench.resolve()
     if not binary.exists():
         parser.error(f"missing bench binary {binary}")
-    search_optimized = args.index_dir is not None
-    index_records = []
-    if search_optimized:
-        index_dir = args.index_dir.resolve()
-        if not index_dir.is_dir():
-            parser.error(f"missing search index directory {index_dir}")
-        for path in sorted(index_dir.glob("*.sidx")):
-            index_records.append({
-                "name": path.name,
-                "bytes": path.stat().st_size,
-                "sha256": sha_file(path),
-            })
-        if not index_records:
-            parser.error("search index directory has no *.sidx files")
-        os.environ["AIGEN_REL_SEARCH_INDEX_DIR"] = str(index_dir)
     manifest = raw_manifest(raw_dir)
     query = args.query
     if manifest.get("query") != query:
@@ -806,8 +789,7 @@ def main() -> None:
         "scale": manifest["scale"],
         "duckdb_version": duckdb.__version__,
         "host": host_info(args.core),
-        "proto": ("raw-tsv-search-optimized-v1" if search_optimized
-                  else "raw-tsv-full-chain-v1"),
+        "proto": "raw-tsv-full-chain-v1",
         "input_manifest": {
             "path": str((raw_dir / "manifest.json").relative_to(ROOT))
             if str(raw_dir / "manifest.json").startswith(str(ROOT))
@@ -827,8 +809,6 @@ def main() -> None:
             "oracle_work_timed": False,
             "warmup_timed": False,
             "jit_opt_level": 0,
-            "search_optimized": search_optimized,
-            "same_input": not search_optimized,
             "scope": (
                 "Both arms read the same headerless raw TSV files. The timed "
                 "window includes plan finalization, JIT preparation, raw source "
@@ -836,12 +816,6 @@ def main() -> None:
                 "and SQL dispatch/planning/execution plus TSV sink for DuckDB. "
                 "The pre-timer reference oracle and process startup are outside "
                 "the timer."
-                if not search_optimized else
-                "Storage-optimized slice: the ai-gen arm additionally routes "
-                "supported literal LIKE filters through a prebuilt row-signature "
-                "search index sidecar and verifies candidates exactly against "
-                "raw text; the DuckDB arm reads raw TSV without the sidecar. "
-                "This is not the same-input fair duel protocol."
             ),
             "answer_normalization": (
                 "exact rows; q2 decimal fields canonicalized to two places; "
@@ -849,9 +823,6 @@ def main() -> None:
                 "avg_yearly canonicalized to ten decimal places; other "
                 "fields exact strings, integers and decimals"),
         },
-        "protocol_class": ("search-optimized-slice" if search_optimized
-                           else "fair-same-input"),
-        "fair_same_input": not search_optimized,
         "exact": True,
         "answer_rows": len(expected),
         "answer_sha256": expected_sha,
@@ -871,24 +842,8 @@ def main() -> None:
         "scope": (
             "Native full-chain fair duel: identical raw TSV inputs, exact "
             "typed semantics, plan-driven JIT pipeline and streaming sink."
-            if not search_optimized else
-            "Search-optimized vertical slice: optional prebuilt row-signature "
-            "sidecar index with exact raw-text verification; separate from the "
-            "same-input fair duel protocol."
         ),
     }
-    if search_optimized:
-        value["search_index"] = {
-            "directory": str(args.index_dir.resolve()),
-            "files": index_records,
-            "total_bytes": sum(item["bytes"] for item in index_records),
-            "same_input": False,
-            "note": (
-                "Index is derived from the same raw TSV manifest and validated "
-                "against row count/raw byte size/field metadata at open; "
-                "missing or stale indexes fall back to full raw scans."
-            ),
-        }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(value, indent=2) + "\n")
     print(json.dumps({
