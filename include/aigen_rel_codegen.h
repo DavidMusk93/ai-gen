@@ -25,6 +25,8 @@ typedef struct {
   uint64_t group_mask;
   uint64_t group_cache;
   uint64_t group_last;
+  uint64_t group_domain;
+  int64_t group_domain_min;
   const uint64_t *in_sel;
   const uint64_t *build_sel;
   uint64_t *out_sel;

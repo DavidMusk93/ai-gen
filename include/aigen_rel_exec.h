@@ -54,6 +54,7 @@ int aigen_rel_state_scan_skip(aigen_rel_state *state, uint32_t node,
                               uint64_t skip_mask, char *error,
                               size_t capacity);
 int aigen_rel_join_host_only(const aigen_rel_plan *plan, uint32_t node_index);
+int aigen_rel_group_host_only(const aigen_rel_plan *plan, uint32_t node_index);
 int aigen_rel_filter_short_circuit(const aigen_rel_plan *plan,
                                    uint32_t node_index);
 int aigen_rel_build_raw_columns(const aigen_rel_node *scan_spec,

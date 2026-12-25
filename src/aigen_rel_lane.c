@@ -23,10 +23,38 @@ uint64_t aigen_rel_hash_bytes(const char *data, uint32_t length) {
     hash ^= (unsigned char)data[0];
     return hash * 0x100000001b3ull;
   }
-  for (uint32_t index = 0; index < length; ++index) {
-    hash ^= (unsigned char)data[index];
+  hash ^= (uint64_t)length;
+  uint32_t offset = 0;
+  while (length - offset >= 8) {
+    uint64_t word;
+    memcpy(&word, data + offset, sizeof(word));
+    hash ^= word;
     hash *= 0x100000001b3ull;
+    hash ^= hash >> 29;
+    offset += 8;
   }
+  if (length - offset >= 4) {
+    uint32_t word;
+    memcpy(&word, data + offset, sizeof(word));
+    hash ^= word;
+    hash *= 0x100000001b3ull;
+    hash ^= hash >> 29;
+    offset += 4;
+  }
+  uint32_t remaining = length - offset;
+  uint32_t tail = 0;
+  if (remaining >= 2) {
+    uint16_t word;
+    memcpy(&word, data + offset, sizeof(word));
+    tail = word;
+    offset += 2;
+    remaining -= 2;
+  }
+  if (remaining != 0)
+    tail = (tail << 8) | (unsigned char)data[offset];
+  hash ^= (uint64_t)tail;
+  hash *= 0x100000001b3ull;
+  hash ^= hash >> 29;
   return hash;
 }
 
@@ -217,6 +245,8 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
       }
       break;
     case AIGEN_REL_NODE_GROUP:
+      if (aigen_rel_group_host_only(plan, node))
+        break;
       snprintf(name, sizeof name, "rel_group_%u", node);
       if (jitkit_lookup(lane->engine, name, &entry, error, capacity) !=
           JITKIT_OK)
@@ -843,10 +873,284 @@ static int group_input_sorted(const aigen_rel_plan *plan,
   return 0;
 }
 
+static int lane_group_host_type(aigen_rel_type type, int allow_string) {
+  if (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_I64 ||
+      type == AIGEN_REL_TYPE_DATE || type == AIGEN_REL_TYPE_DEC2 ||
+      type == AIGEN_REL_TYPE_DEC4 || type == AIGEN_REL_TYPE_DEC6)
+    return 1;
+  return allow_string && type == AIGEN_REL_TYPE_STR;
+}
+
+int aigen_rel_group_host_only(const aigen_rel_plan *plan,
+                              uint32_t node_index) {
+  if (!plan || node_index >= plan->node_count)
+    return 0;
+  const aigen_rel_node *node = &plan->node[node_index];
+  if (node->kind != AIGEN_REL_NODE_GROUP)
+    return 0;
+  uint32_t input_index = node->u.group.input;
+  if (input_index >= plan->node_count)
+    return 0;
+  const aigen_rel_node *input = &plan->node[input_index];
+  int has_string_key = 0;
+  for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
+    uint32_t key_expr = node->u.group.group_key[k];
+    if (key_expr >= plan->expr_count)
+      return 0;
+    const aigen_rel_expr *expr = &plan->expr[key_expr];
+    if (expr->kind != AIGEN_REL_EXPR_COLUMN ||
+        expr->column >= input->out_count)
+      return 0;
+    if (!lane_group_host_type(input->out_types[expr->column], 1))
+      return 0;
+    if (input->out_types[expr->column] == AIGEN_REL_TYPE_STR)
+      has_string_key = 1;
+  }
+  if (node->u.group.group_count == 1 && !has_string_key)
+    return 0;
+  for (uint32_t a = 0; a < node->u.group.aggregate_count; ++a) {
+    aigen_rel_agg_kind kind = node->u.group.aggregate[a].kind;
+    uint32_t output = node->u.group.group_count + a;
+    if (output >= node->out_count ||
+        !lane_group_host_type(node->out_types[output], 0))
+      return 0;
+    if (kind == AIGEN_REL_AGG_COUNT)
+      continue;
+    if (kind != AIGEN_REL_AGG_SUM && kind != AIGEN_REL_AGG_MIN &&
+        kind != AIGEN_REL_AGG_MAX)
+      return 0;
+    uint32_t arg_expr = node->u.group.aggregate[a].expr;
+    if (arg_expr >= plan->expr_count)
+      return 0;
+    const aigen_rel_expr *expr = &plan->expr[arg_expr];
+    if (expr->kind != AIGEN_REL_EXPR_COLUMN ||
+        expr->column >= input->out_count ||
+        !lane_group_host_type(input->out_types[expr->column], 0))
+      return 0;
+  }
+  return 1;
+}
+
+static int64_t lane_host_load_cell(aigen_rel_type type, const void *data,
+                                   uint64_t row) {
+  if (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE)
+    return ((const int32_t *)data)[row];
+  return ((const int64_t *)data)[row];
+}
+
+static void lane_host_store_cell(aigen_rel_type type, void *data, uint64_t row,
+                                 int64_t value) {
+  if (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE)
+    ((int32_t *)data)[row] = (int32_t)value;
+  else
+    ((int64_t *)data)[row] = value;
+}
+
+typedef struct {
+  aigen_rel_type type;
+  int64_t numeric;
+  aigen_raw_slice slice;
+  const char *base;
+} lane_host_key;
+
+static void lane_host_read_key(const void *data, const char *base,
+                               aigen_rel_type type, uint64_t physical,
+                               lane_host_key *key) {
+  key->type = type;
+  key->base = base;
+  key->numeric = 0;
+  memset(&key->slice, 0, sizeof(key->slice));
+  if (type == AIGEN_REL_TYPE_STR) {
+    key->slice = ((const aigen_raw_slice *)data)[physical];
+  } else if (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE) {
+    key->numeric = ((const int32_t *)data)[physical];
+  } else {
+    key->numeric = ((const int64_t *)data)[physical];
+  }
+}
+
+static uint64_t lane_host_hash_key(const lane_host_key *key) {
+  if (key->type == AIGEN_REL_TYPE_STR)
+    return aigen_rel_hash_bytes(key->base + key->slice.offset,
+                                key->slice.length);
+  return (uint64_t)key->numeric;
+}
+
+static int lane_host_key_equals(const lane_host_key *key,
+                                const aigen_rel_table *output,
+                                uint32_t column_index, uint64_t group_id) {
+  if (key->type == AIGEN_REL_TYPE_STR) {
+    const aigen_raw_slice *stored =
+        (const aigen_raw_slice *)output->data[column_index] + group_id;
+    if (stored->length != key->slice.length)
+      return 0;
+    const char *left = key->base + key->slice.offset;
+    const char *right = output->base[column_index] + stored->offset;
+    return aigen_rel_key_equal(left, key->slice.length, right,
+                               stored->length) != 0;
+  }
+  if (key->type == AIGEN_REL_TYPE_I32 || key->type == AIGEN_REL_TYPE_DATE) {
+    int32_t stored =
+        ((const int32_t *)output->data[column_index])[group_id];
+    return key->numeric == (int64_t)stored;
+  }
+  int64_t stored = ((const int64_t *)output->data[column_index])[group_id];
+  return key->numeric == stored;
+}
+
+static void lane_host_init_group(const aigen_rel_plan *plan,
+                                 const aigen_rel_node *node,
+                                 const lane_host_key *keys,
+                                 aigen_rel_table *output, uint64_t group_id) {
+  for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
+    aigen_rel_type type = output->types[k];
+    if (type == AIGEN_REL_TYPE_STR) {
+      ((aigen_raw_slice *)output->data[k])[group_id] = keys[k].slice;
+    } else {
+      lane_host_store_cell(type, output->data[k], group_id, keys[k].numeric);
+    }
+  }
+  for (uint32_t a = 0; a < node->u.group.aggregate_count; ++a) {
+    uint32_t column = node->u.group.group_count + a;
+    aigen_rel_agg_kind kind = node->u.group.aggregate[a].kind;
+    aigen_rel_type type = output->types[column];
+    int64_t neutral = 0;
+    if (kind == AIGEN_REL_AGG_MIN)
+      neutral = (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE)
+                    ? INT32_MAX
+                    : INT64_MAX;
+    else if (kind == AIGEN_REL_AGG_MAX)
+      neutral = (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE)
+                    ? INT32_MIN
+                    : INT64_MIN;
+    lane_host_store_cell(type, output->data[column], group_id, neutral);
+  }
+  (void)plan;
+}
+
+static int lane_host_group_rows(const aigen_rel_plan *plan,
+                                const aigen_rel_node *node,
+                                const aigen_rel_type *input_types,
+                                const void *const *in_data,
+                                const char *const *in_base,
+                                const uint64_t *selection, uint64_t rows,
+                                aigen_rel_table *output, uint32_t *slots,
+                                uint64_t hash_capacity, int sorted,
+                                uint64_t *groups_io) {
+  uint32_t key_columns[AIGEN_REL_MAX_GROUP_KEYS];
+  aigen_rel_type key_types[AIGEN_REL_MAX_GROUP_KEYS];
+  for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
+    uint32_t expr = plan->expr[node->u.group.group_key[k]].column;
+    key_columns[k] = expr;
+    key_types[k] = input_types[expr];
+  }
+  uint32_t agg_columns[AIGEN_REL_MAX_AGGS];
+  aigen_rel_type agg_input_types[AIGEN_REL_MAX_AGGS];
+  aigen_rel_type agg_output_types[AIGEN_REL_MAX_AGGS];
+  aigen_rel_agg_kind agg_kinds[AIGEN_REL_MAX_AGGS];
+  for (uint32_t a = 0; a < node->u.group.aggregate_count; ++a) {
+    aigen_rel_agg_kind kind = node->u.group.aggregate[a].kind;
+    agg_kinds[a] = kind;
+    agg_output_types[a] = output->types[node->u.group.group_count + a];
+    agg_input_types[a] = AIGEN_REL_TYPE_I64;
+    agg_columns[a] = AIGEN_REL_INVALID;
+    if (kind != AIGEN_REL_AGG_COUNT) {
+      uint32_t expr = plan->expr[node->u.group.aggregate[a].expr].column;
+      agg_columns[a] = expr;
+      agg_input_types[a] = input_types[expr];
+    }
+  }
+  uint64_t groups = *groups_io;
+  uint64_t hash_mask = hash_capacity ? hash_capacity - 1u : 0;
+  for (uint64_t row = 0; row < rows; ++row) {
+    uint64_t physical = selection ? selection[row] : row;
+    lane_host_key keys[AIGEN_REL_MAX_GROUP_KEYS];
+    for (uint32_t k = 0; k < node->u.group.group_count; ++k)
+      lane_host_read_key(in_data[key_columns[k]], in_base[key_columns[k]],
+                         key_types[k], physical, &keys[k]);
+    uint64_t group_id = 0;
+    uint64_t insert_slot = 0;
+    int create = 0;
+    if (sorted) {
+      if (groups == 0) {
+        create = 1;
+      } else {
+        int64_t previous = lane_host_load_cell(
+            output->types[0], output->data[0], groups - 1u);
+        if (keys[0].numeric == previous) {
+          group_id = groups - 1u;
+        } else {
+          create = 1;
+        }
+      }
+    } else {
+      uint64_t hash = 0xcbf29ce484222325ull;
+      for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
+        hash ^= lane_host_hash_key(&keys[k]);
+        hash *= 0x100000001b3ull;
+        hash ^= hash >> 29;
+      }
+      uint64_t slot = hash & hash_mask;
+      for (;;) {
+        uint32_t entry = slots[slot];
+        if (entry == 0) {
+          create = 1;
+          insert_slot = slot;
+          break;
+        }
+        uint64_t candidate = (uint64_t)(entry - 1u);
+        int equal = 1;
+        for (uint32_t k = 0; k < node->u.group.group_count; ++k) {
+          if (!lane_host_key_equals(&keys[k], output, k, candidate)) {
+            equal = 0;
+            break;
+          }
+        }
+        if (equal) {
+          group_id = candidate;
+          break;
+        }
+        slot = (slot + 1u) & hash_mask;
+      }
+    }
+    if (create) {
+      if (groups >= output->capacity)
+        return -1;
+      group_id = groups++;
+      if (!sorted)
+        slots[insert_slot] = (uint32_t)(group_id + 1u);
+      lane_host_init_group(plan, node, keys, output, group_id);
+    }
+    for (uint32_t a = 0; a < node->u.group.aggregate_count; ++a) {
+      uint32_t column = node->u.group.group_count + a;
+      aigen_rel_type out_type = agg_output_types[a];
+      int64_t current =
+          lane_host_load_cell(out_type, output->data[column], group_id);
+      int64_t updated;
+      if (agg_kinds[a] == AIGEN_REL_AGG_COUNT) {
+        updated = (int64_t)((uint64_t)current + 1u);
+      } else {
+        int64_t argument = lane_host_load_cell(
+            agg_input_types[a], in_data[agg_columns[a]], physical);
+        if (agg_kinds[a] == AIGEN_REL_AGG_SUM)
+          updated = (int64_t)((uint64_t)current + (uint64_t)argument);
+        else if (agg_kinds[a] == AIGEN_REL_AGG_MIN)
+          updated = argument < current ? argument : current;
+        else
+          updated = argument > current ? argument : current;
+      }
+      lane_host_store_cell(out_type, output->data[column], group_id, updated);
+    }
+  }
+  *groups_io = groups;
+  output->rows = groups;
+  return 1;
+}
+
 static int lane_group_key_domain(const aigen_rel_plan *plan,
                                  const aigen_rel_node *node,
                                  const aigen_rel_table *input,
-                                 uint64_t *domain_out) {
+                                 int64_t *min_out, uint64_t *domain_out) {
   if (node->u.group.group_count != 1 || input->rows == 0)
     return 0;
   uint32_t key_expr = node->u.group.group_key[0];
@@ -889,6 +1193,7 @@ static int lane_group_key_domain(const aigen_rel_plan *plan,
       (uint64_t)max_value - (uint64_t)min_value + 1u;
   if (span == 0)
     return 0;
+  *min_out = min_value;
   *domain_out = span;
   return 1;
 }
@@ -914,15 +1219,26 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   size_t slots_bytes = 0;
   int slots_mapped = 0;
   uint32_t *slots = NULL;
+  int group_domain_mode = 0;
+  int64_t group_domain_min = 0;
   if (!sorted) {
     uint64_t domain = 0;
-    if (lane_group_key_domain(plan, node, input, &domain))
+    int64_t domain_min = 0;
+    if (lane_group_key_domain(plan, node, input, &domain_min, &domain)) {
+      group_domain_mode =
+          aigen_rel_policy_group_domain_admit(input->rows, domain);
+      group_domain_min = domain_min;
       hash_capacity =
-          aigen_rel_policy_group_domain_buckets(input->rows, domain);
-    else
+          group_domain_mode
+              ? domain
+              : aigen_rel_policy_group_domain_buckets(input->rows, domain);
+    } else {
       hash_capacity = aigen_rel_policy_group_buckets(input->rows);
-    if (profile)
+    }
+    if (profile) {
       profile->buckets = hash_capacity;
+      profile->group_domain = group_domain_mode ? 1u : 0u;
+    }
     slots_bytes = (size_t)hash_capacity * sizeof(uint32_t);
     slots = aigen_rel_buffer_calloc(slots_bytes, &slots_mapped);
     if (!slots) {
@@ -943,6 +1259,22 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
     return 0;
   }
   state->table_owned[node_index] = 1;
+  if (aigen_rel_group_host_only(plan, node_index)) {
+    if (profile)
+      profile->group_host = 1;
+    uint64_t groups = 0;
+    int ok = lane_host_group_rows(
+        plan, node, input->types, (const void *const *)input->data,
+        input->base, input->selection, input->rows, output, slots,
+        hash_capacity, sorted, &groups);
+    if (!ok) {
+      aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+      lane_error(error, capacity, "rel lane: host group output overflow");
+      return 0;
+    }
+    aigen_rel_buffer_free(slots, slots_bytes, slots_mapped);
+    return 1;
+  }
   aigen_rel_io io;
   memset(&io, 0, sizeof(io));
   io.in_rows = input->rows;
@@ -957,6 +1289,8 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   io.group_mask = hash_capacity - 1u;
   io.group_cache = (uint64_t)(mode == AIGEN_REL_GROUP_MODE_SORTED);
   io.group_last = UINT64_MAX;
+  io.group_domain = (uint64_t)group_domain_mode;
+  io.group_domain_min = group_domain_min;
   io.out_rows = 0;
   lane->group[node_index](&io);
   output->rows = io.out_rows;
@@ -1904,6 +2238,7 @@ typedef struct {
   uint64_t hash_capacity;
   int sorted;
   int cache_eligible;
+  int host_only;
   uint32_t key_column;
   aigen_rel_type key_type;
   int has_prev;
@@ -2010,6 +2345,7 @@ static int lane_chain_group_prepare(
   memset(state_out, 0, sizeof(*state_out));
   state_out->output = &state->table[terminal_index];
   state_out->node_index = terminal_index;
+  state_out->host_only = aigen_rel_group_host_only(plan, terminal_index);
   state_out->last_group = UINT64_MAX;
   uint64_t started = profiling ? lane_now_ns() : 0;
   state_out->cache_eligible = lane_group_cache_column(
@@ -2065,6 +2401,7 @@ static int lane_chain_group_prepare(
 }
 
 static int lane_chain_group_apply(aigen_rel_lane *lane,
+                                  const aigen_rel_plan *plan,
                                   const aigen_rel_node *scan_spec,
                                   const aigen_rel_node *terminal,
                                   lane_chain_group_state *state_out,
@@ -2078,6 +2415,25 @@ static int lane_chain_group_apply(aigen_rel_lane *lane,
                               state_out->key_type, sel, rows,
                               &state_out->has_prev, &state_out->prev))
     return 0;
+  if (state_out->host_only) {
+    const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
+    for (uint32_t column = 0; column < scan_spec->out_count; ++column)
+      bases[column] = tile->base;
+    uint64_t started = profiling ? lane_now_ns() : 0;
+    int ok = lane_host_group_rows(
+        plan, terminal, scan_spec->out_types,
+        (const void *const *)tile->data, bases, sel, rows,
+        state_out->output, state_out->slots, state_out->hash_capacity,
+        state_out->sorted, &state_out->groups);
+    if (profiling)
+      state_out->elapsed_ns += lane_now_ns() - started;
+    if (!ok) {
+      lane_error(error, capacity, "rel lane: host group output overflow");
+      return -1;
+    }
+    state_out->output->rows = state_out->groups;
+    return 1;
+  }
   aigen_rel_io io;
   memset(&io, 0, sizeof(io));
   io.in_rows = rows;
@@ -2794,7 +3150,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     }
     uint64_t total_rows = tile.rows;
     uint64_t total_terminal_rows = first_rows;
-    int status = lane_chain_group_apply(lane, scan_spec, terminal,
+    int status = lane_chain_group_apply(lane, plan, scan_spec, terminal,
                                         &group_state, &tile, first_rows,
                                         first_sel, profiling, error, capacity);
     if (status < 0) {
@@ -2887,7 +3243,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       if (!raw_mode)
         total_rows += tile.rows;
       total_terminal_rows += rows;
-      status = lane_chain_group_apply(lane, scan_spec, terminal,
+      status = lane_chain_group_apply(lane, plan, scan_spec, terminal,
                                       &group_state, &effective, rows, sel,
                                       profiling, error, capacity);
       if (status < 0) {
@@ -2938,6 +3294,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       node_profile->buckets =
           group_state.sorted ? 0 : group_state.hash_capacity;
       node_profile->mode = group_state.sorted ? 1u : 0u;
+      node_profile->group_host = group_state.host_only ? 1u : 0u;
       node_profile->fused = 1;
       node_profile->elapsed_ns = group_state.elapsed_ns;
     }
@@ -3361,7 +3718,7 @@ static int lane_fanout_execute(aigen_rel_lane *lane,
     }
     branch_state->prepared = 1;
     int status = lane_chain_group_apply(
-        lane, scan_spec, terminal, &branch_state->group, &tile, rows, sel,
+        lane, plan, scan_spec, terminal, &branch_state->group, &tile, rows, sel,
         profiling, error, capacity);
     if (status <= 0) {
       lane_fanout_cleanup(states, branch_count, plan, state);
@@ -3395,8 +3752,8 @@ static int lane_fanout_execute(aigen_rel_lane *lane,
       uint32_t terminal_index = branch_state->branch.terminal;
       const aigen_rel_node *terminal = &plan->node[terminal_index];
       int status = lane_chain_group_apply(
-          lane, scan_spec, terminal, &branch_state->group, &tile, rows, sel,
-          profiling, error, capacity);
+          lane, plan, scan_spec, terminal, &branch_state->group, &tile,
+          rows, sel, profiling, error, capacity);
       if (status <= 0) {
         lane_fanout_cleanup(states, branch_count, plan, state);
         aigen_raw_tile_close(reader);
@@ -3453,6 +3810,8 @@ static int lane_fanout_execute(aigen_rel_lane *lane,
                                       ? 0
                                       : branch_state->group.hash_capacity;
       terminal_profile->mode = branch_state->group.sorted ? 1u : 0u;
+      terminal_profile->group_host =
+          branch_state->group.host_only ? 1u : 0u;
       terminal_profile->fused = 1;
       terminal_profile->elapsed_ns = branch_state->group.elapsed_ns;
     }

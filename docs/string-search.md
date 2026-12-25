@@ -48,7 +48,8 @@ anchored prefix/suffix and a small list of literal segments. Codegen routes:
 - exact and anchored single-segment LIKE to inline word-sized compares;
 - constant string equality, `STARTS` and `ENDS` to 8/4/2/1-byte unaligned
   loads instead of one load/compare per byte;
-- short group-key strings to length-class inline hash and equality routers;
+- short group-key strings to host word-wise hash and length-class key
+  equality helpers;
 - general LIKE programs to the host literal matcher.
 
 The host matcher uses two-byte SSE2 candidate masks and word-sized literal
@@ -81,13 +82,13 @@ are in [fidx-test.md](fidx-test.md).
 
 ## Dynamic routing table
 
-| Observed shape                                       | Route                                              | Fallback                         |
-| ---------------------------------------------------- | -------------------------------------------------- | -------------------------------- |
-| Constant string EQ/NE/STARTS/ENDS (length 1-17)      | Inline word-width compare by constant chunks       | JIT generic compare              |
-| LIKE exact or one anchored literal                   | Inline length + word affix compare                 | Per-row program                  |
-| Simple LIKE filter, unanchored literal, sample <=25% | Contiguous mapped-buffer anchor scan + exact check | Per-row host scan                |
-| Underscore / unsupported pattern                     | Exact backtracking program                         | JIT fallback                     |
-| Group string keys                                    | Host length-class hash and key-equal C helpers     | Host C helpers; no JIT switch IR |
+| Observed shape                                       | Route                                                  | Fallback                         |
+| ---------------------------------------------------- | ------------------------------------------------------ | -------------------------------- |
+| Constant string EQ/NE/STARTS/ENDS (length 1-17)      | Inline word-width compare by constant chunks           | JIT generic compare              |
+| LIKE exact or one anchored literal                   | Inline length + word affix compare                     | Per-row program                  |
+| Simple LIKE filter, unanchored literal, sample <=25% | Contiguous mapped-buffer anchor scan + exact check     | Per-row host scan                |
+| Underscore / unsupported pattern                     | Exact backtracking program                             | JIT fallback                     |
+| Group string keys                                    | Host word-wise hash and length-class key-equal helpers | Host C helpers; no JIT switch IR |
 
 The routing decision depends on data distributions (anchor sample rate, ordinal
 slices) and pattern shape (anchors, segment lengths, wildcards), never on a
@@ -103,7 +104,7 @@ query name. `fidx` is not part of this routing or any full-chain comparison.
 | q19 SF2 profile total           | 499.5 ms            | 495.0 ms            | filter 147.7 -> 142.6 ms            |
 | q16 SF2 profile total           | 114.8 ms            | 100.2 ms            | part filter 7.7 -> 5.2 ms           |
 | q1 SF2 profile total            | 866.7 ms            | 845.6 ms            | short string group keys unchanged   |
-| All 44 fair full-chain receipts | 0.140502-0.583367x  | 0.140391-0.497811x  | all exact, eligible, quiet-verified |
+| All 44 fair full-chain receipts | 0.140391-0.497811x  | 0.140-0.434x        | all exact, eligible, quiet-verified |
 
 The same-input q13 total improves by 24-29% because scan parse (~88 ms) and
 group/join (~42 ms) dominate after the filter drops.

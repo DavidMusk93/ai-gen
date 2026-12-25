@@ -104,6 +104,14 @@ int aigen_rel_policy_scan_filter_admit(uint32_t lazy_columns,
   return aigen_rel_policy_scan_filter_fuse(sampled_rows, sampled_passed);
 }
 
+int aigen_rel_policy_group_domain_admit(uint64_t input_rows,
+                                        uint64_t span) {
+  if (input_rows < AIGEN_REL_GROUP_DOMAIN_MIN_ROWS || span == 0 ||
+      span > AIGEN_REL_GROUP_DOMAIN_MAX_SPAN)
+    return 0;
+  return span <= input_rows;
+}
+
 int aigen_rel_policy_join_domain_admit(uint64_t build_rows,
                                        uint64_t probe_rows,
                                        uint64_t span) {

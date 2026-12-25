@@ -1646,20 +1646,36 @@ static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
   LLVMValueRef gid_slot = alloca_i64(&f, 0);
   LLVMValueRef last_slot = NULL;
   LLVMValueRef group_cache = NULL;
+  LLVMValueRef group_domain = NULL;
+  LLVMValueRef group_domain_min = NULL;
   if (cache_eligible) {
     last_slot = alloca_i64_value(
         &f, load_i64_field(&f, offsetof(aigen_rel_io, group_last)));
     group_cache = load_i64_field(&f, offsetof(aigen_rel_io, group_cache));
+    group_domain = load_i64_field(&f, offsetof(aigen_rel_io, group_domain));
+    group_domain_min =
+        load_i64_field(&f, offsetof(aigen_rel_io, group_domain_min));
   }
   LLVMBasicBlockRef cond =
       LLVMAppendBasicBlockInContext(g->context, function, "cond");
   LLVMBasicBlockRef body =
       LLVMAppendBasicBlockInContext(g->context, function, "body");
+  LLVMBasicBlockRef direct = NULL;
+  LLVMBasicBlockRef direct_new = NULL;
+  LLVMBasicBlockRef direct_found = NULL;
+  LLVMBasicBlockRef mode_dispatch = NULL;
   LLVMBasicBlockRef sorted_check = NULL;
   LLVMBasicBlockRef verify_last = NULL;
   LLVMBasicBlockRef cached = NULL;
   LLVMBasicBlockRef new_group_sorted = NULL;
   if (cache_eligible) {
+    direct = LLVMAppendBasicBlockInContext(g->context, function, "direct");
+    direct_new =
+        LLVMAppendBasicBlockInContext(g->context, function, "direct.new");
+    direct_found =
+        LLVMAppendBasicBlockInContext(g->context, function, "direct.found");
+    mode_dispatch =
+        LLVMAppendBasicBlockInContext(g->context, function, "mode.dispatch");
     sorted_check =
         LLVMAppendBasicBlockInContext(g->context, function, "sorted.check");
     verify_last =
@@ -1696,6 +1712,10 @@ static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
     keys[k] = emit_expr(&f, node->u.group.group_key[k], input, REL_SIDE_IN,
                         input_row);
   if (cache_eligible) {
+    LLVMValueRef is_direct =
+        LLVMBuildICmp(g->builder, LLVMIntNE, group_domain, c_i64(g, 0), "");
+    LLVMBuildCondBr(g->builder, is_direct, direct, mode_dispatch);
+    LLVMPositionBuilderAtEnd(g->builder, mode_dispatch);
     LLVMValueRef is_sorted =
         LLVMBuildICmp(g->builder, LLVMIntNE, group_cache, c_i64(g, 0), "");
     LLVMBuildCondBr(g->builder, is_sorted, sorted_check, hash_block);
@@ -1727,6 +1747,44 @@ static void emit_group_function(RelGen *g, const aigen_rel_plan *plan,
     LLVMValueRef sorted_last =
         LLVMBuildStore(g->builder, sorted_gid, last_slot);
     LLVMSetAlignment(sorted_last, 8);
+    LLVMBuildBr(g->builder, update);
+    LLVMPositionBuilderAtEnd(g->builder, direct);
+    LLVMValueRef direct_index =
+        LLVMBuildSub(g->builder, keys[0].value, group_domain_min, "");
+    LLVMValueRef direct_entry =
+        LLVMBuildLoad2(g->builder, g->t_i32,
+                       slot_index(g, slots, direct_index), "");
+    LLVMSetAlignment(direct_entry, 4);
+    LLVMValueRef direct_empty =
+        LLVMBuildICmp(g->builder, LLVMIntEQ, direct_entry, c_i32(g, 0), "");
+    LLVMBuildCondBr(g->builder, direct_empty, direct_new, direct_found);
+    LLVMPositionBuilderAtEnd(g->builder, direct_found);
+    LLVMValueRef direct_found_id =
+        LLVMBuildSub(g->builder, direct_entry, c_i32(g, 1), "");
+    LLVMValueRef direct_found_gid =
+        LLVMBuildZExt(g->builder, direct_found_id, g->t_i64, "");
+    LLVMValueRef direct_found_copy =
+        LLVMBuildStore(g->builder, direct_found_gid, gid_slot);
+    LLVMSetAlignment(direct_found_copy, 8);
+    LLVMBuildBr(g->builder, update);
+    LLVMPositionBuilderAtEnd(g->builder, direct_new);
+    LLVMValueRef direct_gid = load_alloca(&f, out_slot, g->t_i64, 8);
+    LLVMValueRef direct_gid32 =
+        LLVMBuildTrunc(g->builder, direct_gid, g->t_i32, "");
+    LLVMValueRef direct_encoded =
+        LLVMBuildAdd(g->builder, direct_gid32, c_i32(g, 1), "");
+    LLVMValueRef direct_slot_gid = LLVMBuildStore(
+        g->builder, direct_encoded, slot_index(g, slots, direct_index));
+    LLVMSetAlignment(direct_slot_gid, 4);
+    LLVMValueRef direct_next =
+        LLVMBuildAdd(g->builder, direct_gid, c_i64(g, 1), "");
+    LLVMValueRef direct_out_store =
+        LLVMBuildStore(g->builder, direct_next, out_slot);
+    LLVMSetAlignment(direct_out_store, 8);
+    emit_group_initialize(&f, g, plan, node, keys, input_row, direct_gid);
+    LLVMValueRef direct_gid_copy =
+        LLVMBuildStore(g->builder, direct_gid, gid_slot);
+    LLVMSetAlignment(direct_gid_copy, 8);
     LLVMBuildBr(g->builder, update);
     LLVMPositionBuilderAtEnd(g->builder, hash_block);
   } else {
@@ -1894,6 +1952,8 @@ LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
       }
       break;
     case AIGEN_REL_NODE_GROUP:
+      if (aigen_rel_group_host_only(plan, node))
+        break;
       emit_group_function(&g, plan, node);
       break;
     case AIGEN_REL_NODE_SCAN:
