@@ -130,11 +130,19 @@ static const char *like_find_literal(const char *cursor, const char *limit,
     __m128i bytes = _mm_loadu_si128((const __m128i *)cursor);
     uint32_t mask = (uint32_t)_mm_movemask_epi8(
         _mm_cmpeq_epi8(bytes, needle));
+    if (length >= 2u) {
+      __m128i next_needle = _mm_set1_epi8((char)segment[1]);
+      __m128i next_bytes =
+          _mm_loadu_si128((const __m128i *)(cursor + 1));
+      uint32_t next_mask = (uint32_t)_mm_movemask_epi8(
+          _mm_cmpeq_epi8(next_bytes, next_needle));
+      mask &= next_mask;
+    }
     while (mask) {
       unsigned bit = (unsigned)__builtin_ctz(mask);
       const char *candidate = cursor + bit;
-      if (length == 1 ||
-          like_match_literal(candidate + 1, segment + 1, length - 1))
+      if (length <= 2u ||
+          like_match_literal(candidate + 2, segment + 2, length - 2))
         return candidate;
       mask &= mask - 1u;
     }
@@ -1785,8 +1793,9 @@ int aigen_rel_build_raw_columns(const aigen_rel_node *spec,
   return 1;
 }
 
-int aigen_rel_state_scan(aigen_rel_state *state, uint32_t node, char *error,
-                         size_t capacity) {
+int aigen_rel_state_scan_skip(aigen_rel_state *state, uint32_t node,
+                              uint64_t skip_mask, char *error,
+                              size_t capacity) {
   const aigen_rel_node *spec = &state->plan->node[node];
   if (spec->kind != AIGEN_REL_NODE_SCAN) {
     set_error(error, capacity, "rel: scan requested for non-scan node");
@@ -1795,8 +1804,10 @@ int aigen_rel_state_scan(aigen_rel_state *state, uint32_t node, char *error,
   aigen_raw_column columns[AIGEN_REL_MAX_COLUMNS];
   (void)aigen_rel_build_raw_columns(spec, columns);
   aigen_raw_table *raw = NULL;
-  if (!aigen_raw_open(spec->u.scan.path, columns, spec->u.scan.column_count,
-                      spec->u.scan.field_count, &raw, error, capacity))
+  if (!aigen_raw_open_skip(spec->u.scan.path, columns,
+                           spec->u.scan.column_count,
+                           spec->u.scan.field_count, skip_mask, &raw, error,
+                           capacity))
     return 0;
   state->raw[node] = raw;
   aigen_rel_table *table = &state->table[node];
@@ -1810,6 +1821,11 @@ int aigen_rel_state_scan(aigen_rel_state *state, uint32_t node, char *error,
   }
   state->table_owned[node] = 0;
   return 1;
+}
+
+int aigen_rel_state_scan(aigen_rel_state *state, uint32_t node, char *error,
+                         size_t capacity) {
+  return aigen_rel_state_scan_skip(state, node, 0, error, capacity);
 }
 
 int aigen_rel_state_alloc(aigen_rel_state *state, uint32_t node,

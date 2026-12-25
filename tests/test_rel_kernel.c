@@ -1070,6 +1070,110 @@ static void scan_operator_fusion_fixture(void) {
   unlink(right_path);
 }
 
+static void build_fanout_plan(aigen_rel_plan *plan, const char *path) {
+  memset(plan, 0, sizeof(*plan));
+  scan_table(plan, 0, path, 3, 3);
+  scan_col(plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(plan, 0, 2, "amount", AIGEN_REL_TYPE_DEC2, 2);
+  uint32_t id = aigen_rel_expr_column(plan, 0);
+  uint32_t limit = aigen_rel_expr_const_i64(plan, 2500);
+  aigen_rel_node *filter = &plan->node[1];
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate =
+      aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_LT, id, limit);
+  for (uint32_t node_index = 2; node_index <= 3; ++node_index) {
+    aigen_rel_node *group = &plan->node[node_index];
+    group->kind = AIGEN_REL_NODE_GROUP;
+    group->u.group.input = node_index == 2 ? 1u : 0u;
+    group->u.group.group_count = 1;
+    group->u.group.group_key[0] = aigen_rel_expr_column(plan, 1);
+    group->u.group.aggregate_count = 1;
+    group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+    group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+    group->u.group.aggregate[0].name = "cnt";
+  }
+  aigen_rel_node *join = &plan->node[4];
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  join->u.join.left = 2;
+  join->u.join.right = 3;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(plan, 0);
+  join->u.join.map_count = 3;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 0;
+  join->u.join.out_side[1] = 0;
+  join->u.join.out_column[1] = 1;
+  join->u.join.out_side[2] = 1;
+  join->u.join.out_column[2] = 1;
+  plan->node_count = 5;
+  plan->root = 4;
+}
+
+static void scan_fanout_fixture(void) {
+  char sorted_path[128], unsorted_path[128];
+  snprintf(sorted_path, sizeof sorted_path, "/tmp/aigen_rel_fanout_%ld.tsv",
+           (long)getpid());
+  snprintf(unsorted_path, sizeof unsorted_path,
+           "/tmp/aigen_rel_fanout_unsorted_%ld.tsv", (long)getpid());
+  write_operator_rows(sorted_path, 0);
+  write_operator_rows(unsorted_path, 1);
+  static aigen_rel_plan plan;
+  build_fanout_plan(&plan, sorted_path);
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize fanout plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_fanout", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare fanout lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run fanout profile");
+  expect(actual.table != NULL && actual.table->rows == 1250,
+         "fanout profile rows");
+  expect(profile.node[0].kind == AIGEN_REL_NODE_SCAN &&
+             profile.node[0].mode == 3 && profile.node[0].fused == 1 &&
+             profile.node[0].consumers == 2 &&
+             profile.node[0].branches == 2 &&
+             profile.node[0].output_rows == 3000,
+         "fanout scan profile");
+  expect(profile.node[1].kind == AIGEN_REL_NODE_FILTER &&
+             profile.node[1].mode == 3 && profile.node[1].fused == 1 &&
+             profile.node[1].selected_output == 0 &&
+             profile.node[1].input_rows == 3000 &&
+             profile.node[1].output_rows == 2500,
+         "fanout filter profile");
+  expect(profile.node[2].kind == AIGEN_REL_NODE_GROUP &&
+             profile.node[2].mode == 1 && profile.node[2].fused == 1 &&
+             profile.node[2].input_rows == 2500 &&
+             profile.node[2].output_rows == 1250,
+         "fanout first group profile");
+  expect(profile.node[3].kind == AIGEN_REL_NODE_GROUP &&
+             profile.node[3].mode == 1 && profile.node[3].fused == 1 &&
+             profile.node[3].input_rows == 3000 &&
+             profile.node[3].output_rows == 1500,
+         "fanout second group profile");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release fanout lane");
+
+  static aigen_rel_plan unsorted_plan;
+  build_fanout_plan(&unsorted_plan, unsorted_path);
+  expect(aigen_rel_finalize(&unsorted_plan, error, sizeof error),
+         "finalize unsorted fanout plan");
+  check_plan_against_reference(&unsorted_plan, "/tmp/aigen_rel_fanout_unsorted",
+                               NULL);
+  unlink(sorted_path);
+  unlink(unsorted_path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -1081,6 +1185,7 @@ int main(void) {
   sorted_group_fixture();
   scan_filter_fusion_fixture();
   scan_operator_fusion_fixture();
+  scan_fanout_fixture();
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);
     return 1;

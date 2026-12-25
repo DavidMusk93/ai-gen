@@ -123,6 +123,42 @@ class FullchainOptFramework(unittest.TestCase):
             dict(facts, query="q99", scale="sf2"))
         self.assertEqual(candidates, renamed)
 
+    def test_multi_consumer_fanout_is_regime_and_clears_candidate(self):
+        base = profile([
+            node(0, 700, output_rows=12_000_000, mode=0, consumers=2),
+            node(7, 80, input_rows=12_000_000, output_rows=7_500_000),
+            node(10, 90, input_rows=12_000_000, output_rows=3_000_000),
+        ], execute_ns=900)
+        before = fullchain_opt.node_facts(base)
+        self.assertEqual(before["multi_consumer_scan_rows"], 12_000_000)
+        self.assertEqual(before["fanout_scan_rows"], 0)
+        _, candidates = fullchain_opt.match_rules(before)
+        names = [item["rule"] for item in candidates]
+        self.assertIn("scan_multi_consumer_fusion", names)
+        after = profile([
+            node(0, 500, output_rows=12_000_000, mode=3, fused=1,
+                 consumers=2, branches=2, skipped_columns=1),
+            node(7, 80, input_rows=12_000_000, output_rows=7_500_000,
+                 mode=3, fused=1),
+            node(10, 90, input_rows=12_000_000, output_rows=3_000_000,
+                 mode=0, fused=1),
+        ], execute_ns=700)
+        facts = fullchain_opt.node_facts(after)
+        self.assertEqual(facts["fanout_scan_rows"], 12_000_000)
+        self.assertEqual(facts["max_fanout_branches"], 2)
+        self.assertTrue(facts["fanout_present"])
+        self.assertEqual(facts["skipped_column_slots"], 1)
+        self.assertEqual(facts["dead_column_scan_rows"], 12_000_000)
+        self.assertTrue(facts["dead_column_pruned_present"])
+        regimes, candidates = fullchain_opt.match_rules(facts)
+        self.assertIn("scan_fanout_fused", regimes)
+        self.assertIn("scan_dead_column_pruned", regimes)
+        names = [item["rule"] for item in candidates]
+        self.assertNotIn("scan_multi_consumer_fusion", names)
+        _, renamed = fullchain_opt.match_rules(
+            dict(facts, query="q99", scale="sf2"))
+        self.assertEqual(candidates, renamed)
+
     def test_sorted_group_and_heap_are_regimes_not_candidates(self):
         value = profile([
             node(4, 500, input_rows=12_000_000, output_rows=3_000_000,

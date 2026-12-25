@@ -11,6 +11,18 @@ uint64_t aigen_rel_policy_group_buckets(uint64_t input_rows) {
   return aigen_rel_policy_next_power_of_two(input_rows + (input_rows >> 2) + 1u);
 }
 
+uint64_t aigen_rel_policy_group_domain_buckets(uint64_t input_rows,
+                                               uint64_t domain) {
+  uint64_t standard = aigen_rel_policy_group_buckets(input_rows);
+  if (domain == 0 || domain >= input_rows)
+    return standard;
+  uint64_t target = domain + (domain >> 1) + 1u;
+  if (target < domain)
+    return standard;
+  uint64_t bounded = aigen_rel_policy_next_power_of_two(target);
+  return bounded < standard ? bounded : standard;
+}
+
 uint64_t aigen_rel_policy_join_buckets(uint64_t build_rows,
                                        uint64_t probe_rows) {
   if (probe_rows > build_rows) {
@@ -71,13 +83,31 @@ int aigen_rel_policy_scan_operator_admit(uint32_t column_count,
 }
 
 int aigen_rel_policy_scan_lazy_admit(uint32_t lazy_columns,
+                                     uint32_t column_count,
                                      uint64_t sampled_rows,
                                      uint64_t sampled_passed) {
-  if (lazy_columns == 0 || sampled_rows < AIGEN_REL_SCAN_FILTER_MIN_SAMPLE)
+  if (lazy_columns == 0 || column_count == 0 ||
+      lazy_columns > column_count ||
+      sampled_rows < AIGEN_REL_SCAN_FILTER_MIN_SAMPLE)
     return 0;
   if (sampled_passed > sampled_rows)
     sampled_passed = sampled_rows;
   return sampled_passed <= sampled_rows / 2u;
+}
+
+int aigen_rel_policy_scan_filter_admit(uint32_t lazy_columns,
+                                       uint32_t column_count,
+                                       uint64_t sampled_rows,
+                                       uint64_t sampled_passed) {
+  (void)lazy_columns;
+  (void)column_count;
+  return aigen_rel_policy_scan_filter_fuse(sampled_rows, sampled_passed);
+}
+
+int aigen_rel_policy_scan_fanout_admit(uint32_t branch_count,
+                                       uint64_t row_bound) {
+  return branch_count >= AIGEN_REL_SCAN_FANOUT_MIN_BRANCHES &&
+         aigen_rel_policy_scan_operator_fuse(row_bound);
 }
 
 const char *aigen_rel_policy_group_mode_name(aigen_rel_group_mode mode) {

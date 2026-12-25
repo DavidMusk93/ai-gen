@@ -46,6 +46,12 @@ typedef struct {
 int aigen_raw_open(const char *path, const aigen_raw_column *columns,
                    size_t column_count, uint32_t field_count,
                    aigen_raw_table **out, char *error, size_t error_capacity);
+/* Projection at the lane boundary: skipped columns keep schema indices but do
+ * not allocate values or parse/store their fields. */
+int aigen_raw_open_skip(const char *path, const aigen_raw_column *columns,
+                        size_t column_count, uint32_t field_count,
+                        uint64_t skip_mask, aigen_raw_table **out,
+                        char *error, size_t error_capacity);
 void aigen_raw_close(aigen_raw_table *table);
 
 /* Streaming tile reader for scan/filter fusion. One call fills reusable
@@ -66,6 +72,9 @@ uint64_t aigen_raw_tile_consumed_bytes(const aigen_raw_tile_reader *reader);
  * row; deferred fields decode and validate only selected rows. */
 int aigen_raw_tile_set_lazy(aigen_raw_tile_reader *reader, uint64_t lazy_mask,
                             char *error, size_t error_capacity);
+int aigen_raw_tile_skip_columns(aigen_raw_tile_reader *reader,
+                                uint64_t skip_mask, char *error,
+                                size_t error_capacity);
 int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
                                    uint32_t column, aigen_raw_type type,
                                    const uint64_t *selected, uint64_t count,

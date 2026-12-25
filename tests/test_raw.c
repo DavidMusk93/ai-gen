@@ -430,6 +430,54 @@ int main(void) {
   }
   aigen_raw_tile_close(lazy_reader);
 
+  expect(write_file(input_path, "1\ta\t2.00\n2\tb\t3.00\n3\tc\t4.00\n"),
+         "write skip fixture");
+  table = NULL;
+  expect(!aigen_raw_open_skip(input_path, schema7, 3, 3, 1ull << 3u, &table,
+                              error, sizeof error),
+         "reject invalid skip mask");
+  table = NULL;
+  expect(aigen_raw_open_skip(input_path, schema7, 3, 3, 1ull << 1u, &table,
+                             error, sizeof error),
+         "load skipped column fixture");
+  if (table != NULL && aigen_raw_rows(table) == 3) {
+    const int32_t *ids = aigen_raw_i32(table, 0);
+    const int64_t *amounts = aigen_raw_dec2(table, 2);
+    expect(ids != NULL && ids[0] == 1 && ids[2] == 3,
+           "skip fixture keeps projected columns");
+    expect(amounts != NULL && amounts[0] == 200 && amounts[2] == 400,
+           "skip fixture keeps decimal column");
+    expect(aigen_raw_data(table, 1) == NULL,
+           "skipped column allocates no values");
+    size_t length = 1;
+    expect(aigen_raw_text(table, 1, 0, &length) == NULL && length == 0,
+           "skipped column has no string slice");
+  } else {
+    expect(0, "skip fixture shape");
+  }
+  aigen_raw_close(table);
+  lazy_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema7, 3, 3, 1, &lazy_reader,
+                             error, sizeof error),
+         "open skip tile reader");
+  if (lazy_reader != NULL) {
+    aigen_raw_tile skip_tile;
+    expect(!aigen_raw_tile_skip_columns(lazy_reader, 1ull << 3u, error,
+                                        sizeof error),
+           "reject invalid tile skip mask");
+    expect(aigen_raw_tile_skip_columns(lazy_reader, 1ull << 1u, error,
+                                       sizeof error),
+           "skip tile column");
+    expect(aigen_raw_tile_next(lazy_reader, &skip_tile, error, sizeof error) ==
+               1,
+           "skip tile next");
+    const int32_t *ids = skip_tile.data[0];
+    const int64_t *amounts = skip_tile.data[2];
+    expect(ids != NULL && ids[0] == 1 && amounts != NULL && amounts[0] == 200,
+           "skip tile keeps projected fields");
+  }
+  aigen_raw_tile_close(lazy_reader);
+
   aigen_tsv_sink sink;
   expect(aigen_tsv_sink_open(&sink, output_path, error, sizeof error),
          "open sink");
