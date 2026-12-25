@@ -600,6 +600,101 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   return 1;
 }
 
+static int lane_filter_string_like(const aigen_rel_plan *plan,
+                                   const aigen_rel_node *node,
+                                   const aigen_rel_table *input,
+                                   aigen_rel_table *output,
+                                   aigen_rel_node_profile *profile) {
+  const aigen_rel_expr *expr = &plan->expr[node->u.filter.predicate];
+  int negate = 0;
+  while (expr->kind == AIGEN_REL_EXPR_NOT) {
+    negate = !negate;
+    if (expr->left >= plan->expr_count)
+      return 0;
+    expr = &plan->expr[expr->left];
+  }
+  if (expr->kind != AIGEN_REL_EXPR_STR_LIKE ||
+      expr->left >= plan->expr_count || expr->right >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *left = &plan->expr[expr->left];
+  const aigen_rel_expr *literal = &plan->expr[expr->right];
+  if (left->kind != AIGEN_REL_EXPR_COLUMN ||
+      literal->kind != AIGEN_REL_EXPR_CONST_STR)
+    return 0;
+  uint32_t column = left->column;
+  if (column >= input->column_count ||
+      input->types[column] != AIGEN_REL_TYPE_STR ||
+      !input->base[column] || !input->data[column])
+    return 0;
+  if (input->rows == 0) {
+    output->rows = 0;
+    if (profile) {
+      profile->mode = 4;
+      profile->selected_output = 1;
+    }
+    return 1;
+  }
+  const char *pattern = literal->text ? literal->text : "";
+  aigen_rel_like_program program;
+  aigen_rel_like_compile_pattern(pattern, literal->text_length, &program);
+  const char *index_dir = getenv("AIGEN_REL_SEARCH_INDEX_DIR");
+  if (index_dir && index_dir[0] && !input->selection &&
+      !(program.flags & AIGEN_REL_LIKE_FALLBACK) &&
+      !(program.flags & AIGEN_REL_LIKE_EXACT)) {
+    aigen_search_signature masks[AIGEN_REL_LIKE_MAX_SEGMENTS];
+    uint32_t mask_count = 0;
+    for (uint32_t slot = 0; slot < program.segment_count; ++slot) {
+      if (program.length[slot] < AIGEN_SEARCH_INDEX_MIN_SEGMENT)
+        continue;
+      aigen_search_index_segment_mask(pattern + program.offset[slot],
+                                      program.length[slot],
+                                      &masks[mask_count]);
+      if (masks[mask_count].lo || masks[mask_count].hi)
+        mask_count++;
+    }
+    uint32_t input_index = node->u.filter.input;
+    if (mask_count > 0 && input_index < plan->node_count &&
+        plan->node[input_index].kind == AIGEN_REL_NODE_SCAN) {
+      const aigen_rel_node *scan = &plan->node[input_index];
+      uint32_t field = scan->u.scan.columns[column].field;
+      char index_path[1024];
+      snprintf(index_path, sizeof(index_path), "%s/%s.f%u.sidx", index_dir,
+               scan->u.scan.table_name ? scan->u.scan.table_name : "", field);
+      struct stat scan_status;
+      aigen_search_index *index = NULL;
+      if (stat(scan->u.scan.path, &scan_status) == 0 &&
+          aigen_search_index_open(index_path, input->rows,
+                                  (uint64_t)scan_status.st_size, field,
+                                  scan->u.scan.field_count, &index, NULL, 0)) {
+        uint64_t indexed_selected = aigen_rel_filter_like_indexed_rows(
+            (const char *)input->base[column],
+            (const aigen_raw_slice *)input->data[column], input->rows, pattern,
+            literal->text_length, &program,
+            aigen_search_index_signatures(index), masks, mask_count, negate,
+            output->selection);
+        aigen_search_index_close(index);
+        output->rows = indexed_selected;
+        if (profile) {
+          profile->mode = 5;
+          profile->selected_output = 1;
+        }
+        return 1;
+      }
+    }
+  }
+  uint64_t selected = aigen_rel_filter_like_rows(
+      (const char *)input->base[column],
+      (const aigen_raw_slice *)input->data[column], input->rows,
+      input->selection, pattern, literal->text_length, &program, negate,
+      output->selection);
+  output->rows = selected;
+  if (profile) {
+    profile->mode = 4;
+    profile->selected_output = 1;
+  }
+  return 1;
+}
+
 static int lane_filter(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                        aigen_rel_state *state, uint32_t node_index,
                        aigen_rel_node_profile *profile, char *error,
@@ -633,6 +728,8 @@ static int lane_filter(aigen_rel_lane *lane, const aigen_rel_plan *plan,
     output->selection_capacity = input->rows;
     output->selection_mapped = (uint8_t)mapped;
   }
+  if (lane_filter_string_like(plan, node, input, output, profile))
+    return 1;
   aigen_rel_io io;
   memset(&io, 0, sizeof(io));
   io.in_rows = input->rows;

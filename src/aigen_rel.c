@@ -13,6 +13,9 @@
 #if defined(__SSE2__)
 #include <emmintrin.h>
 #endif
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#include <immintrin.h>
+#endif
 
 #ifndef MADV_HUGEPAGE
 #define MADV_HUGEPAGE 14
@@ -107,13 +110,34 @@ static int64_t like_backtrack(const char *text, uint32_t text_length,
   return pattern_index == pattern_length;
 }
 
-static inline int like_match_literal(const char *candidate,
+static inline __attribute__((always_inline)) int like_match_literal(const char *candidate,
                                      const char *segment, uint32_t length) {
-  for (uint32_t index = 0; index < length; ++index) {
-    if (candidate[index] != segment[index])
+  uint32_t index = 0;
+  while (index + 8u <= length) {
+    uint64_t left, right;
+    memcpy(&left, candidate + index, sizeof left);
+    memcpy(&right, segment + index, sizeof right);
+    if (left != right)
       return 0;
+    index += 8u;
   }
-  return 1;
+  if (index + 4u <= length) {
+    uint32_t left, right;
+    memcpy(&left, candidate + index, sizeof left);
+    memcpy(&right, segment + index, sizeof right);
+    if (left != right)
+      return 0;
+    index += 4u;
+  }
+  if (index + 2u <= length) {
+    uint16_t left, right;
+    memcpy(&left, candidate + index, sizeof left);
+    memcpy(&right, segment + index, sizeof right);
+    if (left != right)
+      return 0;
+    index += 2u;
+  }
+  return index == length || candidate[index] == segment[index];
 }
 
 static const char *like_find_literal(const char *cursor, const char *limit,
@@ -158,6 +182,59 @@ static const char *like_find_literal(const char *cursor, const char *limit,
   }
   return NULL;
 }
+
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+__attribute__((target("avx2"))) static const char *like_find_literal_avx2(
+    const char *cursor, const char *limit, const char *segment,
+    uint32_t length) {
+  if (length == 0)
+    return cursor;
+  if ((size_t)(limit - cursor) < length)
+    return NULL;
+  if (length == 1)
+    return like_find_literal(cursor, limit, segment, length);
+  const char *search_end = limit - length + 1;
+  unsigned char first = (unsigned char)segment[0];
+  __m256i needle = _mm256_set1_epi8((char)first);
+  __m256i next_needle = _mm256_set1_epi8((char)segment[1]);
+  while ((size_t)(search_end - cursor) >= 32u) {
+    __m256i bytes = _mm256_loadu_si256((const __m256i *)cursor);
+    uint32_t mask = (uint32_t)_mm256_movemask_epi8(
+        _mm256_cmpeq_epi8(bytes, needle));
+    __m256i next_bytes = _mm256_loadu_si256((const __m256i *)(cursor + 1));
+    mask &= (uint32_t)_mm256_movemask_epi8(
+        _mm256_cmpeq_epi8(next_bytes, next_needle));
+    while (mask) {
+      unsigned bit = (unsigned)__builtin_ctz(mask);
+      const char *candidate = cursor + bit;
+      if (like_match_literal(candidate + 2, segment + 2, length - 2))
+        return candidate;
+      mask &= mask - 1u;
+    }
+    cursor += 32u;
+  }
+  return like_find_literal(cursor, limit, segment, length);
+}
+
+static const char *like_find_literal_buffer(const char *cursor,
+                                            const char *limit,
+                                            const char *segment,
+                                            uint32_t length) {
+  static int avx2_state = -1;
+  if (avx2_state < 0)
+    avx2_state = __builtin_cpu_supports("avx2") ? 1 : 0;
+  if (avx2_state && length >= 2u)
+    return like_find_literal_avx2(cursor, limit, segment, length);
+  return like_find_literal(cursor, limit, segment, length);
+}
+#else
+static const char *like_find_literal_buffer(const char *cursor,
+                                            const char *limit,
+                                            const char *segment,
+                                            uint32_t length) {
+  return like_find_literal(cursor, limit, segment, length);
+}
+#endif
 
 void aigen_rel_like_compile_pattern(const char *pattern,
                                     uint32_t pattern_length,
@@ -207,10 +284,11 @@ void aigen_rel_like_compile_pattern(const char *pattern,
   }
 }
 
-int64_t aigen_rel_like_program_bytes(const char *text, uint32_t text_length,
-                                     const char *pattern,
-                                     uint32_t pattern_length,
-                                     const aigen_rel_like_program *program) {
+static inline int64_t like_program_match(const char *text,
+                                         uint32_t text_length,
+                                         const char *pattern,
+                                         uint32_t pattern_length,
+                                         const aigen_rel_like_program *program) {
   if (program->flags & AIGEN_REL_LIKE_FALLBACK)
     return like_backtrack(text, text_length, pattern, pattern_length);
   if (program->flags & AIGEN_REL_LIKE_EXACT)
@@ -243,6 +321,201 @@ int64_t aigen_rel_like_program_bytes(const char *text, uint32_t text_length,
     }
   }
   return 1;
+}
+
+int64_t aigen_rel_like_program_bytes(const char *text, uint32_t text_length,
+                                     const char *pattern,
+                                     uint32_t pattern_length,
+                                     const aigen_rel_like_program *program) {
+  return like_program_match(text, text_length, pattern, pattern_length,
+                            program);
+}
+
+static int like_buffer_route(const char *base,
+                             const aigen_raw_slice *slices, uint64_t rows,
+                             const char *pattern, uint32_t pattern_length,
+                             const aigen_rel_like_program *program,
+                             int negate, uint64_t *output_sel,
+                             uint64_t *selected_out) {
+  if (!base || !slices || rows < 8192 || !program ||
+      (program->flags & AIGEN_REL_LIKE_FALLBACK) ||
+      (program->flags & AIGEN_REL_LIKE_EXACT) || program->segment_count == 0)
+    return 0;
+  int has_unanchored = 0;
+  for (uint32_t slot = 0; slot < program->segment_count; ++slot) {
+    int anchored_start = slot == 0 &&
+                         (program->flags & AIGEN_REL_LIKE_ANCHORED_START);
+    int anchored_end = slot + 1u == program->segment_count &&
+                       (program->flags & AIGEN_REL_LIKE_ANCHORED_END);
+    if (!anchored_start && !anchored_end)
+      has_unanchored = 1;
+  }
+  if (!has_unanchored)
+    return 0;
+  for (uint64_t row = 1; row < rows; ++row) {
+    if (slices[row].offset <= slices[row - 1].offset)
+      return 0;
+  }
+  uint64_t sample_rows = rows < 2048 ? rows : 2048;
+  uint64_t sample_step = rows / sample_rows;
+  if (sample_step == 0)
+    sample_step = 1;
+  uint32_t best_slot = 0;
+  uint64_t best_hits = UINT64_MAX;
+  uint32_t best_length = 0;
+  for (uint32_t slot = 0; slot < program->segment_count; ++slot) {
+    const char *segment = pattern + program->offset[slot];
+    uint32_t segment_length = program->length[slot];
+    if (segment_length == 0)
+      continue;
+    uint64_t hits = 0;
+    for (uint64_t sample = 0; sample < sample_rows; ++sample) {
+      uint64_t row = sample * sample_step;
+      if (row >= rows)
+        row = rows - 1;
+      aigen_raw_slice slice = slices[row];
+      if (like_find_literal(base + slice.offset,
+                            base + slice.offset + slice.length, segment,
+                            segment_length))
+        hits++;
+    }
+    if (hits < best_hits ||
+        (hits == best_hits && segment_length > best_length)) {
+      best_slot = slot;
+      best_hits = hits;
+      best_length = segment_length;
+    }
+  }
+  if (best_hits * 4u > sample_rows)
+    return 0;
+  const char *anchor = pattern + program->offset[best_slot];
+  uint32_t anchor_length = program->length[best_slot];
+  if (anchor_length == 0)
+    return 0;
+  uint64_t word_count = (rows + 63u) / 64u;
+  if (word_count > (size_t)-1 / sizeof(uint64_t))
+    return 0;
+  uint64_t *matched = calloc((size_t)word_count, sizeof(uint64_t));
+  if (!matched)
+    return 0;
+  const char *cursor = base + slices[0].offset;
+  const char *limit =
+      base + slices[rows - 1].offset + slices[rows - 1].length;
+  uint64_t row_cursor = 0;
+  uint64_t last_candidate = UINT64_MAX;
+  while (cursor < limit) {
+    const char *hit =
+        like_find_literal_buffer(cursor, limit, anchor, anchor_length);
+    if (!hit)
+      break;
+    uint64_t position = (uint64_t)(hit - base);
+    while (row_cursor + 1u < rows &&
+           slices[row_cursor + 1u].offset <= position)
+      row_cursor++;
+    aigen_raw_slice slice = slices[row_cursor];
+    if (position >= slice.offset &&
+        position + anchor_length <= (uint64_t)slice.offset + slice.length &&
+        row_cursor != last_candidate) {
+      last_candidate = row_cursor;
+      if (like_program_match(base + slice.offset, slice.length, pattern,
+                             pattern_length, program))
+        matched[row_cursor >> 6] |= UINT64_C(1) << (row_cursor & 63u);
+    }
+    cursor = hit + 1;
+  }
+  uint64_t count = 0;
+  for (uint64_t row = 0; row < rows; ++row) {
+    int is_match = (matched[row >> 6] >> (row & 63u)) & 1u;
+    if (negate)
+      is_match = !is_match;
+    if (is_match)
+      output_sel[count++] = row;
+  }
+  free(matched);
+  *selected_out = count;
+  return 1;
+}
+
+uint64_t aigen_rel_filter_like_rows(const char *base,
+                                    const aigen_raw_slice *slices,
+                                    uint64_t rows, const uint64_t *input_sel,
+                                    const char *pattern,
+                                    uint32_t pattern_length,
+                                    const aigen_rel_like_program *program,
+                                    int negate, uint64_t *output_sel) {
+  if (!input_sel) {
+    uint64_t selected = 0;
+    if (like_buffer_route(base, slices, rows, pattern, pattern_length,
+                          program, negate, output_sel, &selected))
+      return selected;
+  }
+  uint64_t count = 0;
+  for (uint64_t row = 0; row < rows; ++row) {
+    uint64_t physical = input_sel ? input_sel[row] : row;
+    aigen_raw_slice slice = slices[physical];
+    int matched = (int)like_program_match(base + slice.offset, slice.length,
+                                          pattern, pattern_length, program);
+    if (negate)
+      matched = !matched;
+    if (matched)
+      output_sel[count++] = physical;
+  }
+  return count;
+}
+
+uint64_t aigen_rel_filter_like_indexed_rows(
+    const char *base, const aigen_raw_slice *slices, uint64_t rows,
+    const char *pattern, uint32_t pattern_length,
+    const aigen_rel_like_program *program,
+    const aigen_search_signature *signatures,
+    const aigen_search_signature *masks, uint32_t mask_count, int negate,
+    uint64_t *output_sel) {
+  uint64_t count = 0;
+  if (mask_count == 2u) {
+    uint64_t mask0_lo = masks[0].lo, mask0_hi = masks[0].hi;
+    uint64_t mask1_lo = masks[1].lo, mask1_hi = masks[1].hi;
+    for (uint64_t row = 0; row < rows; ++row) {
+      aigen_search_signature signature = signatures[row];
+      int possible =
+          (signature.lo & mask0_lo) == mask0_lo &&
+          (signature.hi & mask0_hi) == mask0_hi &&
+          (signature.lo & mask1_lo) == mask1_lo &&
+          (signature.hi & mask1_hi) == mask1_hi;
+      int matched = 0;
+      if (possible) {
+        aigen_raw_slice slice = slices[row];
+        matched = (int)like_program_match(base + slice.offset, slice.length,
+                                          pattern, pattern_length, program);
+      }
+      if (negate)
+        matched = !matched;
+      if (matched)
+        output_sel[count++] = row;
+    }
+    return count;
+  }
+  for (uint64_t row = 0; row < rows; ++row) {
+    aigen_search_signature signature = signatures[row];
+    int possible = 1;
+    for (uint32_t mask = 0; mask < mask_count; ++mask) {
+      if ((signature.lo & masks[mask].lo) != masks[mask].lo ||
+          (signature.hi & masks[mask].hi) != masks[mask].hi) {
+        possible = 0;
+        break;
+      }
+    }
+    int matched = 0;
+    if (possible) {
+      aigen_raw_slice slice = slices[row];
+      matched = (int)like_program_match(base + slice.offset, slice.length,
+                                        pattern, pattern_length, program);
+    }
+    if (negate)
+      matched = !matched;
+    if (matched)
+      output_sel[count++] = row;
+  }
+  return count;
 }
 
 int64_t aigen_rel_like_bytes(const char *text, uint32_t text_length,
