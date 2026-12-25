@@ -1,6 +1,6 @@
 {
   "tool": "aigen_fidx_test",
-  "protocol": "test-only-no-comparison",
+  "protocol": "test-only-no-duckdb-comparison",
   "fidx_ref": "0097796dd49ffe1ac8513a255002b2b7716f68b8",
   "rows": 4096,
   "columns": 2,
@@ -14,5 +14,14 @@
   "exact_oracle": true,
   "source_mismatch_rejected": true,
   "column_mismatch_rejected": true,
-  "corrupt_rejected": true
+  "corrupt_rejected": true,
+  "index_comparison": {
+    "protocol": "fixture-only-index-head-to-head",
+    "duckdb_compared": false,
+    "fidx": {"columns": 2, "index_bytes": 13135, "eq_candidates": 65, "eq_exact_rows": 16, "prefix_candidates": 1105, "prefix_exact_rows": 1024, "eq_lookup_ns_per_probe": 71.9},
+    "legacy_signature": {"columns": 2, "index_bytes": 131200, "eq_candidates": 16, "eq_exact_rows": 16, "prefix_candidates": 1044, "prefix_exact_rows": 1024, "eq_lookup_ns_per_probe": 2455.2},
+    "fidx_supports_substring_like": false,
+    "legacy_supports_substring_like": true,
+    "note": "fixture-only test, not a DuckDB comparison"
+  }
 }

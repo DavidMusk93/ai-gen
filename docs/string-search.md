@@ -81,13 +81,13 @@ are in [fidx-test.md](fidx-test.md).
 
 ## Dynamic routing table
 
-| Observed shape                                       | Route                                              | Fallback                          |
-| ---------------------------------------------------- | -------------------------------------------------- | --------------------------------- |
-| Constant string EQ/NE/STARTS/ENDS (length 1-17)      | Inline word-width compare by constant chunks       | JIT generic compare               |
-| LIKE exact or one anchored literal                   | Inline length + word affix compare                 | Per-row program                   |
-| Simple LIKE filter, unanchored literal, sample <=25% | Contiguous mapped-buffer anchor scan + exact check | Per-row host scan                 |
-| Underscore / unsupported pattern                     | Exact backtracking program                         | JIT fallback                      |
-| Group string key length 0/1/2/4/8                    | Inline hash and length-class stored-key compare    | Host string hash and key equality |
+| Observed shape                                       | Route                                              | Fallback                         |
+| ---------------------------------------------------- | -------------------------------------------------- | -------------------------------- |
+| Constant string EQ/NE/STARTS/ENDS (length 1-17)      | Inline word-width compare by constant chunks       | JIT generic compare              |
+| LIKE exact or one anchored literal                   | Inline length + word affix compare                 | Per-row program                  |
+| Simple LIKE filter, unanchored literal, sample <=25% | Contiguous mapped-buffer anchor scan + exact check | Per-row host scan                |
+| Underscore / unsupported pattern                     | Exact backtracking program                         | JIT fallback                     |
+| Group string keys                                    | Host length-class hash and key-equal C helpers     | Host C helpers; no JIT switch IR |
 
 The routing decision depends on data distributions (anchor sample rate, ordinal
 slices) and pattern shape (anchors, segment lengths, wildcards), never on a
@@ -97,13 +97,13 @@ query name. `fidx` is not part of this routing or any full-chain comparison.
 
 | Slice / query                   | Previous            | This round          | Notes                               |
 | ------------------------------- | ------------------: | ------------------: | ----------------------------------- |
-| q13 SF1 fair full chain         | 134.6 ms, 0.302323x | 103.6 ms, 0.223596x | exact, eligible                     |
-| q13 SF2 fair full chain         | 258.7 ms, 0.283162x | 194.6 ms, 0.203441x | relMAD 0.0022 / 0.0100              |
-| q13 SF2 filter node             | 110.4 ms (mode 1)   | 47.1 ms (mode 4)    | 57% lower filter node               |
-| q19 SF2 profile total           | 499.5 ms            | 490.3 ms            | filter 147.7 -> 142.9 ms            |
-| q16 SF2 profile total           | 114.8 ms            | 110.6 ms            | part filter 7.7 -> 5.3 ms           |
-| q1 SF2 profile total            | 866.7 ms            | 850.9 ms            | short string group keys unchanged   |
-| All 44 fair full-chain receipts | 0.140502-0.583367x  | 0.136950-0.619932x  | all exact, eligible, quiet-verified |
+| q13 SF1 fair full chain         | 134.6 ms, 0.302323x | 102.3 ms, 0.227032x | exact, eligible                     |
+| q13 SF2 fair full chain         | 258.7 ms, 0.283162x | 191.6 ms, 0.207917x | relMAD 0.0049 / 0.0064              |
+| q13 SF2 filter node             | 110.4 ms (mode 1)   | 47.0 ms (mode 4)    | 57% lower filter node               |
+| q19 SF2 profile total           | 499.5 ms            | 490.5 ms            | filter 147.7 -> 142.5 ms            |
+| q16 SF2 profile total           | 114.8 ms            | 111.4 ms            | part filter 7.7 -> 5.1 ms           |
+| q1 SF2 profile total            | 866.7 ms            | 867.6 ms            | short string group keys unchanged   |
+| All 44 fair full-chain receipts | 0.140502-0.583367x  | 0.140595-0.562564x  | all exact, eligible, quiet-verified |
 
 The same-input q13 total improves by 24-29% because scan parse (~88 ms) and
 group/join (~42 ms) dominate after the filter drops.

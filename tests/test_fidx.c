@@ -1,12 +1,14 @@
 #define _POSIX_C_SOURCE 200809L
 #include "aigen_raw.h"
 #include "fidx.h"
+#include "legacy_signature_index.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #ifndef FIDX_TEST_REF
@@ -19,6 +21,25 @@ static int check(int condition, const char *message) {
     return 0;
   }
   return 1;
+}
+
+static uint64_t now_ns(void) {
+  struct timespec value;
+  clock_gettime(CLOCK_MONOTONIC_RAW, &value);
+  return (uint64_t)value.tv_sec * 1000000000ull + (uint64_t)value.tv_nsec;
+}
+
+static uint64_t file_size(const char *path) {
+  FILE *file = fopen(path, "rb");
+  if (!file)
+    return 0;
+  if (fseek(file, 0, SEEK_END) != 0) {
+    fclose(file);
+    return 0;
+  }
+  long size = ftell(file);
+  fclose(file);
+  return size > 0 ? (uint64_t)size : 0;
 }
 
 typedef struct {
@@ -155,10 +176,36 @@ static int compare_selection(const uint32_t *expected,
                message);
 }
 
+static uint32_t legacy_candidates(
+    uint32_t rows, const legacy_signature_index *index, const char *segment,
+    uint8_t *candidates) {
+  aigen_search_signature mask;
+  legacy_signature_index_segment_mask(segment, (uint32_t)strlen(segment), &mask);
+  const aigen_search_signature *signatures =
+      legacy_signature_index_signatures(index);
+  uint32_t count = 0;
+  memset(candidates, 0, rows);
+  for (uint32_t row = 0; row < rows; ++row) {
+    aigen_search_signature signature = signatures[row];
+    if ((signature.lo & mask.lo) == mask.lo &&
+        (signature.hi & mask.hi) == mask.hi) {
+      candidates[row] = 1;
+      count++;
+    }
+  }
+  return count;
+}
+
 static int run_tests(const char *report_path, uint32_t rows) {
   char raw_path[256];
   char index_path[256];
   char corrupt_path[256];
+  char legacy_comment_path[256];
+  char legacy_phone_path[256];
+  snprintf(legacy_comment_path, sizeof(legacy_comment_path),
+           "/tmp/aigen_fidx_%llu_comment.sidx", (unsigned long long)getpid());
+  snprintf(legacy_phone_path, sizeof(legacy_phone_path),
+           "/tmp/aigen_fidx_%llu_phone.sidx", (unsigned long long)getpid());
   snprintf(raw_path, sizeof(raw_path), "/tmp/aigen_fidx_%llu.tsv",
            (unsigned long long)getpid());
   snprintf(index_path, sizeof(index_path), "/tmp/aigen_fidx_%llu.fidx",
@@ -178,6 +225,9 @@ static int run_tests(const char *report_path, uint32_t rows) {
              "open raw TSV"))
     return 0;
   if (!check(aigen_raw_rows(table) == rows, "raw rows"))
+    return 0;
+  uint64_t raw_size = file_size(raw_path);
+  if (!check(raw_size > 0, "raw file size"))
     return 0;
   const char *base = aigen_raw_base(table);
   const aigen_raw_slice *comment = aigen_raw_slices(table, 0);
@@ -376,6 +426,98 @@ static int run_tests(const char *report_path, uint32_t rows) {
              "detect corrupt sidecar"))
     return 0;
 
+  uint64_t legacy_rows = 0, legacy_raw_size = 0;
+  if (!check(legacy_signature_index_build(raw_path, 1, 4, legacy_comment_path,
+                                          &legacy_rows, &legacy_raw_size, error,
+                                          sizeof(error)) == 1 &&
+                 legacy_rows == rows,
+             "build legacy comment index") ||
+      !check(legacy_signature_index_build(raw_path, 2, 4, legacy_phone_path,
+                                          &legacy_rows, &legacy_raw_size, error,
+                                          sizeof(error)) == 1 &&
+                 legacy_rows == rows,
+             "build legacy phone index"))
+    return 0;
+  legacy_signature_index *legacy_comment = NULL;
+  legacy_signature_index *legacy_phone = NULL;
+  if (!check(legacy_signature_index_open(legacy_comment_path, rows, raw_size,
+                                         1, 4, &legacy_comment, error,
+                                         sizeof(error)) == 1,
+             "open legacy comment index") ||
+      !check(legacy_signature_index_open(legacy_phone_path, rows, raw_size, 2, 4,
+                                         &legacy_phone, error,
+                                         sizeof(error)) == 1,
+             "open legacy phone index"))
+    return 0;
+  uint8_t legacy_mask[8192];
+  uint32_t legacy_eq_candidates = legacy_candidates(
+      rows, legacy_comment, "target-comment", legacy_mask);
+  uint32_t legacy_eq_exact = exact_eq(base, comment, rows, legacy_mask,
+                                      "target-comment", actual);
+  if (!check(legacy_eq_exact == 16u && compare_selection(
+                 expected, expected_count, actual, legacy_eq_exact,
+                 "legacy exact matches full scan"),
+             "legacy exact filter exactness"))
+    return 0;
+  for (uint32_t row = 0; row < rows; ++row) {
+    if (slice_equals(base, comment[row], "target-comment",
+                     strlen("target-comment")) &&
+        !check(legacy_mask[row], "legacy exact zero false negatives"))
+      return 0;
+  }
+  uint32_t legacy_prefix_candidates = legacy_candidates(
+      rows, legacy_phone, "11-00", legacy_mask);
+  uint32_t legacy_prefix_exact = exact_prefix(base, phone, rows, legacy_mask,
+                                              "11-00", actual);
+  uint32_t prefix_expected[8192];
+  uint32_t prefix_expected_count = exact_prefix(base, phone, rows, NULL,
+                                                "11-00", prefix_expected);
+  if (!check(prefix_expected_count == 1024u &&
+                 compare_selection(prefix_expected, prefix_expected_count,
+                                   actual, legacy_prefix_exact,
+                                   "legacy prefix matches full scan"),
+             "legacy prefix filter exactness"))
+    return 0;
+  for (uint32_t index = 0; index < prefix_expected_count; ++index)
+    if (!check(legacy_mask[prefix_expected[index]],
+               "legacy prefix zero false negatives"))
+      return 0;
+
+  aigen_search_signature legacy_eq_mask_value;
+  legacy_signature_index_segment_mask("target-comment",
+                                      strlen("target-comment"),
+                                      &legacy_eq_mask_value);
+  volatile uint64_t timing_sink = 0;
+  const uint32_t timing_iterations = 2000u;
+  uint64_t t0 = now_ns();
+  for (uint32_t iteration = 0; iteration < timing_iterations; ++iteration) {
+    uint64_t mask_value = 0;
+    if (fidx_lookup_blocks(comment_reader, 0, rows, FIDX_EQ,
+                           "target-comment", strlen("target-comment"),
+                           &mask_value) == FIDX_OK)
+      timing_sink += mask_value;
+  }
+  uint64_t fidx_lookup_ns = now_ns() - t0;
+  const aigen_search_signature *legacy_signatures =
+      legacy_signature_index_signatures(legacy_comment);
+  t0 = now_ns();
+  for (uint32_t iteration = 0; iteration < timing_iterations; ++iteration) {
+    uint32_t count = 0;
+    for (uint32_t row = 0; row < rows; ++row) {
+      aigen_search_signature signature = legacy_signatures[row];
+      if ((signature.lo & legacy_eq_mask_value.lo) ==
+              legacy_eq_mask_value.lo &&
+          (signature.hi & legacy_eq_mask_value.hi) ==
+              legacy_eq_mask_value.hi)
+        count++;
+    }
+    timing_sink += count;
+  }
+  uint64_t legacy_lookup_ns = now_ns() - t0;
+  uint64_t fidx_bytes = file_size(index_path);
+  uint64_t legacy_bytes = file_size(legacy_comment_path) +
+                          file_size(legacy_phone_path);
+
   if (report_path) {
     FILE *report = fopen(report_path, "wb");
     if (!check(report != NULL, "open report"))
@@ -383,7 +525,7 @@ static int run_tests(const char *report_path, uint32_t rows) {
     fprintf(report,
             "{\n"
             "  \"tool\": \"aigen_fidx_test\",\n"
-            "  \"protocol\": \"test-only-no-comparison\",\n"
+            "  \"protocol\": \"test-only-no-duckdb-comparison\",\n"
             "  \"fidx_ref\": \"%s\",\n"
             "  \"rows\": %u,\n"
             "  \"columns\": 2,\n"
@@ -397,13 +539,39 @@ static int run_tests(const char *report_path, uint32_t rows) {
             "  \"exact_oracle\": true,\n"
             "  \"source_mismatch_rejected\": true,\n"
             "  \"column_mismatch_rejected\": true,\n"
-            "  \"corrupt_rejected\": true\n"
+            "  \"corrupt_rejected\": true,\n"
+            "  \"index_comparison\": {\n"
+            "    \"protocol\": \"fixture-only-index-head-to-head\",\n"
+            "    \"duckdb_compared\": false,\n"
+            "    \"fidx\": {\"columns\": 2, \"index_bytes\": %llu,"
+            " \"eq_candidates\": %u, \"eq_exact_rows\": %u,"
+            " \"prefix_candidates\": %u, \"prefix_exact_rows\": %u,"
+            " \"eq_lookup_ns_per_probe\": %.1f},\n"
+            "    \"legacy_signature\": {\"columns\": 2, \"index_bytes\": %llu,"
+            " \"eq_candidates\": %u, \"eq_exact_rows\": %u,"
+            " \"prefix_candidates\": %u, \"prefix_exact_rows\": %u,"
+            " \"eq_lookup_ns_per_probe\": %.1f},\n"
+            "    \"fidx_supports_substring_like\": false,\n"
+            "    \"legacy_supports_substring_like\": true,\n"
+            "    \"note\": \"fixture-only test, not a DuckDB comparison\"\n"
+            "  }\n"
             "}\n",
             FIDX_TEST_REF, rows, eq_candidates, eq_exact, prefix_candidates,
-            prefix_exact, and_candidates, and_exact);
+            prefix_exact, and_candidates, and_exact,
+            (unsigned long long)fidx_bytes,
+            eq_candidates, eq_exact, prefix_candidates, prefix_exact,
+            (double)fidx_lookup_ns / (double)timing_iterations,
+            (unsigned long long)legacy_bytes,
+            legacy_eq_candidates, legacy_eq_exact,
+            legacy_prefix_candidates, legacy_prefix_exact,
+            (double)legacy_lookup_ns / (double)timing_iterations);
     if (!check(fclose(report) == 0, "close report"))
       return 0;
   }
+  legacy_signature_index_close(legacy_comment);
+  legacy_signature_index_close(legacy_phone);
+  unlink(legacy_comment_path);
+  unlink(legacy_phone_path);
   fidx_reader_close(comment_reader);
   fidx_reader_close(phone_reader);
   fidx_close(file);
