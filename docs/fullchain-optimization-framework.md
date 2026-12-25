@@ -30,21 +30,21 @@ use; query and scale labels are attached only after matching for reporting.
 Policy functions receive normalized facts and return decisions, never query
 names. Current defaults:
 
-| Decision        | Rule                                                                                                                                        | Evidence                            |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Group mode      | Host monotonicity probe on a single integer key selects hash-free sequential groups                                                         | Q18/Q21 sorted group rounds         |
-| Group buckets   | `1.25x` input rows, or smaller `1.5x` bounded integer key domain when it is below row count                                                 | Dense key domain group round        |
-| Join buckets    | `2x` build rows when probe dominates; `1.25x` when build dominates; dense single integer key domains with build dominance use direct arrays | Q16/Q9/Q7 join domain round         |
-| Host join only  | Single integer/date key join with semi/anti build-side join uses host dense/hash join and skips JIT join kernels                            | Q16 compile-budget wave             |
-| Top-N mode      | Bounded heap when `limit <= 1024` and `rows >= 4 * limit`; otherwise full stable sort                                                       | Q10/Q21 limited-result rounds       |
-| Fusion mode     | Tiled scan/filter when sample rows `>= 64` and passing rows `<= 50%`; decline otherwise                                                     | Q6/Q10/Q12/Q14/Q19 fusion round     |
-| Operator stream | Chain scan -> filter* -> group/join probe admitted with `>= 3` columns and high-pass sample or `>= 12 MiB` dense output                     | Q1/Q3/Q10/Q18 operator fusion round |
-| Lazy payload    | After a `<= 50%` sample, defer non-predicate numeric payload columns and decode only selected rows                                          | Q10/Q14/Q15/Q19 lazy payload round  |
-| Raw predicate   | Flat numeric/date constant conjunction over `>= 2` predicate columns and `<= 50%` sample filters raw fields before typed decode             | Q6 raw-domain pushdown round        |
-| Fan-out         | Multi-consumer scan with at least two group branches and row bound `>= 2048` streams one tile parse across branches                         | Q21 multi-consumer fan-out round    |
-| Liveness        | Backward node liveness marks unobserved scan columns dead and skips raw storage/parsing for them                                            | Q18 dead-column projection round    |
-| Join stream     | Semi/anti chain streams the side with the larger raw row bound and builds on the materialized other side                                    | Q4 semi-join build-swap round       |
-| String filter   | Pattern shape routes LIKE to word/affix or sampled-anchor buffer scan; exact check always follows                                           | Q13 string search round             |
+| Decision        | Rule                                                                                                                                                                                  | Evidence                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Group mode      | Host monotonicity probe on a single integer key selects hash-free sequential groups                                                                                                   | Q18/Q21 sorted group rounds         |
+| Group buckets   | `1.25x` input rows, or smaller `1.5x` bounded integer key domain when it is below row count                                                                                           | Dense key domain group round        |
+| Join buckets    | `2x` build rows when probe dominates; `1.25x` when build dominates; dense single integer key domains with build dominance use direct arrays                                           | Q16/Q9/Q7 join domain round         |
+| Host join only  | Single integer/date key join with semi/anti build-side join uses host dense/hash join and skips JIT join kernels                                                                      | Q16 compile-budget wave             |
+| Top-N mode      | Bounded heap when `limit <= 1024` and `rows >= 4 * limit`; otherwise full stable sort Full sort caches up to 4 integer/8-byte string-prefix keys and uses byte-swapped word compares. | Q16 sort-key cache wave             |
+| Fusion mode     | Tiled scan/filter when sample rows `>= 64` and passing rows `<= 50%`; decline otherwise                                                                                               | Q6/Q10/Q12/Q14/Q19 fusion round     |
+| Operator stream | Chain scan -> filter* -> group/join probe admitted with `>= 3` columns and high-pass sample or `>= 12 MiB` dense output                                                               | Q1/Q3/Q10/Q18 operator fusion round |
+| Lazy payload    | After a `<= 50%` sample, defer non-predicate numeric payload columns and decode only selected rows                                                                                    | Q10/Q14/Q15/Q19 lazy payload round  |
+| Raw predicate   | Flat numeric/date constant conjunction over `>= 2` predicate columns and `<= 50%` sample filters raw fields before typed decode                                                       | Q6 raw-domain pushdown round        |
+| Fan-out         | Multi-consumer scan with at least two group branches and row bound `>= 2048` streams one tile parse across branches                                                                   | Q21 multi-consumer fan-out round    |
+| Liveness        | Backward node liveness marks unobserved scan columns dead and skips raw storage/parsing for them                                                                                      | Q18 dead-column projection round    |
+| Join stream     | Semi/anti chain streams the side with the larger raw row bound and builds on the materialized other side                                                                              | Q4 semi-join build-swap round       |
+| String filter   | Pattern shape routes LIKE to word/affix or sampled-anchor buffer scan; exact check always follows                                                                                     | Q13 string search round             |
 
 ## Rule catalog
 

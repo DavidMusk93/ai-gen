@@ -153,3 +153,4 @@ core note; this index is a map of the decision records.
 | [0159](0159-route-fix-and-index-head-to-head.md)             | Fix q16 compile regression via host string-key routing; fixture-only fidx vs legacy index test             | done     |
 | [0160](0160-dense-domain-direct-join.md)                     | Wave 1: build-dominant dense-domain direct join; q16 improves, 44 receipts refreshed                       | done     |
 | [0161](0161-host-only-join-compile-budget.md)                | Wave 1b: host-only join JIT skip cuts q16 compile; q16 SF1 0.514113, 44 receipts refreshed                 | done     |
+| [0162](0162-cached-topn-string-compare.md)                   | Wave 1c: cached top-N mixed keys and byte-swapped string compare; terminal <=0.50 met                      | done     |

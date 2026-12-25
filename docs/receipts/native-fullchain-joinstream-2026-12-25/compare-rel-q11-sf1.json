@@ -117,47 +117,47 @@
   "answer_sha256": "56e66bb9c0edda339f5bdd6793c4143575285a1f787ecddbd872d1ef02d30a94",
   "samples_ns": {
     "aigen": [
-      57312769,
-      57410159,
-      57316519,
-      57018054,
-      57510926,
-      57352317,
-      57505212,
-      57033846,
-      57420919,
-      57050594,
-      57144628
+      57220546,
+      57018832,
+      56883329,
+      56897781,
+      57482307,
+      57191418,
+      57441929,
+      57106695,
+      57423053,
+      57583304,
+      57031774
     ],
     "duckdb": [
-      150447811,
-      155093110,
-      146924369,
-      155147296,
-      151267579,
-      155583423,
-      160770292,
-      147744934,
-      151857303,
-      145106384,
-      146707854
+      152524926,
+      158767190,
+      148693160,
+      153489003,
+      154049734,
+      152502348,
+      147209814,
+      148681536,
+      153514106,
+      153324264,
+      153299731
     ]
   },
   "phase_median_ns": {
-    "compile_ns": 20600055,
-    "execute_ns": 36562786,
-    "sink_ns": 170934
+    "compile_ns": 20904799,
+    "execute_ns": 36090749,
+    "sink_ns": 176223
   },
-  "warmup_ns": 57201359,
+  "warmup_ns": 57143312,
   "median_ns": {
-    "aigen": 57316519,
-    "duckdb": 151267579
+    "aigen": 57191418,
+    "duckdb": 153299731
   },
   "relative_mad": {
-    "aigen": 0.00299897835735628,
-    "duckdb": 0.025648040549389635
+    "aigen": 0.004050170604267934,
+    "duckdb": 0.005054183689337328
   },
-  "aigen_over_duckdb": 0.37890815321371674,
+  "aigen_over_duckdb": 0.37306926520308115,
   "host_quiet": {
     "before": {
       "quiet": true,
@@ -169,20 +169,20 @@
         },
         "minimum_idle": 0.95,
         "quiet": true,
-        "loadavg": "17.40 8.71 4.46 5/8896 3989337"
+        "loadavg": "7.76 4.33 3.05 4/8899 4104166"
       }
     },
     "after": {
       "quiet": true,
       "result": {
         "idle_fraction": {
-          "cpu": 0.96953125,
+          "cpu": 0.9503712387651426,
           "cpu39": 1.0,
           "cpu103": 1.0
         },
         "minimum_idle": 0.95,
         "quiet": true,
-        "loadavg": "16.40 8.65 4.47 5/8896 3989420"
+        "loadavg": "7.62 4.36 3.07 9/8913 4104254"
       }
     },
     "verified": true
@@ -190,7 +190,7 @@
   "eligible": true,
   "source_identity": {
     "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
-    "repo_digest": "d6e2babd574e6ab2a43b72d6514d1d7a770367dc2bed3844b05f61f02a70f391",
+    "repo_digest": "8a4c6e64efb6cf718ca0bd8bebdc55fcd303224c59b7d4fc188abf71b49bbdd4",
     "source_files_sha256": {
       "Makefile": "dc30bbbb45cb7ce9729728c1bed3cd0271df15daec7fbf41577458e345bbced5",
       "include/aigen.h": "13e45de82af00f175b26d97daad358e0d371a88da4c1ab902d87ec65c33670e4",
@@ -304,7 +304,7 @@
       "src/aigen_q6_codegen.c": "eddbb4718d260782e184ba447e7e5e70ebce038e9070e05d1314e36ce9f64ba5",
       "src/aigen_q6_lane.c": "f9addf673ce3049b985b69832c0ae2f837f658daf4045dfc2e2339aab89f5b36",
       "src/aigen_raw.c": "6737006dcd208d9703fdea1e61ea007339d63a6ae2044938cf5b62fc6edd10a0",
-      "src/aigen_rel.c": "93fee404f53ec57a1f07984bd24896d3a17cefeeaaee97fa3cfb29f41c7ef63d",
+      "src/aigen_rel.c": "3c6467e27718f9c6961d4d9589eaba62109a82a6161780c37da5d3d2e05e1b83",
       "src/aigen_rel_bench.c": "3fe9e80721fae034852d7692686d74cc5058517b2d402a960785cac9c94197a5",
       "src/aigen_rel_codegen.c": "a7f9d27c15c5b0b144a75ded214ee23416adc95618909c33ca71383a3a269d60",
       "src/aigen_rel_lane.c": "e4c85a4f87086ab98e4c850c2edc5cc8dc82f3b62ff737a5477c006afd5099e8",
@@ -360,7 +360,7 @@
       "tests/test_rel_kernel.c": "7167cfe7353222c110fe4bb20778e2f5d37b5ccbde6919c82dbc2509a9d9d163",
       "tests/test_vortex_source.c": "571ad3575505e045722a76239e667c98606211f06c0e17d52a4a9fd4cf586aa8"
     },
-    "binary_sha256": "26ca70d7c71539605761b8b6064bf8dca1c6885a9883958fbdf52e4c3d56a141",
+    "binary_sha256": "780acbb7006219c70296066e30d43949bb4a9ecc7aa15a250c11d93c3560a7c9",
     "raw_manifest_sha256": "c496c5d2a5dccc1fb8ca4781a9cea389740b759597a79e9165c0e8d429aebe03",
     "raw_tables": [
       {

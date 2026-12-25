@@ -25,7 +25,7 @@ the TPC-H optimization loop.
 The native full-chain engine reads the same raw TSV files as DuckDB, runs a
 plan-driven relational JIT pipeline and streams the TSV answer.
 
-On all 22 queries at SF1/SF2 it lands at 0.141-0.514x of DuckDB time
+On all 22 queries at SF1/SF2 it lands at 0.140-0.492x of DuckDB time
 (1.73x-7.15x faster) with exact answers and eligible paired receipts.
 
 The timed window includes JIT preparation, raw source parse, relational
@@ -71,7 +71,7 @@ graph: flat
 | Line                         | Latest result                                                                               | Evidence                                                                        |
 | ---------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | TPC-H suite                  | 46 scenarios, 22/22 complete, geomean 0.029528 (33.87x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)                                             |
-| Native full-chain 22 queries | SF1+SF2: 0.141-0.514x DuckDB time (1.95x-7.12x faster), exact, 44/44 eligible               | [native-fullchain.md](docs/native-fullchain.md)                                 |
+| Native full-chain 22 queries | SF1+SF2: 0.140-0.492x DuckDB time (2.03x-7.17x faster), exact, 44/44 eligible               | [native-fullchain.md](docs/native-fullchain.md)                                 |
 | Full-chain optimization      | node profiles -> policy -> tiled fusion, fan-out, liveness, join swap -> paired gates       | [fullchain-optimization-framework.md](docs/fullchain-optimization-framework.md) |
 | Legacy fair raw arm          | Q2/Q20/Q21 SF1+SF2: 1.043x-1.292x DuckDB time, exact answers, 6/6 eligible                  | [fair-tpch.md](docs/fair-tpch.md)                                               |
 | Parquet read Q6              | fused 0.232598 (SF1) / 0.255127 (SF2) of DuckDB; eager compact 4.07x slower                 | [parquet.md](docs/parquet.md)                                                   |
@@ -79,7 +79,7 @@ graph: flat
 | Writer reuse A/B             | 1.0454x at both scales, bit-identical output hashes                                         | [parquet.md](docs/parquet.md)                                                   |
 | Q6 encoded flow              | fused native scan with paired DuckDB and RAPL receipts                                      | [q6-pipeline.md](docs/q6-pipeline.md)                                           |
 | Vortex-style source Q6       | 8K zone blocks + FoR/bitpack mmap source: scan 0.342179x DuckDB, bytes 0.667277x            | [vortex-source.md](docs/vortex-source.md)                                       |
-| String search routing        | Data-sampled anchor buffer scan + word kernels; q13 SF1/SF2 0.224155x/0.212006x             | [string-search.md](docs/string-search.md)                                       |
+| String search routing        | Data-sampled anchor buffer scan + word kernels; q13 SF1/SF2 0.227301x/0.210115x             | [string-search.md](docs/string-search.md)                                       |
 | fidx index test              | Test-only fidx adapter + fixture head-to-head vs legacy signature (no DuckDB comparison)    | [fidx-test.md](docs/fidx-test.md)                                               |
 
 Detailed 46-row timing tables, oracle boundaries and reproduction commands
@@ -95,7 +95,7 @@ TSV files and times source parse, query execution and sink write over all
 
 With shared buffers, sorted groups, tiled scan/filter and operator
 streaming, swapped join probes, lazy payloads and bounded top-N, all 44
-receipts land at 0.141-0.514x of DuckDB time and stay exact and eligible.
+receipts land at 0.140-0.492x of DuckDB time and stay exact and eligible.
 
 The long-cycle loop is documented in
 [fullchain-optimization-framework.md](docs/fullchain-optimization-framework.md):
@@ -130,7 +130,7 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
 | Vortex-style source      | [vortex-source.md](docs/vortex-source.md), `docs/receipts/vortex-source-2026-12-25/`                     |
 | String search            | [string-search.md](docs/string-search.md), [fidx-test.md](docs/fidx-test.md)                             |
 | Formal models            | [models](docs/models/) (admission, Q2/Q16/Q20/Q21 closures, flow allocator)                              |
-| Decision history         | [feedback](feedback/README.md) (0001-0161)                                                               |
+| Decision history         | [feedback](feedback/README.md) (0001-0162)                                                               |
 
 ## Measurement contract
 
