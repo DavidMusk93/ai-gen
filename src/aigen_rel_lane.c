@@ -3669,5 +3669,14 @@ int aigen_rel_lane_run_profile(aigen_rel_lane *lane,
                                aigen_rel_result *result,
                                aigen_rel_profile *profile, char *error,
                                size_t capacity) {
-  return lane_run_internal(lane, plan, result, profile, error, capacity);
+  int ok = lane_run_internal(lane, plan, result, profile, error, capacity);
+  if (ok && profile) {
+    for (uint32_t index = 0; index < profile->node_count; ++index) {
+      if (profile->node[index].kind == AIGEN_REL_NODE_FILTER)
+        profile->node[index].string_short_circuit =
+            (uint32_t)aigen_rel_filter_short_circuit(
+                plan, profile->node[index].node_index);
+    }
+  }
+  return ok;
 }

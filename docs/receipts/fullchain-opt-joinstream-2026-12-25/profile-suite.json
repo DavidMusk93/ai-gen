@@ -5,17 +5,17 @@
     {
       "bench": {
         "answer_rows": 4,
-        "compile_ns": 12456032,
-        "elapsed_ns": 859119793,
+        "compile_ns": 12572224,
+        "elapsed_ns": 878320783,
         "engine": "aigen_rel",
-        "execute_ns": 846562787,
+        "execute_ns": 865639648,
         "oracle_verified": true,
         "query": "q1",
-        "sink_ns": 100974
+        "sink_ns": 108911
       },
       "profile": {
-        "compile_ns": 12456032,
-        "execute_ns": 846562787,
+        "compile_ns": 12572224,
+        "execute_ns": 865639648,
         "node_count": 5,
         "nodes": [
           {
@@ -23,7 +23,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 606708567,
+            "elapsed_ns": 625066131,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -40,14 +40,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 29073371,
+            "elapsed_ns": 30199847,
             "fused": 1,
             "index": 1,
             "input_rows": 11997996,
@@ -64,14 +65,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16777216,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 209830170,
+            "elapsed_ns": 209446310,
             "fused": 1,
             "index": 2,
             "input_rows": 11997996,
@@ -88,14 +90,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 2488,
+            "elapsed_ns": 3302,
             "fused": 0,
             "index": 3,
             "input_rows": 4,
@@ -112,14 +115,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 3624,
+            "elapsed_ns": 3394,
             "fused": 0,
             "index": 4,
             "input_rows": 4,
@@ -136,12 +140,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 846559168,
+        "profile_execute_ns": 865635386,
         "query": "q1",
-        "sink_ns": 100974
+        "sink_ns": 108911
       },
       "profile_path": "profile-q1-sf2.json",
       "query": "q1",
@@ -151,17 +156,17 @@
     {
       "bench": {
         "answer_rows": 100,
-        "compile_ns": 28855843,
-        "elapsed_ns": 91098763,
+        "compile_ns": 29276472,
+        "elapsed_ns": 93237509,
         "engine": "aigen_rel",
-        "execute_ns": 62129583,
+        "execute_ns": 63844563,
         "oracle_verified": true,
         "query": "q2",
-        "sink_ns": 113337
+        "sink_ns": 116474
       },
       "profile": {
-        "compile_ns": 28855843,
-        "execute_ns": 62129583,
+        "compile_ns": 29276472,
+        "execute_ns": 63844563,
         "node_count": 14,
         "nodes": [
           {
@@ -169,7 +174,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 30055,
+            "elapsed_ns": 27475,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -186,14 +191,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 7103,
+            "elapsed_ns": 7884,
             "fused": 0,
             "index": 1,
             "input_rows": 0,
@@ -210,14 +216,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 1477265,
+            "elapsed_ns": 1524518,
             "fused": 1,
             "index": 2,
             "input_rows": 0,
@@ -234,14 +241,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 9594792,
+            "elapsed_ns": 9657100,
             "fused": 1,
             "index": 3,
             "input_rows": 0,
@@ -258,14 +266,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 40739580,
+            "elapsed_ns": 41870896,
             "fused": 1,
             "index": 4,
             "input_rows": 0,
@@ -282,14 +291,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1082,
+            "elapsed_ns": 1171,
             "fused": 0,
             "index": 5,
             "input_rows": 5,
@@ -306,14 +316,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 1,
             "consumers": 0,
-            "elapsed_ns": 2129,
+            "elapsed_ns": 1670,
             "fused": 0,
             "index": 6,
             "input_rows": 25,
@@ -330,14 +341,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 5,
             "consumers": 0,
-            "elapsed_ns": 1589446,
+            "elapsed_ns": 1721416,
             "fused": 1,
             "index": 7,
             "input_rows": 20000,
@@ -354,14 +366,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1544669,
+            "elapsed_ns": 1523999,
             "fused": 1,
             "index": 8,
             "input_rows": 400000,
@@ -378,14 +391,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 4096,
             "build_rows": 1576,
             "consumers": 0,
-            "elapsed_ns": 6681136,
+            "elapsed_ns": 7035831,
             "fused": 1,
             "index": 9,
             "input_rows": 1600000,
@@ -402,14 +416,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 8192,
             "build_rows": 3972,
             "consumers": 0,
-            "elapsed_ns": 203430,
+            "elapsed_ns": 206826,
             "fused": 0,
             "index": 10,
             "input_rows": 6304,
@@ -426,14 +441,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 9710,
+            "elapsed_ns": 9031,
             "fused": 0,
             "index": 11,
             "input_rows": 1260,
@@ -450,14 +466,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 2048,
             "build_rows": 947,
             "consumers": 0,
-            "elapsed_ns": 51696,
+            "elapsed_ns": 53030,
             "fused": 0,
             "index": 12,
             "input_rows": 1260,
@@ -474,14 +491,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 55249,
+            "elapsed_ns": 55603,
             "fused": 0,
             "index": 13,
             "input_rows": 947,
@@ -498,12 +516,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 62126412,
+        "profile_execute_ns": 63837700,
         "query": "q2",
-        "sink_ns": 113337
+        "sink_ns": 116474
       },
       "profile_path": "profile-q2-sf2.json",
       "query": "q2",
@@ -513,17 +532,17 @@
     {
       "bench": {
         "answer_rows": 10,
-        "compile_ns": 18795726,
-        "elapsed_ns": 737264880,
+        "compile_ns": 18595333,
+        "elapsed_ns": 785674417,
         "engine": "aigen_rel",
-        "execute_ns": 718381756,
+        "execute_ns": 767001167,
         "oracle_verified": true,
         "query": "q3",
-        "sink_ns": 87398
+        "sink_ns": 77917
       },
       "profile": {
-        "compile_ns": 18795726,
-        "execute_ns": 718381756,
+        "compile_ns": 18595333,
+        "execute_ns": 767001167,
         "node_count": 11,
         "nodes": [
           {
@@ -531,7 +550,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 2655894,
+            "elapsed_ns": 2734389,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -548,14 +567,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 65965354,
+            "elapsed_ns": 65996510,
             "fused": 1,
             "index": 1,
             "input_rows": 0,
@@ -572,14 +592,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 448572769,
+            "elapsed_ns": 492770332,
             "fused": 1,
             "index": 2,
             "input_rows": 0,
@@ -596,14 +617,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1945344,
+            "elapsed_ns": 1940550,
             "fused": 1,
             "index": 3,
             "input_rows": 300000,
@@ -620,14 +642,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 21707021,
+            "elapsed_ns": 21707436,
             "fused": 1,
             "index": 4,
             "input_rows": 3000000,
@@ -644,14 +667,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 131072,
             "build_rows": 60359,
             "consumers": 0,
-            "elapsed_ns": 36586890,
+            "elapsed_ns": 35440769,
             "fused": 1,
             "index": 5,
             "input_rows": 1457116,
@@ -668,14 +692,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 47155655,
+            "elapsed_ns": 47335349,
             "fused": 1,
             "index": 6,
             "input_rows": 11997996,
@@ -692,14 +717,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 1048576,
             "build_rows": 294419,
             "consumers": 0,
-            "elapsed_ns": 59335802,
+            "elapsed_ns": 62813814,
             "fused": 1,
             "index": 7,
             "input_rows": 6469877,
@@ -716,14 +742,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 131072,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 995703,
+            "elapsed_ns": 975564,
             "fused": 0,
             "index": 8,
             "input_rows": 61420,
@@ -740,14 +767,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 157456,
+            "elapsed_ns": 164764,
             "fused": 0,
             "index": 9,
             "input_rows": 23170,
@@ -764,14 +792,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1066,
+            "elapsed_ns": 681,
             "fused": 0,
             "index": 10,
             "input_rows": 10,
@@ -788,12 +817,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 718377947,
+        "profile_execute_ns": 766993653,
         "query": "q3",
-        "sink_ns": 87398
+        "sink_ns": 77917
       },
       "profile_path": "profile-q3-sf2.json",
       "query": "q3",
@@ -803,17 +833,17 @@
     {
       "bench": {
         "answer_rows": 5,
-        "compile_ns": 15450064,
-        "elapsed_ns": 574691245,
+        "compile_ns": 15740624,
+        "elapsed_ns": 580531534,
         "engine": "aigen_rel",
-        "execute_ns": 559162765,
+        "execute_ns": 564705005,
         "oracle_verified": true,
         "query": "q4",
-        "sink_ns": 78416
+        "sink_ns": 85905
       },
       "profile": {
-        "compile_ns": 15450064,
-        "execute_ns": 559162765,
+        "compile_ns": 15740624,
+        "execute_ns": 564705005,
         "node_count": 7,
         "nodes": [
           {
@@ -821,7 +851,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 59950059,
+            "elapsed_ns": 60514850,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -838,14 +868,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 335595642,
+            "elapsed_ns": 338718372,
             "fused": 1,
             "index": 1,
             "input_rows": 0,
@@ -862,14 +893,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 11375348,
+            "elapsed_ns": 11607857,
             "fused": 1,
             "index": 2,
             "input_rows": 3000000,
@@ -886,14 +918,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 74760503,
+            "elapsed_ns": 74965869,
             "fused": 1,
             "index": 3,
             "input_rows": 11997996,
@@ -910,14 +943,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 262144,
             "build_rows": 115376,
             "consumers": 0,
-            "elapsed_ns": 70651074,
+            "elapsed_ns": 72012310,
             "fused": 1,
             "index": 4,
             "input_rows": 7584083,
@@ -934,14 +968,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 262144,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 5924854,
+            "elapsed_ns": 6004902,
             "fused": 0,
             "index": 5,
             "input_rows": 105917,
@@ -958,14 +993,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 2272,
+            "elapsed_ns": 2775,
             "fused": 0,
             "index": 6,
             "input_rows": 5,
@@ -982,12 +1018,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 559158758,
+        "profile_execute_ns": 564699021,
         "query": "q4",
-        "sink_ns": 78416
+        "sink_ns": 85905
       },
       "profile_path": "profile-q4-sf2.json",
       "query": "q4",
@@ -997,17 +1034,17 @@
     {
       "bench": {
         "answer_rows": 5,
-        "compile_ns": 26006696,
-        "elapsed_ns": 779680822,
+        "compile_ns": 25962795,
+        "elapsed_ns": 805103068,
         "engine": "aigen_rel",
-        "execute_ns": 753598482,
+        "execute_ns": 779057505,
         "oracle_verified": true,
         "query": "q5",
-        "sink_ns": 75644
+        "sink_ns": 82768
       },
       "profile": {
-        "compile_ns": 26006696,
-        "execute_ns": 753598482,
+        "compile_ns": 25962795,
+        "execute_ns": 779057505,
         "node_count": 15,
         "nodes": [
           {
@@ -1015,7 +1052,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 4117,
+            "elapsed_ns": 4158,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -1032,14 +1069,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 543,
+            "elapsed_ns": 518,
             "fused": 0,
             "index": 1,
             "input_rows": 5,
@@ -1056,14 +1094,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 16814,
+            "elapsed_ns": 17147,
             "fused": 0,
             "index": 2,
             "input_rows": 0,
@@ -1080,14 +1119,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 32,
             "build_rows": 25,
             "consumers": 0,
-            "elapsed_ns": 1768,
+            "elapsed_ns": 1710,
             "fused": 0,
             "index": 3,
             "input_rows": 1,
@@ -1104,14 +1144,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 382174,
+            "elapsed_ns": 374846,
             "fused": 0,
             "index": 4,
             "input_rows": 0,
@@ -1128,14 +1169,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 5,
             "consumers": 0,
-            "elapsed_ns": 171353,
+            "elapsed_ns": 171988,
             "fused": 0,
             "index": 5,
             "input_rows": 20000,
@@ -1152,14 +1194,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 6763516,
+            "elapsed_ns": 6600285,
             "fused": 0,
             "index": 6,
             "input_rows": 0,
@@ -1176,14 +1219,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 51762966,
+            "elapsed_ns": 52621059,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -1200,14 +1244,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 24365015,
+            "elapsed_ns": 24242504,
             "fused": 1,
             "index": 8,
             "input_rows": 3000000,
@@ -1224,14 +1269,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 1048576,
             "build_rows": 300000,
             "consumers": 0,
-            "elapsed_ns": 14056375,
+            "elapsed_ns": 13890558,
             "fused": 0,
             "index": 9,
             "input_rows": 455620,
@@ -1248,14 +1294,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 510188351,
+            "elapsed_ns": 531150503,
             "fused": 1,
             "index": 10,
             "input_rows": 0,
@@ -1272,14 +1319,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 1048576,
             "build_rows": 455620,
             "consumers": 0,
-            "elapsed_ns": 122632757,
+            "elapsed_ns": 126387833,
             "fused": 1,
             "index": 11,
             "input_rows": 11997996,
@@ -1296,14 +1344,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 8192,
             "build_rows": 4001,
             "consumers": 0,
-            "elapsed_ns": 21997306,
+            "elapsed_ns": 22158529,
             "fused": 0,
             "index": 12,
             "input_rows": 1822556,
@@ -1320,14 +1369,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 32768,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 258512,
+            "elapsed_ns": 261734,
             "fused": 0,
             "index": 13,
             "input_rows": 14666,
@@ -1344,14 +1394,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1779,
+            "elapsed_ns": 2087,
             "fused": 0,
             "index": 14,
             "input_rows": 5,
@@ -1368,12 +1419,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 753594763,
+        "profile_execute_ns": 779052599,
         "query": "q5",
-        "sink_ns": 75644
+        "sink_ns": 82768
       },
       "profile_path": "profile-q5-sf2.json",
       "query": "q5",
@@ -1383,17 +1435,17 @@
     {
       "bench": {
         "answer_rows": 1,
-        "compile_ns": 7175538,
-        "elapsed_ns": 410219788,
+        "compile_ns": 7145818,
+        "elapsed_ns": 385506628,
         "engine": "aigen_rel",
-        "execute_ns": 402940487,
+        "execute_ns": 378280970,
         "oracle_verified": true,
         "query": "q6",
-        "sink_ns": 103763
+        "sink_ns": 79840
       },
       "profile": {
-        "compile_ns": 7175538,
-        "execute_ns": 402940487,
+        "compile_ns": 7145818,
+        "execute_ns": 378280970,
         "node_count": 3,
         "nodes": [
           {
@@ -1401,7 +1453,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 399126419,
+            "elapsed_ns": 374878356,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -1418,14 +1470,15 @@
             "raw_predicate": 1,
             "raw_rows": 11995948,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1113114,
+            "elapsed_ns": 1077319,
             "fused": 1,
             "index": 1,
             "input_rows": 11997996,
@@ -1442,14 +1495,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 524288,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 678720,
+            "elapsed_ns": 593510,
             "fused": 0,
             "index": 2,
             "input_rows": 227679,
@@ -1466,12 +1520,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 402936629,
+        "profile_execute_ns": 378275741,
         "query": "q6",
-        "sink_ns": 103763
+        "sink_ns": 79840
       },
       "profile_path": "profile-q6-sf2.json",
       "query": "q6",
@@ -1481,17 +1536,17 @@
     {
       "bench": {
         "answer_rows": 4,
-        "compile_ns": 29208944,
-        "elapsed_ns": 993456299,
+        "compile_ns": 29683547,
+        "elapsed_ns": 1017061801,
         "engine": "aigen_rel",
-        "execute_ns": 964169914,
+        "execute_ns": 987300804,
         "oracle_verified": true,
         "query": "q7",
-        "sink_ns": 77441
+        "sink_ns": 77450
       },
       "profile": {
-        "compile_ns": 29208944,
-        "execute_ns": 964169914,
+        "compile_ns": 29683547,
+        "execute_ns": 987300804,
         "node_count": 14,
         "nodes": [
           {
@@ -1499,7 +1554,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 394313,
+            "elapsed_ns": 389057,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -1516,14 +1571,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 2,
-            "elapsed_ns": 14268,
+            "elapsed_ns": 16298,
             "fused": 0,
             "index": 1,
             "input_rows": 0,
@@ -1540,14 +1596,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 64,
             "build_rows": 25,
             "consumers": 0,
-            "elapsed_ns": 79370,
+            "elapsed_ns": 73023,
             "fused": 0,
             "index": 2,
             "input_rows": 20000,
@@ -1564,14 +1621,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 6510551,
+            "elapsed_ns": 6834883,
             "fused": 0,
             "index": 3,
             "input_rows": 0,
@@ -1588,14 +1646,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 64,
             "build_rows": 25,
             "consumers": 0,
-            "elapsed_ns": 1802442,
+            "elapsed_ns": 1433023,
             "fused": 0,
             "index": 4,
             "input_rows": 300000,
@@ -1612,14 +1671,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 330288665,
+            "elapsed_ns": 336100420,
             "fused": 1,
             "index": 5,
             "input_rows": 0,
@@ -1636,14 +1696,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 47612854,
+            "elapsed_ns": 47526315,
             "fused": 1,
             "index": 6,
             "input_rows": 11997996,
@@ -1660,14 +1721,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 70010017,
+            "elapsed_ns": 69885192,
             "fused": 0,
             "index": 7,
             "input_rows": 0,
@@ -1684,14 +1746,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 8388608,
             "build_rows": 3000000,
             "consumers": 0,
-            "elapsed_ns": 184036631,
+            "elapsed_ns": 191953310,
             "fused": 1,
             "index": 8,
             "input_rows": 3645094,
@@ -1708,14 +1771,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 65536,
             "build_rows": 20000,
             "consumers": 0,
-            "elapsed_ns": 42399384,
+            "elapsed_ns": 44029470,
             "fused": 0,
             "index": 9,
             "input_rows": 3645094,
@@ -1732,14 +1796,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 1048576,
             "build_rows": 300000,
             "consumers": 0,
-            "elapsed_ns": 91810886,
+            "elapsed_ns": 96681547,
             "fused": 0,
             "index": 10,
             "input_rows": 3645094,
@@ -1756,14 +1821,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 34662740,
+            "elapsed_ns": 31369210,
             "fused": 0,
             "index": 11,
             "input_rows": 3645094,
@@ -1780,14 +1846,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 1
           },
           {
             "branches": 0,
             "buckets": 16384,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1460037,
+            "elapsed_ns": 1462154,
             "fused": 0,
             "index": 12,
             "input_rows": 11693,
@@ -1804,14 +1871,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 3329,
+            "elapsed_ns": 3880,
             "fused": 0,
             "index": 13,
             "input_rows": 4,
@@ -1828,12 +1896,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 964165967,
+        "profile_execute_ns": 987294901,
         "query": "q7",
-        "sink_ns": 77441
+        "sink_ns": 77450
       },
       "profile_path": "profile-q7-sf2.json",
       "query": "q7",
@@ -1843,17 +1912,17 @@
     {
       "bench": {
         "answer_rows": 2,
-        "compile_ns": 36095300,
-        "elapsed_ns": 911301056,
+        "compile_ns": 36235001,
+        "elapsed_ns": 939109423,
         "engine": "aigen_rel",
-        "execute_ns": 875121643,
+        "execute_ns": 902788949,
         "oracle_verified": true,
         "query": "q8",
-        "sink_ns": 84113
+        "sink_ns": 85473
       },
       "profile": {
-        "compile_ns": 36095300,
-        "execute_ns": 875121643,
+        "compile_ns": 36235001,
+        "execute_ns": 902788949,
         "node_count": 20,
         "nodes": [
           {
@@ -1861,7 +1930,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 29573,
+            "elapsed_ns": 29639,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -1878,14 +1947,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 428,
+            "elapsed_ns": 624,
             "fused": 0,
             "index": 1,
             "input_rows": 5,
@@ -1902,14 +1972,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 2,
-            "elapsed_ns": 6407,
+            "elapsed_ns": 6700,
             "fused": 0,
             "index": 2,
             "input_rows": 0,
@@ -1926,14 +1997,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 1,
             "consumers": 0,
-            "elapsed_ns": 1694,
+            "elapsed_ns": 2622,
             "fused": 0,
             "index": 3,
             "input_rows": 25,
@@ -1950,14 +2022,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 6762984,
+            "elapsed_ns": 6791016,
             "fused": 0,
             "index": 4,
             "input_rows": 0,
@@ -1974,14 +2047,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 5,
             "consumers": 0,
-            "elapsed_ns": 3024093,
+            "elapsed_ns": 3136042,
             "fused": 0,
             "index": 5,
             "input_rows": 300000,
@@ -1998,14 +2072,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 57079908,
+            "elapsed_ns": 60887316,
             "fused": 1,
             "index": 6,
             "input_rows": 0,
@@ -2022,14 +2097,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 18348296,
+            "elapsed_ns": 18300870,
             "fused": 1,
             "index": 7,
             "input_rows": 3000000,
@@ -2046,14 +2122,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 131072,
             "build_rows": 59761,
             "consumers": 0,
-            "elapsed_ns": 19411840,
+            "elapsed_ns": 19225613,
             "fused": 1,
             "index": 8,
             "input_rows": 911408,
@@ -2070,14 +2147,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 4497139,
+            "elapsed_ns": 4594143,
             "fused": 1,
             "index": 9,
             "input_rows": 0,
@@ -2094,14 +2172,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1525455,
+            "elapsed_ns": 1585088,
             "fused": 1,
             "index": 10,
             "input_rows": 400000,
@@ -2118,14 +2197,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 640661785,
+            "elapsed_ns": 663555744,
             "fused": 1,
             "index": 11,
             "input_rows": 0,
@@ -2142,14 +2222,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 8192,
             "build_rows": 2841,
             "consumers": 0,
-            "elapsed_ns": 99009956,
+            "elapsed_ns": 99791982,
             "fused": 1,
             "index": 12,
             "input_rows": 11997996,
@@ -2166,14 +2247,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 262144,
             "build_rows": 181281,
             "consumers": 0,
-            "elapsed_ns": 5479496,
+            "elapsed_ns": 5537708,
             "fused": 0,
             "index": 13,
             "input_rows": 85187,
@@ -2190,14 +2272,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 402631,
+            "elapsed_ns": 399123,
             "fused": 0,
             "index": 14,
             "input_rows": 0,
@@ -2214,14 +2297,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 20000,
             "build_rows": 20000,
             "consumers": 0,
-            "elapsed_ns": 176700,
+            "elapsed_ns": 177825,
             "fused": 0,
             "index": 15,
             "input_rows": 5091,
@@ -2238,14 +2322,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 64,
             "build_rows": 25,
             "consumers": 0,
-            "elapsed_ns": 40680,
+            "elapsed_ns": 30277,
             "fused": 0,
             "index": 16,
             "input_rows": 5091,
@@ -2262,14 +2347,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 8192,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 79030,
+            "elapsed_ns": 83585,
             "fused": 0,
             "index": 17,
             "input_rows": 5091,
@@ -2286,14 +2372,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 663,
+            "elapsed_ns": 643,
             "fused": 0,
             "index": 18,
             "input_rows": 2,
@@ -2310,14 +2397,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1121,
+            "elapsed_ns": 1291,
             "fused": 0,
             "index": 19,
             "input_rows": 2,
@@ -2334,12 +2422,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 875117813,
+        "profile_execute_ns": 902784573,
         "query": "q8",
-        "sink_ns": 84113
+        "sink_ns": 85473
       },
       "profile_path": "profile-q8-sf2.json",
       "query": "q8",
@@ -2349,17 +2438,17 @@
     {
       "bench": {
         "answer_rows": 175,
-        "compile_ns": 26925206,
-        "elapsed_ns": 1295398803,
+        "compile_ns": 26964166,
+        "elapsed_ns": 1243143271,
         "engine": "aigen_rel",
-        "execute_ns": 1268378988,
+        "execute_ns": 1216084694,
         "oracle_verified": true,
         "query": "q9",
-        "sink_ns": 94609
+        "sink_ns": 94411
       },
       "profile": {
-        "compile_ns": 26925206,
-        "execute_ns": 1268378988,
+        "compile_ns": 26964166,
+        "execute_ns": 1216084694,
         "node_count": 14,
         "nodes": [
           {
@@ -2367,7 +2456,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 5898730,
+            "elapsed_ns": 6068426,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -2384,14 +2473,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 12780106,
+            "elapsed_ns": 12693112,
             "fused": 1,
             "index": 1,
             "input_rows": 400000,
@@ -2408,14 +2498,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 397353,
+            "elapsed_ns": 385985,
             "fused": 0,
             "index": 2,
             "input_rows": 0,
@@ -2432,14 +2523,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 17740,
+            "elapsed_ns": 16219,
             "fused": 0,
             "index": 3,
             "input_rows": 0,
@@ -2456,14 +2548,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 64,
             "build_rows": 25,
             "consumers": 0,
-            "elapsed_ns": 83200,
+            "elapsed_ns": 76359,
             "fused": 0,
             "index": 4,
             "input_rows": 20000,
@@ -2480,14 +2573,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 43799418,
+            "elapsed_ns": 41385390,
             "fused": 1,
             "index": 5,
             "input_rows": 0,
@@ -2504,14 +2598,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 65536,
             "build_rows": 20000,
             "consumers": 0,
-            "elapsed_ns": 15211355,
+            "elapsed_ns": 14815503,
             "fused": 1,
             "index": 6,
             "input_rows": 1600000,
@@ -2528,14 +2623,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 804661979,
+            "elapsed_ns": 765742831,
             "fused": 1,
             "index": 7,
             "input_rows": 0,
@@ -2552,14 +2648,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 65536,
             "build_rows": 21725,
             "consumers": 0,
-            "elapsed_ns": 141374257,
+            "elapsed_ns": 132967717,
             "fused": 1,
             "index": 8,
             "input_rows": 11997996,
@@ -2576,14 +2673,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 2097152,
             "build_rows": 1600000,
             "consumers": 0,
-            "elapsed_ns": 72258279,
+            "elapsed_ns": 70194217,
             "fused": 0,
             "index": 9,
             "input_rows": 651847,
@@ -2600,14 +2698,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 59142257,
+            "elapsed_ns": 58971339,
             "fused": 0,
             "index": 10,
             "input_rows": 0,
@@ -2624,14 +2723,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 4194304,
             "build_rows": 3000000,
             "consumers": 0,
-            "elapsed_ns": 93351523,
+            "elapsed_ns": 93431707,
             "fused": 0,
             "index": 11,
             "input_rows": 651847,
@@ -2648,14 +2748,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 1048576,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 18528369,
+            "elapsed_ns": 18575183,
             "fused": 0,
             "index": 12,
             "input_rows": 651847,
@@ -2672,14 +2773,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 39692,
+            "elapsed_ns": 38825,
             "fused": 0,
             "index": 13,
             "input_rows": 175,
@@ -2696,12 +2798,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 1268375402,
+        "profile_execute_ns": 1216079853,
         "query": "q9",
-        "sink_ns": 94609
+        "sink_ns": 94411
       },
       "profile_path": "profile-q9-sf2.json",
       "query": "q9",
@@ -2711,17 +2814,17 @@
     {
       "bench": {
         "answer_rows": 20,
-        "compile_ns": 20898197,
-        "elapsed_ns": 520840331,
+        "compile_ns": 29453699,
+        "elapsed_ns": 585218321,
         "engine": "aigen_rel",
-        "execute_ns": 499838412,
+        "execute_ns": 555666657,
         "oracle_verified": true,
         "query": "q10",
-        "sink_ns": 103722
+        "sink_ns": 97965
       },
       "profile": {
-        "compile_ns": 20898197,
-        "execute_ns": 499838412,
+        "compile_ns": 29453699,
+        "execute_ns": 555666657,
         "node_count": 11,
         "nodes": [
           {
@@ -2729,7 +2832,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 25595288,
+            "elapsed_ns": 34685143,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -2746,14 +2849,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 52893253,
+            "elapsed_ns": 89810301,
             "fused": 1,
             "index": 1,
             "input_rows": 0,
@@ -2770,14 +2874,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 200164683,
+            "elapsed_ns": 205001854,
             "fused": 1,
             "index": 2,
             "input_rows": 0,
@@ -2794,14 +2899,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 23136,
+            "elapsed_ns": 27455,
             "fused": 0,
             "index": 3,
             "input_rows": 0,
@@ -2818,14 +2924,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 12295430,
+            "elapsed_ns": 14298283,
             "fused": 1,
             "index": 4,
             "input_rows": 3000000,
@@ -2842,14 +2949,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 54178616,
+            "elapsed_ns": 53585760,
             "fused": 1,
             "index": 5,
             "input_rows": 11997996,
@@ -2866,14 +2974,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 262144,
             "build_rows": 114544,
             "consumers": 0,
-            "elapsed_ns": 43968102,
+            "elapsed_ns": 44402443,
             "fused": 1,
             "index": 6,
             "input_rows": 2962417,
@@ -2890,14 +2999,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 524288,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 4114945,
+            "elapsed_ns": 4090218,
             "fused": 0,
             "index": 7,
             "input_rows": 229871,
@@ -2914,14 +3024,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 300000,
             "build_rows": 300000,
             "consumers": 0,
-            "elapsed_ns": 10606140,
+            "elapsed_ns": 10550222,
             "fused": 0,
             "index": 8,
             "input_rows": 76111,
@@ -2938,14 +3049,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 64,
             "build_rows": 25,
             "consumers": 0,
-            "elapsed_ns": 1361403,
+            "elapsed_ns": 1288961,
             "fused": 0,
             "index": 9,
             "input_rows": 76111,
@@ -2962,14 +3074,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 476649,
+            "elapsed_ns": 529800,
             "fused": 0,
             "index": 10,
             "input_rows": 76111,
@@ -2986,12 +3099,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 499834846,
+        "profile_execute_ns": 555659858,
         "query": "q10",
-        "sink_ns": 103722
+        "sink_ns": 97965
       },
       "profile_path": "profile-q10-sf2.json",
       "query": "q10",
@@ -3001,17 +3115,17 @@
     {
       "bench": {
         "answer_rows": 10,
-        "compile_ns": 20540870,
-        "elapsed_ns": 96784219,
+        "compile_ns": 20373925,
+        "elapsed_ns": 97508605,
         "engine": "aigen_rel",
-        "execute_ns": 76150335,
+        "execute_ns": 77043411,
         "oracle_verified": true,
         "query": "q11",
-        "sink_ns": 93014
+        "sink_ns": 91269
       },
       "profile": {
-        "compile_ns": 20540870,
-        "execute_ns": 76150335,
+        "compile_ns": 20373925,
+        "execute_ns": 77043411,
         "node_count": 12,
         "nodes": [
           {
@@ -3019,7 +3133,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 31123,
+            "elapsed_ns": 31305,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -3036,14 +3150,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 615,
+            "elapsed_ns": 567,
             "fused": 0,
             "index": 1,
             "input_rows": 25,
@@ -3060,14 +3175,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 427191,
+            "elapsed_ns": 421109,
             "fused": 0,
             "index": 2,
             "input_rows": 0,
@@ -3084,14 +3200,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 1,
             "consumers": 0,
-            "elapsed_ns": 83802,
+            "elapsed_ns": 85425,
             "fused": 0,
             "index": 3,
             "input_rows": 20000,
@@ -3108,14 +3225,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 58486186,
+            "elapsed_ns": 59375840,
             "fused": 1,
             "index": 4,
             "input_rows": 0,
@@ -3132,14 +3250,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 2048,
             "build_rows": 804,
             "consumers": 0,
-            "elapsed_ns": 15646223,
+            "elapsed_ns": 15688470,
             "fused": 1,
             "index": 5,
             "input_rows": 1600000,
@@ -3156,14 +3275,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 541078,
+            "elapsed_ns": 508562,
             "fused": 0,
             "index": 6,
             "input_rows": 64320,
@@ -3180,14 +3300,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 131072,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 214588,
+            "elapsed_ns": 218836,
             "fused": 0,
             "index": 7,
             "input_rows": 64320,
@@ -3204,14 +3325,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 1,
             "consumers": 0,
-            "elapsed_ns": 553883,
+            "elapsed_ns": 525014,
             "fused": 0,
             "index": 8,
             "input_rows": 60549,
@@ -3228,14 +3350,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 69096,
+            "elapsed_ns": 92193,
             "fused": 0,
             "index": 9,
             "input_rows": 60549,
@@ -3252,14 +3375,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 532,
+            "elapsed_ns": 604,
             "fused": 0,
             "index": 10,
             "input_rows": 10,
@@ -3276,14 +3400,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1720,
+            "elapsed_ns": 2386,
             "fused": 0,
             "index": 11,
             "input_rows": 10,
@@ -3300,12 +3425,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 76146750,
+        "profile_execute_ns": 77039519,
         "query": "q11",
-        "sink_ns": 93014
+        "sink_ns": 91269
       },
       "profile_path": "profile-q11-sf2.json",
       "query": "q11",
@@ -3315,17 +3441,17 @@
     {
       "bench": {
         "answer_rows": 2,
-        "compile_ns": 15968070,
-        "elapsed_ns": 701979703,
+        "compile_ns": 15994152,
+        "elapsed_ns": 707545255,
         "engine": "aigen_rel",
-        "execute_ns": 685923463,
+        "execute_ns": 691474049,
         "oracle_verified": true,
         "query": "q12",
-        "sink_ns": 88170
+        "sink_ns": 77054
       },
       "profile": {
-        "compile_ns": 15968070,
-        "execute_ns": 685923463,
+        "compile_ns": 15994152,
+        "execute_ns": 691474049,
         "node_count": 7,
         "nodes": [
           {
@@ -3333,7 +3459,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 60657337,
+            "elapsed_ns": 60946785,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -3350,14 +3476,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 436415194,
+            "elapsed_ns": 438944838,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -3374,14 +3501,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 38058799,
+            "elapsed_ns": 38193769,
             "fused": 1,
             "index": 2,
             "input_rows": 3000000,
@@ -3398,14 +3526,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 105757288,
+            "elapsed_ns": 105190811,
             "fused": 1,
             "index": 3,
             "input_rows": 11997996,
@@ -3422,14 +3551,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 2097152,
             "build_rows": 1365789,
             "consumers": 0,
-            "elapsed_ns": 38706229,
+            "elapsed_ns": 41701490,
             "fused": 0,
             "index": 4,
             "input_rows": 297157,
@@ -3446,14 +3576,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 131072,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 5620792,
+            "elapsed_ns": 5771729,
             "fused": 0,
             "index": 5,
             "input_rows": 73736,
@@ -3470,14 +3601,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1709,
+            "elapsed_ns": 1898,
             "fused": 0,
             "index": 6,
             "input_rows": 2,
@@ -3494,12 +3626,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 685919666,
+        "profile_execute_ns": 691468867,
         "query": "q12",
-        "sink_ns": 88170
+        "sink_ns": 77054
       },
       "profile_path": "profile-q12-sf2.json",
       "query": "q12",
@@ -3509,17 +3642,17 @@
     {
       "bench": {
         "answer_rows": 41,
-        "compile_ns": 13709731,
-        "elapsed_ns": 194633149,
+        "compile_ns": 13845819,
+        "elapsed_ns": 194574857,
         "engine": "aigen_rel",
-        "execute_ns": 180837631,
+        "execute_ns": 180650575,
         "oracle_verified": true,
         "query": "q13",
-        "sink_ns": 85787
+        "sink_ns": 78463
       },
       "profile": {
-        "compile_ns": 13709731,
-        "execute_ns": 180837631,
+        "compile_ns": 13845819,
+        "execute_ns": 180650575,
         "node_count": 7,
         "nodes": [
           {
@@ -3527,7 +3660,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 2879767,
+            "elapsed_ns": 2748282,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -3544,14 +3677,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 88653629,
+            "elapsed_ns": 88132170,
             "fused": 0,
             "index": 1,
             "input_rows": 0,
@@ -3568,14 +3702,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 46715099,
+            "elapsed_ns": 46504199,
             "fused": 0,
             "index": 2,
             "input_rows": 3000000,
@@ -3592,14 +3727,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 524288,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 32506815,
+            "elapsed_ns": 33781263,
             "fused": 0,
             "index": 3,
             "input_rows": 2967659,
@@ -3616,14 +3752,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 524288,
             "build_rows": 199996,
             "consumers": 0,
-            "elapsed_ns": 8513003,
+            "elapsed_ns": 7971437,
             "fused": 0,
             "index": 4,
             "input_rows": 300000,
@@ -3640,14 +3777,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 128,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1359791,
+            "elapsed_ns": 1304239,
             "fused": 0,
             "index": 5,
             "input_rows": 300000,
@@ -3664,14 +3802,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 7902,
+            "elapsed_ns": 7729,
             "fused": 0,
             "index": 6,
             "input_rows": 41,
@@ -3688,12 +3827,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 180833784,
+        "profile_execute_ns": 180646593,
         "query": "q13",
-        "sink_ns": 85787
+        "sink_ns": 78463
       },
       "profile_path": "profile-q13-sf2.json",
       "query": "q13",
@@ -3703,17 +3843,17 @@
     {
       "bench": {
         "answer_rows": 1,
-        "compile_ns": 12295196,
-        "elapsed_ns": 326142077,
+        "compile_ns": 12411894,
+        "elapsed_ns": 332434932,
         "engine": "aigen_rel",
-        "execute_ns": 313758656,
+        "execute_ns": 319933647,
         "oracle_verified": true,
         "query": "q14",
-        "sink_ns": 88225
+        "sink_ns": 89391
       },
       "profile": {
-        "compile_ns": 12295196,
-        "execute_ns": 313758656,
+        "compile_ns": 12411894,
+        "execute_ns": 319933647,
         "node_count": 6,
         "nodes": [
           {
@@ -3721,7 +3861,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 247525820,
+            "elapsed_ns": 254228281,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -3738,14 +3878,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 40149099,
+            "elapsed_ns": 39838140,
             "fused": 1,
             "index": 1,
             "input_rows": 11997996,
@@ -3762,14 +3903,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 6456373,
+            "elapsed_ns": 6327533,
             "fused": 0,
             "index": 2,
             "input_rows": 0,
@@ -3786,14 +3928,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 400000,
             "build_rows": 400000,
             "consumers": 0,
-            "elapsed_ns": 10522496,
+            "elapsed_ns": 10552092,
             "fused": 0,
             "index": 3,
             "input_rows": 150476,
@@ -3810,14 +3953,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 262144,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 8553923,
+            "elapsed_ns": 8450284,
             "fused": 0,
             "index": 4,
             "input_rows": 150476,
@@ -3834,14 +3978,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1264,
+            "elapsed_ns": 1257,
             "fused": 0,
             "index": 5,
             "input_rows": 1,
@@ -3858,12 +4003,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 313750665,
+        "profile_execute_ns": 319929563,
         "query": "q14",
-        "sink_ns": 88225
+        "sink_ns": 89391
       },
       "profile_path": "profile-q14-sf2.json",
       "query": "q14",
@@ -3873,17 +4019,17 @@
     {
       "bench": {
         "answer_rows": 1,
-        "compile_ns": 15123681,
-        "elapsed_ns": 331477656,
+        "compile_ns": 15133688,
+        "elapsed_ns": 334070523,
         "engine": "aigen_rel",
-        "execute_ns": 316271993,
+        "execute_ns": 318846852,
         "oracle_verified": true,
         "query": "q15",
-        "sink_ns": 81982
+        "sink_ns": 89983
       },
       "profile": {
-        "compile_ns": 15123681,
-        "execute_ns": 316271993,
+        "compile_ns": 15133688,
+        "execute_ns": 318846852,
         "node_count": 8,
         "nodes": [
           {
@@ -3891,7 +4037,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 1183730,
+            "elapsed_ns": 1151653,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -3908,14 +4054,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 257224150,
+            "elapsed_ns": 259136148,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -3932,14 +4079,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 53974841,
+            "elapsed_ns": 54650076,
             "fused": 1,
             "index": 2,
             "input_rows": 11997996,
@@ -3956,14 +4104,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 32768,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 2860836,
+            "elapsed_ns": 2915323,
             "fused": 0,
             "index": 3,
             "input_rows": 451990,
@@ -3980,14 +4129,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 115532,
+            "elapsed_ns": 135440,
             "fused": 0,
             "index": 4,
             "input_rows": 20000,
@@ -4004,14 +4154,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 1,
             "consumers": 0,
-            "elapsed_ns": 75093,
+            "elapsed_ns": 80072,
             "fused": 0,
             "index": 5,
             "input_rows": 20000,
@@ -4028,14 +4179,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 32768,
             "build_rows": 20000,
             "consumers": 0,
-            "elapsed_ns": 299149,
+            "elapsed_ns": 229174,
             "fused": 0,
             "index": 6,
             "input_rows": 1,
@@ -4052,14 +4204,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1260,
+            "elapsed_ns": 1230,
             "fused": 0,
             "index": 7,
             "input_rows": 1,
@@ -4076,12 +4229,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 316268760,
+        "profile_execute_ns": 318842381,
         "query": "q15",
-        "sink_ns": 81982
+        "sink_ns": 89983
       },
       "profile_path": "profile-q15-sf2.json",
       "query": "q15",
@@ -4091,17 +4245,17 @@
     {
       "bench": {
         "answer_rows": 24623,
-        "compile_ns": 19323652,
-        "elapsed_ns": 121325946,
+        "compile_ns": 19397556,
+        "elapsed_ns": 122286981,
         "engine": "aigen_rel",
-        "execute_ns": 100337165,
+        "execute_ns": 101182534,
         "oracle_verified": true,
         "query": "q16",
-        "sink_ns": 1665129
+        "sink_ns": 1706891
       },
       "profile": {
-        "compile_ns": 19323652,
-        "execute_ns": 100337165,
+        "compile_ns": 19397556,
+        "execute_ns": 101182534,
         "node_count": 10,
         "nodes": [
           {
@@ -4109,7 +4263,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 9048429,
+            "elapsed_ns": 8964472,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -4126,14 +4280,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 5152489,
+            "elapsed_ns": 5136638,
             "fused": 1,
             "index": 1,
             "input_rows": 400000,
@@ -4150,14 +4305,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 1
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 433186,
+            "elapsed_ns": 426877,
             "fused": 1,
             "index": 2,
             "input_rows": 0,
@@ -4174,14 +4330,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 910019,
+            "elapsed_ns": 931954,
             "fused": 1,
             "index": 3,
             "input_rows": 20000,
@@ -4198,14 +4355,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 26887308,
+            "elapsed_ns": 26918936,
             "fused": 0,
             "index": 4,
             "input_rows": 0,
@@ -4222,14 +4380,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 32,
             "build_rows": 10,
             "consumers": 0,
-            "elapsed_ns": 6910302,
+            "elapsed_ns": 6862760,
             "fused": 0,
             "index": 5,
             "input_rows": 1600000,
@@ -4246,14 +4405,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 400000,
             "build_rows": 1599200,
             "consumers": 0,
-            "elapsed_ns": 11902806,
+            "elapsed_ns": 12283885,
             "fused": 0,
             "index": 6,
             "input_rows": 59269,
@@ -4270,14 +4430,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 524288,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 16845076,
+            "elapsed_ns": 17116126,
             "fused": 0,
             "index": 7,
             "input_rows": 236958,
@@ -4294,14 +4455,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 524288,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 12716259,
+            "elapsed_ns": 12828300,
             "fused": 0,
             "index": 8,
             "input_rows": 236900,
@@ -4318,14 +4480,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 9357814,
+            "elapsed_ns": 9543935,
             "fused": 0,
             "index": 9,
             "input_rows": 24623,
@@ -4342,12 +4505,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 100333452,
+        "profile_execute_ns": 101177176,
         "query": "q16",
-        "sink_ns": 1665129
+        "sink_ns": 1706891
       },
       "profile_path": "profile-q16-sf2.json",
       "query": "q16",
@@ -4357,17 +4521,17 @@
     {
       "bench": {
         "answer_rows": 1,
-        "compile_ns": 19693131,
-        "elapsed_ns": 706103489,
+        "compile_ns": 20024630,
+        "elapsed_ns": 722349210,
         "engine": "aigen_rel",
-        "execute_ns": 686323315,
+        "execute_ns": 702241142,
         "oracle_verified": true,
         "query": "q17",
-        "sink_ns": 87043
+        "sink_ns": 83438
       },
       "profile": {
-        "compile_ns": 19693131,
-        "execute_ns": 686323315,
+        "compile_ns": 20024630,
+        "execute_ns": 702241142,
         "node_count": 9,
         "nodes": [
           {
@@ -4375,7 +4539,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 2,
-            "elapsed_ns": 419876802,
+            "elapsed_ns": 426591532,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -4392,14 +4556,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 1048576,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 149883725,
+            "elapsed_ns": 158140597,
             "fused": 0,
             "index": 1,
             "input_rows": 11997996,
@@ -4416,14 +4581,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 5428983,
+            "elapsed_ns": 5464325,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -4440,14 +4606,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 2487274,
+            "elapsed_ns": 1568111,
             "fused": 1,
             "index": 3,
             "input_rows": 400000,
@@ -4464,14 +4631,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 1
           },
           {
             "branches": 0,
             "buckets": 524288,
             "build_rows": 400000,
             "consumers": 0,
-            "elapsed_ns": 4936077,
+            "elapsed_ns": 4828160,
             "fused": 0,
             "index": 4,
             "input_rows": 396,
@@ -4488,14 +4656,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 1024,
             "build_rows": 396,
             "consumers": 0,
-            "elapsed_ns": 103518519,
+            "elapsed_ns": 105465795,
             "fused": 0,
             "index": 5,
             "input_rows": 11997996,
@@ -4512,14 +4681,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 46793,
+            "elapsed_ns": 45533,
             "fused": 0,
             "index": 6,
             "input_rows": 11980,
@@ -4536,14 +4706,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 2048,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 7086,
+            "elapsed_ns": 10309,
             "fused": 0,
             "index": 7,
             "input_rows": 1094,
@@ -4560,14 +4731,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 938,
+            "elapsed_ns": 817,
             "fused": 0,
             "index": 8,
             "input_rows": 1,
@@ -4584,12 +4756,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 686319874,
+        "profile_execute_ns": 702236545,
         "query": "q17",
-        "sink_ns": 87043
+        "sink_ns": 83438
       },
       "profile_path": "profile-q17-sf2.json",
       "query": "q17",
@@ -4599,17 +4772,17 @@
     {
       "bench": {
         "answer_rows": 100,
-        "compile_ns": 15092501,
-        "elapsed_ns": 531996135,
+        "compile_ns": 15047538,
+        "elapsed_ns": 536159521,
         "engine": "aigen_rel",
-        "execute_ns": 516798649,
+        "execute_ns": 521004746,
         "oracle_verified": true,
         "query": "q18",
-        "sink_ns": 104985
+        "sink_ns": 107237
       },
       "profile": {
-        "compile_ns": 15092501,
-        "execute_ns": 516798649,
+        "compile_ns": 15047538,
+        "execute_ns": 521004746,
         "node_count": 8,
         "nodes": [
           {
@@ -4617,7 +4790,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 5430648,
+            "elapsed_ns": 5310277,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -4634,14 +4807,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 135239528,
+            "elapsed_ns": 135879156,
             "fused": 1,
             "index": 1,
             "input_rows": 0,
@@ -4658,14 +4832,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 292770327,
+            "elapsed_ns": 298751022,
             "fused": 1,
             "index": 2,
             "input_rows": 0,
@@ -4682,14 +4857,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 2
+            "skipped_columns": 2,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 51114583,
+            "elapsed_ns": 50813482,
             "fused": 1,
             "index": 3,
             "input_rows": 11997996,
@@ -4706,14 +4882,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 2518455,
+            "elapsed_ns": 2855186,
             "fused": 0,
             "index": 4,
             "input_rows": 3000000,
@@ -4730,14 +4907,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 256,
             "build_rows": 117,
             "consumers": 0,
-            "elapsed_ns": 8860805,
+            "elapsed_ns": 8752273,
             "fused": 1,
             "index": 5,
             "input_rows": 3000000,
@@ -4754,14 +4932,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 524288,
             "build_rows": 300000,
             "consumers": 0,
-            "elapsed_ns": 5524734,
+            "elapsed_ns": 5338057,
             "fused": 0,
             "index": 6,
             "input_rows": 117,
@@ -4778,14 +4957,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 14700,
+            "elapsed_ns": 14300,
             "fused": 0,
             "index": 7,
             "input_rows": 117,
@@ -4802,12 +4982,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 516795309,
+        "profile_execute_ns": 520998537,
         "query": "q18",
-        "sink_ns": 104985
+        "sink_ns": 107237
       },
       "profile_path": "profile-q18-sf2.json",
       "query": "q18",
@@ -4817,17 +4998,17 @@
     {
       "bench": {
         "answer_rows": 1,
-        "compile_ns": 24978281,
-        "elapsed_ns": 541669495,
+        "compile_ns": 25605581,
+        "elapsed_ns": 506167530,
         "engine": "aigen_rel",
-        "execute_ns": 516602228,
+        "execute_ns": 480459871,
         "oracle_verified": true,
         "query": "q19",
-        "sink_ns": 88986
+        "sink_ns": 102078
       },
       "profile": {
-        "compile_ns": 24978281,
-        "execute_ns": 516602228,
+        "compile_ns": 25605581,
+        "execute_ns": 480459871,
         "node_count": 7,
         "nodes": [
           {
@@ -4835,7 +5016,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 7937541,
+            "elapsed_ns": 8191442,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -4852,14 +5033,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 327256365,
+            "elapsed_ns": 320654282,
             "fused": 1,
             "index": 1,
             "input_rows": 0,
@@ -4876,14 +5058,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 142589834,
+            "elapsed_ns": 117866823,
             "fused": 1,
             "index": 2,
             "input_rows": 11997996,
@@ -4900,14 +5083,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 1
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 9255793,
+            "elapsed_ns": 3856837,
             "fused": 1,
             "index": 3,
             "input_rows": 400000,
@@ -4924,14 +5108,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 1
           },
           {
             "branches": 0,
             "buckets": 2048,
             "build_rows": 966,
             "consumers": 0,
-            "elapsed_ns": 7960982,
+            "elapsed_ns": 8054466,
             "fused": 1,
             "index": 4,
             "input_rows": 429524,
@@ -4948,14 +5133,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 43396,
+            "elapsed_ns": 43023,
             "fused": 0,
             "index": 5,
             "input_rows": 976,
@@ -4972,14 +5158,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 1
           },
           {
             "branches": 0,
             "buckets": 512,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 3205,
+            "elapsed_ns": 2868,
             "fused": 0,
             "index": 6,
             "input_rows": 225,
@@ -4996,12 +5183,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 516598785,
+        "profile_execute_ns": 480454942,
         "query": "q19",
-        "sink_ns": 88986
+        "sink_ns": 102078
       },
       "profile_path": "profile-q19-sf2.json",
       "query": "q19",
@@ -5011,17 +5199,17 @@
     {
       "bench": {
         "answer_rows": 367,
-        "compile_ns": 30493596,
-        "elapsed_ns": 455381918,
+        "compile_ns": 30483907,
+        "elapsed_ns": 459137259,
         "engine": "aigen_rel",
-        "execute_ns": 424785755,
+        "execute_ns": 428547771,
         "oracle_verified": true,
         "query": "q20",
-        "sink_ns": 102567
+        "sink_ns": 105581
       },
       "profile": {
-        "compile_ns": 30493596,
-        "execute_ns": 424785755,
+        "compile_ns": 30483907,
+        "execute_ns": 428547771,
         "node_count": 17,
         "nodes": [
           {
@@ -5029,7 +5217,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 33342,
+            "elapsed_ns": 29991,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -5046,14 +5234,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 688509,
+            "elapsed_ns": 671691,
             "fused": 1,
             "index": 1,
             "input_rows": 0,
@@ -5070,14 +5259,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 5968589,
+            "elapsed_ns": 5964747,
             "fused": 1,
             "index": 2,
             "input_rows": 0,
@@ -5094,14 +5284,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 37849589,
+            "elapsed_ns": 38190579,
             "fused": 1,
             "index": 3,
             "input_rows": 0,
@@ -5118,14 +5309,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 251945387,
+            "elapsed_ns": 253472746,
             "fused": 1,
             "index": 4,
             "input_rows": 0,
@@ -5142,14 +5334,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1020,
+            "elapsed_ns": 1009,
             "fused": 0,
             "index": 5,
             "input_rows": 25,
@@ -5166,14 +5359,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 1,
             "consumers": 0,
-            "elapsed_ns": 324871,
+            "elapsed_ns": 321939,
             "fused": 1,
             "index": 6,
             "input_rows": 20000,
@@ -5190,14 +5384,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1208917,
+            "elapsed_ns": 1303904,
             "fused": 1,
             "index": 7,
             "input_rows": 400000,
@@ -5214,14 +5409,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16384,
             "build_rows": 4343,
             "consumers": 0,
-            "elapsed_ns": 6761763,
+            "elapsed_ns": 6674055,
             "fused": 1,
             "index": 8,
             "input_rows": 1600000,
@@ -5238,14 +5434,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 2048,
             "build_rows": 818,
             "consumers": 0,
-            "elapsed_ns": 177825,
+            "elapsed_ns": 182011,
             "fused": 0,
             "index": 9,
             "input_rows": 17372,
@@ -5262,14 +5459,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 43044466,
+            "elapsed_ns": 43360088,
             "fused": 1,
             "index": 10,
             "input_rows": 11997996,
@@ -5286,14 +5484,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 2048,
             "build_rows": 712,
             "consumers": 0,
-            "elapsed_ns": 21037499,
+            "elapsed_ns": 21180064,
             "fused": 1,
             "index": 11,
             "input_rows": 1821111,
@@ -5310,14 +5509,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 1024,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 20666,
+            "elapsed_ns": 20708,
             "fused": 0,
             "index": 12,
             "input_rows": 818,
@@ -5334,14 +5534,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 3492,
+            "elapsed_ns": 2856,
             "fused": 0,
             "index": 13,
             "input_rows": 497,
@@ -5358,14 +5559,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 1024,
             "build_rows": 493,
             "consumers": 0,
-            "elapsed_ns": 25541,
+            "elapsed_ns": 24691,
             "fused": 0,
             "index": 14,
             "input_rows": 818,
@@ -5382,14 +5584,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 2250,
+            "elapsed_ns": 1813,
             "fused": 0,
             "index": 15,
             "input_rows": 367,
@@ -5406,14 +5609,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 39326,
+            "elapsed_ns": 40955,
             "fused": 0,
             "index": 16,
             "input_rows": 367,
@@ -5430,12 +5634,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 424781543,
+        "profile_execute_ns": 428542998,
         "query": "q20",
-        "sink_ns": 102567
+        "sink_ns": 105581
       },
       "profile_path": "profile-q20-sf2.json",
       "query": "q20",
@@ -5445,17 +5650,17 @@
     {
       "bench": {
         "answer_rows": 100,
-        "compile_ns": 35125083,
-        "elapsed_ns": 998335337,
+        "compile_ns": 35372529,
+        "elapsed_ns": 1006396450,
         "engine": "aigen_rel",
-        "execute_ns": 963126043,
+        "execute_ns": 970938325,
         "oracle_verified": true,
         "query": "q21",
-        "sink_ns": 84211
+        "sink_ns": 85596
       },
       "profile": {
-        "compile_ns": 35125083,
-        "execute_ns": 963126043,
+        "compile_ns": 35372529,
+        "execute_ns": 970938325,
         "node_count": 18,
         "nodes": [
           {
@@ -5463,7 +5668,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 32286,
+            "elapsed_ns": 31710,
             "fused": 0,
             "index": 0,
             "input_rows": 0,
@@ -5480,14 +5685,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 488945,
+            "elapsed_ns": 488485,
             "fused": 1,
             "index": 1,
             "input_rows": 0,
@@ -5504,14 +5710,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 21948537,
+            "elapsed_ns": 22992182,
             "fused": 1,
             "index": 2,
             "input_rows": 0,
@@ -5528,14 +5735,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 2,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 2,
-            "elapsed_ns": 481555865,
+            "elapsed_ns": 485131045,
             "fused": 1,
             "index": 3,
             "input_rows": 0,
@@ -5552,14 +5760,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1398,
+            "elapsed_ns": 1684,
             "fused": 0,
             "index": 4,
             "input_rows": 25,
@@ -5576,14 +5785,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 1,
             "consumers": 0,
-            "elapsed_ns": 86396,
+            "elapsed_ns": 85073,
             "fused": 1,
             "index": 5,
             "input_rows": 20000,
@@ -5600,14 +5810,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 34192538,
+            "elapsed_ns": 34290057,
             "fused": 1,
             "index": 6,
             "input_rows": 3000000,
@@ -5624,14 +5835,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 75188597,
+            "elapsed_ns": 75115866,
             "fused": 1,
             "index": 7,
             "input_rows": 11997996,
@@ -5648,14 +5860,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 75701811,
+            "elapsed_ns": 76637521,
             "fused": 1,
             "index": 8,
             "input_rows": 7584083,
@@ -5672,14 +5885,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 15281762,
+            "elapsed_ns": 15164504,
             "fused": 0,
             "index": 9,
             "input_rows": 2750325,
@@ -5696,14 +5910,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 85449737,
+            "elapsed_ns": 85597196,
             "fused": 1,
             "index": 10,
             "input_rows": 11997996,
@@ -5720,14 +5935,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 14407997,
+            "elapsed_ns": 14270442,
             "fused": 0,
             "index": 11,
             "input_rows": 3000000,
@@ -5744,14 +5960,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 4194304,
             "build_rows": 2570970,
             "consumers": 0,
-            "elapsed_ns": 90698851,
+            "elapsed_ns": 92137299,
             "fused": 0,
             "index": 12,
             "input_rows": 675568,
@@ -5768,14 +5985,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 2097152,
             "build_rows": 1461315,
             "consumers": 0,
-            "elapsed_ns": 44569906,
+            "elapsed_ns": 45433860,
             "fused": 0,
             "index": 13,
             "input_rows": 404288,
@@ -5792,14 +6010,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 2048,
             "build_rows": 820,
             "consumers": 0,
-            "elapsed_ns": 2018677,
+            "elapsed_ns": 2044520,
             "fused": 0,
             "index": 14,
             "input_rows": 198351,
@@ -5816,14 +6035,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16384,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 51400,
+            "elapsed_ns": 50174,
             "fused": 0,
             "index": 15,
             "input_rows": 8147,
@@ -5840,14 +6060,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 2048,
             "build_rows": 820,
             "consumers": 0,
-            "elapsed_ns": 23456,
+            "elapsed_ns": 23002,
             "fused": 0,
             "index": 16,
             "input_rows": 820,
@@ -5864,14 +6085,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 71240,
+            "elapsed_ns": 75958,
             "fused": 0,
             "index": 17,
             "input_rows": 820,
@@ -5888,12 +6110,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 963120159,
+        "profile_execute_ns": 970934150,
         "query": "q21",
-        "sink_ns": 84211
+        "sink_ns": 85596
       },
       "profile_path": "profile-q21-sf2.json",
       "query": "q21",
@@ -5903,17 +6126,17 @@
     {
       "bench": {
         "answer_rows": 7,
-        "compile_ns": 23787977,
-        "elapsed_ns": 93240413,
+        "compile_ns": 24326866,
+        "elapsed_ns": 94925934,
         "engine": "aigen_rel",
-        "execute_ns": 69376868,
+        "execute_ns": 70531043,
         "oracle_verified": true,
         "query": "q22",
-        "sink_ns": 75568
+        "sink_ns": 68025
       },
       "profile": {
-        "compile_ns": 23787977,
-        "execute_ns": 69376868,
+        "compile_ns": 24326866,
+        "execute_ns": 70531043,
         "node_count": 12,
         "nodes": [
           {
@@ -5921,7 +6144,7 @@
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 4120291,
+            "elapsed_ns": 4228681,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -5938,14 +6161,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 5459316,
+            "elapsed_ns": 5857272,
             "fused": 1,
             "index": 1,
             "input_rows": 300000,
@@ -5962,14 +6186,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 1
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 350388,
+            "elapsed_ns": 349853,
             "fused": 0,
             "index": 2,
             "input_rows": 84206,
@@ -5986,14 +6211,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 131072,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 216564,
+            "elapsed_ns": 224991,
             "fused": 0,
             "index": 3,
             "input_rows": 76554,
@@ -6010,14 +6236,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 1,
-            "elapsed_ns": 41429075,
+            "elapsed_ns": 41786315,
             "fused": 1,
             "index": 0,
             "input_rows": 0,
@@ -6034,14 +6261,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 11088033,
+            "elapsed_ns": 11183107,
             "fused": 1,
             "index": 5,
             "input_rows": 3000000,
@@ -6058,14 +6286,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 299992,
             "build_rows": 114544,
             "consumers": 0,
-            "elapsed_ns": 3660514,
+            "elapsed_ns": 3806600,
             "fused": 0,
             "index": 6,
             "input_rows": 84206,
@@ -6082,14 +6311,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 361157,
+            "elapsed_ns": 362317,
             "fused": 0,
             "index": 7,
             "input_rows": 60298,
@@ -6106,14 +6336,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 16,
             "build_rows": 1,
             "consumers": 0,
-            "elapsed_ns": 833103,
+            "elapsed_ns": 852199,
             "fused": 0,
             "index": 8,
             "input_rows": 60298,
@@ -6130,14 +6361,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 546063,
+            "elapsed_ns": 535253,
             "fused": 0,
             "index": 9,
             "input_rows": 60298,
@@ -6154,14 +6386,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 1,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 65536,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 1158783,
+            "elapsed_ns": 1196337,
             "fused": 0,
             "index": 10,
             "input_rows": 27386,
@@ -6178,14 +6411,15 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           },
           {
             "branches": 0,
             "buckets": 0,
             "build_rows": 0,
             "consumers": 0,
-            "elapsed_ns": 2176,
+            "elapsed_ns": 2653,
             "fused": 0,
             "index": 11,
             "input_rows": 7,
@@ -6202,12 +6436,13 @@
             "raw_predicate": 0,
             "raw_rows": 0,
             "selected_output": 0,
-            "skipped_columns": 0
+            "skipped_columns": 0,
+            "string_short_circuit": 0
           }
         ],
-        "profile_execute_ns": 69373339,
+        "profile_execute_ns": 70526458,
         "query": "q22",
-        "sink_ns": 75568
+        "sink_ns": 68025
       },
       "profile_path": "profile-q22-sf2.json",
       "query": "q22",
@@ -6246,10 +6481,10 @@
       "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
       "include/aigen_rel.h": "e3cfc9af153e9f263ed10e275ea84b7d294876a333844ad5118658c7d0f8f39a",
       "include/aigen_rel_codegen.h": "d7cc3fb6626af6b2c2bd8a60117dac8c1477acfcf2030035f6096c51b55ab654",
-      "include/aigen_rel_exec.h": "65974ec15ba3271798b60f7d13c255162f3583da8da1788b58a4a288ccd23d80",
+      "include/aigen_rel_exec.h": "3f36c307eb95e1a000f74b3ef983007c1e58fd1bd778ed6b2979da45538f4e9a",
       "include/aigen_rel_lane.h": "0f389bd5c96c4ea3986a3b00927bcf030f2f3672062eb8e2cf1b41a4bf90e517",
       "include/aigen_rel_policy.h": "9913212054dc38e4c96269f96921ea618e249fb71363d7d7b3a5149273659cbb",
-      "include/aigen_rel_profile.h": "fcc4509cea4cb0c1b6850efaf3073440217637aebeb8ffaa29e32a232c5324d6",
+      "include/aigen_rel_profile.h": "b1dc3eb08ec3214999542003e58bae3517755a5b3f1fcd2980c31fe12a50312b",
       "include/aigen_rel_raw.h": "9b78b3263473796efea15c0a7820a7a4b1573c70c8edb7b1cbf61184bcf6f046",
       "include/aigen_rel_tpch.h": "57da38f3fe3c88d5e4b004d3ca56aaebc3ac2a660e693e0b8fa1384a4b63c1ee",
       "include/aigen_tsv_sink.h": "1147ff33fa910fafaf2c7c8878b827a932e103874ee8105de7c6a0edddaa52e9",
@@ -6294,7 +6529,7 @@
       "scripts/export_tpch.py": "cafab57d8399d60be581d81d81e6f0a1b7667890a931952e81d9f3a0b4623a88",
       "scripts/flow_protocol.py": "65e37be26ceede65c64db0b1ae6ee86fd3d8cf54dbc2f148dfb455749539cf9d",
       "scripts/formal_join.py": "924ef69f740194c2e030002aca7566ead94e5b79785140a0a12a4228bdf39c2a",
-      "scripts/fullchain_opt.py": "ff57358ba96fcd4e628d64601024e395d784d1f17f7c5d4c7b227ba61cacdecd",
+      "scripts/fullchain_opt.py": "d77a6896be076eca8ba36e956fb24181eb27d383b0da28e306acaf62abe90077",
       "scripts/fullchain_profile.py": "8c1b3c8c0700bbe26bbb75419e4ec88ca5468f5c847c42813038abf5ef3b513f",
       "scripts/join_order.py": "7b562bff7d406d25eed97403de67ff06dcae04dfb7dba3ce9f5d7158ce3ea709",
       "scripts/optimization_patterns.py": "6ecd17d8630d07ba0f7a031278346099f4179348548353df2efb97b7a4696a9b",
@@ -6332,9 +6567,9 @@
       "src/aigen_q6_lane.c": "f9addf673ce3049b985b69832c0ae2f837f658daf4045dfc2e2339aab89f5b36",
       "src/aigen_raw.c": "6737006dcd208d9703fdea1e61ea007339d63a6ae2044938cf5b62fc6edd10a0",
       "src/aigen_rel.c": "3c6467e27718f9c6961d4d9589eaba62109a82a6161780c37da5d3d2e05e1b83",
-      "src/aigen_rel_bench.c": "3fe9e80721fae034852d7692686d74cc5058517b2d402a960785cac9c94197a5",
-      "src/aigen_rel_codegen.c": "a7f9d27c15c5b0b144a75ded214ee23416adc95618909c33ca71383a3a269d60",
-      "src/aigen_rel_lane.c": "e4c85a4f87086ab98e4c850c2edc5cc8dc82f3b62ff737a5477c006afd5099e8",
+      "src/aigen_rel_bench.c": "5079277d5dbeadefada79294c48db986ce00a7d6ab320a81dea26754b0d410fe",
+      "src/aigen_rel_codegen.c": "29d7f1ab20c54aa4e775061e7a691e4bcc00af93d17d8b76f54d22fc91998197",
+      "src/aigen_rel_lane.c": "0d887db1f856a490139ebad00c07baa32ad599ab7470da822914c25826e1fa4b",
       "src/aigen_rel_policy.c": "f1308af371e79d608ab4e03622e0a073eedeced0431c481a55e18c6127270834",
       "src/aigen_rel_raw.c": "dcca3a01dc2b810562b57b704889170ebf64e86d6b8d0032a3a38220b320ce3f",
       "src/aigen_rel_tpch.c": "e72b7fb8d317438b577f4f59967e2d3ffaed6d13ea29f936698bd9bd88290b15",
@@ -6368,7 +6603,7 @@
       "tests/test_flow_alloc.c": "6a8efa3d73156c02ac1b2ba8ceaeeea0932d54d3703c4485793b0d352a619221",
       "tests/test_flow_kernel.c": "83e1f0b46c368a37dfce3281bd5412077ae8f2e76edc415f54451f81a56561e2",
       "tests/test_flow_tools.py": "222c0540a36a0aa1c55ecde82216d9ee3a33bccc5404ca29774cb963bc374c58",
-      "tests/test_fullchain_opt.py": "ad24e44003c0b19f1a0ec295eaea05cd97f8125219469461c955b6c5c45b46c0",
+      "tests/test_fullchain_opt.py": "6bda00f62231a07aa48ce04c185daf17e684a5c80210f4b91fd69cdc0e52bb43",
       "tests/test_join.c": "d9bf88c19e9ec295707b03d6398d8ce3e709e572091a4eb1f5263440d94a2f93",
       "tests/test_join_kernel.c": "8563a245bf84c633596772f1c763abfb6093dc715f1452c77b452e7447fc5bf0",
       "tests/test_join_order.py": "529984a6a5c29e877c33be01309c406f92464d462d253a7526218fc5f31d8b5d",
@@ -6388,7 +6623,7 @@
       "tests/test_vortex_source.c": "571ad3575505e045722a76239e667c98606211f06c0e17d52a4a9fd4cf586aa8"
     },
     "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
-    "repo_digest": "8a4c6e64efb6cf718ca0bd8bebdc55fcd303224c59b7d4fc188abf71b49bbdd4"
+    "repo_digest": "9d0b8d2cb59c7db42a0ee9f330d9115bd5b061a281992c7c007b481d1d159d32"
   },
   "tool": "aigen-fullchain-profile"
 }

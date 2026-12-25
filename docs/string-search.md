@@ -97,13 +97,13 @@ query name. `fidx` is not part of this routing or any full-chain comparison.
 
 | Slice / query                   | Previous            | This round          | Notes                               |
 | ------------------------------- | ------------------: | ------------------: | ----------------------------------- |
-| q13 SF1 fair full chain         | 134.6 ms, 0.302323x | 103.3 ms, 0.227301x | exact, eligible                     |
-| q13 SF2 fair full chain         | 258.7 ms, 0.283162x | 192.3 ms, 0.210115x | relMAD 0.0043 / 0.0079              |
-| q13 SF2 filter node             | 110.4 ms (mode 1)   | 46.7 ms (mode 4)    | 57% lower filter node               |
+| q13 SF1 fair full chain         | 134.6 ms, 0.302323x | 102.3 ms, 0.226909x | exact, eligible                     |
+| q13 SF2 fair full chain         | 258.7 ms, 0.283162x | 192.3 ms, 0.208987x | relMAD 0.0062 / 0.0084              |
+| q13 SF2 filter node             | 110.4 ms (mode 1)   | 47.0 ms (mode 4)    | 57% lower filter node               |
 | q19 SF2 profile total           | 499.5 ms            | 495.0 ms            | filter 147.7 -> 142.6 ms            |
 | q16 SF2 profile total           | 114.8 ms            | 100.2 ms            | part filter 7.7 -> 5.2 ms           |
 | q1 SF2 profile total            | 866.7 ms            | 845.6 ms            | short string group keys unchanged   |
-| All 44 fair full-chain receipts | 0.140502-0.583367x  | 0.139540-0.492319x  | all exact, eligible, quiet-verified |
+| All 44 fair full-chain receipts | 0.140502-0.583367x  | 0.140391-0.497811x  | all exact, eligible, quiet-verified |
 
 The same-input q13 total improves by 24-29% because scan parse (~88 ms) and
 group/join (~42 ms) dominate after the filter drops.

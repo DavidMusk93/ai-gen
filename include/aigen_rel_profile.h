@@ -48,6 +48,8 @@ typedef struct {
   uint64_t raw_candidates;
   /* Join: 1 when build side uses dense-domain direct arrays instead of hash. */
   uint32_t join_domain;
+  /* Filter: 1 when boolean AND/OR short-circuits string-bearing operands. */
+  uint32_t string_short_circuit;
 } aigen_rel_node_profile;
 
 typedef struct {
