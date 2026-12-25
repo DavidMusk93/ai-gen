@@ -524,6 +524,16 @@ int main(void) {
          "policy hash group mode");
   expect(aigen_rel_policy_group_buckets(1000) == 2048,
          "policy group bucket sizing");
+  expect(aigen_rel_policy_group_domain_buckets(12000000, 400000) == 1048576,
+         "policy group domain sizing bounds dense key range");
+  expect(aigen_rel_policy_group_domain_buckets(1000, 10) == 16,
+         "policy group domain sizing tiny range");
+  expect(aigen_rel_policy_group_domain_buckets(12000000, 0) ==
+             aigen_rel_policy_group_buckets(12000000),
+         "policy group domain ignores empty range");
+  expect(aigen_rel_policy_group_domain_buckets(12000000, 12000000) ==
+             aigen_rel_policy_group_buckets(12000000),
+         "policy group domain keeps standard range at row bound");
   expect(aigen_rel_policy_join_buckets(1000, 100000) == 2048,
          "policy probe-heavy join buckets");
   expect(aigen_rel_policy_join_buckets(100000, 1000) == 131072,
@@ -555,16 +565,28 @@ int main(void) {
          "policy scan/operator declined small dense output");
   expect(aigen_rel_policy_scan_operator_admit(4, 2048, 100, 600000, 24),
          "policy scan/operator admits large dense output");
-  expect(!aigen_rel_policy_scan_lazy_admit(0, 2048, 100),
+  expect(!aigen_rel_policy_scan_lazy_admit(0, 4, 2048, 100),
          "policy scan/lazy declined without deferred columns");
-  expect(!aigen_rel_policy_scan_lazy_admit(2, 63, 0),
+  expect(!aigen_rel_policy_scan_lazy_admit(2, 4, 63, 0),
          "policy scan/lazy declined tiny sample");
-  expect(aigen_rel_policy_scan_lazy_admit(2, 64, 32),
-         "policy scan/lazy admits selective sample at half pass");
-  expect(!aigen_rel_policy_scan_lazy_admit(2, 2048, 1025),
-         "policy scan/lazy declined above half pass");
-  expect(!aigen_rel_policy_scan_lazy_admit(2, 2048, 4096),
+  expect(!aigen_rel_policy_scan_lazy_admit(5, 4, 2048, 100),
+         "policy scan/lazy rejects impossible column counts");
+  expect(aigen_rel_policy_scan_lazy_admit(2, 4, 64, 32),
+         "policy scan/lazy admits selective sample");
+  expect(!aigen_rel_policy_scan_lazy_admit(3, 4, 2048, 1200),
+         "policy scan/lazy declines high-pass sample");
+  expect(!aigen_rel_policy_scan_lazy_admit(2, 4, 2048, 4096),
          "policy scan/lazy rejects impossible sampled counts");
+  expect(aigen_rel_policy_scan_filter_admit(0, 4, 2048, 1024),
+         "policy scan/filter admits selective sample");
+  expect(!aigen_rel_policy_scan_filter_admit(1, 3, 2048, 1290),
+         "policy scan/filter declines high-pass sample");
+  expect(aigen_rel_policy_scan_fanout_admit(2, 2048),
+         "policy scan/fanout admits two branches at row bound");
+  expect(!aigen_rel_policy_scan_fanout_admit(1, 2048),
+         "policy scan/fanout declined single branch");
+  expect(!aigen_rel_policy_scan_fanout_admit(2, 2047),
+         "policy scan/fanout declined below row bound");
 
   char heap_path[128];
   snprintf(heap_path, sizeof heap_path, "/tmp/aigen_rel_topn_heap_%ld.tsv",

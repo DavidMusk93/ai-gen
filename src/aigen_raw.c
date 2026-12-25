@@ -828,14 +828,19 @@ static void raw_unmap_file(const unsigned char *data, unsigned char *owned,
   free(owned);
 }
 
-int aigen_raw_open(const char *path, const aigen_raw_column *columns,
-                   size_t column_count, uint32_t field_count,
-                   aigen_raw_table **out, char *error, size_t error_capacity) {
+static int raw_open_impl(const char *path, const aigen_raw_column *columns,
+                         size_t column_count, uint32_t field_count,
+                         uint64_t skip_mask, aigen_raw_table **out,
+                         char *error, size_t error_capacity) {
   if (out)
     *out = NULL;
   if (!path || !columns || column_count == 0 || column_count > AIGEN_RAW_FIELD_LIMIT ||
       field_count == 0 || field_count > AIGEN_RAW_FIELD_LIMIT || !out) {
     set_error(error, error_capacity, "raw source: invalid arguments");
+    return 0;
+  }
+  if (column_count < 64u && (skip_mask >> column_count) != 0) {
+    set_error(error, error_capacity, "raw source: invalid skip column mask");
     return 0;
   }
   int32_t field_map[AIGEN_RAW_FIELD_LIMIT];
@@ -848,6 +853,10 @@ int aigen_raw_open(const char *path, const aigen_raw_column *columns,
       return 0;
     }
     field_map[columns[column].field] = (int32_t)column;
+  }
+  for (size_t column = 0; column < column_count; ++column) {
+    if ((skip_mask & (1ull << column)) != 0)
+      field_map[columns[column].field] = -1;
   }
 
   const unsigned char *data = NULL;
@@ -888,6 +897,8 @@ int aigen_raw_open(const char *path, const aigen_raw_column *columns,
   table->capacity = capacity;
   if (capacity > 0) {
     for (size_t column = 0; column < column_count; ++column) {
+      if ((skip_mask & (1ull << column)) != 0)
+        continue;
       size_t width = type_width(table->columns[column].type);
       if (row_count_overflows(capacity, width)) {
         set_error(error, error_capacity, "raw source: table too large");
@@ -1013,6 +1024,21 @@ field_count_error:
 fail:
   aigen_raw_close(table);
   return 0;
+}
+
+int aigen_raw_open(const char *path, const aigen_raw_column *columns,
+                   size_t column_count, uint32_t field_count,
+                   aigen_raw_table **out, char *error, size_t error_capacity) {
+  return raw_open_impl(path, columns, column_count, field_count, 0, out, error,
+                       error_capacity);
+}
+
+int aigen_raw_open_skip(const char *path, const aigen_raw_column *columns,
+                        size_t column_count, uint32_t field_count,
+                        uint64_t skip_mask, aigen_raw_table **out,
+                        char *error, size_t error_capacity) {
+  return raw_open_impl(path, columns, column_count, field_count, skip_mask, out,
+                       error, error_capacity);
 }
 
 struct aigen_raw_tile_reader {
@@ -1305,6 +1331,28 @@ int aigen_raw_tile_set_lazy(aigen_raw_tile_reader *reader, uint64_t lazy_mask,
       parser->field_type[field] = AIGEN_RAW_STR;
     else
       parser->field_type[field] = reader->table->columns[column].type;
+  }
+  return 1;
+}
+
+int aigen_raw_tile_skip_columns(aigen_raw_tile_reader *reader,
+                                uint64_t skip_mask, char *error,
+                                size_t error_capacity) {
+  if (!reader) {
+    set_error(error, error_capacity, "raw source: invalid arguments");
+    return 0;
+  }
+  uint32_t column_count = reader->table ? (uint32_t)reader->table->column_count
+                                        : 0u;
+  if (column_count < 64u && (skip_mask >> column_count) != 0) {
+    set_error(error, error_capacity, "raw source: invalid skip column mask");
+    return 0;
+  }
+  RawParser *parser = &reader->parser;
+  for (uint32_t field = 0; field < parser->field_count; ++field) {
+    int32_t column = parser->field_column[field];
+    if (column >= 0 && (skip_mask & (1ull << (uint32_t)column)) != 0)
+      parser->field_column[field] = -1;
   }
   return 1;
 }

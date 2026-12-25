@@ -37,6 +37,10 @@ typedef struct {
   uint32_t lazy;
   uint32_t lazy_columns;
   uint64_t lazy_rows;
+  /* Scan fan-out: consumer edges, executed tiled branches and dead columns. */
+  uint32_t consumers;
+  uint32_t branches;
+  uint32_t skipped_columns;
 } aigen_rel_node_profile;
 
 typedef struct {

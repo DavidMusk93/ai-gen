@@ -13,17 +13,17 @@ use; query and scale labels are attached only after matching for reporting.
 
 ## Components
 
-| Component                                              | Purpose                                                                                                                                |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure decisions for group mode, bucket counts, bounded top-N heap, scan/filter fusion, tiled operator-stream and lazy payload admission |
-| `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict eager validation, lazy payload slices and selected-row decode                               |
-| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in node profile API, deferred scan-to-operator chains, lazy payload variables and scan/filter fallback                             |
-| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles                           |
-| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                                   |
-| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                                 |
-| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                                              |
-| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                                        |
-| `tests/test_rel.c`                                     | Verifies policy decisions and stable bounded-heap top-N ordering                                                                       |
+| Component                                              | Purpose                                                                                                               |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure decisions for group domain buckets, bounded top-N heap, scan/filter, fan-out, operator-stream and lazy admission |
+| `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict eager validation, skip/lazy masks and selected-row decode                  |
+| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in node profile API, deferred chains, scan fan-out, liveness projection and lazy payload variables                |
+| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles          |
+| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                  |
+| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                |
+| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                             |
+| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                       |
+| `tests/test_rel.c`                                     | Verifies policy decisions and stable bounded-heap top-N ordering                                                      |
 
 ## Policy layer
 
@@ -33,12 +33,14 @@ names. Current defaults:
 | Decision        | Rule                                                                                                                    | Evidence                            |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | Group mode      | Host monotonicity probe on a single integer key selects hash-free sequential groups                                     | Q18/Q21 sorted group rounds         |
-| Group buckets   | `1.25x` input rows rounded to power of two                                                                              | Group state locality round          |
+| Group buckets   | `1.25x` input rows, or smaller `1.5x` bounded integer key domain when it is below row count                             | Dense key domain group round        |
 | Join buckets    | `2x` build rows when probe dominates; `1.25x` when build dominates                                                      | Q17 probe-heavy protection          |
 | Top-N mode      | Bounded heap when `limit <= 1024` and `rows >= 4 * limit`; otherwise full stable sort                                   | Q10/Q21 limited-result rounds       |
 | Fusion mode     | Tiled scan/filter when sample rows `>= 64` and passing rows `<= 50%`; decline otherwise                                 | Q6/Q10/Q12/Q14/Q19 fusion round     |
 | Operator stream | Chain scan -> filter* -> group/join probe admitted with `>= 3` columns and high-pass sample or `>= 12 MiB` dense output | Q1/Q3/Q10/Q18 operator fusion round |
 | Lazy payload    | After a `<= 50%` sample, defer non-predicate numeric payload columns and decode only selected rows                      | Q10/Q14/Q15/Q19 lazy payload round  |
+| Fan-out         | Multi-consumer scan with at least two group branches and row bound `>= 2048` streams one tile parse across branches     | Q21 multi-consumer fan-out round    |
+| Liveness        | Backward node liveness marks unobserved scan columns dead and skips raw storage/parsing for them                        | Q18 dead-column projection round    |
 
 ## Rule catalog
 
@@ -46,6 +48,7 @@ names. Current defaults:
 | ----------------------------------- | --------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | `source_tiled_scan_filter_fusion`   | candidate | scan+filter share `>= 0.45`, rows `>= 1e6`, filter share `>= 0.02`, no fused or streamed rows     | Consider tiled scan/filter fusion so rejected rows never materialize columns |
 | `scan_tiled_operator_fusion`        | candidate | scan share `>= 0.45`, rows `>= 1e6`, streamed rows `== 0`, fused filters or filter share `< 0.02` | Consider streaming tiles directly into downstream operators                  |
+| `scan_multi_consumer_fusion`        | candidate | scan share `>= 0.45`, rows `>= 1e6`, multi-consumer rows `> 0`, fan-out rows `== 0`               | Consider sharing one raw parse across branch pipelines                       |
 | `scan_payload_late_materialization` | candidate | scan share `>= 0.45`, rows `>= 1e6`, no lazy rows, selective fused or stream filter (`<= 50%`)    | Consider deferring payload decode until after selection                      |
 | `group_compact_state_layout`        | candidate | `group_share >= 0.12`, hash share `>= 0.5`, max input rows `>= 1e5`                               | Consider compact group state / key-domain layout                             |
 | `small_build_domain_probe`          | candidate | join share `>= 0.05`, probe/build `>= 4`, probe rows `>= 1e6`                                     | Consider dense small build domain and direct probe                           |
@@ -56,6 +59,8 @@ names. Current defaults:
 | `scan_filter_fused`                 | regime    | fused filter rows present                                                                         | Record tiled scan/filter fusion regime                                       |
 | `scan_tiled_operator_fused`         | regime    | tiled operator-stream scan rows present                                                           | Record tiled scan-to-operator streaming regime                               |
 | `scan_lazy_payload_fused`           | regime    | lazy payload scan rows present                                                                    | Record lazy payload materialization regime                                   |
+| `scan_fanout_fused`                 | regime    | fan-out scan rows present                                                                         | Record multi-consumer scan fan-out regime                                    |
+| `scan_dead_column_pruned`           | regime    | dead-column scan rows present                                                                     | Record scan liveness projection regime                                       |
 | `sorted_group_sequential`           | regime    | sorted group rows present                                                                         | Record hash-free group regime                                                |
 | `bounded_topk_heap_admitted`        | regime    | heap-mode top-N rows present                                                                      | Record heap regime                                                           |
 | `probe_heavy_join_buckets`          | regime    | probe/build `>= 4`                                                                                | Record wide-bucket join regime                                               |
@@ -103,14 +108,14 @@ python3 scripts/fullchain_profile.py --cases .tmp/fullchain-cases.json \
   --out .tmp/fullchain-profile --bench build/aigen_rel_bench
 python3 scripts/fullchain_opt.py \
   --profile-suite .tmp/fullchain-profile/profile-suite.json \
-  --receipts docs/receipts/native-fullchain-lazy-2026-12-24 \
+  --receipts docs/receipts/native-fullchain-multi-2026-12-24 \
   --out .tmp/fullchain-plan.json
 ```
 
 ## Evidence and extension
 
 The framework demo profile covers all 22 TPC-H queries at SF2 under
-`docs/receipts/fullchain-opt-lazy-2026-12-24/profile-suite.json`; the
+`docs/receipts/fullchain-opt-multi-2026-12-24/profile-suite.json`; the
 corresponding ranked plan is `plan.json` in the same directory.
 
 To add a new optimization rule, add a generic fact, a declarative

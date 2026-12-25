@@ -33,9 +33,12 @@ typedef enum {
 #define AIGEN_REL_SCAN_OPERATOR_MIN_ROWS 2048u
 #define AIGEN_REL_SCAN_OPERATOR_MIN_COLUMNS 3u
 #define AIGEN_REL_SCAN_OPERATOR_DENSE_MIN_BYTES (12u << 20)
+#define AIGEN_REL_SCAN_FANOUT_MIN_BRANCHES 2u
 
 uint64_t aigen_rel_policy_next_power_of_two(uint64_t value);
 uint64_t aigen_rel_policy_group_buckets(uint64_t input_rows);
+uint64_t aigen_rel_policy_group_domain_buckets(uint64_t input_rows,
+                                               uint64_t domain);
 uint64_t aigen_rel_policy_join_buckets(uint64_t build_rows,
                                        uint64_t probe_rows);
 aigen_rel_group_mode aigen_rel_policy_group_mode(int sorted_probe);
@@ -49,9 +52,16 @@ int aigen_rel_policy_scan_operator_admit(uint32_t column_count,
                                          uint64_t sampled_passed,
                                          uint64_t estimated_terminal_rows,
                                          uint64_t row_bytes);
+int aigen_rel_policy_scan_filter_admit(uint32_t lazy_columns,
+                                       uint32_t column_count,
+                                       uint64_t sampled_rows,
+                                       uint64_t sampled_passed);
 int aigen_rel_policy_scan_lazy_admit(uint32_t lazy_columns,
+                                     uint32_t column_count,
                                      uint64_t sampled_rows,
                                      uint64_t sampled_passed);
+int aigen_rel_policy_scan_fanout_admit(uint32_t branch_count,
+                                       uint64_t row_bound);
 const char *aigen_rel_policy_group_mode_name(aigen_rel_group_mode mode);
 const char *aigen_rel_policy_topn_mode_name(aigen_rel_topn_mode mode);
 

@@ -62,6 +62,11 @@ def node_facts(profile: dict) -> dict:
     fused_operator_rows = 0
     lazy_scan_rows = 0
     max_lazy_columns = 0
+    fanout_scan_rows = 0
+    max_fanout_branches = 0
+    multi_consumer_scan_rows = 0
+    skipped_column_slots = 0
+    dead_column_scan_rows = 0
     max_node_share = 0.0
     max_node_kind = "none"
     for node in nodes:
@@ -87,6 +92,17 @@ def node_facts(profile: dict) -> dict:
                 lazy_scan_rows += int(node.get("lazy_rows", 0))
                 max_lazy_columns = max(max_lazy_columns,
                                        int(node.get("lazy_columns", 0)))
+            consumers = int(node.get("consumers", 0))
+            branches = int(node.get("branches", 0))
+            if consumers > 1:
+                multi_consumer_scan_rows += output_rows
+            if branches > 1:
+                fanout_scan_rows += output_rows
+                max_fanout_branches = max(max_fanout_branches, branches)
+            skipped_columns = int(node.get("skipped_columns", 0))
+            if skipped_columns > 0:
+                skipped_column_slots += skipped_columns
+                dead_column_scan_rows += output_rows
         elif kind == "filter":
             if int(node.get("selected_output", 0)):
                 selected_output_present = True
@@ -163,6 +179,13 @@ def node_facts(profile: dict) -> dict:
         "lazy_scan_rows": lazy_scan_rows,
         "max_lazy_columns": max_lazy_columns,
         "lazy_payload_present": lazy_scan_rows > 0,
+        "fanout_scan_rows": fanout_scan_rows,
+        "max_fanout_branches": max_fanout_branches,
+        "multi_consumer_scan_rows": multi_consumer_scan_rows,
+        "fanout_present": fanout_scan_rows > 0,
+        "skipped_column_slots": skipped_column_slots,
+        "dead_column_scan_rows": dead_column_scan_rows,
+        "dead_column_pruned_present": dead_column_scan_rows > 0,
         "max_node_share": max_node_share,
         "max_node_kind": max_node_kind,
     })
@@ -267,6 +290,17 @@ RULES = [
         "score": lambda f: f["scan_share"] * 0.5,
     },
     {
+        "id": "scan_multi_consumer_fusion",
+        "kind": "candidate",
+        "description": "A dominant scan feeds multiple consumers without tiled fan-out; consider sharing one raw parse across branch pipelines.",
+        "lever": "multi-consumer scan fan-out streaming",
+        "when": lambda f: (f["scan_share"] >= 0.45 and
+                           f["max_scan_rows"] >= 1000000 and
+                           f["multi_consumer_scan_rows"] > 0 and
+                           f["fanout_scan_rows"] == 0),
+        "score": lambda f: f["scan_share"] * 0.5,
+    },
+    {
         "id": "scan_payload_late_materialization",
         "kind": "candidate",
         "description": "Selective fused filters still decode payload columns for every row; consider deferring payload decode until after selection.",
@@ -361,6 +395,22 @@ RULES = [
         "score": lambda f: 0.0,
     },
     {
+        "id": "scan_fanout_fused",
+        "kind": "regime",
+        "description": "One tiled scan parse feeds multiple consumer branches into persistent group states.",
+        "lever": "multi-consumer scan fan-out streaming",
+        "when": lambda f: f["fanout_scan_rows"] > 0,
+        "score": lambda f: 0.0,
+    },
+    {
+        "id": "scan_dead_column_pruned",
+        "kind": "regime",
+        "description": "Plan liveness skipped unused scan columns at the raw reader boundary.",
+        "lever": "dead column projection pruning",
+        "when": lambda f: f["dead_column_scan_rows"] > 0,
+        "score": lambda f: 0.0,
+    },
+    {
         "id": "sorted_group_sequential",
         "kind": "regime",
         "description": "Monotonic single integer group keys use the hash-free sequential group path.",
@@ -434,6 +484,15 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "fused_operator_rows": int(facts["fused_operator_rows"]),
                     "lazy_scan_rows": int(facts["lazy_scan_rows"]),
                     "max_lazy_columns": int(facts["max_lazy_columns"]),
+                    "fanout_scan_rows": int(facts["fanout_scan_rows"]),
+                    "max_fanout_branches": int(
+                        facts["max_fanout_branches"]),
+                    "multi_consumer_scan_rows": int(
+                        facts["multi_consumer_scan_rows"]),
+                    "skipped_column_slots": int(
+                        facts["skipped_column_slots"]),
+                    "dead_column_scan_rows": int(
+                        facts["dead_column_scan_rows"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))
