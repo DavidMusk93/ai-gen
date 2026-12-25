@@ -34,8 +34,12 @@ This round therefore:
 - adds optional `make FIDX_DIR=<fidx checkout> test-fidx` targeting fidx
   revision `0097796dd49ffe1ac8513a255002b2b7716f68b8`; the default CI gate
   remains standalone and does not fetch external repositories;
-- records only a test report with `protocol: test-only-no-comparison`, zero
+- records only a test report with `protocol: test-only-no-duckdb-comparison`, zero
   DuckDB timings and zero speedup claims.
+
+A later 0159 test restores the legacy signature implementation only under
+`tests/legacy_signature_index.c` as a fixture head-to-head baseline; it does
+not return to the engine or any DuckDB comparison.
 
 The fair same-input string kernels from 0157 (word compares, inline anchored
 LIKE, sampled-anchor contiguous buffer scan) remain in place and remain the
@@ -72,7 +76,7 @@ count and a byte-flipped sidecar are rejected.
 - Local `make test` passes; local `make FIDX_DIR=../fidx-github test-fidx` passes.
 - Remote `test_rel_kernel`, `test_rel`, `test_raw`, `test-flow-tools`,
   `test-parquet-tools` and `test-fidx` pass.
-- `tests/test_fidx.c --report` writes `protocol: test-only-no-comparison`,
+- `tests/test_fidx.c --report` writes `protocol: test-only-no-duckdb-comparison`,
   candidate counts, `false_negatives: 0`, `exact_oracle: true` and mismatch
   rejection flags; no DuckDB field or timing appears.
 - Full-chain receipts are refreshed only for the new source digest; no

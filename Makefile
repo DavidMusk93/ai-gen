@@ -209,9 +209,9 @@ FIDX_DIR ?= ../fidx
 FIDX_REF ?= 0097796dd49ffe1ac8513a255002b2b7716f68b8
 FIDX_SRC := $(wildcard $(FIDX_DIR)/src/*.c)
 
-build/test_fidx: tests/test_fidx.c src/aigen_raw.c include/aigen_raw.h $(FIDX_SRC) | build
+build/test_fidx: tests/test_fidx.c tests/legacy_signature_index.c tests/legacy_signature_index.h src/aigen_raw.c include/aigen_raw.h $(FIDX_SRC) | build
 	@test -f "$(FIDX_DIR)/include/fidx.h" || { echo "missing fidx at $(FIDX_DIR); set FIDX_DIR=<fidx checkout>"; exit 2; }
-	$(CC) $(CFLAGS) -D_FILE_OFFSET_BITS=64 -DFIDX_TEST_REF='"$(FIDX_REF)"' -Iinclude -I$(FIDX_DIR)/include tests/test_fidx.c src/aigen_raw.c $(FIDX_SRC) -lm -o $@
+	$(CC) $(CFLAGS) -D_FILE_OFFSET_BITS=64 -DFIDX_TEST_REF='"$(FIDX_REF)"' -Iinclude -Itests -I$(FIDX_DIR)/include tests/test_fidx.c tests/legacy_signature_index.c src/aigen_raw.c $(FIDX_SRC) -lm -o $@
 
 test-fidx: build/test_fidx
 	./build/test_fidx

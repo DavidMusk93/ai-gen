@@ -150,3 +150,4 @@ core note; this index is a map of the decision records.
 | [0156](0156-parquet-lz4-probe.md)                            | Parquet write codec probe: optional LZ4_RAW support, rejected BSS/LZ4 auto defaults                        | done     |
 | [0157](0157-string-search-routing.md)                        | String search routing: data-sampled anchor buffer scan and word kernels (custom index removed in 0158)     | done     |
 | [0158](0158-fidx-test-only.md)                               | Use user fidx directly for test-only index adapter; remove custom index and unfair DuckDB index comparison | done     |
+| [0159](0159-route-fix-and-index-head-to-head.md)             | Fix q16 compile regression via host string-key routing; fixture-only fidx vs legacy index test             | done     |
