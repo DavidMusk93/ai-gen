@@ -1,0 +1,161 @@
+{
+  "schema": "aigen-native-raw-v1",
+  "query": "q8",
+  "scale": 1,
+  "alignment": "Both engines read the exact same headerless TSV files exported from full-cardinality dbgen raw tables (query-referenced columns only). No filters, flags, ranks or derived keys are exported.",
+  "tables": [
+    {
+      "table": "part",
+      "file": "part.tsv",
+      "rows": 200000,
+      "bytes": 5608841,
+      "sha256": "a02d43ca39af3b723a9993335b4850b39bf7bb6aed222224dbec1f2b91aad35b",
+      "columns": [
+        {
+          "name": "p_partkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "p_type",
+          "type": "VARCHAR"
+        }
+      ],
+      "source_mirror": "part_sf1.parquet",
+      "source_sha256": "98bcc53fd33c77b0220a3ae2195c75af1a38cfbe1944b993d4dabee46e58f40d"
+    },
+    {
+      "table": "supplier",
+      "file": "supplier.tsv",
+      "rows": 10000,
+      "bytes": 74839,
+      "sha256": "d20e5ec56d81f06635557a7337e39fea5f301fd4e6ca85612bcdd5f9c75646dd",
+      "columns": [
+        {
+          "name": "s_suppkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "s_nationkey",
+          "type": "INTEGER"
+        }
+      ],
+      "source_mirror": "supplier_sf1.parquet",
+      "source_sha256": "75319e75725beddc7c65fd0fc9057f1abe855edbfc83995e00f65699703b88dc"
+    },
+    {
+      "table": "lineitem",
+      "file": "lineitem.tsv",
+      "rows": 6001215,
+      "bytes": 198159910,
+      "sha256": "ca4eaad294a6d7a56970946e598a4ae23ef5ccab0a7ea2bca5375910e60b7cdb",
+      "columns": [
+        {
+          "name": "l_partkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "l_suppkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "l_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "l_extendedprice",
+          "type": "DECIMAL(15,2)"
+        },
+        {
+          "name": "l_discount",
+          "type": "DECIMAL(15,2)"
+        }
+      ],
+      "source_mirror": "lineitem_sf1.parquet",
+      "source_sha256": "6de75e69c6deeed62ab61599cc4bb63db3181515ad1ef24266398077f8cfe6ca"
+    },
+    {
+      "table": "orders",
+      "file": "orders.tsv",
+      "rows": 1500000,
+      "bytes": 37612077,
+      "sha256": "67ab78f314372d3b8ee2b69cd9aaebe98f068bf657525b49f5f7cc485a206475",
+      "columns": [
+        {
+          "name": "o_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "o_custkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "o_orderdate",
+          "type": "DATE"
+        }
+      ],
+      "source_mirror": "orders_sf1.parquet",
+      "source_sha256": "ca3edfa835368b70fe83072e2b4cd686ac179825445fb31e261d2073705806cb"
+    },
+    {
+      "table": "customer",
+      "file": "customer.tsv",
+      "rows": 150000,
+      "bytes": 1328818,
+      "sha256": "813e3b781a59c37179a263a4889f2accb91fabe3f8a9a81b7f0030e12e264f71",
+      "columns": [
+        {
+          "name": "c_custkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c_nationkey",
+          "type": "INTEGER"
+        }
+      ],
+      "source_mirror": "customer_sf1.parquet",
+      "source_sha256": "03c0b6476ca1232e961b1447c7f89144bc3f125b39012ab665389b55526517a4"
+    },
+    {
+      "table": "nation",
+      "file": "nation.tsv",
+      "rows": 25,
+      "bytes": 317,
+      "sha256": "fbbfa9624b13c0b2101dc31044a62d44c4e8bee5b409dc776d37746a885fa4ac",
+      "columns": [
+        {
+          "name": "n_nationkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "n_name",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "n_regionkey",
+          "type": "INTEGER"
+        }
+      ],
+      "source_mirror": "nation_sf1.parquet",
+      "source_sha256": "91879e3dab1866b8396c6e863317bb63da7d26c65036e26c840ab4fd6a826ac6"
+    },
+    {
+      "table": "region",
+      "file": "region.tsv",
+      "rows": 5,
+      "bytes": 49,
+      "sha256": "127a7b7735cd48359e49b65696fb8670e53cca17736ef5384c305ad371f6685d",
+      "columns": [
+        {
+          "name": "r_regionkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "r_name",
+          "type": "VARCHAR"
+        }
+      ],
+      "source_mirror": "region_sf1.parquet",
+      "source_sha256": "aa60e5576ee6ff2ec7501769f6653306121437d1c4950c5ed28b4f3f62af1a16"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "aigen_rel.h"
 #include "aigen_rel_exec.h"
+#include "aigen_rel_host.h"
 #include "aigen_rel_policy.h"
 #include "aigen_rel_raw.h"
 
@@ -778,6 +779,137 @@ int main(void) {
   }
   aigen_rel_result_free(&heap_result);
   unlink(heap_path);
+
+  static aigen_rel_plan host_plan;
+  memset(&host_plan, 0, sizeof host_plan);
+  scan_table(&host_plan, 0, "/tmp/aigen_rel_host_unused", "host", 3, 3);
+  scan_col(&host_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&host_plan, 0, 1, "amount", AIGEN_REL_TYPE_I64, 1);
+  scan_col(&host_plan, 0, 2, "name", AIGEN_REL_TYPE_STR, 2);
+  filter_node(
+      &host_plan, 1, 0,
+      aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LT,
+                            aigen_rel_expr_column(&host_plan, 0),
+                            aigen_rel_expr_const_i64(&host_plan, 0)));
+  filter_node(
+      &host_plan, 2, 0,
+      aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GT,
+                            aigen_rel_expr_const_i64(&host_plan, 100),
+                            aigen_rel_expr_column(&host_plan, 1)));
+  uint32_t host_like = aigen_rel_expr_binary(
+      &host_plan, AIGEN_REL_EXPR_STR_LIKE,
+      aigen_rel_expr_column(&host_plan, 2),
+      aigen_rel_expr_const_str(&host_plan, "g%", 2));
+  filter_node(&host_plan, 3, 0,
+              aigen_rel_expr_unary(&host_plan, AIGEN_REL_EXPR_NOT,
+                                   host_like));
+  filter_node(
+      &host_plan, 4, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_AND,
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LT,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 0)),
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GT,
+                                aigen_rel_expr_column(&host_plan, 1),
+                                aigen_rel_expr_const_i64(&host_plan, 0))));
+  host_plan.root = 4;
+  expect(aigen_rel_finalize(&host_plan, error, sizeof error),
+         "finalize host filter plan");
+  int32_t host_ids[4] = {3, -10, 7, 0};
+  int64_t host_amounts[4] = {-100, 150, 50, -200};
+  static const char host_text[] = "alpha beta gamma delta";
+  aigen_raw_slice host_slices[4] = {
+      {0, 5}, {6, 4}, {11, 5}, {17, 5}};
+  const void *host_columns[3] = {host_ids, host_amounts, host_slices};
+  const char *host_bases[3] = {NULL, NULL, host_text};
+  aigen_rel_host_filter host_filter;
+  uint64_t host_sel[4];
+  uint64_t host_rows = 0;
+  expect(aigen_rel_host_filter_compile(&host_plan, 1, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_COMPARE,
+         "host filter compiles i32 comparison");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 1,
+         "host filter i32 signed comparison");
+  uint64_t host_input_sel[3] = {2, 1, 0};
+  aigen_rel_host_filter_apply(&host_filter, 3, host_columns, host_bases,
+                              host_input_sel, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 1,
+         "host filter selection maps physical rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 2, &host_filter),
+         "host filter compiles swapped i64 comparison");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 3 && host_sel[0] == 0 && host_sel[1] == 2 &&
+             host_sel[2] == 3,
+         "host filter swapped operand mapping");
+  expect(aigen_rel_host_filter_compile(&host_plan, 3, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_LIKE &&
+             host_filter.like_negate == 1,
+         "host filter compiles negated LIKE");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 3 && host_sel[0] == 0 && host_sel[1] == 1 &&
+             host_sel[2] == 3,
+         "host filter negated LIKE rows");
+  expect(!aigen_rel_host_filter_compile(&host_plan, 4, &host_filter),
+         "host filter declines numeric conjunction");
+
+  char rank_path[128];
+  snprintf(rank_path, sizeof rank_path, "/tmp/aigen_rel_topn_rank_%ld.tsv",
+           (long)getpid());
+  write_file(rank_path,
+             "-300\tbeta\t1\n-300\talpha\t2\n500\talpha\t3\n-1\tbeta\t4\n"
+             "-300\tbeta\t5\n300\talpha\t6\n500\talpha\t7\n270\tbeta\t8\n"
+             "-700\tgamma\t9\n");
+  static aigen_rel_plan rank_plan;
+  memset(&rank_plan, 0, sizeof rank_plan);
+  scan_table(&rank_plan, 0, rank_path, "rank", 3, 3);
+  scan_col(&rank_plan, 0, 0, "key", AIGEN_REL_TYPE_I64, 0);
+  scan_col(&rank_plan, 0, 1, "tag", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&rank_plan, 0, 2, "val", AIGEN_REL_TYPE_I32, 2);
+  aigen_rel_node *rank_topn = &rank_plan.node[1];
+  memset(rank_topn, 0, sizeof(*rank_topn));
+  rank_topn->kind = AIGEN_REL_NODE_TOPN;
+  rank_topn->u.topn.input = 0;
+  rank_topn->u.topn.key_count = 2;
+  rank_topn->u.topn.key_column[0] = 1;
+  rank_topn->u.topn.descending[0] = 0;
+  rank_topn->u.topn.key_column[1] = 0;
+  rank_topn->u.topn.descending[1] = 1;
+  rank_topn->u.topn.limit = UINT32_MAX;
+  rank_plan.node_count = 2;
+  rank_plan.root = 1;
+  expect(aigen_rel_finalize(&rank_plan, error, sizeof error),
+         "finalize ranked topn plan");
+  aigen_rel_result rank_result;
+  expect(aigen_rel_run_reference(&rank_plan, &rank_result, error,
+                                 sizeof error),
+         "run ranked topn plan");
+  if (rank_result.table) {
+    char rank_out[160];
+    snprintf(rank_out, sizeof rank_out, "%s.out", rank_path);
+    expect(aigen_rel_write_table(rank_result.table, rank_out, error,
+                                 sizeof error),
+           "write ranked topn output");
+    FILE *rank_file = fopen(rank_out, "rb");
+    char rank_text[512] = "";
+    size_t rank_got =
+        rank_file ? fread(rank_text, 1, sizeof(rank_text) - 1, rank_file) : 0;
+    if (rank_file)
+      fclose(rank_file);
+    rank_text[rank_got] = '\0';
+    expect(strcmp(rank_text,
+                  "500\talpha\t3\n500\talpha\t7\n300\talpha\t6\n"
+                  "-300\talpha\t2\n270\tbeta\t8\n-1\tbeta\t4\n"
+                  "-300\tbeta\t1\n-300\tbeta\t5\n-700\tgamma\t9\n") == 0,
+           "ranked topn string and signed key order with stable ties");
+    unlink(rank_out);
+  }
+  aigen_rel_result_free(&rank_result);
+  unlink(rank_path);
   unlink(raw_path);
 
   unlink(left_path);

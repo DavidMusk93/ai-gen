@@ -186,7 +186,7 @@ build/aigen_autobench: build/aigen_autobench.o build/aigen_codegen.o \
 # --- root-native raw source/sink and relational full chain ------------------
 
 RAW_CORE = src/aigen_raw.c src/aigen_tsv_sink.c
-REL_CORE = src/aigen_rel.c src/aigen_rel_tpch.c src/aigen_rel_policy.c src/aigen_rel_raw.c
+REL_CORE = src/aigen_rel.c src/aigen_rel_tpch.c src/aigen_rel_policy.c src/aigen_rel_raw.c src/aigen_rel_host.c
 REL_LANE = src/aigen_rel_lane.c src/aigen_rel_codegen.c
 REL_HEADERS = $(wildcard include/aigen_rel*.h) include/aigen_raw.h include/aigen_tsv_sink.h
 

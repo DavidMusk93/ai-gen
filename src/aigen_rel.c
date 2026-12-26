@@ -1875,10 +1875,6 @@ static int topn_cache_type_supported(aigen_rel_type type) {
          type == AIGEN_REL_TYPE_STR;
 }
 
-static int topn_key_is_integer_type(aigen_rel_type type) {
-  return type != AIGEN_REL_TYPE_STR && type != AIGEN_REL_TYPE_F64;
-}
-
 static uint64_t topn_cache_value(const aigen_rel_table *table, uint32_t column,
                                  uint64_t physical_row) {
   aigen_rel_type type = table->types[column];
@@ -1899,51 +1895,192 @@ static uint64_t topn_cache_value(const aigen_rel_table *table, uint32_t column,
   return (uint64_t)((const int64_t *)table->data[column])[physical_row];
 }
 
-static inline int topn_cached_compare(const topn_context *context,
-                                      const topn_cached_row *left,
-                                      const topn_cached_row *right) {
-  const aigen_rel_node *node = context->node;
-  const aigen_rel_table *table = context->table;
-  for (uint32_t k = 0; k < node->u.topn.key_count; ++k) {
-    uint32_t column = node->u.topn.key_column[k];
-    aigen_rel_type type = table->types[column];
-    int cmp = 0;
-    if (topn_key_is_integer_type(type)) {
-      int64_t a = (int64_t)left->key[k];
-      int64_t b = (int64_t)right->key[k];
-      cmp = a < b ? -1 : (a > b ? 1 : 0);
-    } else if (left->key[k] != right->key[k]) {
-      cmp = left->key[k] < right->key[k] ? -1 : 1;
-    } else {
-      cmp = compare_cells(type, table, column, left->row, right->row);
-    }
-    if (cmp != 0)
-      return node->u.topn.descending[k] ? -cmp : cmp;
-  }
-  return 0;
-}
-
-static void merge_sort_cached_rows(const topn_context *context,
+static void topn_radix_sort_cached(const topn_context *context,
                                    topn_cached_row *rows,
                                    topn_cached_row *scratch, uint64_t count) {
+  if (count < 2)
+    return;
+  uint32_t key_count = context->node->u.topn.key_count;
+  int64_t min_value[AIGEN_REL_MAX_SORT_KEYS] = {0};
+  int64_t max_value[AIGEN_REL_MAX_SORT_KEYS] = {0};
+  for (uint32_t k = 0; k < key_count; ++k) {
+    min_value[k] = (int64_t)rows[0].key[k];
+    max_value[k] = min_value[k];
+    for (uint64_t row = 1; row < count; ++row) {
+      int64_t value = (int64_t)rows[row].key[k];
+      if (value < min_value[k])
+        min_value[k] = value;
+      if (value > max_value[k])
+        max_value[k] = value;
+    }
+  }
+  topn_cached_row *source = rows;
+  topn_cached_row *target = scratch;
+  for (int32_t k = (int32_t)key_count - 1; k >= 0; --k) {
+    uint64_t span = (uint64_t)max_value[k] - (uint64_t)min_value[k];
+    if (span == 0)
+      continue;
+    uint32_t passes = 1;
+    for (uint64_t shifted = span >> 8; shifted != 0; shifted >>= 8)
+      passes++;
+    for (uint64_t pass = 0; pass < passes; ++pass) {
+      uint64_t buckets[256] = {0};
+      uint32_t shift = (uint32_t)(pass * 8u);
+      for (uint64_t row = 0; row < count; ++row) {
+        uint64_t offset =
+            (uint64_t)source[row].key[k] - (uint64_t)min_value[k];
+        if (context->node->u.topn.descending[k])
+          offset = span - offset;
+        buckets[(offset >> shift) & 255u]++;
+      }
+      uint64_t offsets[256];
+      uint64_t total = 0;
+      for (uint32_t bucket = 0; bucket < 256; ++bucket) {
+        offsets[bucket] = total;
+        total += buckets[bucket];
+      }
+      for (uint64_t row = 0; row < count; ++row) {
+        uint64_t offset =
+            (uint64_t)source[row].key[k] - (uint64_t)min_value[k];
+        if (context->node->u.topn.descending[k])
+          offset = span - offset;
+        uint32_t bucket = (uint32_t)((offset >> shift) & 255u);
+        target[offsets[bucket]++] = source[row];
+      }
+      topn_cached_row *swap = source;
+      source = target;
+      target = swap;
+    }
+  }
+  if (source != rows)
+    memcpy(rows, source, (size_t)count * sizeof(*rows));
+}
+
+typedef struct {
+  const char *text;
+  uint32_t length;
+  uint32_t rank;
+} topn_text_entry;
+
+static uint32_t topn_text_hash(const char *text, uint32_t length) {
+  uint64_t hash = 0xcbf29ce484222325ull;
+  for (uint32_t index = 0; index < length; ++index) {
+    hash ^= (unsigned char)text[index];
+    hash *= 0x100000001b3ull;
+  }
+  return (uint32_t)(hash ^ (hash >> 32));
+}
+
+static int topn_text_compare(const topn_text_entry *left,
+                             const topn_text_entry *right) {
+  uint32_t common = left->length < right->length ? left->length : right->length;
+  int cmp = common ? compare_bytes_fast(left->text, right->text, common) : 0;
+  if (cmp != 0)
+    return cmp;
+  return left->length < right->length
+             ? -1
+             : (left->length > right->length ? 1 : 0);
+}
+
+static void topn_sort_text_entries(const topn_text_entry *entries,
+                                   uint32_t *order, uint32_t *scratch,
+                                   uint32_t count) {
   for (uint64_t width = 1; width < count; width *= 2u) {
     for (uint64_t start = 0; start < count; start += 2u * width) {
       uint64_t middle = start + width < count ? start + width : count;
       uint64_t end = start + 2u * width < count ? start + 2u * width : count;
       uint64_t left = start, right = middle, target = start;
       while (left < middle && right < end) {
-        if (topn_cached_compare(context, &rows[right], &rows[left]) < 0)
-          scratch[target++] = rows[right++];
+        if (topn_text_compare(&entries[order[right]],
+                              &entries[order[left]]) < 0)
+          scratch[target++] = order[right++];
         else
-          scratch[target++] = rows[left++];
+          scratch[target++] = order[left++];
       }
       while (left < middle)
-        scratch[target++] = rows[left++];
+        scratch[target++] = order[left++];
       while (right < end)
-        scratch[target++] = rows[right++];
+        scratch[target++] = order[right++];
     }
-    memcpy(rows, scratch, (size_t)count * sizeof(*rows));
+    memcpy(order, scratch, (size_t)count * sizeof(*order));
   }
+}
+
+static int topn_rank_string_column(const aigen_rel_table *table,
+                                   uint32_t column, uint32_t key_index,
+                                   topn_cached_row *cached, uint64_t rows,
+                                   char *error, size_t capacity) {
+  if (rows == 0)
+    return 1;
+  uint64_t slots_capacity = aigen_rel_next_power_of_two(rows * 2u + 1u);
+  if (slots_capacity > (uint64_t)(SIZE_MAX / sizeof(uint32_t))) {
+    set_error(error, capacity, "rel: top-n string rank overflow");
+    return 0;
+  }
+  uint32_t *slots = calloc((size_t)slots_capacity, sizeof(*slots));
+  topn_text_entry *entries = malloc((size_t)rows * sizeof(*entries));
+  if (!slots || !entries) {
+    free(slots);
+    free(entries);
+    set_error(error, capacity, "rel: top-n string rank allocation failed");
+    return 0;
+  }
+  const aigen_raw_slice *slices =
+      (const aigen_raw_slice *)table->data[column];
+  const char *base = table->base[column];
+  uint64_t hash_mask = slots_capacity - 1u;
+  uint32_t unique = 0;
+  for (uint64_t row = 0; row < rows; ++row) {
+    uint64_t physical = cached[row].row;
+    aigen_raw_slice slice = slices[physical];
+    const char *text = base + slice.offset;
+    uint64_t slot = topn_text_hash(text, slice.length) & hash_mask;
+    uint32_t found = UINT32_MAX;
+    for (;;) {
+      uint32_t entry = slots[slot];
+      if (entry == 0)
+        break;
+      uint32_t candidate = entry - 1u;
+      topn_text_entry probe = {text, slice.length, 0};
+      if (topn_text_compare(&probe, &entries[candidate]) == 0) {
+        found = candidate;
+        break;
+      }
+      slot = (slot + 1u) & hash_mask;
+    }
+    if (found == UINT32_MAX) {
+      found = unique++;
+      entries[found].text = text;
+      entries[found].length = slice.length;
+      entries[found].rank = 0;
+      slots[slot] = found + 1u;
+    }
+    cached[row].key[key_index] = found;
+  }
+  uint32_t *order = malloc((size_t)unique * sizeof(*order));
+  uint32_t *scratch = malloc((size_t)unique * sizeof(*scratch));
+  if (!order || !scratch) {
+    free(order);
+    free(scratch);
+    free(slots);
+    free(entries);
+    set_error(error, capacity, "rel: top-n string rank allocation failed");
+    return 0;
+  }
+  for (uint32_t index = 0; index < unique; ++index)
+    order[index] = index;
+  topn_sort_text_entries(entries, order, scratch, unique);
+  for (uint32_t index = 0; index < unique; ++index)
+    entries[order[index]].rank = index;
+  for (uint64_t row = 0; row < rows; ++row) {
+    uint32_t index = (uint32_t)cached[row].key[key_index];
+    cached[row].key[key_index] = entries[index].rank;
+  }
+  free(order);
+  free(scratch);
+  free(slots);
+  free(entries);
+  return 1;
 }
 
 static void merge_sort_indices(const topn_context *context, uint64_t *order,
@@ -2068,11 +2205,24 @@ int aigen_rel_apply_topn(const aigen_rel_node *node,
       for (uint64_t row = 0; row < rows; ++row) {
         uint64_t physical = input->selection ? input->selection[row] : row;
         cached[row].row = physical;
-        for (uint32_t k = 0; k < node->u.topn.key_count; ++k)
-          cached[row].key[k] = topn_cache_value(
-              input, node->u.topn.key_column[k], physical);
+        for (uint32_t k = 0; k < node->u.topn.key_count; ++k) {
+          uint32_t column = node->u.topn.key_column[k];
+          if (input->types[column] != AIGEN_REL_TYPE_STR)
+            cached[row].key[k] = topn_cache_value(input, column, physical);
+        }
       }
-      merge_sort_cached_rows(&context, cached, cached_scratch, rows);
+      for (uint32_t k = 0; k < node->u.topn.key_count; ++k) {
+        uint32_t column = node->u.topn.key_column[k];
+        if (input->types[column] != AIGEN_REL_TYPE_STR)
+          continue;
+        if (!topn_rank_string_column(input, column, k, cached, rows, error,
+                                     capacity)) {
+          free(cached);
+          free(cached_scratch);
+          return 0;
+        }
+      }
+      topn_radix_sort_cached(&context, cached, cached_scratch, rows);
     } else {
       order = malloc((size_t)rows * sizeof(*order));
       scratch = malloc((size_t)rows * sizeof(*scratch));
