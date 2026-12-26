@@ -1,6 +1,7 @@
 #include "aigen_rel_lane.h"
 #include "aigen_rel_policy.h"
 #include "aigen_rel_exec.h"
+#include "aigen_rel_host.h"
 #include "aigen_rel_raw.h"
 #include "jitkit_ir.h"
 
@@ -135,6 +136,8 @@ int aigen_rel_lane_release(aigen_rel_lane *lane, char *error,
     lane->engine = NULL;
     ok = status == JITKIT_OK && !final.mapping_live && !final.mapping_bytes;
   }
+  for (uint32_t node = 0; node < AIGEN_REL_MAX_NODES; ++node)
+    free(lane->host_filter[node]);
   free(lane);
   return ok;
 }
@@ -212,13 +215,25 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
     char name[48];
     void *entry = NULL;
     switch (plan->node[node].kind) {
-    case AIGEN_REL_NODE_FILTER:
+    case AIGEN_REL_NODE_FILTER: {
+      aigen_rel_host_filter *host_filter =
+          calloc(1, sizeof(*host_filter));
+      if (!host_filter) {
+        lane_error(error, capacity, "rel lane: host filter allocation failed");
+        goto fail;
+      }
+      if (aigen_rel_host_filter_compile(plan, node, host_filter)) {
+        lane->host_filter[node] = host_filter;
+        break;
+      }
+      free(host_filter);
       snprintf(name, sizeof name, "rel_filter_%u", node);
       if (jitkit_lookup(lane->engine, name, &entry, error, capacity) !=
           JITKIT_OK)
         goto fail;
       lane->filter[node] = (aigen_rel_kernel_fn)entry;
       break;
+    }
     case AIGEN_REL_NODE_PROJECT:
       snprintf(name, sizeof name, "rel_project_%u", node);
       if (jitkit_lookup(lane->engine, name, &entry, error, capacity) !=
@@ -1369,6 +1384,20 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   return 1;
 }
 
+static void lane_filter_run(aigen_rel_lane *lane, uint32_t node_index,
+                            aigen_rel_io *io) {
+  if (lane->host_filter[node_index]) {
+    uint64_t out_rows = 0;
+    aigen_rel_host_filter_apply(
+        (const aigen_rel_host_filter *)lane->host_filter[node_index],
+        io->in_rows, (const void *const *)io->in_col,
+        (const char *const *)io->in_base, io->in_sel, io->out_sel, &out_rows);
+    io->out_rows = out_rows;
+    return;
+  }
+  lane->filter[node_index](io);
+}
+
 static int lane_filter_string_like(const aigen_rel_plan *plan,
                                    const aigen_rel_node *node,
                                    const aigen_rel_table *input,
@@ -1452,6 +1481,18 @@ static int lane_filter(aigen_rel_lane *lane, const aigen_rel_plan *plan,
     output->selection_capacity = input->rows;
     output->selection_mapped = (uint8_t)mapped;
   }
+  if (lane->host_filter[node_index]) {
+    uint64_t selected = 0;
+    aigen_rel_host_filter_apply(
+        (const aigen_rel_host_filter *)lane->host_filter[node_index],
+        input->rows, (const void *const *)input->data,
+        (const char *const *)input->base, input->selection, output->selection,
+        &selected);
+    output->rows = selected;
+    if (profile)
+      profile->selected_output = 1;
+    return 1;
+  }
   if (lane_filter_string_like(plan, node, input, output, profile))
     return 1;
   aigen_rel_io io;
@@ -1464,7 +1505,7 @@ static int lane_filter(aigen_rel_lane *lane, const aigen_rel_plan *plan,
     io.in_base[c] = input->base[c];
   }
   io.out_rows = 0;
-  lane->filter[node_index](&io);
+  lane_filter_run(lane, node_index, &io);
   output->rows = io.out_rows;
   if (profile)
     profile->selected_output = 1;
@@ -1782,7 +1823,7 @@ static int lane_scan_filter_execute(
   }
   io.out_sel = selected;
   uint64_t filter_start = profiling ? lane_now_ns() : 0;
-  lane->filter[filter_node](&io);
+  lane_filter_run(lane, filter_node, &io);
   uint64_t first_passed = io.out_rows;
   if (!aigen_rel_policy_scan_filter_admit(lazy_columns, scan_spec->out_count,
                                           tile.rows, first_passed)) {
@@ -1947,7 +1988,7 @@ static int lane_scan_filter_execute(
         io.in_base[column] = tile.base;
       }
       io.out_sel = selected;
-      lane->filter[filter_node](&io);
+      lane_filter_run(lane, filter_node, &io);
       uint64_t passed = io.out_rows;
       if (profiling)
         filter_ns += lane_now_ns() - raw_started;
@@ -1977,7 +2018,7 @@ static int lane_scan_filter_execute(
     io.out_sel = selected;
     if (profiling)
       filter_start = lane_now_ns();
-    lane->filter[filter_node](&io);
+    lane_filter_run(lane, filter_node, &io);
     uint64_t passed = io.out_rows;
     if (passed > output->capacity - output->rows) {
       lane_error(error, capacity, "rel lane: fused scan row bound exceeded");
@@ -2395,7 +2436,7 @@ static void lane_chain_apply_filters(
     io.in_sel = sel;
     io.out_sel = sel_buffers[buffer];
     uint64_t started = profiling ? lane_now_ns() : 0;
-    lane->filter[chain->filters[index]](&io);
+    lane_filter_run(lane, chain->filters[index], &io);
     if (profiling)
       filter_ns[index] += lane_now_ns() - started;
     filter_in[index] += input_rows;

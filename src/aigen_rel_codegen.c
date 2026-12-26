@@ -1,5 +1,6 @@
 #include "aigen_rel_codegen.h"
 #include "aigen_rel_exec.h"
+#include "aigen_rel_host.h"
 #include "aigen_rel_policy.h"
 
 #include <stddef.h>
@@ -1935,9 +1936,12 @@ LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
     *error = NULL;
   for (uint32_t node = 0; node < plan->node_count && !g.failed; ++node) {
     switch (plan->node[node].kind) {
-    case AIGEN_REL_NODE_FILTER:
-      emit_filter_function(&g, plan, node);
+    case AIGEN_REL_NODE_FILTER: {
+      aigen_rel_host_filter host_filter;
+      if (!aigen_rel_host_filter_compile(plan, node, &host_filter))
+        emit_filter_function(&g, plan, node);
       break;
+    }
     case AIGEN_REL_NODE_PROJECT:
       emit_project_function(&g, plan, node);
       break;
