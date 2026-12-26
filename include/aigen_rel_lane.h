@@ -11,6 +11,7 @@ typedef struct {
   aigen_rel_kernel_fn filter[AIGEN_REL_MAX_NODES];
   void *host_filter[AIGEN_REL_MAX_NODES];
   aigen_rel_kernel_fn project[AIGEN_REL_MAX_NODES];
+  void *host_project[AIGEN_REL_MAX_NODES];
   aigen_rel_kernel_fn join_build[AIGEN_REL_MAX_NODES];
   aigen_rel_kernel_fn join_probe[AIGEN_REL_MAX_NODES];
   aigen_rel_kernel_fn join_build_swap[AIGEN_REL_MAX_NODES];

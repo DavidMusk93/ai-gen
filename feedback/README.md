@@ -158,3 +158,4 @@ core note; this index is a map of the decision records.
 | [0164](0164-w3-dense-group-host-kernels.md)                  | Wave 3: dense direct groups, host column-key group kernels, word-wise hash and closure disposition plan    | done     |
 | [0165](0165-w4-host-group-and-join-build.md)                 | Wave 4: typed inline host group kernels, normal-side host join builds and raw eligibility facts            | done     |
 | [0166](0166-w5-host-scalar-filters-and-rank.md)              | Wave 5: host scalar filter kernels and ranked radix top-N                                                  | done     |
+| [0167](0167-w6-host-project-and-string-filters.md)           | Wave 6: host project kernels and single-column string comparison filters                                   | done     |

@@ -18,13 +18,13 @@ use; query and scale labels are attached only after matching for reporting.
 | `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure decisions for group domain buckets/direct slots, host group routing, top-N heap, scan/filter, fan-out, operator-stream, join order, lazy and raw-predicate admission                                                             |
 | `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict validation, skip/lazy masks, raw filter row scanning and selected-row decode                                                                                                               |
 | `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in node profile API, deferred chains, scan fan-out, joined scan probes, liveness, lazy payload, raw predicate eligibility/admission facts, dense-domain direct joins/groups, typed host group kernels and host join-build kernels |
-| `include/aigen_rel_host.h`, `src/aigen_rel_host.c`     | Typed host filter kernels for single-column numeric comparisons and top-level LIKE filters, shared by codegen and lane                                                                                                                |
-| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles; host-owned join builds, host groups and host scalar filters skip generated functions                                    |
+| `include/aigen_rel_host.h`, `src/aigen_rel_host.c`     | Typed host filter kernels for single-column numeric/string comparisons and top-level LIKE, plus host project kernels for columns, constants, substrings and numeric expressions                                                       |
+| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles; host-owned join builds, host groups, host scalar filters and host projects skip generated functions                     |
 | `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                                                                                                                                  |
 | `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                                                                                                                                |
 | `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                                                                                                                                             |
 | `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                                                                                                                                       |
-| `tests/test_rel.c`                                     | Verifies policy decisions, host scalar filter compilation/application, stable bounded-heap top-N ordering and ranked full-sort stability                                                                                              |
+| `tests/test_rel.c`                                     | Verifies policy decisions, host scalar filter/project compilation and application, stable bounded-heap top-N ordering and ranked full-sort stability                                                                                  |
 
 ## Policy layer
 
@@ -41,7 +41,8 @@ names. Current defaults:
 | Host join only  | Single integer/date key join with semi/anti build-side join uses host dense/hash join and skips JIT join kernels                                                                                                      | Q16 compile-budget wave             |
 | Host join build | Single fixed-width column join key on the normal build side uses a host hash build with the generated probe layout and skips the generated build function; swapped semi/anti build sides keep generated build kernels | W4 host join-build wave             |
 | Top-N mode      | Bounded heap when `limit <= 1024` and `rows >= 4 * limit`; otherwise full stable sort. Full sort caches numeric keys, ranks string keys by lexicographic content and stable radix-sorts cached rows.                  | W5 top-N rank round                 |
-| Host filter     | Single-column numeric comparison and top-level LIKE filters run on typed host loops and row kernels; compound numeric/string predicates stay on generated kernels                                                     | W5 host scalar filter round         |
+| Host filter     | Single-column numeric/string comparison (EQ/NE/prefix/suffix) and top-level LIKE filters run on typed host loops and row kernels; compound predicates stay on generated kernels                                       | W5/W6 host scalar filter rounds     |
+| Host project    | Column, constant, substring and numeric-expression projections run on typed host column loops and skip generated project kernels                                                                                      | W6 host project round               |
 | Fusion mode     | Tiled scan/filter when sample rows `>= 64` and passing rows `<= 50%`; decline otherwise                                                                                                                               | Q6/Q10/Q12/Q14/Q19 fusion round     |
 | Operator stream | Chain scan -> filter* -> group/join probe admitted with `>= 3` columns and high-pass sample or `>= 12 MiB` dense output                                                                                               | Q1/Q3/Q10/Q18 operator fusion round |
 | Lazy payload    | After a `<= 50%` sample, defer non-predicate numeric payload columns and decode only selected rows                                                                                                                    | Q10/Q14/Q15/Q19 lazy payload round  |
@@ -135,14 +136,14 @@ python3 scripts/fullchain_profile.py --cases .tmp/fullchain-cases.json \
   --out .tmp/fullchain-profile --bench build/aigen_rel_bench
 python3 scripts/fullchain_opt.py \
   --profile-suite .tmp/fullchain-profile/profile-suite.json \
-  --receipts docs/receipts/native-fullchain-hostscalar-2026-12-26 \
+  --receipts docs/receipts/native-fullchain-hostproject-2026-12-26 \
   --out .tmp/fullchain-plan.json
 ```
 
 ## Evidence and extension
 
 The framework demo profile covers all 22 TPC-H queries at SF2 under
-`docs/receipts/fullchain-opt-hostscalar-2026-12-26/profile-suite.json`; the
+`docs/receipts/fullchain-opt-hostproject-2026-12-26/profile-suite.json`; the
 corresponding ranked plan is `plan.json` in the same directory.
 
 To add a new optimization rule, add a generic fact, a declarative
