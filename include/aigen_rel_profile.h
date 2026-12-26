@@ -42,10 +42,14 @@ typedef struct {
   uint32_t branches;
   uint32_t skipped_columns;
   /* Scan raw-domain predicate pushdown: admitted flag, raw tile rows and
-   * rows kept for typed verification after raw selection. */
+   * rows kept for typed verification after raw selection. raw_eligible marks
+   * a filter shape compiled to a fast raw filter regardless of admission;
+   * raw_columns counts distinct columns referenced by its predicates. */
   uint32_t raw_predicate;
   uint64_t raw_rows;
   uint64_t raw_candidates;
+  uint32_t raw_eligible;
+  uint32_t raw_columns;
   /* Join: 1 when build side uses dense-domain direct arrays instead of hash. */
   uint32_t join_domain;
   /* Group: 1 when the single integer/date key maps directly to group ids. */

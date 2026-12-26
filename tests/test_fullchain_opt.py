@@ -199,17 +199,32 @@ class FullchainOptFramework(unittest.TestCase):
         self.assertEqual(candidates, renamed)
 
     def test_raw_predicate_pushdown_is_regime_and_clears_candidates(self):
-        base = profile([
-            node(0, 600, output_rows=12_000_000, mode=1, fused=1),
-            node(1, 200, input_rows=12_000_000, output_rows=150_000,
-                 mode=2, selected_output=1, fused=1),
-        ], execute_ns=1000)
-        before = fullchain_opt.node_facts(base)
+        def base_profile(raw_eligible=1, raw_columns=2):
+            return profile([
+                node(0, 600, output_rows=12_000_000, mode=1, fused=1,
+                     raw_eligible=raw_eligible, raw_columns=raw_columns),
+                node(1, 200, input_rows=12_000_000, output_rows=150_000,
+                     mode=2, selected_output=1, fused=1),
+            ], execute_ns=1000)
+        before = fullchain_opt.node_facts(base_profile())
+        self.assertEqual(before["raw_eligible_nodes"], 1)
+        self.assertEqual(before["raw_eligible_rows"], 12_000_000)
+        self.assertEqual(before["raw_eligible_multi_column_nodes"], 1)
+        self.assertEqual(before["raw_columns_max"], 2)
         self.assertFalse(before["raw_predicate_present"])
         _, candidates = fullchain_opt.match_rules(before)
         names = [item["rule"] for item in candidates]
         self.assertIn("scan_raw_predicate_pushdown", names)
         self.assertIn("scan_payload_late_materialization", names)
+        _, ineligible = fullchain_opt.match_rules(
+            fullchain_opt.node_facts(base_profile(raw_eligible=0,
+                                                  raw_columns=0)))
+        self.assertNotIn("scan_raw_predicate_pushdown",
+                         [item["rule"] for item in ineligible])
+        _, single_column = fullchain_opt.match_rules(
+            fullchain_opt.node_facts(base_profile(raw_columns=1)))
+        self.assertNotIn("scan_raw_predicate_pushdown",
+                         [item["rule"] for item in single_column])
         after = profile([
             node(0, 450, output_rows=12_000_000, mode=1, fused=1,
                  raw_predicate=1, raw_rows=11_995_948,

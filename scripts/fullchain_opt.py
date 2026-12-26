@@ -66,6 +66,10 @@ def node_facts(profile: dict) -> dict:
     raw_predicate_rows = 0
     raw_candidate_rows = 0
     raw_predicate_nodes = 0
+    raw_eligible_nodes = 0
+    raw_eligible_rows = 0
+    raw_eligible_multi_column_nodes = 0
+    raw_columns_max = 0
     string_kernel_nodes = 0
     string_kernel_rows = 0
     join_domain_nodes = 0
@@ -110,6 +114,13 @@ def node_facts(profile: dict) -> dict:
                 raw_predicate_nodes += 1
                 raw_predicate_rows += int(node.get("raw_rows", 0))
                 raw_candidate_rows += int(node.get("raw_candidates", 0))
+            if int(node.get("raw_eligible", 0)):
+                raw_eligible_nodes += 1
+                raw_eligible_rows += output_rows
+                raw_columns = int(node.get("raw_columns", 0))
+                raw_columns_max = max(raw_columns_max, raw_columns)
+                if raw_columns >= 2:
+                    raw_eligible_multi_column_nodes += 1
             consumers = int(node.get("consumers", 0))
             branches = int(node.get("branches", 0))
             if consumers > 1:
@@ -229,6 +240,10 @@ def node_facts(profile: dict) -> dict:
         "raw_candidate_rows": raw_candidate_rows,
         "raw_predicate_nodes": raw_predicate_nodes,
         "raw_predicate_present": raw_predicate_nodes > 0,
+        "raw_eligible_nodes": raw_eligible_nodes,
+        "raw_eligible_rows": raw_eligible_rows,
+        "raw_eligible_multi_column_nodes": raw_eligible_multi_column_nodes,
+        "raw_columns_max": raw_columns_max,
         "string_kernel_nodes": string_kernel_nodes,
         "string_kernel_rows": string_kernel_rows,
         "string_short_circuit_nodes": string_short_circuit_nodes,
@@ -365,6 +380,7 @@ RULES = [
         "when": lambda f: (f["scan_share"] >= 0.45 and
                            f["max_scan_rows"] >= 1000000 and
                            not f["raw_predicate_present"] and
+                           f["raw_eligible_multi_column_nodes"] > 0 and
                            ((f["fused_filter_rows"] > 0 and
                              f["fused_filter_output_rows"] * 2 <=
                              f["fused_filter_rows"]) or
@@ -597,9 +613,9 @@ RULE_DISPOSITIONS = {
         "evidence": "scan_fanout_fused regime; no paired positive evidence for sharing parse across unrelated chains.",
     },
     "scan_raw_predicate_pushdown": {
-        "status": "implemented_partial",
-        "decision": "Raw-domain flat numeric/date conjunctions are admitted before typed decode; string/OR and single-column date shapes stay on typed paths.",
-        "evidence": "scan_raw_predicate_fused regime admits >=2 predicate columns and <=50% sample; single-column date admission regressed q14/q15.",
+        "status": "implemented",
+        "decision": "Raw-domain flat numeric/date conjunctions are admitted before typed decode whenever the profile shape is eligible with >=2 predicate columns and <=50% sample; non-eligible string/OR shapes and rejected single-column date shapes stay on typed paths.",
+        "evidence": "scan_raw_predicate_fused regime admits eligible multi-column shapes; raw_eligible/raw_columns profile facts gate the candidate rule, and single-column date admission regressed q14/q15.",
     },
     "filter_string_like_kernel": {
         "status": "closed_by_refinement",
@@ -714,6 +730,11 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                         facts["dead_column_scan_rows"]),
                     "raw_predicate_rows": int(facts["raw_predicate_rows"]),
                     "raw_candidate_rows": int(facts["raw_candidate_rows"]),
+                    "raw_eligible_nodes": int(facts["raw_eligible_nodes"]),
+                    "raw_eligible_rows": int(facts["raw_eligible_rows"]),
+                    "raw_eligible_multi_column_nodes": int(
+                        facts["raw_eligible_multi_column_nodes"]),
+                    "raw_columns_max": int(facts["raw_columns_max"]),
                     "string_kernel_nodes": int(facts["string_kernel_nodes"]),
                     "string_kernel_rows": int(facts["string_kernel_rows"]),
                     "join_domain_nodes": int(facts["join_domain_nodes"]),

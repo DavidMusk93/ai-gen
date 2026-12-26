@@ -1,4 +1,4 @@
-# Native full-chain engine (M0/M1/M2/M3, shared buffers, sorted/dense/host groups, fan-out, liveness, swapped join probes and lazy payloads)
+# Native full-chain engine (M0/M1/M2/M3, shared buffers, sorted/dense/host groups, fan-out, liveness, swapped join probes, lazy payloads and host join builds)
 
 The encoded suite times pre-closed columns, so it cannot claim same-input
 engine speed. The native full-chain arm instead reads the shared raw TSV
@@ -18,11 +18,12 @@ fusion, tiled scan-to-operator streaming, swapped semi/anti join probes,
 lazy payload materialization, raw-domain predicate pushdown and string
 search routing.
 
-It also admits dense-domain direct groups and host column-key group
-kernels.
+It also admits dense-domain direct groups, typed host column-key group
+kernels, host join builds for single fixed-width column keys and raw-predicate
+eligibility facts.
 
 The profile/rule loop ranks the next generic optimization, records every
-candidate disposition, and moves the ratio range to 0.140-0.434x.
+candidate disposition, and moves the ratio range to 0.140-0.418x.
 
 ## Optimization loop
 
@@ -437,64 +438,64 @@ Ratio is `aigen / DuckDB`, so values below 1 mean `ai-gen` is faster.
 the relational pipeline; `sink` is the TSV writer. All three are inside the
 timed window.
 
-| Query | Scale | Raw MiB | ai-gen      | DuckDB      | aigen / DuckDB | Speedup | compile   | execute     | sink     | relMAD (ai / duck) | Evidence                                                                                                                                                               |
-| ----- | ----- | ------: | ----------: | ----------: | -------------: | ------: | --------: | ----------: | -------: | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q1    | SF1   | 227.2   | 440.249 ms  | 2012.137 ms | 0.218797       | 4.570x  | 12.375 ms | 427.749 ms  | 0.115 ms | 0.00295 / 0.00958  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q1-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q1-sf1.json)   |
-| Q1    | SF2   | 454.2   | 867.771 ms  | 3996.360 ms | 0.217140       | 4.605x  | 12.419 ms | 854.990 ms  | 0.117 ms | 0.00387 / 0.00621  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q1-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q1-sf2.json)   |
-| Q2    | SF1   | 24.0    | 61.802 ms   | 170.072 ms  | 0.363390       | 2.752x  | 29.745 ms | 31.908 ms   | 0.138 ms | 0.00263 / 0.02117  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q2-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q2-sf1.json)   |
-| Q2    | SF2   | 49.4    | 93.814 ms   | 330.496 ms  | 0.283857       | 3.523x  | 29.747 ms | 63.806 ms   | 0.148 ms | 0.00436 / 0.00441  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q2-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q2-sf2.json)   |
-| Q3    | SF1   | 228.1   | 378.872 ms  | 1452.559 ms | 0.260830       | 3.834x  | 18.731 ms | 360.626 ms  | 0.100 ms | 0.00282 / 0.01009  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q3-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q3-sf1.json)   |
-| Q3    | SF2   | 461.0   | 746.065 ms  | 2913.510 ms | 0.256071       | 3.905x  | 18.594 ms | 727.534 ms  | 0.102 ms | 0.00192 / 0.01126  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q3-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q3-sf2.json)   |
-| Q4    | SF1   | 211.0   | 295.021 ms  | 1164.327 ms | 0.253383       | 3.947x  | 12.764 ms | 282.150 ms  | 0.103 ms | 0.00098 / 0.00136  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q4-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q4-sf1.json)   |
-| Q4    | SF2   | 425.6   | 587.073 ms  | 2360.725 ms | 0.248683       | 4.021x  | 12.813 ms | 574.146 ms  | 0.098 ms | 0.01675 / 0.02303  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q4-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q4-sf2.json)   |
-| Q5    | SF1   | 189.3   | 377.640 ms  | 1316.248 ms | 0.286906       | 3.485x  | 25.835 ms | 351.724 ms  | 0.100 ms | 0.00203 / 0.00854  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q5-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q5-sf1.json)   |
-| Q5    | SF2   | 389.7   | 801.462 ms  | 2698.241 ms | 0.297031       | 3.367x  | 25.951 ms | 775.485 ms  | 0.097 ms | 0.00293 / 0.01316  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q5-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q5-sf2.json)   |
-| Q6    | SF1   | 175.7   | 199.593 ms  | 1148.807 ms | 0.173739       | 5.756x  | 7.081 ms  | 192.474 ms  | 0.100 ms | 0.00303 / 0.00316  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q6-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q6-sf1.json)   |
-| Q6    | SF2   | 351.2   | 388.795 ms  | 2280.926 ms | 0.170455       | 5.867x  | 7.106 ms  | 381.512 ms  | 0.100 ms | 0.00309 / 0.00944  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q6-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q6-sf2.json)   |
-| Q7    | SF1   | 236.5   | 488.343 ms  | 1529.610 ms | 0.319260       | 3.132x  | 29.368 ms | 458.891 ms  | 0.106 ms | 0.00494 / 0.00123  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q7-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q7-sf1.json)   |
-| Q7    | SF2   | 484.1   | 1001.091 ms | 3064.537 ms | 0.326670       | 3.061x  | 29.396 ms | 971.573 ms  | 0.105 ms | 0.00285 / 0.01235  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q7-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q7-sf2.json)   |
-| Q8    | SF1   | 231.5   | 472.564 ms  | 1673.809 ms | 0.282328       | 3.542x  | 36.102 ms | 436.335 ms  | 0.106 ms | 0.02141 / 0.01789  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q8-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q8-sf1.json)   |
-| Q8    | SF2   | 477.5   | 921.307 ms  | 3164.778 ms | 0.291112       | 3.435x  | 35.978 ms | 885.324 ms  | 0.105 ms | 0.00145 / 0.01930  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q8-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q8-sf2.json)   |
-| Q9    | SF1   | 270.8   | 600.850 ms  | 1971.601 ms | 0.304753       | 3.281x  | 26.676 ms | 574.019 ms  | 0.115 ms | 0.00124 / 0.00182  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q9-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q9-sf1.json)   |
-| Q9    | SF2   | 556.2   | 1239.268 ms | 3977.001 ms | 0.311609       | 3.209x  | 26.783 ms | 1212.265 ms | 0.117 ms | 0.00415 / 0.01116  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q9-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q9-sf2.json)   |
-| Q10   | SF1   | 193.1   | 277.772 ms  | 1377.652 ms | 0.201627       | 4.960x  | 21.563 ms | 255.917 ms  | 0.113 ms | 0.00831 / 0.01384  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q10-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q10-sf1.json) |
-| Q10   | SF2   | 390.9   | 528.777 ms  | 2695.681 ms | 0.196157       | 5.098x  | 21.528 ms | 507.117 ms  | 0.117 ms | 0.00242 / 0.00358  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q10-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q10-sf2.json) |
-| Q11   | SF1   | 17.7    | 57.619 ms   | 146.975 ms  | 0.392034       | 2.551x  | 21.098 ms | 36.360 ms   | 0.166 ms | 0.00389 / 0.01327  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q11-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q11-sf1.json) |
-| Q11   | SF2   | 36.7    | 98.473 ms   | 307.299 ms  | 0.320448       | 3.121x  | 20.998 ms | 77.297 ms   | 0.104 ms | 0.00344 / 0.00750  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q11-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q11-sf2.json) |
-| Q12   | SF1   | 304.2   | 358.446 ms  | 1926.328 ms | 0.186077       | 5.374x  | 15.845 ms | 342.593 ms  | 0.109 ms | 0.00323 / 0.03929  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q12-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q12-sf1.json) |
-| Q12   | SF2   | 611.9   | 704.749 ms  | 3649.036 ms | 0.193133       | 5.178x  | 15.938 ms | 688.800 ms  | 0.107 ms | 0.00194 / 0.01128  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q12-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q12-sf2.json) |
-| Q13   | SF1   | 91.9    | 99.844 ms   | 447.327 ms  | 0.223200       | 4.480x  | 14.978 ms | 84.698 ms   | 0.098 ms | 0.00955 / 0.00867  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q13-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q13-sf1.json) |
-| Q13   | SF2   | 185.6   | 184.997 ms  | 923.256 ms  | 0.200375       | 4.991x  | 14.850 ms | 170.146 ms  | 0.101 ms | 0.00478 / 0.01378  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q13-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q13-sf2.json) |
-| Q14   | SF1   | 184.6   | 174.401 ms  | 1196.909 ms | 0.145710       | 6.863x  | 12.402 ms | 161.872 ms  | 0.117 ms | 0.00426 / 0.00404  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q14-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q14-sf1.json) |
-| Q14   | SF2   | 372.3   | 327.276 ms  | 2331.528 ms | 0.140370       | 7.124x  | 12.334 ms | 314.852 ms  | 0.115 ms | 0.00110 / 0.00806  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q14-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q14-sf2.json) |
-| Q15   | SF1   | 171.0   | 169.788 ms  | 1134.130 ms | 0.149708       | 6.680x  | 15.603 ms | 153.982 ms  | 0.099 ms | 0.00874 / 0.00646  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q15-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q15-sf1.json) |
-| Q15   | SF2   | 348.1   | 331.643 ms  | 2328.503 ms | 0.142427       | 7.021x  | 15.622 ms | 315.935 ms  | 0.101 ms | 0.00230 / 0.00355  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q15-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q15-sf2.json) |
-| Q16   | SF1   | 16.9    | 63.230 ms   | 145.642 ms  | 0.434145       | 2.303x  | 11.291 ms | 50.303 ms   | 1.600 ms | 0.00142 / 0.01567  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q16-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q16-sf1.json) |
-| Q16   | SF2   | 35.2    | 117.482 ms  | 284.049 ms  | 0.413597       | 2.418x  | 11.250 ms | 104.189 ms  | 1.948 ms | 0.01657 / 0.01848  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q16-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q16-sf2.json) |
-| Q17   | SF1   | 125.5   | 364.197 ms  | 984.660 ms  | 0.369871       | 2.704x  | 18.363 ms | 344.889 ms  | 0.105 ms | 0.00431 / 0.00760  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q17-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q17-sf1.json) |
-| Q17   | SF2   | 254.3   | 683.017 ms  | 1976.372 ms | 0.345591       | 2.894x  | 18.879 ms | 663.689 ms  | 0.110 ms | 0.00201 / 0.00782  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q17-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q17-sf2.json) |
-| Q18   | SF1   | 210.7   | 281.912 ms  | 1347.407 ms | 0.209225       | 4.780x  | 15.221 ms | 266.529 ms  | 0.114 ms | 0.00073 / 0.00674  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q18-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q18-sf1.json) |
-| Q18   | SF2   | 426.2   | 546.476 ms  | 2726.553 ms | 0.200427       | 4.989x  | 15.748 ms | 530.528 ms  | 0.129 ms | 0.00093 / 0.01672  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q18-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q18-sf2.json) |
-| Q19   | SF1   | 259.3   | 273.578 ms  | 1707.742 ms | 0.160199       | 6.242x  | 25.303 ms | 248.244 ms  | 0.100 ms | 0.00235 / 0.00732  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q19-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q19-sf1.json) |
-| Q19   | SF2   | 521.8   | 507.952 ms  | 3246.397 ms | 0.156466       | 6.391x  | 25.403 ms | 482.314 ms  | 0.106 ms | 0.00200 / 0.01538  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q19-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q19-sf2.json) |
-| Q20   | SF1   | 181.7   | 239.026 ms  | 1248.714 ms | 0.191417       | 5.224x  | 27.509 ms | 211.575 ms  | 0.126 ms | 0.00477 / 0.01648  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q20-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q20-sf1.json) |
-| Q20   | SF2   | 374.2   | 454.345 ms  | 2514.767 ms | 0.180671       | 5.535x  | 27.515 ms | 426.979 ms  | 0.134 ms | 0.00235 / 0.01285  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q20-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q20-sf2.json) |
-| Q21   | SF1   | 212.9   | 490.260 ms  | 1477.444 ms | 0.331830       | 3.014x  | 37.169 ms | 451.743 ms  | 0.102 ms | 0.00479 / 0.00614  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q21-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q21-sf1.json) |
-| Q21   | SF2   | 435.8   | 1015.048 ms | 3017.132 ms | 0.336428       | 2.972x  | 36.955 ms | 977.752 ms  | 0.098 ms | 0.00292 / 0.01081  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q21-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q21-sf2.json) |
-| Q22   | SF1   | 29.0    | 56.746 ms   | 204.286 ms  | 0.277777       | 3.600x  | 21.243 ms | 35.319 ms   | 0.103 ms | 0.00533 / 0.01879  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q22-sf1.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q22-sf1.json) |
-| Q22   | SF2   | 59.2    | 91.875 ms   | 402.361 ms  | 0.228339       | 4.379x  | 21.154 ms | 70.639 ms   | 0.100 ms | 0.00275 / 0.01663  | [receipt](receipts/native-fullchain-joinstream-2026-12-25/compare-rel-q22-sf2.json), [manifest](receipts/native-fullchain-joinstream-2026-12-25/manifest-q22-sf2.json) |
+| Query | Scale | Raw MiB | ai-gen      | DuckDB      | aigen / DuckDB | Speedup | compile   | execute     | sink     | relMAD (ai / duck) | Evidence                                                                                                                                                                 |
+| ----- | ----- | ------: | ----------: | ----------: | -------------: | ------: | --------: | ----------: | -------: | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Q1    | SF1   | 227.2   | 444.291 ms  | 2024.599 ms | 0.219447       | 4.557x  | 12.519 ms | 431.603 ms  | 0.113 ms | 0.00315 / 0.00174  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q1-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q1-sf1.json)   |
+| Q1    | SF2   | 454.2   | 866.681 ms  | 3979.424 ms | 0.217791       | 4.592x  | 12.425 ms | 854.150 ms  | 0.122 ms | 0.00396 / 0.00656  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q1-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q1-sf2.json)   |
+| Q2    | SF1   | 24.0    | 57.402 ms   | 167.741 ms  | 0.342210       | 2.922x  | 25.434 ms | 31.944 ms   | 0.141 ms | 0.00420 / 0.02026  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q2-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q2-sf1.json)   |
+| Q2    | SF2   | 49.4    | 89.676 ms   | 326.762 ms  | 0.274437       | 3.644x  | 25.555 ms | 64.028 ms   | 0.148 ms | 0.00313 / 0.01081  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q2-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q2-sf2.json)   |
+| Q3    | SF1   | 228.1   | 378.355 ms  | 1454.381 ms | 0.260148       | 3.844x  | 16.607 ms | 361.623 ms  | 0.103 ms | 0.00072 / 0.00443  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q3-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q3-sf1.json)   |
+| Q3    | SF2   | 461.0   | 748.444 ms  | 2850.246 ms | 0.262589       | 3.808x  | 16.492 ms | 731.798 ms  | 0.103 ms | 0.00326 / 0.01826  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q3-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q3-sf2.json)   |
+| Q4    | SF1   | 211.0   | 292.265 ms  | 1167.645 ms | 0.250303       | 3.995x  | 11.642 ms | 280.680 ms  | 0.101 ms | 0.00102 / 0.00185  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q4-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q4-sf1.json)   |
+| Q4    | SF2   | 425.6   | 574.832 ms  | 2344.711 ms | 0.245161       | 4.079x  | 11.667 ms | 563.071 ms  | 0.095 ms | 0.00132 / 0.01279  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q4-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q4-sf2.json)   |
+| Q5    | SF1   | 189.3   | 373.819 ms  | 1324.166 ms | 0.282305       | 3.542x  | 21.688 ms | 352.123 ms  | 0.101 ms | 0.00225 / 0.01268  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q5-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q5-sf1.json)   |
+| Q5    | SF2   | 389.7   | 795.452 ms  | 2697.440 ms | 0.294891       | 3.391x  | 21.755 ms | 773.662 ms  | 0.098 ms | 0.00327 / 0.00597  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q5-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q5-sf2.json)   |
+| Q6    | SF1   | 175.7   | 199.545 ms  | 1145.127 ms | 0.174256       | 5.739x  | 7.093 ms  | 192.323 ms  | 0.094 ms | 0.00410 / 0.00117  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q6-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q6-sf1.json)   |
+| Q6    | SF2   | 351.2   | 387.580 ms  | 2276.949 ms | 0.170219       | 5.875x  | 7.112 ms  | 380.406 ms  | 0.098 ms | 0.00097 / 0.00199  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q6-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q6-sf2.json)   |
+| Q7    | SF1   | 236.5   | 481.258 ms  | 1541.633 ms | 0.312174       | 3.203x  | 24.125 ms | 456.949 ms  | 0.110 ms | 0.00640 / 0.01602  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q7-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q7-sf1.json)   |
+| Q7    | SF2   | 484.1   | 1001.287 ms | 3084.305 ms | 0.324639       | 3.080x  | 24.239 ms | 976.878 ms  | 0.104 ms | 0.00161 / 0.01425  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q7-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q7-sf2.json)   |
+| Q8    | SF1   | 231.5   | 458.557 ms  | 1581.308 ms | 0.289986       | 3.448x  | 28.610 ms | 429.753 ms  | 0.102 ms | 0.00135 / 0.00641  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q8-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q8-sf1.json)   |
+| Q8    | SF2   | 477.5   | 927.364 ms  | 3206.723 ms | 0.289194       | 3.458x  | 28.767 ms | 898.564 ms  | 0.105 ms | 0.00179 / 0.01278  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q8-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q8-sf2.json)   |
+| Q9    | SF1   | 270.8   | 593.743 ms  | 2039.515 ms | 0.291120       | 3.435x  | 22.520 ms | 571.121 ms  | 0.122 ms | 0.00208 / 0.02077  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q9-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q9-sf1.json)   |
+| Q9    | SF2   | 556.2   | 1235.045 ms | 4017.540 ms | 0.307413       | 3.253x  | 22.619 ms | 1212.197 ms | 0.113 ms | 0.00253 / 0.00970  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q9-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q9-sf2.json)   |
+| Q10   | SF1   | 193.1   | 273.670 ms  | 1360.411 ms | 0.201167       | 4.971x  | 18.377 ms | 255.127 ms  | 0.114 ms | 0.00093 / 0.00780  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q10-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q10-sf1.json) |
+| Q10   | SF2   | 390.9   | 527.709 ms  | 2693.571 ms | 0.195914       | 5.104x  | 18.378 ms | 509.118 ms  | 0.119 ms | 0.00133 / 0.00371  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q10-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q10-sf2.json) |
+| Q11   | SF1   | 17.7    | 56.102 ms   | 150.770 ms  | 0.372103       | 2.687x  | 19.126 ms | 36.776 ms   | 0.171 ms | 0.00258 / 0.02128  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q11-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q11-sf1.json) |
+| Q11   | SF2   | 36.7    | 97.352 ms   | 309.783 ms  | 0.314258       | 3.182x  | 19.096 ms | 78.125 ms   | 0.104 ms | 0.00109 / 0.01176  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q11-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q11-sf2.json) |
+| Q12   | SF1   | 304.2   | 356.730 ms  | 1866.775 ms | 0.191094       | 5.233x  | 14.753 ms | 341.901 ms  | 0.104 ms | 0.00059 / 0.00739  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q12-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q12-sf1.json) |
+| Q12   | SF2   | 611.9   | 700.996 ms  | 3738.881 ms | 0.187488       | 5.334x  | 14.786 ms | 686.164 ms  | 0.110 ms | 0.00163 / 0.01091  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q12-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q12-sf2.json) |
+| Q13   | SF1   | 91.9    | 97.810 ms   | 444.451 ms  | 0.220069       | 4.544x  | 13.818 ms | 83.928 ms   | 0.101 ms | 0.00349 / 0.00972  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q13-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q13-sf1.json) |
+| Q13   | SF2   | 185.6   | 185.025 ms  | 924.443 ms  | 0.200148       | 4.996x  | 13.963 ms | 170.880 ms  | 0.103 ms | 0.00349 / 0.00982  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q13-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q13-sf2.json) |
+| Q14   | SF1   | 184.6   | 173.221 ms  | 1188.975 ms | 0.145689       | 6.864x  | 11.220 ms | 161.887 ms  | 0.111 ms | 0.00248 / 0.00234  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q14-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q14-sf1.json) |
+| Q14   | SF2   | 372.3   | 326.468 ms  | 2334.242 ms | 0.139861       | 7.150x  | 11.262 ms | 315.177 ms  | 0.103 ms | 0.00179 / 0.00496  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q14-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q14-sf2.json) |
+| Q15   | SF1   | 171.0   | 166.927 ms  | 1135.542 ms | 0.147002       | 6.803x  | 13.513 ms | 153.445 ms  | 0.101 ms | 0.00333 / 0.00593  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q15-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q15-sf1.json) |
+| Q15   | SF2   | 348.1   | 331.482 ms  | 2331.879 ms | 0.142152       | 7.035x  | 13.603 ms | 317.696 ms  | 0.102 ms | 0.00234 / 0.00231  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q15-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q15-sf2.json) |
+| Q16   | SF1   | 16.9    | 60.425 ms   | 144.419 ms  | 0.418402       | 2.390x  | 10.100 ms | 48.641 ms   | 1.595 ms | 0.00549 / 0.01263  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q16-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q16-sf1.json) |
+| Q16   | SF2   | 35.2    | 111.986 ms  | 281.735 ms  | 0.397485       | 2.516x  | 10.050 ms | 100.005 ms  | 1.939 ms | 0.01326 / 0.01178  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q16-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q16-sf2.json) |
+| Q17   | SF1   | 125.5   | 362.683 ms  | 1001.790 ms | 0.362035       | 2.762x  | 16.297 ms | 346.491 ms  | 0.106 ms | 0.00348 / 0.00335  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q17-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q17-sf1.json) |
+| Q17   | SF2   | 254.3   | 677.734 ms  | 1973.033 ms | 0.343498       | 2.911x  | 16.703 ms | 660.921 ms  | 0.106 ms | 0.00254 / 0.00327  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q17-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q17-sf2.json) |
+| Q18   | SF1   | 210.7   | 277.983 ms  | 1342.658 ms | 0.207039       | 4.830x  | 12.987 ms | 264.937 ms  | 0.112 ms | 0.00098 / 0.00331  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q18-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q18-sf1.json) |
+| Q18   | SF2   | 426.2   | 541.534 ms  | 2725.046 ms | 0.198725       | 5.032x  | 13.571 ms | 527.869 ms  | 0.126 ms | 0.00023 / 0.00990  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q18-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q18-sf2.json) |
+| Q19   | SF1   | 259.3   | 271.530 ms  | 1704.661 ms | 0.159287       | 6.278x  | 24.235 ms | 247.204 ms  | 0.098 ms | 0.00270 / 0.00349  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q19-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q19-sf1.json) |
+| Q19   | SF2   | 521.8   | 507.507 ms  | 3242.847 ms | 0.156500       | 6.390x  | 24.289 ms | 483.079 ms  | 0.102 ms | 0.00131 / 0.01178  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q19-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q19-sf2.json) |
+| Q20   | SF1   | 181.7   | 232.257 ms  | 1229.850 ms | 0.188850       | 5.295x  | 23.089 ms | 209.004 ms  | 0.119 ms | 0.00102 / 0.00373  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q20-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q20-sf1.json) |
+| Q20   | SF2   | 374.2   | 448.323 ms  | 2482.180 ms | 0.180617       | 5.537x  | 23.119 ms | 425.178 ms  | 0.135 ms | 0.00077 / 0.00785  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q20-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q20-sf2.json) |
+| Q21   | SF1   | 212.9   | 475.557 ms  | 1473.859 ms | 0.322661       | 3.099x  | 31.544 ms | 443.750 ms  | 0.106 ms | 0.00495 / 0.00455  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q21-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q21-sf1.json) |
+| Q21   | SF2   | 435.8   | 1002.408 ms | 3027.491 ms | 0.331102       | 3.020x  | 31.570 ms | 970.722 ms  | 0.105 ms | 0.00263 / 0.00617  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q21-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q21-sf2.json) |
+| Q22   | SF1   | 29.0    | 55.065 ms   | 204.397 ms  | 0.269402       | 3.712x  | 19.144 ms | 35.858 ms   | 0.097 ms | 0.00319 / 0.01248  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q22-sf1.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q22-sf1.json) |
+| Q22   | SF2   | 59.2    | 90.070 ms   | 401.602 ms  | 0.224277       | 4.459x  | 19.134 ms | 70.918 ms   | 0.099 ms | 0.00376 / 0.01432  | [receipt](receipts/native-fullchain-hostkernels-2026-12-26/compare-rel-q22-sf2.json), [manifest](receipts/native-fullchain-hostkernels-2026-12-26/manifest-q22-sf2.json) |
 
 All 44 receipts are `eligible: true`, exact against the DuckDB oracle, and
 produce the recorded answer row counts and SHA-256 values. Ratios span
-0.140370-0.434145 of DuckDB time (2.30x-7.12x faster).
+0.139861-0.418402 of DuckDB time (2.39x-7.15x faster).
 
 The previous round's 44 receipts spanned
-0.140391-0.497811 of DuckDB time; all 44 stayed
+0.140370-0.434145 of DuckDB time; all 44 stayed
 exact and eligible.
 
 ### What the numbers include
 
-The timed window includes 7-37 ms of JIT
+The timed window includes 7-32 ms of JIT
 preparation and 32-1212 ms of source parse plus
 pipeline execution, plus sink write. Even with preparation charged to every
 visit, all 44 scenarios remain faster than DuckDB on the same raw files.
@@ -518,14 +519,14 @@ read.
   historical external baseline.
 - The encoded 46-scenario suite still measures pre-closed inputs at
   0.000060-0.000235; those ratios are not same-input engine speed. The
-  same-input full-chain ratios above are 0.140-0.434x.
+  same-input full-chain ratios above are 0.140-0.418x.
 
 ### Source identity
 
 | Field             | Value                                                              |
 | ----------------- | ------------------------------------------------------------------ |
-| Repository digest | `806ecf584f77134e4dc88cee2b42538286eafe338866070a8bc0929a49f2a608` |
-| Binary SHA-256    | `dd6fd2891713682986ea9c86305d3641dff47400617e75d34a3c91543d1484ac` |
+| Repository digest | `290d1f782f1954166844368717f91fe0314917187a5d07789b80953eed132e16` |
+| Binary SHA-256    | `ff63f829f199314ba0cd7101b25cc82e14912639394496036b1ec4721aae1eec` |
 | Compiler          | cc (Debian 12.2.0-14) 12.2.0, `-O2 -g -DNDEBUG`                    |
 | Lane              | jitkit LLVM 14 C API, `opt_level=0`                                |
 | DuckDB            | 2.0.1                                                              |
@@ -573,7 +574,7 @@ python3 scripts/compare_rel_tpch.py --query q5 \
   --raw-dir .tmp/native-raw-sf1/q5 \
   --bench build/aigen_rel_bench \
   --rounds 11 --core 33 --memory-limit 32GB \
-  --out .tmp/rel-fullchain-final-joinstream/compare-rel-q5-sf1.json
+  --out .tmp/rel-fullchain-final-hostkernels/compare-rel-q5-sf1.json
 ```
 
 The raw TSV files and manifests are generated under `.tmp/` and are not
