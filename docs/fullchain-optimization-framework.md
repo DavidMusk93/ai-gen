@@ -13,18 +13,18 @@ use; query and scale labels are attached only after matching for reporting.
 
 ## Components
 
-| Component                                              | Purpose                                                                                                                                                                                                                               |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure decisions for group domain buckets/direct slots, host group routing, top-N heap, scan/filter, fan-out, operator-stream, join order, lazy and raw-predicate admission                                                             |
-| `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict validation, skip/lazy masks, raw filter row scanning, bounded SWAR short-digit scan/decode and out-of-line scalar fallbacks                                                                |
-| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in node profile API, deferred chains, scan fan-out, joined scan probes, liveness, lazy payload, raw predicate eligibility/admission facts, dense-domain direct joins/groups, typed host group kernels and host join-build kernels |
-| `include/aigen_rel_host.h`, `src/aigen_rel_host.c`     | Typed host filter kernels for single-column numeric/string comparisons and top-level LIKE, plus host project kernels for columns, constants, substrings and numeric expressions                                                       |
-| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles; host-owned join builds, host groups, host scalar filters and host projects skip generated functions                     |
-| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                                                                                                                                  |
-| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                                                                                                                                |
-| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                                                                                                                                             |
-| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                                                                                                                                       |
-| `tests/test_rel.c`                                     | Verifies policy decisions, host scalar filter/project compilation and application, stable bounded-heap top-N ordering and ranked full-sort stability                                                                                  |
+| Component                                              | Purpose                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure decisions for group domain buckets/direct slots, host group routing, top-N heap, scan/filter, fan-out, operator-stream, join order, lazy and raw-predicate admission                                                                                                                     |
+| `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict validation, skip/lazy masks, raw filter row scanning, bounded SWAR short-digit scan/decode and out-of-line scalar fallbacks                                                                                                                        |
+| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in node profile API, deferred chains, scan fan-out, joined scan probes, liveness, lazy payload, raw predicate eligibility/admission facts, dense-domain direct joins/groups, typed host group kernels including single numeric-key dense/sorted/hash kernels, and host join-build kernels |
+| `include/aigen_rel_host.h`, `src/aigen_rel_host.c`     | Typed host filter kernels for single-column numeric/string comparisons and top-level LIKE, plus host project kernels for columns, constants, substrings and numeric expressions                                                                                                               |
+| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles; host-owned join builds, host groups (multi-key/string and single numeric-key), host scalar filters and host projects skip generated functions                                   |
+| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                                                                                                                                                                                          |
+| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                                                                                                                                                                                        |
+| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                                                                                                                                                                                                     |
+| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                                                                                                                                                                                               |
+| `tests/test_rel.c`                                     | Verifies policy decisions, host scalar filter/project compilation and application, stable bounded-heap top-N ordering and ranked full-sort stability                                                                                                                                          |
 
 ## Policy layer
 
@@ -36,7 +36,7 @@ names. Current defaults:
 | Group mode        | Host monotonicity probe on a single integer key selects hash-free sequential groups                                                                                                                                   | Q18/Q21 sorted group rounds         |
 | Group buckets     | `1.25x` input rows, or smaller `1.5x` bounded integer key domain when it is below row count                                                                                                                           | Dense key domain group round        |
 | Group direct      | Single integer/date key with at least 1024 rows, non-zero span `<= input_rows` and `<= 4M` maps key-min directly to group slots without hashing                                                                       | W3 dense group round                |
-| Host group        | Column-key groups with direct column/count aggregates run on typed inline host hash/sorted kernels that skip generated group functions                                                                                | W3/W4 host group rounds             |
+| Host group        | Column-key groups run on typed host kernels: multi-key/string hash/sorted loops plus single numeric-key dense-direct, sorted and hash loops with column COUNT/SUM/MIN/MAX; generated group functions are skipped      | W3/W4/W8 host group waves           |
 | Join buckets      | `2x` build rows when probe dominates; `1.25x` when build dominates; dense single integer key domains with build dominance use direct arrays                                                                           | Q16/Q9/Q7 join domain round         |
 | Host join only    | Single integer/date key join with semi/anti build-side join uses host dense/hash join and skips JIT join kernels                                                                                                      | Q16 compile-budget wave             |
 | Host join build   | Single fixed-width column join key on the normal build side uses a host hash build with the generated probe layout and skips the generated build function; swapped semi/anti build sides keep generated build kernels | W4 host join-build wave             |
@@ -137,14 +137,14 @@ python3 scripts/fullchain_profile.py --cases .tmp/fullchain-cases.json \
   --out .tmp/fullchain-profile --bench build/aigen_rel_bench
 python3 scripts/fullchain_opt.py \
   --profile-suite .tmp/fullchain-profile/profile-suite.json \
-  --receipts docs/receipts/native-fullchain-swarscan-2026-12-26 \
+  --receipts docs/receipts/native-fullchain-singlekeygroup-2026-12-26 \
   --out .tmp/fullchain-plan.json
 ```
 
 ## Evidence and extension
 
 The framework demo profile covers all 22 TPC-H queries at SF2 under
-`docs/receipts/fullchain-opt-swarscan-2026-12-26/profile-suite.json`; the
+`docs/receipts/fullchain-opt-singlekeygroup-2026-12-26/profile-suite.json`; the
 corresponding ranked plan is `plan.json` in the same directory.
 
 To add a new optimization rule, add a generic fact, a declarative

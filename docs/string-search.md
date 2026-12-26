@@ -104,7 +104,7 @@ query name. `fidx` is not part of this routing or any full-chain comparison.
 | q19 SF2 profile total           | 499.5 ms            | 495.0 ms            | filter 147.7 -> 142.6 ms            |
 | q16 SF2 profile total           | 114.8 ms            | 100.2 ms            | part filter 7.7 -> 5.2 ms           |
 | q1 SF2 profile total            | 866.7 ms            | 845.6 ms            | short string group keys unchanged   |
-| All 44 fair full-chain receipts | 0.140391-0.497811x  | 0.143-0.376x        | all exact, eligible, quiet-verified |
+| All 44 fair full-chain receipts | 0.140391-0.497811x  | 0.143-0.378x        | all exact, eligible, quiet-verified |
 
 The same-input q13 total improves by 24-29% because scan parse (~88 ms) and
 group/join (~42 ms) dominate after the filter drops.
