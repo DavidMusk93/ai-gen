@@ -37,6 +37,9 @@ typedef struct {
   uint32_t lazy;
   uint32_t lazy_columns;
   uint64_t lazy_rows;
+  /* Scan compact lazy: 1 when deferred columns store row offsets instead of
+   * per-row slices and decode selected fields from mapped text. */
+  uint32_t lazy_compact;
   /* Scan fan-out: consumer edges, executed tiled branches and dead columns. */
   uint32_t consumers;
   uint32_t branches;

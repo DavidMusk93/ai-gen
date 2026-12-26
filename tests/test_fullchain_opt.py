@@ -198,6 +198,19 @@ class FullchainOptFramework(unittest.TestCase):
             dict(facts, query="q99", scale="sf2"))
         self.assertEqual(candidates, renamed)
 
+    def test_compact_lazy_offsets_regime(self):
+        value = profile([
+            node(0, 500, output_rows=12_000_000, mode=1, fused=1, lazy=1,
+                 lazy_columns=3, lazy_rows=11_970_000, lazy_compact=1),
+        ], execute_ns=1000)
+        facts = fullchain_opt.node_facts(value)
+        self.assertEqual(facts["lazy_compact_nodes"], 1)
+        self.assertEqual(facts["lazy_compact_rows"], 11_970_000)
+        self.assertTrue(facts["lazy_compact_present"])
+        regimes, _ = fullchain_opt.match_rules(facts)
+        self.assertIn("scan_lazy_payload_fused", regimes)
+        self.assertIn("scan_lazy_compact_offsets", regimes)
+
     def test_raw_predicate_pushdown_is_regime_and_clears_candidates(self):
         def base_profile(raw_eligible=1, raw_columns=2):
             return profile([

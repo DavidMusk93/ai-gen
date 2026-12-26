@@ -430,6 +430,167 @@ int main(void) {
   }
   aigen_raw_tile_close(lazy_reader);
 
+  expect(write_file(input_path,
+                    "10\ta\t0.04\n20\tb\t23619.12\n"
+                    "30\tc\t7.50\n40\td\t12.00\n"),
+         "write compact lazy fixture");
+  aigen_raw_tile_reader *compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema7, 3, 3, 2, &compact_reader,
+                             error, sizeof error),
+         "open compact lazy reader");
+  if (compact_reader != NULL) {
+    expect(!aigen_raw_tile_set_lazy_compact(compact_reader, 1ull << 3u, error,
+                                            sizeof error),
+           "reject compact lazy column mask");
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0x7ull, error,
+                                           sizeof error),
+           "set compact lazy columns");
+    aigen_raw_tile compact_tile;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1,
+           "compact lazy tile one");
+    expect(compact_tile.rows == 2 && compact_tile.compact_lazy == 1 &&
+               compact_tile.row_offsets != NULL &&
+               compact_tile.column_field != NULL,
+           "compact lazy tile metadata");
+    uint64_t picks[2] = {1, 0};
+    int32_t ids[2] = {0, 0};
+    aigen_raw_slice names[2] = {{0, 0}, {0, 0}};
+    int64_t amounts[2] = {0, 0};
+    expect(aigen_raw_tile_decode_selected(
+               &compact_tile, 0, AIGEN_RAW_I32, picks, 2, ids, 1, error,
+               sizeof error) &&
+               ids[0] == 10 && ids[1] == 20,
+           "compact lazy sparse id decode");
+    expect(aigen_raw_tile_decode_selected(
+               &compact_tile, 1, AIGEN_RAW_STR, picks, 2, names, 1, error,
+               sizeof error) &&
+               names[0].length == 1 &&
+               memcmp(compact_tile.base + names[0].offset, "a", 1) == 0 &&
+               names[1].length == 1 &&
+               memcmp(compact_tile.base + names[1].offset, "b", 1) == 0,
+           "compact lazy sparse name decode");
+    expect(aigen_raw_tile_decode_selected(
+               &compact_tile, 2, AIGEN_RAW_DEC2, picks, 2, amounts, 1, error,
+               sizeof error) &&
+               amounts[0] == 4 && amounts[1] == 2361912,
+           "compact lazy sparse decimal decode");
+    int32_t multi_ids[2] = {0, 0};
+    aigen_raw_slice multi_names[2] = {{0, 0}, {0, 0}};
+    int64_t multi_amounts[2] = {0, 0};
+    aigen_raw_decode_target multi_targets[3] = {
+        {0, AIGEN_RAW_I32, multi_ids},
+        {1, AIGEN_RAW_STR, multi_names},
+        {2, AIGEN_RAW_DEC2, multi_amounts}};
+    expect(aigen_raw_tile_decode_selected_multi(
+               &compact_tile, picks, 2, multi_targets, 3, 1, error,
+               sizeof error) &&
+               multi_ids[0] == 10 && multi_ids[1] == 20 &&
+               multi_amounts[0] == 4 && multi_amounts[1] == 2361912 &&
+               multi_names[0].length == 1 && multi_names[1].length == 1 &&
+               memcmp(compact_tile.base + multi_names[0].offset, "a", 1) == 0 &&
+               memcmp(compact_tile.base + multi_names[1].offset, "b", 1) == 0,
+           "compact lazy multi sparse decode");
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1,
+           "compact lazy tile two");
+    int32_t ids2[2] = {0, 0};
+    int64_t amounts2[2] = {0, 0};
+    expect(aigen_raw_tile_decode_selected(
+               &compact_tile, 0, AIGEN_RAW_I32, NULL, 2, ids2, 0, error,
+               sizeof error) &&
+               ids2[0] == 30 && ids2[1] == 40,
+           "compact lazy dense id decode");
+    expect(aigen_raw_tile_decode_selected(
+               &compact_tile, 2, AIGEN_RAW_DEC2, NULL, 2, amounts2, 0, error,
+               sizeof error) &&
+               amounts2[0] == 750 && amounts2[1] == 1200,
+           "compact lazy dense decimal decode");
+    int32_t multi_ids2[2] = {0, 0};
+    int64_t multi_amounts2[2] = {0, 0};
+    aigen_raw_decode_target dense_targets[2] = {
+        {0, AIGEN_RAW_I32, multi_ids2},
+        {2, AIGEN_RAW_DEC2, multi_amounts2}};
+    expect(aigen_raw_tile_decode_selected_multi(
+               &compact_tile, NULL, 2, dense_targets, 2, 0, error,
+               sizeof error) &&
+               multi_ids2[0] == 30 && multi_ids2[1] == 40 &&
+               multi_amounts2[0] == 750 && multi_amounts2[1] == 1200,
+           "compact lazy multi dense decode");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "1\tx\t1.20\r\n2\t\t2.30\r\n"),
+         "write compact lazy crlf fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema7, 3, 3, 2, &compact_reader,
+                             error, sizeof error),
+         "open compact lazy crlf reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0x7ull, error,
+                                           sizeof error),
+           "set compact lazy crlf columns");
+    aigen_raw_tile compact_tile;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1,
+           "compact lazy crlf tile");
+    int64_t amounts[2] = {0, 0};
+    aigen_raw_slice names[2] = {{0, 0}, {0, 0}};
+    expect(aigen_raw_tile_decode_selected(
+               &compact_tile, 2, AIGEN_RAW_DEC2, NULL, 2, amounts, 0, error,
+               sizeof error) &&
+               amounts[0] == 120 && amounts[1] == 230,
+           "compact lazy crlf decimal values");
+    expect(aigen_raw_tile_decode_selected(
+               &compact_tile, 1, AIGEN_RAW_STR, NULL, 2, names, 0, error,
+               sizeof error) &&
+               names[1].length == 0,
+           "compact lazy crlf empty name");
+    int64_t multi_amounts[2] = {0, 0};
+    aigen_raw_slice multi_names[2] = {{0, 0}, {0, 0}};
+    aigen_raw_decode_target crlf_targets[2] = {
+        {1, AIGEN_RAW_STR, multi_names},
+        {2, AIGEN_RAW_DEC2, multi_amounts}};
+    expect(aigen_raw_tile_decode_selected_multi(
+               &compact_tile, NULL, 2, crlf_targets, 2, 0, error,
+               sizeof error) &&
+               multi_amounts[0] == 120 && multi_amounts[1] == 230 &&
+               multi_names[1].length == 0,
+           "compact lazy crlf multi decode");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "1\tx\tbad\n2\ty\t2.00\n"),
+         "write compact lazy error fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema7, 3, 3, 1, &compact_reader,
+                             error, sizeof error),
+         "open compact lazy error reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 1ull << 2u, error,
+                                           sizeof error),
+           "set compact lazy error mask");
+    aigen_raw_tile compact_tile;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1,
+           "compact lazy defers payload parse");
+    int64_t value = 0;
+    expect(aigen_raw_tile_decode_selected(
+               &compact_tile, 2, AIGEN_RAW_DEC2, NULL, 1, &value, 0, error,
+               sizeof error) == 0 &&
+               strstr(error, "lazy column") != NULL,
+           "compact lazy rejects invalid deferred payload");
+    int64_t multi_value[2] = {0, 0};
+    aigen_raw_decode_target bad_target = {2, AIGEN_RAW_DEC2, multi_value};
+    error[0] = '\0';
+    expect(!aigen_raw_tile_decode_selected_multi(
+               &compact_tile, NULL, 2, &bad_target, 1, 0, error,
+               sizeof error) &&
+               strstr(error, "lazy column") != NULL,
+           "compact lazy multi rejects invalid deferred payload");
+  }
+  aigen_raw_tile_close(compact_reader);
+
   expect(write_file(input_path, "1\ta\t2.00\n2\tb\t3.00\n3\tc\t4.00\n"),
          "write skip fixture");
   table = NULL;

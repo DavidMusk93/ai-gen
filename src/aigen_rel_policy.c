@@ -95,6 +95,16 @@ int aigen_rel_policy_scan_lazy_admit(uint32_t lazy_columns,
   return sampled_passed <= sampled_rows / 2u;
 }
 
+int aigen_rel_policy_scan_lazy_compact_admit(uint32_t lazy_columns,
+                                             uint32_t column_count,
+                                             uint64_t sampled_rows,
+                                             uint64_t sampled_passed) {
+  if (!aigen_rel_policy_scan_lazy_admit(lazy_columns, column_count,
+                                        sampled_rows, sampled_passed))
+    return 0;
+  return sampled_passed <= sampled_rows / 8u;
+}
+
 int aigen_rel_policy_scan_filter_admit(uint32_t lazy_columns,
                                        uint32_t column_count,
                                        uint64_t sampled_rows,

@@ -825,6 +825,57 @@ static void scan_filter_fusion_fixture(void) {
   char release_error[256] = "";
   expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
          "release fusion lane");
+
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, path, 4, 4);
+  scan_col(&plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 0, 2, "name", AIGEN_REL_TYPE_STR, 2);
+  scan_col(&plan, 0, 3, "amount", AIGEN_REL_TYPE_DEC2, 3);
+  grp = aigen_rel_expr_column(&plan, 1);
+  uint32_t one = aigen_rel_expr_const_i64(&plan, 1);
+  filter = &plan.node[1];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate =
+      aigen_rel_expr_binary(&plan, AIGEN_REL_EXPR_LT, grp, one);
+  plan.node_count = 2;
+  plan.root = 1;
+  error[0] = '\0';
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize compact lazy fusion plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_fusion_compact", NULL);
+  expect(aigen_rel_run_reference(&plan, &reference, error, sizeof error),
+         "compact lazy reference run");
+  digest = reference.table ? aigen_rel_digest(reference.table) : 0;
+  rows = reference.table ? reference.table->rows : 0;
+  expect(rows == 300, "compact lazy reference rows");
+  aigen_rel_result_free(&reference);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare compact lazy profile lane");
+  memset(&actual, 0, sizeof(actual));
+  memset(&profile, 0, sizeof(profile));
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run compact lazy profile lane");
+  expect(actual.table != NULL && actual.table->rows == rows &&
+             aigen_rel_digest(actual.table) == digest,
+         "compact lazy profile digest");
+  expect(profile.node[0].kind == AIGEN_REL_NODE_SCAN &&
+             profile.node[0].lazy == 1 &&
+             profile.node[0].lazy_columns == 2 &&
+             profile.node[0].lazy_rows > 0 &&
+             profile.node[0].lazy_compact == 1,
+         "compact lazy scan profile");
+  expect(profile.node[1].kind == AIGEN_REL_NODE_FILTER &&
+             profile.node[1].output_rows == 300,
+         "compact lazy filter profile");
+  aigen_rel_result_free(&actual);
+  release_error[0] = '\0';
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release compact lazy lane");
   unlink(path);
 }
 
