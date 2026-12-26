@@ -1379,6 +1379,84 @@ static void dense_group_fixture(void) {
   unlink(path);
 }
 
+static void host_join_build_fixture(void) {
+  char left_path[128], right_path[128];
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_hb_left_%ld.tsv",
+           (long)getpid());
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_hb_right_%ld.tsv",
+           (long)getpid());
+  FILE *left = fopen(left_path, "wb");
+  expect(left != NULL, "open host join build left fixture");
+  if (left != NULL) {
+    for (uint32_t row = 0; row < 6000; ++row)
+      fprintf(left, "%u\t%u\n", row % 2000u, row);
+    expect(fclose(left) == 0, "close host join build left fixture");
+  }
+  FILE *right = fopen(right_path, "wb");
+  expect(right != NULL, "open host join build right fixture");
+  if (right != NULL) {
+    for (uint32_t row = 0; row < 4000; ++row)
+      fprintf(right, "%u\t%u\n", row % 1000u, row);
+    expect(fclose(right) == 0, "close host join build right fixture");
+  }
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, left_path, 2, 2);
+  scan_col(&plan, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "val", AIGEN_REL_TYPE_I64, 1);
+  scan_table(&plan, 1, right_path, 2, 2);
+  scan_col(&plan, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 1, 1, "cost", AIGEN_REL_TYPE_I64, 1);
+  aigen_rel_node *filter = &plan.node[2];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 1;
+  filter->u.filter.predicate = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&plan, 0),
+      aigen_rel_expr_const_i64(&plan, 500));
+  aigen_rel_node *join = &plan.node[3];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  join->u.join.left = 0;
+  join->u.join.right = 2;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.map_count = 3;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 0;
+  join->u.join.out_side[1] = 0;
+  join->u.join.out_column[1] = 1;
+  join->u.join.out_side[2] = 1;
+  join->u.join.out_column[2] = 1;
+  plan.node_count = 4;
+  plan.root = 3;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize host join build plan");
+  expect(aigen_rel_join_host_build(&plan, 3, 0),
+         "host join build admits filtered single int key");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_host_join_build_out",
+                               NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare host join build lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run host join build profile");
+  expect(actual.table != NULL && actual.table->rows == 6000,
+         "host join build output rows");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release host join build lane");
+  unlink(left_path);
+  unlink(right_path);
+}
+
 static void host_group_fixture(void) {
   char path[128];
   snprintf(path, sizeof path, "/tmp/aigen_rel_host_group_%ld.tsv",
@@ -1397,20 +1475,31 @@ static void host_group_fixture(void) {
   scan_col(&plan, 0, 0, "label", AIGEN_REL_TYPE_STR, 0);
   scan_col(&plan, 0, 1, "bucket", AIGEN_REL_TYPE_I32, 1);
   scan_col(&plan, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
-  aigen_rel_node *group = &plan.node[1];
+  aigen_rel_node *filter = &plan.node[1];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&plan, 1),
+      aigen_rel_expr_const_i64(&plan, 2));
+  aigen_rel_node *group = &plan.node[2];
   memset(group, 0, sizeof(*group));
   group->kind = AIGEN_REL_NODE_GROUP;
-  group->u.group.input = 0;
+  group->u.group.input = 1;
   group->u.group.group_count = 2;
   group->u.group.group_key[0] = aigen_rel_expr_column(&plan, 0);
   group->u.group.group_key[1] = aigen_rel_expr_column(&plan, 1);
-  group->u.group.aggregate_count = 2;
+  group->u.group.aggregate_count = 4;
   group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
   group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
   group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
   group->u.group.aggregate[1].expr = aigen_rel_expr_column(&plan, 2);
-  plan.node_count = 2;
-  plan.root = 1;
+  group->u.group.aggregate[2].kind = AIGEN_REL_AGG_MIN;
+  group->u.group.aggregate[2].expr = aigen_rel_expr_column(&plan, 2);
+  group->u.group.aggregate[3].kind = AIGEN_REL_AGG_MAX;
+  group->u.group.aggregate[3].expr = aigen_rel_expr_column(&plan, 2);
+  plan.node_count = 3;
+  plan.root = 2;
   char error[512] = "";
   expect(aigen_rel_finalize(&plan, error, sizeof error),
          "finalize host group plan");
@@ -1423,11 +1512,11 @@ static void host_group_fixture(void) {
   expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
                                     sizeof error),
          "run host group profile");
-  expect(actual.table != NULL && actual.table->rows == 140,
+  expect(actual.table != NULL && actual.table->rows == 100,
          "host group output rows");
-  expect(profile.node[1].kind == AIGEN_REL_NODE_GROUP &&
-             profile.node[1].group_host == 1 &&
-             profile.node[1].output_rows == 140,
+  expect(profile.node[2].kind == AIGEN_REL_NODE_GROUP &&
+             profile.node[2].group_host == 1 &&
+             profile.node[2].output_rows == 100,
          "host group profile marks host kernel");
   aigen_rel_result_free(&actual);
   char release_error[256] = "";
@@ -1446,6 +1535,7 @@ int main(void) {
   selection_fixture();
   sorted_group_fixture();
   dense_group_fixture();
+  host_join_build_fixture();
   host_group_fixture();
   scan_filter_fusion_fixture();
   scan_operator_fusion_fixture();
