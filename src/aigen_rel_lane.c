@@ -1989,6 +1989,7 @@ static int lane_scan_filter_execute(
       candidate_tile.rows = candidate_count;
       candidate_tile.base = tile.base;
       candidate_tile.data = (const void *const *)raw_buffers;
+      candidate_tile.bytes = tile.bytes;
       for (uint32_t column = 0; column < scan_spec->out_count; ++column) {
         if ((raw_live_mask & (1ull << column)) == 0)
           continue;
