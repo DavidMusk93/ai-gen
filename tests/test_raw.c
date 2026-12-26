@@ -559,6 +559,151 @@ int main(void) {
   }
   aigen_raw_tile_close(filter_reader);
 
+  expect(write_file(input_path,
+                    "1\t1\t0.00\tx\n"
+                    "12\t12\t0.01\ty\n"
+                    "123\t123\t1.23\tz\n"
+                    "1234\t1234\t12.34\tw\n"
+                    "12345\t12345\t123.45\tv\n"
+                    "123456\t123456\t1234.56\tu\n"
+                    "1234567\t1234567\t12345.67\tt\n"
+                    "12345678\t12345678\t123456.78\ts\n"
+                    "00000042\t0000000000042\t000000.05\tlead\n"
+                    "123456789\t123456789\t99999999.99\tlong\n"
+                    "-7\t-7\t-1.23\tneg\n"
+                    "2147483647\t9223372036854775807\t"
+                    "-92233720368547758.08\tmax\n"),
+         "write short digit fixture");
+  static const aigen_raw_column schema9[] = {
+      {"id", AIGEN_RAW_I32, 0},
+      {"big", AIGEN_RAW_I64, 1},
+      {"amount", AIGEN_RAW_DEC2, 2},
+      {"name", AIGEN_RAW_STR, 3},
+  };
+  table = NULL;
+  expect(aigen_raw_open(input_path, schema9, 4, 4, &table, error, sizeof error),
+         "load short digit fixture");
+  if (table != NULL && aigen_raw_rows(table) == 12) {
+    const int32_t *ids = aigen_raw_i32(table, 0);
+    const int64_t *big = aigen_raw_i64(table, 1);
+    const int64_t *amounts = aigen_raw_dec2(table, 2);
+    static const int32_t expected_ids[12] = {
+        1,       12,      123,     1234,    12345,    123456,
+        1234567, 12345678, 42,     123456789, -7,      2147483647};
+    static const int64_t expected_big[12] = {
+        1,       12,      123,     1234,    12345,    123456,
+        1234567, 12345678, 42,     123456789, -7,      INT64_MAX};
+    static const int64_t expected_amounts[12] = {
+        0,         1,         123,       1234,      12345,
+        123456,    1234567,   12345678,  5,         9999999999ll,
+        -123,      INT64_MIN};
+    int ok = ids != NULL && big != NULL && amounts != NULL;
+    for (int row = 0; ok && row < 12; ++row)
+      ok = ids[row] == expected_ids[row] &&
+           big[row] == expected_big[row] &&
+           amounts[row] == expected_amounts[row];
+    expect(ok, "short digit open values");
+  } else {
+    expect(0, "short digit fixture shape");
+  }
+  aigen_raw_close(table);
+
+  aigen_raw_tile_reader *short_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema9, 4, 4, 5, &short_reader,
+                             error, sizeof error),
+         "open short digit lazy reader");
+  if (short_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy(short_reader, 0x7ull, error, sizeof error),
+           "mark numeric short digit columns lazy");
+    aigen_raw_tile short_tile;
+    expect(aigen_raw_tile_next(short_reader, &short_tile, error, sizeof error) ==
+               1,
+           "short digit lazy tile one");
+    expect(short_tile.rows == 5, "short digit lazy tile one rows");
+    uint64_t picks[3] = {4, 0, 3};
+    int32_t out_ids[5] = {0, 0, 0, 0, 0};
+    int64_t out_big[5] = {0, 0, 0, 0, 0};
+    int64_t out_amounts[5] = {0, 0, 0, 0, 0};
+    expect(aigen_raw_tile_decode_selected(
+               &short_tile, 0, AIGEN_RAW_I32, picks, 3, out_ids, 1, error,
+               sizeof error),
+           "decode lazy short i32");
+    expect(out_ids[4] == 12345 && out_ids[0] == 1 && out_ids[3] == 1234,
+           "lazy short i32 values");
+    expect(aigen_raw_tile_decode_selected(
+               &short_tile, 1, AIGEN_RAW_I64, picks, 3, out_big, 1, error,
+               sizeof error),
+           "decode lazy short i64");
+    expect(out_big[4] == 12345 && out_big[0] == 1 && out_big[3] == 1234,
+           "lazy short i64 values");
+    expect(aigen_raw_tile_decode_selected(
+               &short_tile, 2, AIGEN_RAW_DEC2, picks, 3, out_amounts, 1,
+               error, sizeof error),
+           "decode lazy short decimal");
+    expect(out_amounts[4] == 12345 && out_amounts[0] == 0 &&
+               out_amounts[3] == 1234,
+           "lazy short decimal values");
+    expect(aigen_raw_tile_next(short_reader, &short_tile, error, sizeof error) ==
+               1,
+           "short digit lazy tile two");
+    uint64_t tail[2] = {0, 4};
+    int32_t tail_ids[5] = {0, 0, 0, 0, 0};
+    int64_t tail_amounts[5] = {0, 0, 0, 0, 0};
+    expect(aigen_raw_tile_decode_selected(&short_tile, 0, AIGEN_RAW_I32, tail,
+                                          2, tail_ids, 1, error,
+                                          sizeof error) &&
+               tail_ids[0] == 123456 && tail_ids[4] == 123456789,
+           "lazy fallback i32 values");
+    expect(aigen_raw_tile_decode_selected(&short_tile, 2, AIGEN_RAW_DEC2, tail,
+                                          2, tail_amounts, 1, error,
+                                          sizeof error) &&
+               tail_amounts[0] == 123456 && tail_amounts[4] == 9999999999ll,
+           "lazy fallback decimal values");
+    expect(aigen_raw_tile_next(short_reader, &short_tile, error, sizeof error) ==
+               1,
+           "short digit lazy tile three");
+    uint64_t edge[2] = {0, 1};
+    int64_t edge_big[2] = {0, 0};
+    int64_t edge_amounts[2] = {0, 0};
+    expect(aigen_raw_tile_decode_selected(&short_tile, 1, AIGEN_RAW_I64, edge,
+                                          2, edge_big, 1, error,
+                                          sizeof error) &&
+               edge_big[0] == -7 && edge_big[1] == INT64_MAX,
+           "lazy fallback i64 values");
+    expect(aigen_raw_tile_decode_selected(&short_tile, 2, AIGEN_RAW_DEC2, edge,
+                                          2, edge_amounts, 1, error,
+                                          sizeof error) &&
+               edge_amounts[0] == -123 && edge_amounts[1] == INT64_MIN,
+           "lazy extreme decimal values");
+  }
+  aigen_raw_tile_close(short_reader);
+
+  expect(write_file(input_path, "12345678\t12345678\t123.45"),
+         "write short digit eof fixture");
+  static const aigen_raw_column schema10[] = {
+      {"id", AIGEN_RAW_I32, 0},
+      {"big", AIGEN_RAW_I64, 1},
+      {"amount", AIGEN_RAW_DEC2, 2},
+  };
+  short_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema10, 3, 3, 1, &short_reader,
+                             error, sizeof error),
+         "open short digit eof reader");
+  if (short_reader != NULL) {
+    aigen_raw_tile eof_tile;
+    expect(aigen_raw_tile_next(short_reader, &eof_tile, error, sizeof error) ==
+               1,
+           "short digit eof tile");
+    const int32_t *eof_ids = eof_tile.data[0];
+    const int64_t *eof_big = eof_tile.data[1];
+    const int64_t *eof_amounts = eof_tile.data[2];
+    expect(eof_ids != NULL && eof_ids[0] == 12345678 &&
+               eof_big != NULL && eof_big[0] == 12345678 &&
+               eof_amounts != NULL && eof_amounts[0] == 12345,
+           "short digit eof fallback values");
+  }
+  aigen_raw_tile_close(short_reader);
+
   aigen_tsv_sink sink;
   expect(aigen_tsv_sink_open(&sink, output_path, error, sizeof error),
          "open sink");

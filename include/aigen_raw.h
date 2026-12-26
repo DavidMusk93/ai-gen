@@ -41,6 +41,8 @@ typedef struct {
   uint64_t rows;
   const char *base;
   const void *const *data;
+  /* Mapped source length for bounded wide field loads. */
+  uint64_t bytes;
 } aigen_raw_tile;
 
 /* Row-level raw predicate callback: receives one slice per projected column
