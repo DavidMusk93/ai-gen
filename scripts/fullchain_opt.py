@@ -45,6 +45,8 @@ def node_facts(profile: dict) -> dict:
     group_sorted_rows = 0
     join_share_ns = 0
     join_build_heavy = False
+    join_host_probe_nodes = 0
+    join_host_probe_rows = 0
     join_swap_probe_rows = 0
     max_probe_over_build = 0.0
     max_probe_rows = 0
@@ -167,6 +169,9 @@ def node_facts(profile: dict) -> dict:
                                            probe_rows / build_rows)
             if build_rows > probe_rows:
                 join_build_heavy = True
+            if int(node.get("join_host_probe", 0)):
+                join_host_probe_nodes += 1
+                join_host_probe_rows += probe_rows
             if mode == 2:
                 join_swap_probe_rows += probe_rows
             max_probe_rows = max(max_probe_rows, probe_rows)
@@ -217,6 +222,9 @@ def node_facts(profile: dict) -> dict:
         "group_host_present": group_host_nodes > 0,
         "join_share_ns": join_share_ns,
         "join_build_heavy": join_build_heavy,
+        "join_host_probe_nodes": join_host_probe_nodes,
+        "join_host_probe_rows": join_host_probe_rows,
+        "join_host_probe_present": join_host_probe_nodes > 0,
         "join_swap_probe_rows": join_swap_probe_rows,
         "join_swap_present": join_swap_probe_rows > 0,
         "join_domain_nodes": join_domain_nodes,
@@ -586,6 +594,14 @@ RULES = [
         "score": lambda f: 0.0,
     },
     {
+        "id": "join_host_probe_routed",
+        "kind": "regime",
+        "description": "Single fixed-width inner joins sample probe matches and run a host hash-probe kernel with grouped-width copies when matches are sparse, keeping generated probes otherwise.",
+        "lever": "sampled host join probe",
+        "when": lambda f: f["join_host_probe_present"],
+        "score": lambda f: 0.0,
+    },
+    {
         "id": "probe_heavy_join_buckets",
         "kind": "regime",
         "description": "Probe-heavy joins keep wider bucket tables to protect lookup chains.",
@@ -650,8 +666,8 @@ RULE_DISPOSITIONS = {
     },
     "small_build_domain_probe": {
         "status": "implemented_partial",
-        "decision": "Build-dominant dense join keys use direct arrays; probe-heavy direct host copy stays rejected.",
-        "evidence": "join_dense_domain_probed regime admits probe_rows <= build_rows; probe-heavy host copy regressed q7 join9/join10.",
+        "decision": "Build-dominant dense join keys use direct arrays; probe-heavy single fixed-width inner joins sample matches and use a host hash-probe kernel with grouped-width copies when matches are sparse, while high-match probes keep generated kernels.",
+        "evidence": "join_dense_domain_probed and join_host_probe_routed regimes; sampling admits matched fraction <= 1/3 and rejects probe-heavy direct host copy on high-match q7 joins.",
     },
     "join_build_probe_layout": {
         "status": "closed_by_measurement",
@@ -737,6 +753,9 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "max_lazy_columns": int(facts["max_lazy_columns"]),
                     "lazy_compact_nodes": int(facts["lazy_compact_nodes"]),
                     "lazy_compact_rows": int(facts["lazy_compact_rows"]),
+                    "join_host_probe_nodes": int(
+                        facts["join_host_probe_nodes"]),
+                    "join_host_probe_rows": int(facts["join_host_probe_rows"]),
                     "fanout_scan_rows": int(facts["fanout_scan_rows"]),
                     "max_fanout_branches": int(
                         facts["max_fanout_branches"]),

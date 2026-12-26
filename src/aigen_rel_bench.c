@@ -42,7 +42,7 @@ static int write_profile_json(const char *path, const char *query,
             ",\"consumers\":%u,\"branches\":%u,\"skipped_columns\":%u"
             ",\"raw_predicate\":%u,\"raw_rows\":%" PRIu64
             ",\"raw_candidates\":%" PRIu64 ",\"raw_eligible\":%u,\"raw_columns\":%u"
-            ",\"join_domain\":%u,\"group_domain\":%u,\"group_host\":%u,\"string_short_circuit\":%u}",
+            ",\"join_domain\":%u,\"join_host_probe\":%u,\"group_domain\":%u,\"group_host\":%u,\"string_short_circuit\":%u}",
             index ? "," : "", node->node_index, node->kind, node->input_rows,
             node->output_rows, node->build_rows, node->probe_rows,
             node->buckets, node->elapsed_ns, node->limit, node->mode,
@@ -50,7 +50,8 @@ static int write_profile_json(const char *path, const char *query,
             node->lazy_rows, node->lazy_compact, node->consumers, node->branches,
             node->skipped_columns, node->raw_predicate, node->raw_rows,
             node->raw_candidates, node->raw_eligible, node->raw_columns,
-            node->join_domain, node->group_domain, node->group_host,
+            node->join_domain, node->join_host_probe, node->group_domain,
+            node->group_host,
             node->string_short_circuit);
   }
   fprintf(file, "]}\n");

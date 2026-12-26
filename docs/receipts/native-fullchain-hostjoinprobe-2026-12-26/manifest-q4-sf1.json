@@ -1,0 +1,54 @@
+{
+  "schema": "aigen-native-raw-v1",
+  "query": "q4",
+  "scale": 1,
+  "alignment": "Both engines read the exact same headerless TSV files exported from full-cardinality dbgen raw tables (query-referenced columns only). No filters, flags, ranks or derived keys are exported.",
+  "tables": [
+    {
+      "table": "orders",
+      "file": "orders.tsv",
+      "rows": 1500000,
+      "bytes": 42322039,
+      "sha256": "170c58e175198f8803589837a3bbc03df00511c6c66cca5fde13a684a578a6cf",
+      "columns": [
+        {
+          "name": "o_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "o_orderdate",
+          "type": "DATE"
+        },
+        {
+          "name": "o_orderpriority",
+          "type": "VARCHAR"
+        }
+      ],
+      "source_mirror": "orders_sf1.parquet",
+      "source_sha256": "ca3edfa835368b70fe83072e2b4cd686ac179825445fb31e261d2073705806cb"
+    },
+    {
+      "table": "lineitem",
+      "file": "lineitem.tsv",
+      "rows": 6001215,
+      "bytes": 178924921,
+      "sha256": "e6e06f78660da8f6482f18955d2a3e05d28a825726d5e0dc70338b8818216bff",
+      "columns": [
+        {
+          "name": "l_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "l_commitdate",
+          "type": "DATE"
+        },
+        {
+          "name": "l_receiptdate",
+          "type": "DATE"
+        }
+      ],
+      "source_mirror": "lineitem_sf1.parquet",
+      "source_sha256": "6de75e69c6deeed62ab61599cc4bb63db3181515ad1ef24266398077f8cfe6ca"
+    }
+  ]
+}

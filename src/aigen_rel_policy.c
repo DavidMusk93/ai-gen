@@ -105,6 +105,15 @@ int aigen_rel_policy_scan_lazy_compact_admit(uint32_t lazy_columns,
   return sampled_passed <= sampled_rows / 8u;
 }
 
+int aigen_rel_policy_join_host_probe_admit(uint64_t sampled_rows,
+                                           uint64_t sampled_matched) {
+  if (sampled_rows == 0)
+    return 0;
+  if (sampled_matched > sampled_rows)
+    sampled_matched = sampled_rows;
+  return sampled_matched <= sampled_rows / 3u;
+}
+
 int aigen_rel_policy_scan_filter_admit(uint32_t lazy_columns,
                                        uint32_t column_count,
                                        uint64_t sampled_rows,

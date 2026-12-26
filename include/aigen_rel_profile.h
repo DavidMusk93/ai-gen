@@ -55,6 +55,8 @@ typedef struct {
   uint32_t raw_columns;
   /* Join: 1 when build side uses dense-domain direct arrays instead of hash. */
   uint32_t join_domain;
+  /* Join probe ran on the sampled host hash-probe kernel. */
+  uint32_t join_host_probe;
   /* Group: 1 when the single integer/date key maps directly to group ids. */
   uint32_t group_domain;
   /* Group: 1 when host column-key kernels replace the generated group kernel. */

@@ -1,0 +1,478 @@
+{
+  "tool": "compare_rel_tpch",
+  "engine": "aigen_rel",
+  "query": "q5",
+  "scale": 2,
+  "duckdb_version": "2.0.1",
+  "host": {
+    "hostname": "benchmark-host",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8336C CPU @ 2.30GHz",
+    "logical_cpus": 128,
+    "affinity": [
+      35
+    ],
+    "smt_siblings": [
+      35,
+      99
+    ],
+    "numa_node": 1,
+    "scaling_governor": "performance",
+    "compiler": {
+      "cc": "cc",
+      "version": "cc (Debian 12.2.0-14) 12.2.0"
+    },
+    "kernel": "5.15.152.bsk.15-amd64"
+  },
+  "proto": "raw-tsv-full-chain-v1",
+  "input_manifest": {
+    "path": ".tmp/native-raw-sf2/q5/manifest.json",
+    "sha256": "c3c0c7d3e485c70382ae9d3ed7565375aa4f5c95576fe836a6e289bb075ccfc7",
+    "alignment": "Both engines read the exact same headerless TSV files exported from full-cardinality dbgen raw tables (query-referenced columns only). No filters, flags, ranks or derived keys are exported.",
+    "tables": [
+      {
+        "table": "customer",
+        "file": "customer.tsv",
+        "rows": 300000,
+        "bytes": 2768512,
+        "sha256": "73182dffa387b8f633593dd9160f83e54694a65cd245b3a74a73e910856d389f",
+        "columns": [
+          {
+            "name": "c_custkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "c_nationkey",
+            "type": "INTEGER"
+          }
+        ],
+        "source_mirror": "customer_sf2.parquet",
+        "source_sha256": "8dd892275399b1d82b43a4bbebfe35c81fa6ce376036af85c13729cccc47f80d"
+      },
+      {
+        "table": "orders",
+        "file": "orders.tsv",
+        "rows": 3000000,
+        "bytes": 77110460,
+        "sha256": "716faf16a678882e8efd68c3881b338ad1c3addeb959cb0f7d06fd0782df22e2",
+        "columns": [
+          {
+            "name": "o_orderkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "o_custkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "o_orderdate",
+            "type": "DATE"
+          }
+        ],
+        "source_mirror": "orders_sf2.parquet",
+        "source_sha256": "c72a3f27306cf9d9b902aecb732434333c99556b6a5926110a7bed53d5b39220"
+      },
+      {
+        "table": "lineitem",
+        "file": "lineitem.tsv",
+        "rows": 11997996,
+        "bytes": 328623389,
+        "sha256": "6d94a9ab1bc42bc789ec4152835815e7178aa98054eceec79fdfd33b8e083a78",
+        "columns": [
+          {
+            "name": "l_orderkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "l_suppkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "l_extendedprice",
+            "type": "DECIMAL(15,2)"
+          },
+          {
+            "name": "l_discount",
+            "type": "DECIMAL(15,2)"
+          }
+        ],
+        "source_mirror": "lineitem_sf2.parquet",
+        "source_sha256": "37defe3aaa33a818d9c5ab8b246605b190ed98298c1f92c87189f09870dae7f0"
+      },
+      {
+        "table": "supplier",
+        "file": "supplier.tsv",
+        "rows": 20000,
+        "bytes": 160869,
+        "sha256": "e3d17a6f1775cb4f76073d418eb1c4abf94c08d7578f618e316819171a805a9e",
+        "columns": [
+          {
+            "name": "s_suppkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "s_nationkey",
+            "type": "INTEGER"
+          }
+        ],
+        "source_mirror": "supplier_sf2.parquet",
+        "source_sha256": "88d0026666e6f6020737e3b3a89bc7735ad3dcfaed3b82605ef21c6b2e8b602c"
+      },
+      {
+        "table": "nation",
+        "file": "nation.tsv",
+        "rows": 25,
+        "bytes": 317,
+        "sha256": "fbbfa9624b13c0b2101dc31044a62d44c4e8bee5b409dc776d37746a885fa4ac",
+        "columns": [
+          {
+            "name": "n_nationkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "n_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "n_regionkey",
+            "type": "INTEGER"
+          }
+        ],
+        "source_mirror": "nation_sf2.parquet",
+        "source_sha256": "91879e3dab1866b8396c6e863317bb63da7d26c65036e26c840ab4fd6a826ac6"
+      },
+      {
+        "table": "region",
+        "file": "region.tsv",
+        "rows": 5,
+        "bytes": 49,
+        "sha256": "127a7b7735cd48359e49b65696fb8670e53cca17736ef5384c305ad371f6685d",
+        "columns": [
+          {
+            "name": "r_regionkey",
+            "type": "INTEGER"
+          },
+          {
+            "name": "r_name",
+            "type": "VARCHAR"
+          }
+        ],
+        "source_mirror": "region_sf2.parquet",
+        "source_sha256": "aa60e5576ee6ff2ec7501769f6653306121437d1c4950c5ed28b4f3f62af1a16"
+      }
+    ]
+  },
+  "protocol": {
+    "rounds": 11,
+    "order": "alternating paired",
+    "threads": 1,
+    "affinity": [
+      35
+    ],
+    "source_and_sink_timed": true,
+    "plan_finalize_timed": true,
+    "jit_prepare_timed": true,
+    "oracle_work_timed": false,
+    "warmup_timed": false,
+    "jit_opt_level": 0,
+    "scope": "Both arms read the same headerless raw TSV files. The timed window includes plan finalization, JIT preparation, raw source parse, relational pipeline execution and TSV sink for ai-gen, and SQL dispatch/planning/execution plus TSV sink for DuckDB. The pre-timer reference oracle and process startup are outside the timer.",
+    "answer_normalization": "exact rows; q2 decimal fields canonicalized to two places; q1 averages, q8 mkt_share, q14 promo_revenue and q17 avg_yearly canonicalized to ten decimal places; other fields exact strings, integers and decimals"
+  },
+  "exact": true,
+  "answer_rows": 5,
+  "answer_sha256": "dadc59417621274ee7c1c9418265bd2d67010634b757b721a0a88b2a81e1ed40",
+  "samples_ns": {
+    "aigen": [
+      663683919,
+      685087647,
+      715717681,
+      674941304,
+      655392072,
+      654039918,
+      650175673,
+      662717885,
+      659924021,
+      655455059,
+      688997095
+    ],
+    "duckdb": [
+      2725555057,
+      2900069777,
+      2899427000,
+      2827193697,
+      2818010504,
+      2695695353,
+      2646809670,
+      2602577488,
+      2606919628,
+      2649569520,
+      2696935540
+    ]
+  },
+  "phase_median_ns": {
+    "compile_ns": 20557744,
+    "execute_ns": 641818089,
+    "sink_ns": 96548
+  },
+  "warmup_ns": 656302433,
+  "median_ns": {
+    "aigen": 662717885,
+    "duckdb": 2696935540
+  },
+  "relative_mad": {
+    "aigen": 0.013094511550718146,
+    "duckdb": 0.0333771091911229
+  },
+  "aigen_over_duckdb": 0.24572996839219968,
+  "host_quiet": {
+    "before": {
+      "quiet": true,
+      "result": {
+        "idle_fraction": {
+          "cpu": 0.9628616106333072,
+          "cpu35": 1.0,
+          "cpu99": 1.0
+        },
+        "minimum_idle": 0.95,
+        "quiet": true,
+        "loadavg": "4.60 4.49 3.82 4/8259 2872243"
+      }
+    },
+    "after": {
+      "quiet": true,
+      "result": {
+        "idle_fraction": {
+          "cpu": 0.9820242282141461,
+          "cpu35": 1.0,
+          "cpu99": 1.0
+        },
+        "minimum_idle": 0.95,
+        "quiet": true,
+        "loadavg": "5.10 4.63 3.91 3/8256 2873753"
+      }
+    },
+    "verified": true
+  },
+  "eligible": true,
+  "source_identity": {
+    "git_head": "4065593bd294f6119ccd173ee7e864eea0cb744d",
+    "repo_digest": "31f5cbc86877b302b37f928e02ca695fab86bbc80716e79bc9afb101749cb80d",
+    "source_files_sha256": {
+      "Makefile": "23cb874bcf3f26d9c6a293dbf3050de551cdbdcc403a2f3c895324d19957ef1e",
+      "include/aigen.h": "13e45de82af00f175b26d97daad358e0d371a88da4c1ab902d87ec65c33670e4",
+      "include/aigen_autobench_metrics.h": "24565fe1731416a9eb560d36bc43768cda517caa5cf792d7215145eb7bf0ef64",
+      "include/aigen_codegen.h": "00c0eec61ccd5f3393f9b3f3d700a3180c45f6348b33db69817f0c6f8c39d1ff",
+      "include/aigen_flow.h": "c32176316d5603151461588997311e433d2ad51d3e1e2f231651e1de80752476",
+      "include/aigen_flow_alloc.h": "807762f1b671a818a99f91284c21c51cf56f1ea5aedfce87217c3e15222862c2",
+      "include/aigen_flow_codegen.h": "4917896878e4f4028c060928991c6af3ed8f2559cb653fdc73b8ce60feabecdc",
+      "include/aigen_flow_lane.h": "19b3835e5d6c5acb4c7fd5f4e13e8cda981e8dc66ee5c8c4257b6ce56cf123cb",
+      "include/aigen_join.h": "66969b1cda2c69e5d61ef3c112f600e35636732c95e0f9556ea47345a998d6dc",
+      "include/aigen_join_codegen.h": "22f9fc91b03007cc51941034155a92c3d019f0dd02ce6003cdb6ea79f3e2344c",
+      "include/aigen_join_policy.h": "0c7bb5999954c766db0409dac36514b5da612117a58bb40f3b64aa4bd9ea43de",
+      "include/aigen_kernel.h": "fae0a898e2347ac70cbaeaefe1e36b0493626dc7783e1c9f4381f7f69ad307e1",
+      "include/aigen_parquet.h": "241742f4a2b663d2b80b54c5bdf15cba1f0615c6beebc82cbdc994615a0149bd",
+      "include/aigen_parquet_codegen.h": "8700d4e28beeca83dfedbac24e3d74925c62cc92f57738bfb4ee19f018429866",
+      "include/aigen_parquet_lane.h": "649e6eee2292ce60ca4c8d87595591d4cf357c9874e49d13e53a520ef4f7a631",
+      "include/aigen_parquet_plan.h": "182bca7d93cb141363be6da4524b0422c50ff8607d53ba4de674a6b208fc02ad",
+      "include/aigen_parquet_write.h": "e18d21f82180951777923a8771d114917e19dc536063981ff52365333f042035",
+      "include/aigen_parquet_write_codegen.h": "2ea772e7c41445ddd397ac4ff157dc00ccb06733d07ffa7b5b8aa8da44e39954",
+      "include/aigen_parquet_write_lane.h": "928b2cc4422e22bcb99c211fa59a29bb8bc7d3c76b6e4c64c34f0951ebbfc8c2",
+      "include/aigen_plans.h": "274ef0aeb29784dc570426cd3f7a4f938b576df36e3c54849ac4b6673b4ef7f9",
+      "include/aigen_q6.h": "b5ab7bf06011dc9883940e533569c2ad0365a40efec5db50bc20a47b8e5dc982",
+      "include/aigen_q6_codegen.h": "c859409136684aa7f6d9469d940c502b03dae99297160632abae56f9abf10dde",
+      "include/aigen_q6_lane.h": "d021e60dec33ba34c576032e9b1f855be3946521468d195920b3eff61dccb8bc",
+      "include/aigen_raw.h": "b4f820eefef81cf59ef36bdb9c946dc5c9681a370cace0deeecbbe1557c697e8",
+      "include/aigen_region_perf.h": "c44d79485d7295abd38e6101802731885ca0f6214d0cacfe091bf3b4294932c2",
+      "include/aigen_rel.h": "e3cfc9af153e9f263ed10e275ea84b7d294876a333844ad5118658c7d0f8f39a",
+      "include/aigen_rel_codegen.h": "f06184bdf623e161cffe87ac92f5b9b88e2600f10157d7ba3df792db25a28b05",
+      "include/aigen_rel_exec.h": "592083e10f082fd2a331223097f19c37259b3a111d74aaf6bfc3f6ba5754a333",
+      "include/aigen_rel_host.h": "d3c97794719fb4d17f468799574a04bec7a1f13f503bed9b22f8a60bd67c1a70",
+      "include/aigen_rel_lane.h": "60cdd73b29e47703ca14c68191cda06c529f0f3c423697202ee8a1ee78a040ba",
+      "include/aigen_rel_policy.h": "62c3397e56c22b19d2d037214c8766d52285848cf8f3d9f4102b69f38b98676e",
+      "include/aigen_rel_profile.h": "6bfdb4db83b2a2471bcdb9ca17375c4101f719997b9c4ea7dc9d7ea9498713e8",
+      "include/aigen_rel_raw.h": "9b78b3263473796efea15c0a7820a7a4b1573c70c8edb7b1cbf61184bcf6f046",
+      "include/aigen_rel_tpch.h": "57da38f3fe3c88d5e4b004d3ca56aaebc3ac2a660e693e0b8fa1384a4b63c1ee",
+      "include/aigen_tsv_sink.h": "1147ff33fa910fafaf2c7c8878b827a932e103874ee8105de7c6a0edddaa52e9",
+      "include/aigen_vortex_source.h": "631911d6bb1cfd08436638ac9c6f7651a8b4db958df883dbbdf1a597df7eb94c",
+      "scripts/auto_plan.py": "6660b09ec2f84aa457025658a21f44c0a78f22bdbe333a742a722a567ec45a6b",
+      "scripts/bench_flow.py": "2c2b3283a4d49bd7e58fcdcde55289a098c35672a11306d66b98469e83418366",
+      "scripts/bench_flow_alloc.py": "af463b89469d8437dad918671d6daeb0fceeee6074466db2f2d6810c0306eecb",
+      "scripts/bench_parquet_write.py": "f168997c98c72a3faa1e2ce76f987b6dbedebd69438b542565ffeeac6978517a",
+      "scripts/bench_q6.py": "9f1500d80660dd87c7ac85f26fa1bcecfbefcfdc78084e5696b951cba28def62",
+      "scripts/check-public-tree.py": "7f94c7b6922ca35e4c07fa771914cc976ea4bada5d326031dbc470ea65da3890",
+      "scripts/check_policy.py": "9555429d4139afc3a62a6018a56bb2486cc4661d0dd0e5fab2f355e6199971fb",
+      "scripts/compare_duckdb.py": "613faf1106a3952ed8bc3a3400afecefac9b1e070e42bcb7d9b07f0af378a5f9",
+      "scripts/compare_flow.py": "445cef735e7d46a763b78816281e262c7b051bc5288a19c4e409612026bd0457",
+      "scripts/compare_parquet_q6.py": "93a2a9d961a249fda6e9a7c8a18ab3d1e14fb7b99389907310a560e2eba90fc7",
+      "scripts/compare_parquet_write.py": "4e421222f7a22efce180aaedd2e1867f8eb5bfced7dbf8eb019f422fa1df24c9",
+      "scripts/compare_q10.py": "da1f37dfd277f1b5d65a8ee9fbf86ede3273a5478aca07d1b338e3d81fa60725",
+      "scripts/compare_q11.py": "0ec215fc0637ae0685cda4f5b136d8902976ae151ac072b2ca79e2d12c335abb",
+      "scripts/compare_q12.py": "3d761b5940a24f0558e3d106b7c00160772cf9d008a5d66681b3e91481c0e6a4",
+      "scripts/compare_q13.py": "cbde5d7cd217580d7496e7264fc03403058308bf5dc026c0b69b836ea8d34b12",
+      "scripts/compare_q14.py": "c3c75d48a896a3fce6c4d55cf6a91268e717b2c9d5ac7eb8dd3430d6c3c5c521",
+      "scripts/compare_q15.py": "a331f3c710d603a3b426a3d77663fdcea558bf0e51d48317b8f4ebe7ff4e8037",
+      "scripts/compare_q16.py": "f6268fa4424d056ee67d93e07534a11a10dda9d6c507f94da6c9215a3a5dfa6a",
+      "scripts/compare_q17.py": "d8cc304fd4ae55341a5ff638e0046bb2e6127ab960586b0a1afe9f7afe24e054",
+      "scripts/compare_q18.py": "c58e428cb12c220d3b132e295ecd8629cadd4cf43da5151f9aae39b83c5ae877",
+      "scripts/compare_q19.py": "e4f49d3f3736b075f865de1b34581fb71a8f2aa20ab295d10b53a9f42326db50",
+      "scripts/compare_q2.py": "e66bbc5ef2d461a528c118edfd0d42546d5af1643e61370aa7fed4cd506c4e32",
+      "scripts/compare_q20.py": "91c32e6deb2814f920638de34a82d2e0a6d1c133ac837ea48c19dabfdc360f16",
+      "scripts/compare_q21.py": "65a6ca69d6a198ad0e3455200689b407d18f34b598896e56fcb6b824509f0a26",
+      "scripts/compare_q22.py": "b31091be1fc76c55b031fd59394785ff2314e677303729da2e005cb84b332622",
+      "scripts/compare_q3.py": "e361169f7870b9f1eaf9434a855890df3765df36775f13ed5f2cff3094d52a15",
+      "scripts/compare_q4.py": "af1bf0f00f80d76e3ae437a74ad16291f7faefc2099c316bbd01990d27f4544d",
+      "scripts/compare_q5.py": "1dd5018039760597c615b753b255aa6426632f24d52be012796e31b82919ff5c",
+      "scripts/compare_q6.py": "6fd260fe0f73daee1553081359fe4632685e6fb59282fb87d1863e17f437d88c",
+      "scripts/compare_q7.py": "ca884081a865dc2da3814508d6f8b0dbe561809b21f20586b97443b7553ee91f",
+      "scripts/compare_q8.py": "096c40172ddfffd90368d7a0a85af9f4904a7358d0caa66e61e6e1035171d02d",
+      "scripts/compare_q9.py": "4d3dc73617e29f7748fd127ae568385e874d26ea97e64e0039fd24c84107e94f",
+      "scripts/compare_rel_tpch.py": "fc688276a9f5af7a03c6ab45759979de78b011bec24f2e0fdc1598a33a3c0bba",
+      "scripts/compare_vortex_source.py": "afd51e1751a1f8edfab8eb87b6803645c2e0dca9b340d8e682f2d4e7c0f4c96f",
+      "scripts/export_flow.py": "66c2f872cd07d80091c32572141e019e0aa7cbbae32df9b8831b2b1e83291bdd",
+      "scripts/export_native_raw.py": "33e7c9c69c5e14a4edd3301a184d552edcd43c5c375befb44e06c3c022c09cb9",
+      "scripts/export_q6.py": "77d0f6563a1ef18b06e4ac45088b5a185087965495a16a156363a1a91c302359",
+      "scripts/export_tpch.py": "cafab57d8399d60be581d81d81e6f0a1b7667890a931952e81d9f3a0b4623a88",
+      "scripts/flow_protocol.py": "65e37be26ceede65c64db0b1ae6ee86fd3d8cf54dbc2f148dfb455749539cf9d",
+      "scripts/formal_join.py": "924ef69f740194c2e030002aca7566ead94e5b79785140a0a12a4228bdf39c2a",
+      "scripts/fullchain_opt.py": "8f579078b03247a2ae794717443ce1912b77c99d4525b60135fa39f03c95a749",
+      "scripts/fullchain_profile.py": "8c1b3c8c0700bbe26bbb75419e4ec88ca5468f5c847c42813038abf5ef3b513f",
+      "scripts/join_order.py": "7b562bff7d406d25eed97403de67ff06dcae04dfb7dba3ce9f5d7158ce3ea709",
+      "scripts/optimization_patterns.py": "6ecd17d8630d07ba0f7a031278346099f4179348548353df2efb97b7a4696a9b",
+      "scripts/q6_protocol.py": "3ec7109c6a95200c8fff89f0cc8f1880e087c1f784c13733b9f931bd533c44f9",
+      "scripts/source_identity.py": "d856207ecb8497788f2af58c723d01c6683be8f65d11de47203e7d0a9f2752ce",
+      "src/aigen_autobench.c": "1324b4cce4c9faacc0c3e5f7634fff24006eae65767e5c6108cb946990e95eb0",
+      "src/aigen_bench.c": "dc21170e33057e8d4564d97547691e1cbb16e5dee17589252143cbe344ec7b79",
+      "src/aigen_codegen.c": "9bd6b00447a406b4d08cc4b60a295e077795eecda21c2c4b40fda2b7c047d572",
+      "src/aigen_data.c": "7b07b85307769ec50bac97ff1d71c4505537d7453637f74aa889fdd3a44dfee2",
+      "src/aigen_flow_alloc.c": "6584c7adab8acc68472837f870d19065f5e0adaf1b51f4a7c8d12a61100a5d22",
+      "src/aigen_flow_bench.c": "61ace6c8ed75f1a364ea5706da2f9e4b136bb9e0911d589645b7ff6de30dfad2",
+      "src/aigen_flow_codegen.c": "5667a5ca3d100214cd00129c175cdbd9e6f4a92131467dafd4abc8dfbc585021",
+      "src/aigen_flow_data.c": "7469ee752f34e6b6b0aff125519c051c05afe167bc3390ad480b66389aa33f4e",
+      "src/aigen_flow_lane.c": "c3fa780412619921dd5f073c4f5ce1722535c8a181cd4755bf88b71752a0e6ab",
+      "src/aigen_flow_plan.c": "126cb5913ae64a772ec36f10f8e7c8ab98907cb9ddbbde0b375dd2208f9b6a87",
+      "src/aigen_join.c": "b9307da2f2ae8661122537a83894d04d3ee9f74a259890c2797bd05dc279d412",
+      "src/aigen_join_bench.c": "d26747ad81737f9a979e4da0e6f62d60bcedd5d95461fd5e69f993d8cecd6981",
+      "src/aigen_join_codegen.c": "90b6cee4ea8052b41471d4264a2554ba1c813029bc8d60b90ad7883a17ec8804",
+      "src/aigen_join_grid.c": "4a2ab629ee015bdf7f2ba77644c0c3536cccc2c349ca4e4b9f1b11a81fff03f8",
+      "src/aigen_join_policy.c": "77e7fd93301c761d8f991886afec6df02bdcd99a010f766176387f4de5320008",
+      "src/aigen_parquet.c": "554bd763efd262508153ae8e113978ae6a281724ac86edc7cdc170af25f9ff11",
+      "src/aigen_parquet_bench.c": "4afcbf3af29b820cd2e76662ef3b6b56fe90b02cd45232ed019bbc187fc9eb12",
+      "src/aigen_parquet_codegen.c": "17aaab60ab2f99b6498319ec3a699126fefded57e6dddd06a7b2e7130d659c9a",
+      "src/aigen_parquet_lane.c": "e9b42f479e165235ddde26d3251598cf1df5d2234e01c9959c72aa6cdb5d4221",
+      "src/aigen_parquet_plan.c": "0192c09a55839e9b97330ab65168c163e2700fccf34d3a46e65b346832e26034",
+      "src/aigen_parquet_write.c": "79a203842cfd06a7f8d481216f0e9c28a2702bb14caa9d0ffabad2d22d438656",
+      "src/aigen_parquet_write_bench.c": "b6f6b8b0e1c0e37414abf8c5825c8c11bbc326958b47190d3298e88e3335a8e3",
+      "src/aigen_parquet_write_codegen.c": "5722daa3f9d782b36f2f4febd5eefd143a2fefb1feaf26524d34918edb62ee36",
+      "src/aigen_parquet_write_lane.c": "671396bc702ae202bc2e90198d135030be42afac946998a0154cc2eae0c2d64e",
+      "src/aigen_plan.c": "03ac76f754503d84293e730428156f1129a55429f76cb69fabb5c0e5c36ce7e2",
+      "src/aigen_plans.c": "ed680a63a0db4e6a03e69760aff154287beb714806fd38696ef49873c70abbcd",
+      "src/aigen_q6.c": "95655ab90d71f72f9784f5667edd953e711ed7230ee0394b7659379812fa6e6e",
+      "src/aigen_q6_bench.c": "a0373f55f78293431e214c19e8a7892760a66ec3df2c39bcbbbb6830fa04e231",
+      "src/aigen_q6_codegen.c": "eddbb4718d260782e184ba447e7e5e70ebce038e9070e05d1314e36ce9f64ba5",
+      "src/aigen_q6_lane.c": "f9addf673ce3049b985b69832c0ae2f837f658daf4045dfc2e2339aab89f5b36",
+      "src/aigen_raw.c": "177f32c7223c39eab9229c3be17497528cc4a258b0fc6f3bf13da555ca03b643",
+      "src/aigen_rel.c": "ee9b77f8a06a7edec1717476d3a047958334b977abd5cdc6682738952aa219bd",
+      "src/aigen_rel_bench.c": "bb5b030a1acd48fb2b0b853861a535de2dbff242c160c6e0f7aa2dddab47f04d",
+      "src/aigen_rel_codegen.c": "3b1475e7c0a0f6868cd886e283c42a0d944537300a8388ab0349bc678ed57cce",
+      "src/aigen_rel_host.c": "46b3118652b88caf6f41d1cff90fb3c4d5a3e15aaabe88d8bfdb650815687fc8",
+      "src/aigen_rel_lane.c": "14ce993df97de08cde60bad61aba50fc1b0ae710aaf79f33594aec076f4dbb3b",
+      "src/aigen_rel_policy.c": "3b0297acec2cf280d06aef131b13fdb4c6e465b365b2ba3d3252bc9ab0a340a4",
+      "src/aigen_rel_raw.c": "dcca3a01dc2b810562b57b704889170ebf64e86d6b8d0032a3a38220b320ce3f",
+      "src/aigen_rel_tpch.c": "e72b7fb8d317438b577f4f59967e2d3ffaed6d13ea29f936698bd9bd88290b15",
+      "src/aigen_tsv_sink.c": "303cfe23c1e58023a9b20c0743b8d08eee7866cfbcf14e450b15403b8f7fca92",
+      "src/aigen_vortex_source.c": "622a2ccb0056ed4cc84c63699580c9959be04194c322dbefd8fccaef75ed019b",
+      "src/aigen_vortex_source_bench.c": "93e590d3383187bd01bc62a97a8decb3363093227c32233ad2e65449034e3546",
+      "tests/legacy_signature_index.c": "7d84f768a8ef583aae45a1da4c29e884de376ecb9399dd021e892bdf6d1ea9d9",
+      "tests/test_auto_plan.py": "4ecaa37a46da6400ba3edb0af7960511b78f95a00655c01b8c197c37eed59544",
+      "tests/test_compare_q10.py": "d3508b93d151d1906c13916da747193d882113ac9db1dc8b77e40dd02d6eae79",
+      "tests/test_compare_q11.py": "9beb95212e3cc903161954f3cbcb3aebad5cf1fcd8a10124b4d4b7131fc90c10",
+      "tests/test_compare_q12.py": "fd3abbdc26894a11b6499b8b83480e81890b38895be3140a6fc979ca495f89ed",
+      "tests/test_compare_q13.py": "9ae1def797a72d08aa8296a2cd00717b4984bc984644e4a35b0614bc989f1982",
+      "tests/test_compare_q14.py": "7a11ca722416b17a542be3960e84d2afea41466044aca48d3c12f16a61f52694",
+      "tests/test_compare_q15.py": "a9cb4492f6ef5d6b25cebdfb268c95ab70992ed7d986e8028e276781d59a0d64",
+      "tests/test_compare_q16.py": "11ae2ec1f4dd983675bb1a2b1f6b35d2567762a06fdb09e10febdb12bd730524",
+      "tests/test_compare_q17.py": "91b314983f190fca6eca2f97cf0e023f1707510d18afc7eae6af61ef47cb7ae0",
+      "tests/test_compare_q18.py": "1a1040b44197953354e9305bf6fcaa9eafca10c7fa4e72e74336681660dde835",
+      "tests/test_compare_q19.py": "3c09e8e94afcaccacfb3cd0a341977c7ab86bb1b3f4a73c22eabc5c103873884",
+      "tests/test_compare_q2.py": "08667080dd7d6219d93285cf9add4b7e34a933956365a3ad7e30b7f7aa20445e",
+      "tests/test_compare_q20.py": "87b167301d2212c003271e3d66e7fb2af0849aa269bf7f5d5d90d75daec1b93a",
+      "tests/test_compare_q21.py": "f5d1e2d4a63090ed562a837ea448ab1f5ce1cb78d83bad16da95d714220e32dc",
+      "tests/test_compare_q22.py": "643da80c1957762b804f6909463036ed77b0da27a7d06fd6752a9f6dee8ce911",
+      "tests/test_compare_q3.py": "18dcd2b3a60b4ddb827f54904548b9a44126466a8c2fd777e9078fd1f1d12b96",
+      "tests/test_compare_q5.py": "24ea42a69a0caf443b092069070e0a2ea0a799603101bf11241849377d5eba32",
+      "tests/test_compare_q7.py": "2bfb8d9f724ea16e49b215728ac964947e816c107211ce3dc4c681177b8d6aae",
+      "tests/test_compare_q8.py": "b8b11b1e8e0e9946f601b557f9d0d8b2b39bf3a8b48f2788078c4524a593d5bf",
+      "tests/test_compare_q9.py": "40a8518f7e810a191c85d169aef88316f392e784e1b3a5a53cc8fd359d174784",
+      "tests/test_compare_rel_tpch.py": "48c6d193884ac6ddd23c3fa5e47d144458046da12ef2b68577728b3b7b308d97",
+      "tests/test_fidx.c": "876ecc16f64cee7940968fc9dfa0ae9eac79bf74cead8995753ca042199ea790",
+      "tests/test_flow.c": "f1a03ebd591f3d429a372c62cb791bd02b1e4cd3dec6c293eb67c9afe5548c4a",
+      "tests/test_flow_alloc.c": "6a8efa3d73156c02ac1b2ba8ceaeeea0932d54d3703c4485793b0d352a619221",
+      "tests/test_flow_kernel.c": "83e1f0b46c368a37dfce3281bd5412077ae8f2e76edc415f54451f81a56561e2",
+      "tests/test_flow_tools.py": "222c0540a36a0aa1c55ecde82216d9ee3a33bccc5404ca29774cb963bc374c58",
+      "tests/test_fullchain_opt.py": "f2c00b4872100d89e386c187dd3ea594002f06a6c966953a4b038f25cc87611d",
+      "tests/test_join.c": "d9bf88c19e9ec295707b03d6398d8ce3e709e572091a4eb1f5263440d94a2f93",
+      "tests/test_join_kernel.c": "8563a245bf84c633596772f1c763abfb6093dc715f1452c77b452e7447fc5bf0",
+      "tests/test_join_order.py": "529984a6a5c29e877c33be01309c406f92464d462d253a7526218fc5f31d8b5d",
+      "tests/test_join_policy.c": "6c259631fea67b395d3536b27e23473a8aa15f565054e1cc577a1cabb5f31075",
+      "tests/test_parquet.c": "a354b550deecb3e55f650c870a40de638e6cbc736f8b80e61095b4cee219890d",
+      "tests/test_parquet_kernel.c": "9cf48c61104981a103bcb6357a5d9b79f33cdd57bb04f8ae00fa911e1f40e3ec",
+      "tests/test_parquet_tools.py": "6dd465a3f1e7edf227b6f67544125eefee47c7ea58660fe0c4acf7113b594e80",
+      "tests/test_parquet_write.c": "5c69e0396735d8b1bf62dc8d816734b6126dfd3fda93ba966fd057fe7500f028",
+      "tests/test_parquet_write_kernel.c": "c61d6d4ca6ee5d45db3fa332465a41aca437ff68ec6003e8e886a33e90dfe24b",
+      "tests/test_plan.c": "e6bda8e6e7c1e50926dfd2c90055b1a06a1ece5ce1e5e25ab2f294a6ce17d010",
+      "tests/test_q6.c": "1acf10b4bbcc2959f9048de468924ede8e877af3ea6775475bfd97267966c8bf",
+      "tests/test_q6_kernel.c": "8afd4ac60e3c6c4d11de057b13c082628bf4583d0f34577328af01f4b8e98ce6",
+      "tests/test_q6_tools.py": "a1427e2a9e273a8b5fc1155cc2624a8c679671f679c4ed68f7104da21f301b9c",
+      "tests/test_raw.c": "e34c092b07713497237615c00b4fa5c9e3c15785b78de762e8781c46e40b429e",
+      "tests/test_rel.c": "d4fb416e206464b83d71fc275ca07b5048f0c36c0797cf3321d739bea8e8282a",
+      "tests/test_rel_kernel.c": "84756f1a7a8fce4fd78734d790561ae056f72c48b30933de72e7ef150b5d6893",
+      "tests/test_vortex_source.c": "571ad3575505e045722a76239e667c98606211f06c0e17d52a4a9fd4cf586aa8"
+    },
+    "binary_sha256": "b525ceb524986c1be4460c9baa87a788ebb3db84c6084e6de2ac45dcb6756244",
+    "raw_manifest_sha256": "c3c0c7d3e485c70382ae9d3ed7565375aa4f5c95576fe836a6e289bb075ccfc7",
+    "raw_tables": [
+      {
+        "table": "customer",
+        "rows": 300000,
+        "bytes": 2768512,
+        "sha256": "73182dffa387b8f633593dd9160f83e54694a65cd245b3a74a73e910856d389f",
+        "source_mirror": "customer_sf2.parquet"
+      },
+      {
+        "table": "orders",
+        "rows": 3000000,
+        "bytes": 77110460,
+        "sha256": "716faf16a678882e8efd68c3881b338ad1c3addeb959cb0f7d06fd0782df22e2",
+        "source_mirror": "orders_sf2.parquet"
+      },
+      {
+        "table": "lineitem",
+        "rows": 11997996,
+        "bytes": 328623389,
+        "sha256": "6d94a9ab1bc42bc789ec4152835815e7178aa98054eceec79fdfd33b8e083a78",
+        "source_mirror": "lineitem_sf2.parquet"
+      },
+      {
+        "table": "supplier",
+        "rows": 20000,
+        "bytes": 160869,
+        "sha256": "e3d17a6f1775cb4f76073d418eb1c4abf94c08d7578f618e316819171a805a9e",
+        "source_mirror": "supplier_sf2.parquet"
+      },
+      {
+        "table": "nation",
+        "rows": 25,
+        "bytes": 317,
+        "sha256": "fbbfa9624b13c0b2101dc31044a62d44c4e8bee5b409dc776d37746a885fa4ac",
+        "source_mirror": "nation_sf2.parquet"
+      },
+      {
+        "table": "region",
+        "rows": 5,
+        "bytes": 49,
+        "sha256": "127a7b7735cd48359e49b65696fb8670e53cca17736ef5384c305ad371f6685d",
+        "source_mirror": "region_sf2.parquet"
+      }
+    ]
+  },
+  "scope": "Native full-chain fair duel: identical raw TSV inputs, exact typed semantics, plan-driven JIT pipeline and streaming sink."
+}

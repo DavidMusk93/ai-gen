@@ -69,6 +69,8 @@ int aigen_rel_policy_scan_lazy_compact_admit(uint32_t lazy_columns,
                                              uint32_t column_count,
                                              uint64_t sampled_rows,
                                              uint64_t sampled_passed);
+int aigen_rel_policy_join_host_probe_admit(uint64_t sampled_rows,
+                                           uint64_t sampled_matched);
 int aigen_rel_policy_join_domain_admit(uint64_t build_rows,
                                        uint64_t probe_rows,
                                        uint64_t span);

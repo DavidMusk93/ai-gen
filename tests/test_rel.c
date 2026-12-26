@@ -597,6 +597,12 @@ int main(void) {
          "policy scan/lazy-compact declines moderate-pass sample");
   expect(!aigen_rel_policy_scan_lazy_compact_admit(0, 4, 2048, 10),
          "policy scan/lazy-compact declines without deferred columns");
+  expect(aigen_rel_policy_join_host_probe_admit(256, 85),
+         "policy join/host-probe admits sparse matches");
+  expect(!aigen_rel_policy_join_host_probe_admit(256, 86),
+         "policy join/host-probe declines dense matches");
+  expect(!aigen_rel_policy_join_host_probe_admit(0, 0),
+         "policy join/host-probe declines empty sample");
   expect(aigen_rel_policy_scan_filter_admit(0, 4, 2048, 1024),
          "policy scan/filter admits selective sample");
   expect(!aigen_rel_policy_scan_filter_admit(1, 3, 2048, 1290),
