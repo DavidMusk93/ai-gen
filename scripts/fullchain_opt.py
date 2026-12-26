@@ -63,6 +63,8 @@ def node_facts(profile: dict) -> dict:
     fused_operator_rows = 0
     lazy_scan_rows = 0
     max_lazy_columns = 0
+    lazy_compact_nodes = 0
+    lazy_compact_rows = 0
     raw_predicate_rows = 0
     raw_candidate_rows = 0
     raw_predicate_nodes = 0
@@ -110,6 +112,9 @@ def node_facts(profile: dict) -> dict:
                 lazy_scan_rows += int(node.get("lazy_rows", 0))
                 max_lazy_columns = max(max_lazy_columns,
                                        int(node.get("lazy_columns", 0)))
+                if int(node.get("lazy_compact", 0)):
+                    lazy_compact_nodes += 1
+                    lazy_compact_rows += int(node.get("lazy_rows", 0))
             if int(node.get("raw_predicate", 0)):
                 raw_predicate_nodes += 1
                 raw_predicate_rows += int(node.get("raw_rows", 0))
@@ -236,6 +241,9 @@ def node_facts(profile: dict) -> dict:
         "lazy_scan_rows": lazy_scan_rows,
         "max_lazy_columns": max_lazy_columns,
         "lazy_payload_present": lazy_scan_rows > 0,
+        "lazy_compact_nodes": lazy_compact_nodes,
+        "lazy_compact_rows": lazy_compact_rows,
+        "lazy_compact_present": lazy_compact_nodes > 0,
         "raw_predicate_rows": raw_predicate_rows,
         "raw_candidate_rows": raw_candidate_rows,
         "raw_predicate_nodes": raw_predicate_nodes,
@@ -498,6 +506,14 @@ RULES = [
         "score": lambda f: 0.0,
     },
     {
+        "id": "scan_lazy_compact_offsets",
+        "kind": "regime",
+        "description": "Low-selectivity lazy scans record row start offsets instead of per-row slices and decode selected fields from mapped text in one pass.",
+        "lever": "compact lazy row-offset materialization",
+        "when": lambda f: f["lazy_compact_present"],
+        "score": lambda f: 0.0,
+    },
+    {
         "id": "scan_raw_predicate_fused",
         "kind": "regime",
         "description": "Raw-domain flat predicates filter input rows before typed decoding and validation of kept rows.",
@@ -624,8 +640,8 @@ RULE_DISPOSITIONS = {
     },
     "scan_payload_late_materialization": {
         "status": "implemented",
-        "decision": "Selective fused filters defer non-predicate numeric payload decode until after row selection.",
-        "evidence": "scan_lazy_payload_fused regime; candidate rule excludes raw/lazy rows.",
+        "decision": "Selective fused filters defer non-predicate numeric payload decode until after row selection; low-selectivity scans use compact row offsets instead of per-row slices while higher-selectivity scans keep slice lazy.",
+        "evidence": "scan_lazy_payload_fused and scan_lazy_compact_offsets regimes; candidate rule excludes raw/lazy rows.",
     },
     "group_compact_state_layout": {
         "status": "implemented_partial",
@@ -719,6 +735,8 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                         facts["join_swap_probe_rows"]),
                     "lazy_scan_rows": int(facts["lazy_scan_rows"]),
                     "max_lazy_columns": int(facts["max_lazy_columns"]),
+                    "lazy_compact_nodes": int(facts["lazy_compact_nodes"]),
+                    "lazy_compact_rows": int(facts["lazy_compact_rows"]),
                     "fanout_scan_rows": int(facts["fanout_scan_rows"]),
                     "max_fanout_branches": int(
                         facts["max_fanout_branches"]),

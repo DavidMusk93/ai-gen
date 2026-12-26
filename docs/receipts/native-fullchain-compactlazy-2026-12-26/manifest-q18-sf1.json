@@ -1,0 +1,81 @@
+{
+  "schema": "aigen-native-raw-v1",
+  "query": "q18",
+  "scale": 1,
+  "alignment": "Both engines read the exact same headerless TSV files exported from full-cardinality dbgen raw tables (query-referenced columns only). No filters, flags, ranks or derived keys are exported.",
+  "tables": [
+    {
+      "table": "customer",
+      "file": "customer.tsv",
+      "rows": 150000,
+      "bytes": 3788895,
+      "sha256": "91839b514ad4bbcda7ee70e5e205a1ab658edaae711e4a1b6288265a7c4719f2",
+      "columns": [
+        {
+          "name": "c_custkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c_name",
+          "type": "VARCHAR"
+        }
+      ],
+      "source_mirror": "customer_sf1.parquet",
+      "source_sha256": "03c0b6476ca1232e961b1447c7f89144bc3f125b39012ab665389b55526517a4"
+    },
+    {
+      "table": "orders",
+      "file": "orders.tsv",
+      "rows": 1500000,
+      "bytes": 52081524,
+      "sha256": "17e8e307a43a593ca68a71de64d67524fe2aad930cf3f4516c26c5447ceefb24",
+      "columns": [
+        {
+          "name": "o_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "o_custkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "o_orderdate",
+          "type": "DATE"
+        },
+        {
+          "name": "o_totalprice",
+          "type": "DECIMAL(15,2)"
+        }
+      ],
+      "source_mirror": "orders_sf1.parquet",
+      "source_sha256": "ca3edfa835368b70fe83072e2b4cd686ac179825445fb31e261d2073705806cb"
+    },
+    {
+      "table": "lineitem",
+      "file": "lineitem.tsv",
+      "rows": 6001215,
+      "bytes": 165070755,
+      "sha256": "888220a5e1c896ef76899765e9004e982be9450eebfc867cef7bde3fb852f57e",
+      "columns": [
+        {
+          "name": "l_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "l_quantity",
+          "type": "DECIMAL(15,2)"
+        },
+        {
+          "name": "l_extendedprice",
+          "type": "DECIMAL(15,2)"
+        },
+        {
+          "name": "l_discount",
+          "type": "DECIMAL(15,2)"
+        }
+      ],
+      "source_mirror": "lineitem_sf1.parquet",
+      "source_sha256": "6de75e69c6deeed62ab61599cc4bb63db3181515ad1ef24266398077f8cfe6ca"
+    }
+  ]
+}

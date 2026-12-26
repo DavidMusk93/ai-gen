@@ -2109,15 +2109,20 @@ static int lane_lazy_decode_sparse(const aigen_raw_tile *tile,
                                    size_t capacity) {
   if (count == 0 || lazy_mask == 0)
     return 1;
+  aigen_raw_decode_target targets[AIGEN_REL_MAX_COLUMNS];
+  uint32_t target_count = 0;
   for (uint32_t column = 0; column < AIGEN_REL_MAX_COLUMNS; ++column) {
-    if ((lazy_mask & (1ull << column)) == 0)
+    if ((lazy_mask & (1ull << column)) == 0 || !buffers[column])
       continue;
-    if (!aigen_raw_tile_decode_selected(tile, column, columns[column].type,
-                                        selected, count, buffers[column], 1,
-                                        error, capacity))
-      return 0;
+    targets[target_count].column = column;
+    targets[target_count].type = columns[column].type;
+    targets[target_count].target = buffers[column];
+    target_count++;
   }
-  return 1;
+  if (target_count == 0)
+    return 1;
+  return aigen_raw_tile_decode_selected_multi(
+      tile, selected, count, targets, target_count, 1, error, capacity);
 }
 
 static void lane_compact_tile(aigen_rel_table *output,
@@ -2288,8 +2293,14 @@ static int lane_scan_filter_execute(
   int lazy = !raw_mode && aigen_rel_policy_scan_lazy_admit(
                               lazy_columns, scan_spec->out_count, tile.rows,
                               first_passed);
-  if (lazy &&
-      !aigen_raw_tile_set_lazy(reader, lazy_mask, error, capacity)) {
+  int compact_lazy =
+      lazy && aigen_rel_policy_scan_lazy_compact_admit(
+                  lazy_columns, scan_spec->out_count, tile.rows, first_passed);
+  if (lazy && !(compact_lazy
+                    ? aigen_raw_tile_set_lazy_compact(reader, lazy_mask, error,
+                                                       capacity)
+                    : aigen_raw_tile_set_lazy(reader, lazy_mask, error,
+                                              capacity))) {
     aigen_raw_tile_close(reader);
     return -1;
   }
@@ -2433,20 +2444,26 @@ static int lane_scan_filter_execute(
     lane_compact_tile(output, &tile, selected, passed, previous_rows,
                       dead_output_mask | (lazy ? lazy_mask : 0));
     if (lazy) {
+      aigen_raw_decode_target targets[AIGEN_REL_MAX_COLUMNS];
+      uint32_t target_count = 0;
       for (uint32_t column = 0; column < scan_spec->out_count; ++column) {
         if ((lazy_mask & (1ull << column)) == 0 ||
             (dead_output_mask & (1ull << column)) != 0)
           continue;
         size_t width = aigen_rel_type_width(scan_spec->out_types[column]);
-        unsigned char *target =
+        targets[target_count].column = column;
+        targets[target_count].type = columns[column].type;
+        targets[target_count].target =
             (unsigned char *)output->data[column] + previous_rows * width;
-        if (!aigen_raw_tile_decode_selected(
-                &tile, column, columns[column].type, selected, passed, target,
-                0, error, capacity)) {
-          free(raw_arena);
-          aigen_raw_tile_close(reader);
-          return -1;
-        }
+        target_count++;
+      }
+      if (target_count > 0 &&
+          !aigen_raw_tile_decode_selected_multi(
+              &tile, selected, passed, targets, target_count, 0, error,
+              capacity)) {
+        free(raw_arena);
+        aigen_raw_tile_close(reader);
+        return -1;
       }
       lazy_rows += tile.rows;
     }
@@ -2472,6 +2489,7 @@ static int lane_scan_filter_execute(
     scan_profile->lazy = lazy ? 1u : 0u;
     scan_profile->lazy_columns = lazy ? lazy_columns : 0u;
     scan_profile->lazy_rows = lazy_rows;
+    scan_profile->lazy_compact = compact_lazy ? 1u : 0u;
     scan_profile->consumers = 1;
     scan_profile->skipped_columns = lane_mask_count(dead_scan_mask);
     scan_profile->raw_predicate = raw_mode ? 1u : 0u;
@@ -3476,6 +3494,9 @@ static int lane_chain_execute(aigen_rel_lane *lane,
   int lazy = !raw_mode && aigen_rel_policy_scan_lazy_admit(
                               lazy_columns, scan_spec->out_count, tile.rows,
                               first_rows);
+  int compact_lazy =
+      lazy && aigen_rel_policy_scan_lazy_compact_admit(
+                  lazy_columns, scan_spec->out_count, tile.rows, first_rows);
   uint64_t raw_live_mask = 0;
   void *raw_buffers[AIGEN_REL_MAX_COLUMNS] = {0};
   void *raw_arena = NULL;
@@ -3493,7 +3514,10 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       return -1;
     }
     lane_lazy_buffer_map(lazy_mask, lazy_storage, lazy_stride, lazy_buffers);
-    if (!aigen_raw_tile_set_lazy(reader, lazy_mask, error, capacity)) {
+    if (!(compact_lazy
+              ? aigen_raw_tile_set_lazy_compact(reader, lazy_mask, error,
+                                                 capacity)
+              : aigen_raw_tile_set_lazy(reader, lazy_mask, error, capacity))) {
       free(raw_arena);
       free(raw_programs);
       free(lazy_storage);
@@ -3647,6 +3671,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       profile->node[chain->scan].lazy = lazy ? 1u : 0u;
       profile->node[chain->scan].lazy_columns = lazy ? lazy_columns : 0u;
       profile->node[chain->scan].lazy_rows = lazy_rows;
+      profile->node[chain->scan].lazy_compact = compact_lazy ? 1u : 0u;
       profile->node[chain->scan].consumers = 1;
       profile->node[chain->scan].skipped_columns =
           lane_mask_count(dead_scan_mask);
@@ -3814,6 +3839,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       profile->node[chain->scan].lazy = lazy ? 1u : 0u;
       profile->node[chain->scan].lazy_columns = lazy ? lazy_columns : 0u;
       profile->node[chain->scan].lazy_rows = lazy_rows;
+      profile->node[chain->scan].lazy_compact = compact_lazy ? 1u : 0u;
       profile->node[chain->scan].consumers = 1;
       profile->node[chain->scan].skipped_columns =
           lane_mask_count(dead_scan_mask);
@@ -3955,6 +3981,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     profile->node[chain->scan].lazy = lazy ? 1u : 0u;
     profile->node[chain->scan].lazy_columns = lazy ? lazy_columns : 0u;
     profile->node[chain->scan].lazy_rows = lazy_rows;
+    profile->node[chain->scan].lazy_compact = compact_lazy ? 1u : 0u;
     profile->node[chain->scan].consumers = 1;
     profile->node[chain->scan].skipped_columns =
         lane_mask_count(dead_scan_mask);

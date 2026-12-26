@@ -43,7 +43,19 @@ typedef struct {
   const void *const *data;
   /* Mapped source length for bounded wide field loads. */
   uint64_t bytes;
+  /* Compact lazy mode: row start offsets and column-field mapping replace
+   * per-row slices for deferred columns; data[] for those columns is unused. */
+  uint32_t compact_lazy;
+  uint32_t field_count;
+  const uint32_t *row_offsets;
+  const uint8_t *column_field;
 } aigen_raw_tile;
+
+typedef struct {
+  uint32_t column;
+  aigen_raw_type type;
+  void *target;
+} aigen_raw_decode_target;
 
 /* Row-level raw predicate callback: receives one slice per projected column
  * for the current input row and returns nonzero to keep the row. Kept rows are
@@ -106,6 +118,12 @@ uint64_t aigen_raw_tile_consumed_bytes(const aigen_raw_tile_reader *reader);
  * row; deferred fields decode and validate only selected rows. */
 int aigen_raw_tile_set_lazy(aigen_raw_tile_reader *reader, uint64_t lazy_mask,
                             char *error, size_t error_capacity);
+/* Compact lazy mode: deferred columns skip per-row slice stores and only row
+ * start offsets are recorded; decode_selected locates those fields from the
+ * mapped row bytes when rows are selected. */
+int aigen_raw_tile_set_lazy_compact(aigen_raw_tile_reader *reader,
+                                     uint64_t lazy_mask, char *error,
+                                     size_t error_capacity);
 int aigen_raw_tile_skip_columns(aigen_raw_tile_reader *reader,
                                 uint64_t skip_mask, char *error,
                                 size_t error_capacity);
@@ -125,6 +143,13 @@ int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
                                    const uint64_t *selected, uint64_t count,
                                    void *target, int sparse, char *error,
                                    size_t error_capacity);
+/* Decode several deferred columns over one selected-row pass. In compact lazy
+ * tiles each selected row is scanned once and every requested field decoded;
+ * non-compact tiles fall back to per-column slice decode. */
+int aigen_raw_tile_decode_selected_multi(
+    const aigen_raw_tile *tile, const uint64_t *selected, uint64_t count,
+    const aigen_raw_decode_target *targets, uint32_t target_count, int sparse,
+    char *error, size_t error_capacity);
 /* Strict single-field parse for raw-domain predicates. Returns 1 and the
  * exact typed value when the bytes match the tile reader's grammar. */
 int aigen_raw_parse_scalar(aigen_raw_type type, const char *text,

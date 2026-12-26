@@ -161,3 +161,4 @@ core note; this index is a map of the decision records.
 | [0167](0167-w6-host-project-and-string-filters.md)           | Wave 6: host project kernels and single-column string comparison filters                                   | done     |
 | [0168](0168-w7-short-digit-scan.md)                          | Wave 7: bounded short-digit SWAR parsing for raw scans and lazy decode                                     | done     |
 | [0169](0169-w8-host-single-key-group.md)                     | Wave 8: typed host single-key group kernels for dense, sorted and hash modes                               | done     |
+| [0170](0170-w9-compact-lazy-offsets.md)                      | Wave 9: adaptive compact lazy row-offset materialization and single-pass selected decode                   | done     |

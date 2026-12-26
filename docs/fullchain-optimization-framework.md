@@ -13,18 +13,18 @@ use; query and scale labels are attached only after matching for reporting.
 
 ## Components
 
-| Component                                              | Purpose                                                                                                                                                                                                                                                                                       |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure decisions for group domain buckets/direct slots, host group routing, top-N heap, scan/filter, fan-out, operator-stream, join order, lazy and raw-predicate admission                                                                                                                     |
-| `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict validation, skip/lazy masks, raw filter row scanning, bounded SWAR short-digit scan/decode and out-of-line scalar fallbacks                                                                                                                        |
-| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in node profile API, deferred chains, scan fan-out, joined scan probes, liveness, lazy payload, raw predicate eligibility/admission facts, dense-domain direct joins/groups, typed host group kernels including single numeric-key dense/sorted/hash kernels, and host join-build kernels |
-| `include/aigen_rel_host.h`, `src/aigen_rel_host.c`     | Typed host filter kernels for single-column numeric/string comparisons and top-level LIKE, plus host project kernels for columns, constants, substrings and numeric expressions                                                                                                               |
-| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles; host-owned join builds, host groups (multi-key/string and single numeric-key), host scalar filters and host projects skip generated functions                                   |
-| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                                                                                                                                                                                          |
-| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                                                                                                                                                                                        |
-| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                                                                                                                                                                                                     |
-| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                                                                                                                                                                                               |
-| `tests/test_rel.c`                                     | Verifies policy decisions, host scalar filter/project compilation and application, stable bounded-heap top-N ordering and ranked full-sort stability                                                                                                                                          |
+| Component                                              | Purpose                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `include/aigen_rel_policy.h`, `src/aigen_rel_policy.c` | Pure decisions for group domain buckets/direct slots, host group routing, top-N heap, scan/filter, fan-out, operator-stream, join order, lazy and raw-predicate admission                                                                                            |
+| `include/aigen_raw.h`, `src/aigen_raw.c`               | Streaming 2048-row tile reader with strict validation, skip/lazy masks, compact lazy row offsets, multi-column selected decode, raw filter row scanning, bounded SWAR short-digit scan/decode and out-of-line scalar fallbacks                                       |
+| `include/aigen_rel_profile.h`, `src/aigen_rel_lane.c`  | Opt-in node profile API, deferred chains, scan fan-out, joined scan probes, liveness, lazy payload, adaptive compact lazy offsets, raw predicate eligibility/admission facts, dense-domain direct joins/groups, typed host group kernels and host join-build kernels |
+| `include/aigen_rel_host.h`, `src/aigen_rel_host.c`     | Typed host filter kernels for single-column numeric/string comparisons and top-level LIKE, plus host project kernels for columns, constants, substrings and numeric expressions                                                                                      |
+| `src/aigen_rel_codegen.c`                              | Generated group/join kernels accept persistent `out_rows` offsets and sorted `group_last` state across tiles; host-owned join builds, host groups (multi-key/string and single numeric-key), host scalar filters and host projects skip generated functions          |
+| `src/aigen_rel_bench.c`                                | `AIGEN_REL_PROFILE_OUT` writes node telemetry after the timed window                                                                                                                                                                                                 |
+| `scripts/fullchain_profile.py`                         | Runs a case manifest, keeps oracle-verified bench timings, writes `profile-suite.json`                                                                                                                                                                               |
+| `scripts/fullchain_opt.py`                             | Normalizes profile facts, matches the rule catalog and writes ranked candidate hypotheses                                                                                                                                                                            |
+| `tests/test_fullchain_opt.py`                          | Verifies query-identity independence, deterministic ranking, policy regimes and admission gates                                                                                                                                                                      |
+| `tests/test_rel.c`                                     | Verifies policy decisions, host scalar filter/project compilation and application, stable bounded-heap top-N ordering and ranked full-sort stability                                                                                                                 |
 
 ## Policy layer
 
@@ -47,6 +47,7 @@ names. Current defaults:
 | Fusion mode       | Tiled scan/filter when sample rows `>= 64` and passing rows `<= 50%`; decline otherwise                                                                                                                               | Q6/Q10/Q12/Q14/Q19 fusion round     |
 | Operator stream   | Chain scan -> filter* -> group/join probe admitted with `>= 3` columns and high-pass sample or `>= 12 MiB` dense output                                                                                               | Q1/Q3/Q10/Q18 operator fusion round |
 | Lazy payload      | After a `<= 50%` sample, defer non-predicate numeric payload columns and decode only selected rows                                                                                                                    | Q10/Q14/Q15/Q19 lazy payload round  |
+| Lazy compact      | Low-selectivity lazy scans (`<= 12.5%` sample) store row offsets instead of per-row slices and decode selected fields in one mapped-text pass; higher-selectivity scans keep slice lazy                               | W9 compact lazy offsets wave        |
 | Raw predicate     | Flat numeric/date constant conjunction over `>= 2` predicate columns and `<= 50%` sample filters raw fields before typed decode                                                                                       | Q6 raw-domain pushdown round        |
 | Fan-out           | Multi-consumer scan with at least two group branches and row bound `>= 2048` streams one tile parse across branches                                                                                                   | Q21 multi-consumer fan-out round    |
 | Liveness          | Backward node liveness marks unobserved scan columns dead and skips raw storage/parsing for them                                                                                                                      | Q18 dead-column projection round    |
@@ -75,6 +76,7 @@ names. Current defaults:
 | `scan_tiled_operator_fused`          | regime    | tiled operator-stream scan rows present                                                                                       | Record tiled scan-to-operator streaming regime                               |
 | `scan_raw_predicate_fused`           | regime    | raw predicate scan rows present                                                                                               | Record raw-domain predicate pushdown regime                                  |
 | `scan_lazy_payload_fused`            | regime    | lazy payload scan rows present                                                                                                | Record lazy payload materialization regime                                   |
+| `scan_lazy_compact_offsets`          | regime    | compact lazy scan nodes `> 0`                                                                                                 | Record compact lazy row-offset materialization regime                        |
 | `scan_fanout_fused`                  | regime    | fan-out scan rows present                                                                                                     | Record multi-consumer scan fan-out regime                                    |
 | `scan_dead_column_pruned`            | regime    | dead-column scan rows present                                                                                                 | Record scan liveness projection regime                                       |
 | `scan_join_build_swapped`            | regime    | swapped semi/anti join probe rows present                                                                                     | Record streamed semi/anti join build-swap regime                             |
@@ -105,8 +107,8 @@ Adding an unclassified rule reopens `next_action=measure_candidate`.
    oracle before timing.
 2. Normalize node facts with `fullchain_opt.py` and rank candidate
    hypotheses; use `--receipts` to attach paired ratios. Fused scan/filter
-   rows and modes are recorded as regimes so implemented levers leave the
-   candidate set.
+   rows, adaptive compact lazy offsets and modes are recorded as regimes so
+   implemented levers leave the candidate set.
 3. Choose the highest-value generic lever, add or extend a policy decision
    and unit tests, and keep query-name branches out of `src/`.
 4. Run paired full-chain receipts, exact oracle checks, quiet-core gates and
@@ -137,14 +139,14 @@ python3 scripts/fullchain_profile.py --cases .tmp/fullchain-cases.json \
   --out .tmp/fullchain-profile --bench build/aigen_rel_bench
 python3 scripts/fullchain_opt.py \
   --profile-suite .tmp/fullchain-profile/profile-suite.json \
-  --receipts docs/receipts/native-fullchain-singlekeygroup-2026-12-26 \
+  --receipts docs/receipts/native-fullchain-compactlazy-2026-12-26 \
   --out .tmp/fullchain-plan.json
 ```
 
 ## Evidence and extension
 
 The framework demo profile covers all 22 TPC-H queries at SF2 under
-`docs/receipts/fullchain-opt-singlekeygroup-2026-12-26/profile-suite.json`; the
+`docs/receipts/fullchain-opt-compactlazy-2026-12-26/profile-suite.json`; the
 corresponding ranked plan is `plan.json` in the same directory.
 
 To add a new optimization rule, add a generic fact, a declarative

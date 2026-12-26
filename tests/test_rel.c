@@ -591,6 +591,12 @@ int main(void) {
          "policy scan/lazy declines high-pass sample");
   expect(!aigen_rel_policy_scan_lazy_admit(2, 4, 2048, 4096),
          "policy scan/lazy rejects impossible sampled counts");
+  expect(aigen_rel_policy_scan_lazy_compact_admit(2, 4, 2048, 256),
+         "policy scan/lazy-compact admits low-pass sample");
+  expect(!aigen_rel_policy_scan_lazy_compact_admit(2, 4, 2048, 257),
+         "policy scan/lazy-compact declines moderate-pass sample");
+  expect(!aigen_rel_policy_scan_lazy_compact_admit(0, 4, 2048, 10),
+         "policy scan/lazy-compact declines without deferred columns");
   expect(aigen_rel_policy_scan_filter_admit(0, 4, 2048, 1024),
          "policy scan/filter admits selective sample");
   expect(!aigen_rel_policy_scan_filter_admit(1, 3, 2048, 1290),
