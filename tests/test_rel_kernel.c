@@ -1525,6 +1525,175 @@ static void host_group_fixture(void) {
   unlink(path);
 }
 
+static void host_single_group_fixture(void) {
+  char dense_path[128], sorted_path[128];
+  snprintf(dense_path, sizeof dense_path, "/tmp/aigen_rel_hsg_dense_%ld.tsv",
+           (long)getpid());
+  snprintf(sorted_path, sizeof sorted_path, "/tmp/aigen_rel_hsg_sorted_%ld.tsv",
+           (long)getpid());
+  FILE *file = fopen(dense_path, "wb");
+  expect(file != NULL, "open host single dense group fixture");
+  if (file != NULL) {
+    for (uint32_t row = 0; row < 2048; ++row)
+      fprintf(file, "%u\t%lld\n", row % 16u, (long long)(row * 3u));
+    expect(fclose(file) == 0, "close host single dense group fixture");
+  }
+  write_file(sorted_path,
+             "10\t5\t1.00\n"
+             "10\t3\t2.50\n"
+             "10\t8\t4.00\n"
+             "20\t4\t5.00\n"
+             "20\t4\t6.50\n"
+             "20\t7\t7.00\n"
+             "30\t9\t8.50\n");
+  static aigen_rel_plan dense;
+  memset(&dense, 0, sizeof dense);
+  scan_table(&dense, 0, dense_path, 2, 2);
+  scan_col(&dense, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&dense, 0, 1, "val", AIGEN_REL_TYPE_I64, 1);
+  aigen_rel_node *dense_filter = &dense.node[1];
+  memset(dense_filter, 0, sizeof(*dense_filter));
+  dense_filter->kind = AIGEN_REL_NODE_FILTER;
+  dense_filter->u.filter.input = 0;
+  dense_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &dense, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&dense, 1),
+      aigen_rel_expr_const_i64(&dense, 100));
+  aigen_rel_node *dense_group = &dense.node[2];
+  memset(dense_group, 0, sizeof(*dense_group));
+  dense_group->kind = AIGEN_REL_NODE_GROUP;
+  dense_group->u.group.input = 1;
+  dense_group->u.group.group_count = 1;
+  dense_group->u.group.group_key[0] = aigen_rel_expr_column(&dense, 0);
+  dense_group->u.group.aggregate_count = 2;
+  dense_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  dense_group->u.group.aggregate[0].expr = aigen_rel_expr_column(&dense, 1);
+  dense_group->u.group.aggregate[1].kind = AIGEN_REL_AGG_COUNT;
+  dense_group->u.group.aggregate[1].expr = AIGEN_REL_INVALID;
+  dense.node_count = 3;
+  dense.root = 2;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&dense, error, sizeof error),
+         "finalize host single dense group plan");
+  check_plan_against_reference(&dense, "/tmp/aigen_rel_hsg_dense", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&dense, 1, &lane, error, sizeof error),
+         "prepare host single dense group lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &dense, &actual, &profile, error,
+                                    sizeof error),
+         "run host single dense group profile");
+  expect(actual.table != NULL && actual.table->rows == 16 &&
+             profile.node[2].group_host == 1 &&
+             profile.node[2].group_domain == 1,
+         "host single dense group profile uses domain host kernel");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release host single dense group lane");
+
+  static aigen_rel_plan sorted;
+  memset(&sorted, 0, sizeof sorted);
+  scan_table(&sorted, 0, sorted_path, 3, 3);
+  scan_col(&sorted, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&sorted, 0, 1, "arg", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&sorted, 0, 2, "amount", AIGEN_REL_TYPE_DEC2, 2);
+  aigen_rel_node *sorted_filter = &sorted.node[1];
+  memset(sorted_filter, 0, sizeof(*sorted_filter));
+  sorted_filter->kind = AIGEN_REL_NODE_FILTER;
+  sorted_filter->u.filter.input = 0;
+  sorted_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &sorted, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&sorted, 1),
+      aigen_rel_expr_const_i64(&sorted, 4));
+  aigen_rel_node *count_group = &sorted.node[2];
+  memset(count_group, 0, sizeof(*count_group));
+  count_group->kind = AIGEN_REL_NODE_GROUP;
+  count_group->u.group.input = 1;
+  count_group->u.group.group_count = 1;
+  count_group->u.group.group_key[0] = aigen_rel_expr_column(&sorted, 0);
+  count_group->u.group.aggregate_count = 3;
+  count_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  count_group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  count_group->u.group.aggregate[1].kind = AIGEN_REL_AGG_MIN;
+  count_group->u.group.aggregate[1].expr = aigen_rel_expr_column(&sorted, 1);
+  count_group->u.group.aggregate[2].kind = AIGEN_REL_AGG_MAX;
+  count_group->u.group.aggregate[2].expr = aigen_rel_expr_column(&sorted, 1);
+  sorted.node_count = 3;
+  sorted.root = 2;
+  expect(aigen_rel_finalize(&sorted, error, sizeof error),
+         "finalize host single sorted group plan");
+  check_plan_against_reference(&sorted, "/tmp/aigen_rel_hsg_sorted",
+                               "10\t2\t5\t8\n"
+                               "20\t3\t4\t7\n"
+                               "30\t1\t9\t9\n");
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&sorted, 1, &lane, error, sizeof error),
+         "prepare host single sorted group lane");
+  expect(aigen_rel_lane_run_profile(lane, &sorted, &actual, &profile, error,
+                                    sizeof error),
+         "run host single sorted group profile");
+  expect(actual.table != NULL && actual.table->rows == 3 &&
+             profile.node[2].group_host == 1 &&
+             profile.node[2].mode == 1,
+         "host single sorted group profile uses sorted host kernel");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release host single sorted group lane");
+
+  static aigen_rel_plan minmax;
+  memset(&minmax, 0, sizeof minmax);
+  scan_table(&minmax, 0, sorted_path, 3, 3);
+  scan_col(&minmax, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&minmax, 0, 1, "arg", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&minmax, 0, 2, "amount", AIGEN_REL_TYPE_DEC2, 2);
+  aigen_rel_node *minmax_group = &minmax.node[1];
+  memset(minmax_group, 0, sizeof(*minmax_group));
+  minmax_group->kind = AIGEN_REL_NODE_GROUP;
+  minmax_group->u.group.input = 0;
+  minmax_group->u.group.group_count = 1;
+  minmax_group->u.group.group_key[0] = aigen_rel_expr_column(&minmax, 0);
+  minmax_group->u.group.aggregate_count = 2;
+  minmax_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_MIN;
+  minmax_group->u.group.aggregate[0].expr = aigen_rel_expr_column(&minmax, 1);
+  minmax_group->u.group.aggregate[1].kind = AIGEN_REL_AGG_MAX;
+  minmax_group->u.group.aggregate[1].expr = aigen_rel_expr_column(&minmax, 1);
+  minmax.node_count = 2;
+  minmax.root = 1;
+  expect(aigen_rel_finalize(&minmax, error, sizeof error),
+         "finalize host single minmax group plan");
+  check_plan_against_reference(&minmax, "/tmp/aigen_rel_hsg_minmax",
+                               "10\t3\t8\n"
+                               "20\t4\t7\n"
+                               "30\t9\t9\n");
+
+  static aigen_rel_plan sum;
+  memset(&sum, 0, sizeof sum);
+  scan_table(&sum, 0, sorted_path, 3, 3);
+  scan_col(&sum, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&sum, 0, 1, "arg", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&sum, 0, 2, "amount", AIGEN_REL_TYPE_DEC2, 2);
+  aigen_rel_node *sum_group = &sum.node[1];
+  memset(sum_group, 0, sizeof(*sum_group));
+  sum_group->kind = AIGEN_REL_NODE_GROUP;
+  sum_group->u.group.input = 0;
+  sum_group->u.group.group_count = 1;
+  sum_group->u.group.group_key[0] = aigen_rel_expr_column(&sum, 0);
+  sum_group->u.group.aggregate_count = 1;
+  sum_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  sum_group->u.group.aggregate[0].expr = aigen_rel_expr_column(&sum, 2);
+  sum_group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC2;
+  sum.node_count = 2;
+  sum.root = 1;
+  expect(aigen_rel_finalize(&sum, error, sizeof error),
+         "finalize host single sum group plan");
+  check_plan_against_reference(&sum, "/tmp/aigen_rel_hsg_sum",
+                               "10\t7.50\n"
+                               "20\t18.50\n"
+                               "30\t8.50\n");
+  unlink(dense_path);
+  unlink(sorted_path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -1537,6 +1706,7 @@ int main(void) {
   dense_group_fixture();
   host_join_build_fixture();
   host_group_fixture();
+  host_single_group_fixture();
   scan_filter_fusion_fixture();
   scan_operator_fusion_fixture();
   scan_fanout_fixture();

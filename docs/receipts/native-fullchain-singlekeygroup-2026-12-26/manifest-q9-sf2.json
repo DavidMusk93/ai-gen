@@ -1,0 +1,142 @@
+{
+  "schema": "aigen-native-raw-v1",
+  "query": "q9",
+  "scale": 2,
+  "alignment": "Both engines read the exact same headerless TSV files exported from full-cardinality dbgen raw tables (query-referenced columns only). No filters, flags, ranks or derived keys are exported.",
+  "tables": [
+    {
+      "table": "part",
+      "file": "part.tsv",
+      "rows": 400000,
+      "bytes": 16190322,
+      "sha256": "61e7d4ab36b2ff5972c87f232828cbed439d2d47e1e2a66389d3aced37c4c83f",
+      "columns": [
+        {
+          "name": "p_partkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "p_name",
+          "type": "VARCHAR"
+        }
+      ],
+      "source_mirror": "part_sf2.parquet",
+      "source_sha256": "84433c3f2a7e6be6b6398e9617fde6671c1b8931b774f3c27768c042a4f0d8cc"
+    },
+    {
+      "table": "supplier",
+      "file": "supplier.tsv",
+      "rows": 20000,
+      "bytes": 160869,
+      "sha256": "e3d17a6f1775cb4f76073d418eb1c4abf94c08d7578f618e316819171a805a9e",
+      "columns": [
+        {
+          "name": "s_suppkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "s_nationkey",
+          "type": "INTEGER"
+        }
+      ],
+      "source_mirror": "supplier_sf2.parquet",
+      "source_sha256": "88d0026666e6f6020737e3b3a89bc7735ad3dcfaed3b82605ef21c6b2e8b602c"
+    },
+    {
+      "table": "lineitem",
+      "file": "lineitem.tsv",
+      "rows": 11997996,
+      "bytes": 479104352,
+      "sha256": "e2c1a948656afaf724dcd1b840667a1df7afead7c98d7e88b126139a407529dc",
+      "columns": [
+        {
+          "name": "l_partkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "l_suppkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "l_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "l_extendedprice",
+          "type": "DECIMAL(15,2)"
+        },
+        {
+          "name": "l_discount",
+          "type": "DECIMAL(15,2)"
+        },
+        {
+          "name": "l_quantity",
+          "type": "DECIMAL(15,2)"
+        }
+      ],
+      "source_mirror": "lineitem_sf2.parquet",
+      "source_sha256": "37defe3aaa33a818d9c5ab8b246605b190ed98298c1f92c87189f09870dae7f0"
+    },
+    {
+      "table": "partsupp",
+      "file": "partsupp.tsv",
+      "rows": 1600000,
+      "bytes": 30494354,
+      "sha256": "bb46bb1759c14be0488bb34f5572601b0c5e20157b21a9c71b103555b3018ae4",
+      "columns": [
+        {
+          "name": "ps_partkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "ps_suppkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "ps_supplycost",
+          "type": "DECIMAL(15,2)"
+        }
+      ],
+      "source_mirror": "partsupp_sf2.parquet",
+      "source_sha256": "6f7fcafbbc20e08821791554139d2ef8c837e646b1aaf275e09681fe92fe7d18"
+    },
+    {
+      "table": "orders",
+      "file": "orders.tsv",
+      "rows": 3000000,
+      "bytes": 57222211,
+      "sha256": "6edfe5a26944746670e8ed243740d58f649e58f0cbe892f706a2dac188cc3f32",
+      "columns": [
+        {
+          "name": "o_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "o_orderdate",
+          "type": "DATE"
+        }
+      ],
+      "source_mirror": "orders_sf2.parquet",
+      "source_sha256": "c72a3f27306cf9d9b902aecb732434333c99556b6a5926110a7bed53d5b39220"
+    },
+    {
+      "table": "nation",
+      "file": "nation.tsv",
+      "rows": 25,
+      "bytes": 267,
+      "sha256": "682c9432ba2614a2b4c1c52bd89709b56d03172b38455fe813493b658be630c9",
+      "columns": [
+        {
+          "name": "n_nationkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "n_name",
+          "type": "VARCHAR"
+        }
+      ],
+      "source_mirror": "nation_sf2.parquet",
+      "source_sha256": "91879e3dab1866b8396c6e863317bb63da7d26c65036e26c840ab4fd6a826ac6"
+    }
+  ]
+}
