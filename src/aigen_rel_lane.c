@@ -136,8 +136,10 @@ int aigen_rel_lane_release(aigen_rel_lane *lane, char *error,
     lane->engine = NULL;
     ok = status == JITKIT_OK && !final.mapping_live && !final.mapping_bytes;
   }
-  for (uint32_t node = 0; node < AIGEN_REL_MAX_NODES; ++node)
+  for (uint32_t node = 0; node < AIGEN_REL_MAX_NODES; ++node) {
     free(lane->host_filter[node]);
+    free(lane->host_project[node]);
+  }
   free(lane);
   return ok;
 }
@@ -234,13 +236,25 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
       lane->filter[node] = (aigen_rel_kernel_fn)entry;
       break;
     }
-    case AIGEN_REL_NODE_PROJECT:
+    case AIGEN_REL_NODE_PROJECT: {
+      aigen_rel_host_project *host_project =
+          calloc(1, sizeof(*host_project));
+      if (!host_project) {
+        lane_error(error, capacity, "rel lane: host project allocation failed");
+        goto fail;
+      }
+      if (aigen_rel_host_project_compile(plan, node, host_project)) {
+        lane->host_project[node] = host_project;
+        break;
+      }
+      free(host_project);
       snprintf(name, sizeof name, "rel_project_%u", node);
       if (jitkit_lookup(lane->engine, name, &entry, error, capacity) !=
           JITKIT_OK)
         goto fail;
       lane->project[node] = (aigen_rel_kernel_fn)entry;
       break;
+    }
     case AIGEN_REL_NODE_JOIN:
       if (aigen_rel_join_host_only(plan, node))
         break;
@@ -322,6 +336,15 @@ static int lane_project(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                              input->rows, bases, error, capacity))
     return 0;
   state->table_owned[node_index] = 1;
+  if (lane->host_project[node_index]) {
+    aigen_rel_host_project_apply(
+        plan, (const aigen_rel_host_project *)lane->host_project[node_index],
+        node_index, input->rows, (const void *const *)input->data,
+        (const char *const *)input->base, input->selection,
+        (void *const *)output->data, (const char *const *)output->base);
+    output->rows = input->rows;
+    return 1;
+  }
   aigen_rel_io io;
   memset(&io, 0, sizeof(io));
   io.in_rows = input->rows;

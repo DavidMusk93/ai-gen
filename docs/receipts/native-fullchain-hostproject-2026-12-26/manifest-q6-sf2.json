@@ -1,0 +1,35 @@
+{
+  "schema": "aigen-native-raw-v1",
+  "query": "q6",
+  "scale": 2,
+  "alignment": "Both engines read the exact same headerless TSV files exported from full-cardinality dbgen raw tables (query-referenced columns only). No filters, flags, ranks or derived keys are exported.",
+  "tables": [
+    {
+      "table": "lineitem",
+      "file": "lineitem.tsv",
+      "rows": 11997996,
+      "bytes": 368231205,
+      "sha256": "6204df3031d678cfa3e711ea6fa1f78ac870c21d56bb41383a1e193cdbb240ca",
+      "columns": [
+        {
+          "name": "l_shipdate",
+          "type": "DATE"
+        },
+        {
+          "name": "l_quantity",
+          "type": "DECIMAL(15,2)"
+        },
+        {
+          "name": "l_extendedprice",
+          "type": "DECIMAL(15,2)"
+        },
+        {
+          "name": "l_discount",
+          "type": "DECIMAL(15,2)"
+        }
+      ],
+      "source_mirror": "lineitem_sf2.parquet",
+      "source_sha256": "37defe3aaa33a818d9c5ab8b246605b190ed98298c1f92c87189f09870dae7f0"
+    }
+  ]
+}

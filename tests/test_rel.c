@@ -813,7 +813,31 @@ int main(void) {
           aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GT,
                                 aigen_rel_expr_column(&host_plan, 1),
                                 aigen_rel_expr_const_i64(&host_plan, 0))));
-  host_plan.root = 4;
+  filter_node(
+      &host_plan, 5, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_EQ,
+          aigen_rel_expr_column(&host_plan, 2),
+          aigen_rel_expr_const_str(&host_plan, "beta", 4)));
+  filter_node(
+      &host_plan, 6, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_NE,
+          aigen_rel_expr_column(&host_plan, 2),
+          aigen_rel_expr_const_str(&host_plan, "beta", 4)));
+  filter_node(
+      &host_plan, 7, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_STR_STARTS,
+          aigen_rel_expr_column(&host_plan, 2),
+          aigen_rel_expr_const_str(&host_plan, "g", 1)));
+  filter_node(
+      &host_plan, 8, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_STR_ENDS,
+          aigen_rel_expr_column(&host_plan, 2),
+          aigen_rel_expr_const_str(&host_plan, "ta", 2)));
+  host_plan.root = 8;
   expect(aigen_rel_finalize(&host_plan, error, sizeof error),
          "finalize host filter plan");
   int32_t host_ids[4] = {3, -10, 7, 0};
@@ -856,6 +880,112 @@ int main(void) {
          "host filter negated LIKE rows");
   expect(!aigen_rel_host_filter_compile(&host_plan, 4, &host_filter),
          "host filter declines numeric conjunction");
+  expect(aigen_rel_host_filter_compile(&host_plan, 5, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_STR_CMP,
+         "host filter compiles string equality");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 1,
+         "host filter string equality rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 6, &host_filter),
+         "host filter compiles string inequality");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 3 && host_sel[0] == 0 && host_sel[1] == 2 &&
+             host_sel[2] == 3,
+         "host filter string inequality rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 7, &host_filter),
+         "host filter compiles string prefix");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 2,
+         "host filter string prefix rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 8, &host_filter),
+         "host filter compiles string suffix");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 1 && host_sel[1] == 3,
+         "host filter string suffix rows");
+
+  static aigen_rel_plan host_project_plan;
+  memset(&host_project_plan, 0, sizeof host_project_plan);
+  scan_table(&host_project_plan, 0, "/tmp/aigen_rel_project_unused", "proj", 3, 3);
+  scan_col(&host_project_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&host_project_plan, 0, 1, "amount", AIGEN_REL_TYPE_I64, 1);
+  scan_col(&host_project_plan, 0, 2, "name", AIGEN_REL_TYPE_STR, 2);
+  aigen_rel_node *host_project_node = &host_project_plan.node[1];
+  memset(host_project_node, 0, sizeof(*host_project_node));
+  host_project_node->kind = AIGEN_REL_NODE_PROJECT;
+  host_project_node->u.project.input = 0;
+  host_project_node->u.project.count = 5;
+  host_project_node->u.project.expr[0] =
+      aigen_rel_expr_column(&host_project_plan, 0);
+  host_project_node->u.project.expr[1] =
+      aigen_rel_expr_column(&host_project_plan, 1);
+  host_project_node->u.project.expr[2] =
+      aigen_rel_expr_const_i64(&host_project_plan, 7);
+  host_project_node->u.project.expr[3] = aigen_rel_expr_substr(
+      &host_project_plan, aigen_rel_expr_column(&host_project_plan, 2), 1, 3);
+  host_project_node->u.project.expr[4] = aigen_rel_expr_binary(
+      &host_project_plan, AIGEN_REL_EXPR_DIV_F64,
+      aigen_rel_expr_column(&host_project_plan, 1),
+      aigen_rel_expr_const_i64(&host_project_plan, 100));
+  host_project_plan.node_count = 2;
+  host_project_plan.root = 1;
+  expect(aigen_rel_finalize(&host_project_plan, error, sizeof error),
+         "finalize host project plan");
+  aigen_rel_host_project host_project;
+  expect(aigen_rel_host_project_compile(&host_project_plan, 1, &host_project) &&
+             host_project.count == 5,
+         "host project compiles columns/constants/substr/numeric");
+  int32_t project_ids[4] = {3, -10, 7, 0};
+  int64_t project_amounts[4] = {-100, 150, 50, -200};
+  const void *project_in_col[3] = {project_ids, project_amounts, host_slices};
+  const char *project_in_base[3] = {NULL, NULL, host_text};
+  int32_t project_out_ids[4];
+  int64_t project_out_amounts[4];
+  int64_t project_out_const[4];
+  aigen_raw_slice project_out_substr[4];
+  double project_out_div[4];
+  void *project_out_col[5] = {project_out_ids, project_out_amounts,
+                              project_out_const, project_out_substr,
+                              project_out_div};
+  const char *project_out_base[5] = {NULL, NULL, NULL, host_text, NULL};
+  aigen_rel_host_project_apply(
+      &host_project_plan, &host_project, 1, 4, project_in_col, project_in_base, NULL,
+      project_out_col, project_out_base);
+  expect(project_out_ids[0] == 3 && project_out_ids[1] == -10 &&
+             project_out_ids[2] == 7 && project_out_ids[3] == 0,
+         "host project copies i32 column");
+  expect(project_out_amounts[0] == -100 && project_out_amounts[1] == 150 &&
+             project_out_amounts[2] == 50 && project_out_amounts[3] == -200,
+         "host project copies i64 column");
+  expect(project_out_const[0] == 7 && project_out_const[3] == 7,
+         "host project fills constant column");
+  expect(project_out_substr[0].length == 3 &&
+             memcmp(host_text + project_out_substr[0].offset, "lph", 3) == 0 &&
+             project_out_substr[2].length == 3 &&
+             memcmp(host_text + project_out_substr[2].offset, "amm", 3) == 0,
+         "host project computes substrings");
+  expect(project_out_div[0] == -1.0 && project_out_div[1] == 1.5 &&
+             project_out_div[2] == 0.5 && project_out_div[3] == -2.0,
+         "host project evaluates numeric expressions");
+  uint64_t project_sel[3] = {2, 0, 3};
+  aigen_rel_host_project_apply(
+      &host_project_plan, &host_project, 1, 3, project_in_col, project_in_base,
+      project_sel, project_out_col, project_out_base);
+  expect(project_out_ids[0] == 7 && project_out_ids[1] == 3 &&
+             project_out_ids[2] == 0 &&
+             project_out_amounts[0] == 50 && project_out_amounts[1] == -100 &&
+             project_out_amounts[2] == -200,
+         "host project maps selection rows");
+  expect(project_out_substr[0].length == 3 &&
+             memcmp(host_text + project_out_substr[0].offset, "amm", 3) == 0 &&
+             project_out_substr[1].length == 3 &&
+             memcmp(host_text + project_out_substr[1].offset, "lph", 3) == 0 &&
+             project_out_substr[2].length == 3 &&
+             memcmp(host_text + project_out_substr[2].offset, "elt", 3) == 0,
+         "host project maps selected substrings");
 
   char rank_path[128];
   snprintf(rank_path, sizeof rank_path, "/tmp/aigen_rel_topn_rank_%ld.tsv",

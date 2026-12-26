@@ -29,8 +29,16 @@ typedef struct {
 typedef enum {
   AIGEN_REL_HOST_FILTER_NONE = 0,
   AIGEN_REL_HOST_FILTER_COMPARE,
-  AIGEN_REL_HOST_FILTER_LIKE
+  AIGEN_REL_HOST_FILTER_LIKE,
+  AIGEN_REL_HOST_FILTER_STR_CMP
 } aigen_rel_host_filter_kind;
+
+typedef enum {
+  AIGEN_REL_HOST_STR_EQ = 0,
+  AIGEN_REL_HOST_STR_NE,
+  AIGEN_REL_HOST_STR_STARTS,
+  AIGEN_REL_HOST_STR_ENDS
+} aigen_rel_host_str_op;
 
 typedef struct {
   aigen_rel_host_filter_kind kind;
@@ -40,7 +48,36 @@ typedef struct {
   const char *like_pattern;
   uint32_t like_pattern_length;
   aigen_rel_like_program like_program;
+  uint32_t str_column;
+  uint32_t str_op;
+  uint32_t str_negate;
+  const char *str_text;
+  uint32_t str_length;
 } aigen_rel_host_filter;
+
+typedef enum {
+  AIGEN_REL_HOST_PROJECT_COLUMN = 0,
+  AIGEN_REL_HOST_PROJECT_CONST_I64,
+  AIGEN_REL_HOST_PROJECT_SUBSTR,
+  AIGEN_REL_HOST_PROJECT_NUMERIC
+} aigen_rel_host_project_kind;
+
+typedef struct {
+  uint8_t kind;
+  uint8_t wide;
+  uint8_t f64;
+  uint8_t is_string;
+  uint32_t column;
+  uint32_t expr_index;
+  uint32_t start;
+  uint32_t length;
+  int64_t constant;
+} aigen_rel_host_project_expr;
+
+typedef struct {
+  uint32_t count;
+  aigen_rel_host_project_expr expr[AIGEN_REL_MAX_COLUMNS];
+} aigen_rel_host_project;
 
 int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
                                   uint32_t node_index,
@@ -52,5 +89,16 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
                                  const uint64_t *input_sel,
                                  uint64_t *output_sel,
                                  uint64_t *out_rows);
+int aigen_rel_host_project_compile(const aigen_rel_plan *plan,
+                                   uint32_t node_index,
+                                   aigen_rel_host_project *project);
+void aigen_rel_host_project_apply(const aigen_rel_plan *plan,
+                                  const aigen_rel_host_project *project,
+                                  uint32_t node_index, uint64_t rows,
+                                  const void *const *in_col,
+                                  const char *const *in_base,
+                                  const uint64_t *in_sel,
+                                  void *const *out_col,
+                                  const char *const *out_base);
 
 #endif

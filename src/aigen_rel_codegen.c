@@ -1942,9 +1942,12 @@ LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
         emit_filter_function(&g, plan, node);
       break;
     }
-    case AIGEN_REL_NODE_PROJECT:
-      emit_project_function(&g, plan, node);
+    case AIGEN_REL_NODE_PROJECT: {
+      aigen_rel_host_project host_project;
+      if (!aigen_rel_host_project_compile(plan, node, &host_project))
+        emit_project_function(&g, plan, node);
       break;
+    }
     case AIGEN_REL_NODE_JOIN:
       if (aigen_rel_join_host_only(plan, node))
         break;

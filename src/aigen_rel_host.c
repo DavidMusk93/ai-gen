@@ -113,6 +113,138 @@ static int host_extract_leaf(const aigen_rel_plan *plan,
   return 0;
 }
 
+static inline int host_key_equal_inline(const char *left, uint32_t left_length,
+                                        const char *right,
+                                        uint32_t right_length) {
+  if (left_length != right_length)
+    return 0;
+  if (left_length == 0)
+    return 1;
+  if (left_length == 1)
+    return left[0] == right[0];
+  if (left_length >= 8 && left_length <= 16) {
+    uint64_t left_first, right_first;
+    memcpy(&left_first, left, sizeof left_first);
+    memcpy(&right_first, right, sizeof right_first);
+    if (left_first != right_first)
+      return 0;
+    if (left_length == 8)
+      return 1;
+    uint64_t left_last, right_last;
+    memcpy(&left_last, left + left_length - 8, sizeof left_last);
+    memcpy(&right_last, right + right_length - 8, sizeof right_last);
+    return left_last == right_last;
+  }
+  if (left_length >= 4 && left_length < 8) {
+    uint32_t left_first, right_first;
+    memcpy(&left_first, left, sizeof left_first);
+    memcpy(&right_first, right, sizeof right_first);
+    if (left_first != right_first)
+      return 0;
+    if (left_length == 4)
+      return 1;
+    uint32_t left_last, right_last;
+    memcpy(&left_last, left + left_length - 4, sizeof left_last);
+    memcpy(&right_last, right + right_length - 4, sizeof right_last);
+    return left_last == right_last;
+  }
+  if (left_length < 4) {
+    for (uint32_t index = 0; index < left_length; ++index)
+      if (left[index] != right[index])
+        return 0;
+    return 1;
+  }
+  return memcmp(left, right, left_length) == 0;
+}
+
+static inline int host_affix_equal(const char *text, uint32_t length,
+                                   const char *literal, uint32_t literal_length,
+                                   int suffix) {
+  if (length < literal_length)
+    return 0;
+  const char *start = suffix ? text + length - literal_length : text;
+  if (literal_length <= 8) {
+    for (uint32_t index = 0; index < literal_length; ++index)
+      if (start[index] != literal[index])
+        return 0;
+    return 1;
+  }
+  return memcmp(start, literal, literal_length) == 0;
+}
+
+static int host_string_cmp_parts(const aigen_rel_plan *plan,
+                                 const aigen_rel_node *schema, uint32_t index,
+                                 uint32_t *column_out, uint32_t *op_out,
+                                 const char **text_out, uint32_t *length_out,
+                                 uint32_t *negate_out) {
+  uint32_t current = index;
+  uint32_t negate = 0;
+  for (uint32_t depth = 0;
+       depth < 8u && current < plan->expr_count &&
+       plan->expr[current].kind == AIGEN_REL_EXPR_NOT;
+       ++depth) {
+    negate ^= 1u;
+    uint32_t child = plan->expr[current].left;
+    if (child >= plan->expr_count || child == current)
+      return 0;
+    current = child;
+  }
+  if (current >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[current];
+  if (expr->kind == AIGEN_REL_EXPR_EQ || expr->kind == AIGEN_REL_EXPR_NE) {
+    if (expr->left >= plan->expr_count || expr->right >= plan->expr_count)
+      return 0;
+    const aigen_rel_expr *left = &plan->expr[expr->left];
+    const aigen_rel_expr *right = &plan->expr[expr->right];
+    const aigen_rel_expr *column = NULL;
+    const aigen_rel_expr *literal = NULL;
+    if (left->kind == AIGEN_REL_EXPR_COLUMN &&
+        right->kind == AIGEN_REL_EXPR_CONST_STR) {
+      column = left;
+      literal = right;
+    } else if (left->kind == AIGEN_REL_EXPR_CONST_STR &&
+               right->kind == AIGEN_REL_EXPR_COLUMN) {
+      column = right;
+      literal = left;
+    } else {
+      return 0;
+    }
+    if (column->column >= schema->out_count ||
+        schema->out_types[column->column] != AIGEN_REL_TYPE_STR)
+      return 0;
+    *column_out = column->column;
+    *op_out =
+        expr->kind == AIGEN_REL_EXPR_NE ? AIGEN_REL_HOST_STR_NE
+                                        : AIGEN_REL_HOST_STR_EQ;
+    *text_out = literal->text ? literal->text : "";
+    *length_out = literal->text_length;
+    *negate_out = negate;
+    return 1;
+  }
+  if (expr->kind == AIGEN_REL_EXPR_STR_STARTS ||
+      expr->kind == AIGEN_REL_EXPR_STR_ENDS) {
+    if (expr->left >= plan->expr_count || expr->right >= plan->expr_count)
+      return 0;
+    const aigen_rel_expr *column = &plan->expr[expr->left];
+    const aigen_rel_expr *literal = &plan->expr[expr->right];
+    if (column->kind != AIGEN_REL_EXPR_COLUMN ||
+        column->column >= schema->out_count ||
+        schema->out_types[column->column] != AIGEN_REL_TYPE_STR ||
+        literal->kind != AIGEN_REL_EXPR_CONST_STR)
+      return 0;
+    *column_out = column->column;
+    *op_out = expr->kind == AIGEN_REL_EXPR_STR_STARTS
+                  ? AIGEN_REL_HOST_STR_STARTS
+                  : AIGEN_REL_HOST_STR_ENDS;
+    *text_out = literal->text ? literal->text : "";
+    *length_out = literal->text_length;
+    *negate_out = negate;
+    return 1;
+  }
+  return 0;
+}
+
 int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
                                   uint32_t node_index,
                                   aigen_rel_host_filter *filter) {
@@ -159,11 +291,26 @@ int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
       }
     }
   }
-  aigen_rel_host_leaf leaf;
-  if (!host_extract_leaf(plan, schema, predicate, &leaf))
+  if (plan->expr[predicate].kind == AIGEN_REL_EXPR_OR)
     return 0;
-  filter->kind = AIGEN_REL_HOST_FILTER_COMPARE;
-  filter->leaf = leaf;
+  aigen_rel_host_leaf leaf;
+  if (host_extract_leaf(plan, schema, predicate, &leaf)) {
+    filter->kind = AIGEN_REL_HOST_FILTER_COMPARE;
+    filter->leaf = leaf;
+    return 1;
+  }
+  uint32_t column = 0, op = 0, str_negate = 0;
+  const char *text = NULL;
+  uint32_t length = 0;
+  if (!host_string_cmp_parts(plan, schema, predicate, &column, &op, &text,
+                             &length, &str_negate))
+    return 0;
+  filter->kind = AIGEN_REL_HOST_FILTER_STR_CMP;
+  filter->str_column = column;
+  filter->str_op = op;
+  filter->str_negate = str_negate;
+  filter->str_text = text;
+  filter->str_length = length;
   return 1;
 }
 
@@ -267,7 +414,366 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
     }
     return;
   }
+  case AIGEN_REL_HOST_FILTER_STR_CMP: {
+    const aigen_raw_slice *slices =
+        (const aigen_raw_slice *)columns[filter->str_column];
+    const char *base = bases[filter->str_column];
+    const char *literal = filter->str_text;
+    uint32_t literal_length = filter->str_length;
+    uint32_t op = filter->str_op;
+    int invert = (op == AIGEN_REL_HOST_STR_NE) ^
+                 (filter->str_negate != 0);
+    uint64_t selected = 0;
+    if (op == AIGEN_REL_HOST_STR_EQ || op == AIGEN_REL_HOST_STR_NE) {
+      if (!input_sel) {
+        for (uint64_t row = 0; row < rows; ++row) {
+          aigen_raw_slice slice = slices[row];
+          int equal = host_key_equal_inline(base + slice.offset, slice.length,
+                                            literal, literal_length);
+          if ((equal ^ invert) != 0)
+            output_sel[selected++] = row;
+        }
+      } else {
+        for (uint64_t row = 0; row < rows; ++row) {
+          uint64_t physical = input_sel[row];
+          aigen_raw_slice slice = slices[physical];
+          int equal = host_key_equal_inline(base + slice.offset, slice.length,
+                                            literal, literal_length);
+          if ((equal ^ invert) != 0)
+            output_sel[selected++] = physical;
+        }
+      }
+    } else {
+      int suffix = op == AIGEN_REL_HOST_STR_ENDS;
+      if (!input_sel) {
+        for (uint64_t row = 0; row < rows; ++row) {
+          aigen_raw_slice slice = slices[row];
+          int matched = host_affix_equal(base + slice.offset, slice.length,
+                                         literal, literal_length, suffix);
+          if ((matched ^ invert) != 0)
+            output_sel[selected++] = row;
+        }
+      } else {
+        for (uint64_t row = 0; row < rows; ++row) {
+          uint64_t physical = input_sel[row];
+          aigen_raw_slice slice = slices[physical];
+          int matched = host_affix_equal(base + slice.offset, slice.length,
+                                         literal, literal_length, suffix);
+          if ((matched ^ invert) != 0)
+            output_sel[selected++] = physical;
+        }
+      }
+    }
+    *out_rows = selected;
+    return;
+  }
   default:
     return;
+  }
+}
+
+static int host_project_numeric_supported(const aigen_rel_plan *plan,
+                                          const aigen_rel_node *schema,
+                                          uint32_t index, uint32_t depth) {
+  if (depth > 32u || index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  switch (expr->kind) {
+  case AIGEN_REL_EXPR_COLUMN:
+    if (expr->column >= schema->out_count)
+      return 0;
+    {
+      aigen_rel_type type = schema->out_types[expr->column];
+      return type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_I64 ||
+             type == AIGEN_REL_TYPE_DATE || type == AIGEN_REL_TYPE_DEC2 ||
+             type == AIGEN_REL_TYPE_DEC4 || type == AIGEN_REL_TYPE_DEC6;
+    }
+  case AIGEN_REL_EXPR_CONST_I64:
+    return 1;
+  case AIGEN_REL_EXPR_ADD:
+  case AIGEN_REL_EXPR_SUB:
+  case AIGEN_REL_EXPR_MUL:
+  case AIGEN_REL_EXPR_DIV_F64:
+    return host_project_numeric_supported(plan, schema, expr->left,
+                                          depth + 1) &&
+           host_project_numeric_supported(plan, schema, expr->right,
+                                          depth + 1);
+  case AIGEN_REL_EXPR_DATE_YEAR:
+    return host_project_numeric_supported(plan, schema, expr->left,
+                                          depth + 1);
+  default:
+    return 0;
+  }
+}
+
+static int host_project_expr_compile(const aigen_rel_plan *plan,
+                                     const aigen_rel_node *schema,
+                                     uint32_t index,
+                                     aigen_rel_host_project_expr *out) {
+  memset(out, 0, sizeof(*out));
+  if (index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  switch (expr->kind) {
+  case AIGEN_REL_EXPR_COLUMN:
+    if (expr->column >= schema->out_count)
+      return 0;
+    out->kind = AIGEN_REL_HOST_PROJECT_COLUMN;
+    out->column = expr->column;
+    return 1;
+  case AIGEN_REL_EXPR_CONST_I64:
+    out->kind = AIGEN_REL_HOST_PROJECT_CONST_I64;
+    out->constant = expr->value;
+    return 1;
+  case AIGEN_REL_EXPR_STR_SUBSTR:
+    if (expr->left >= plan->expr_count)
+      return 0;
+    {
+      const aigen_rel_expr *column = &plan->expr[expr->left];
+      if (column->kind != AIGEN_REL_EXPR_COLUMN ||
+          column->column >= schema->out_count ||
+          schema->out_types[column->column] != AIGEN_REL_TYPE_STR)
+        return 0;
+      out->kind = AIGEN_REL_HOST_PROJECT_SUBSTR;
+      out->column = column->column;
+      out->start = (uint32_t)expr->value;
+      out->length = (uint32_t)expr->text_length;
+      return 1;
+    }
+  default:
+    if (!host_project_numeric_supported(plan, schema, index, 0))
+      return 0;
+    out->kind = AIGEN_REL_HOST_PROJECT_NUMERIC;
+    out->expr_index = index;
+    return 1;
+  }
+}
+
+int aigen_rel_host_project_compile(const aigen_rel_plan *plan,
+                                   uint32_t node_index,
+                                   aigen_rel_host_project *project) {
+  if (!plan || !project || node_index >= plan->node_count)
+    return 0;
+  memset(project, 0, sizeof(*project));
+  const aigen_rel_node *node = &plan->node[node_index];
+  if (node->kind != AIGEN_REL_NODE_PROJECT ||
+      node->u.project.count == 0 ||
+      node->u.project.count > AIGEN_REL_MAX_COLUMNS ||
+      node->u.project.input >= plan->node_count)
+    return 0;
+  const aigen_rel_node *schema = &plan->node[node->u.project.input];
+  for (uint32_t column = 0; column < node->u.project.count; ++column) {
+    if (!host_project_expr_compile(plan, schema,
+                                   node->u.project.expr[column],
+                                   &project->expr[column])) {
+      memset(project, 0, sizeof(*project));
+      return 0;
+    }
+  }
+  project->count = node->u.project.count;
+  return 1;
+}
+
+static int host_eval_numeric(const aigen_rel_plan *plan,
+                             const aigen_rel_node *schema, uint32_t index,
+                             uint64_t physical, const void *const *in_col,
+                             int *is_f64, int64_t *i64_out, double *f64_out) {
+  if (index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  switch (expr->kind) {
+  case AIGEN_REL_EXPR_COLUMN:
+    if (expr->column >= schema->out_count)
+      return 0;
+    {
+      aigen_rel_type type = schema->out_types[expr->column];
+      const void *data = in_col[expr->column];
+      if (type == AIGEN_REL_TYPE_F64) {
+        *is_f64 = 1;
+        *f64_out = ((const double *)data)[physical];
+        return 1;
+      }
+      if (type == AIGEN_REL_TYPE_I32 || type == AIGEN_REL_TYPE_DATE) {
+        *is_f64 = 0;
+        *i64_out = ((const int32_t *)data)[physical];
+        return 1;
+      }
+      if (type == AIGEN_REL_TYPE_I64 || type == AIGEN_REL_TYPE_DEC2 ||
+          type == AIGEN_REL_TYPE_DEC4 || type == AIGEN_REL_TYPE_DEC6) {
+        *is_f64 = 0;
+        *i64_out = ((const int64_t *)data)[physical];
+        return 1;
+      }
+      return 0;
+    }
+  case AIGEN_REL_EXPR_CONST_I64:
+    *is_f64 = 0;
+    *i64_out = expr->value;
+    return 1;
+  case AIGEN_REL_EXPR_ADD:
+  case AIGEN_REL_EXPR_SUB:
+  case AIGEN_REL_EXPR_MUL: {
+    int left_f64 = 0, right_f64 = 0;
+    int64_t left = 0, right = 0;
+    double left_double = 0.0, right_double = 0.0;
+    if (!host_eval_numeric(plan, schema, expr->left, physical, in_col,
+                           &left_f64, &left, &left_double) ||
+        !host_eval_numeric(plan, schema, expr->right, physical, in_col,
+                           &right_f64, &right, &right_double) ||
+        left_f64 || right_f64)
+      return 0;
+    uint64_t result;
+    if (expr->kind == AIGEN_REL_EXPR_ADD)
+      result = (uint64_t)left + (uint64_t)right;
+    else if (expr->kind == AIGEN_REL_EXPR_SUB)
+      result = (uint64_t)left - (uint64_t)right;
+    else
+      result = (uint64_t)left * (uint64_t)right;
+    *is_f64 = 0;
+    *i64_out = (int64_t)result;
+    return 1;
+  }
+  case AIGEN_REL_EXPR_DIV_F64: {
+    int left_f64 = 0, right_f64 = 0;
+    int64_t left = 0, right = 0;
+    double left_double = 0.0, right_double = 0.0;
+    if (!host_eval_numeric(plan, schema, expr->left, physical, in_col,
+                           &left_f64, &left, &left_double) ||
+        !host_eval_numeric(plan, schema, expr->right, physical, in_col,
+                           &right_f64, &right, &right_double) ||
+        left_f64 || right_f64)
+      return 0;
+    *is_f64 = 1;
+    *f64_out = (double)left / (double)right;
+    return 1;
+  }
+  case AIGEN_REL_EXPR_DATE_YEAR: {
+    int child_f64 = 0;
+    int64_t child = 0;
+    double child_double = 0.0;
+    if (!host_eval_numeric(plan, schema, expr->left, physical, in_col,
+                           &child_f64, &child, &child_double) ||
+        child_f64)
+      return 0;
+    *is_f64 = 0;
+    *i64_out = aigen_rel_date_year(child);
+    return 1;
+  }
+  default:
+    return 0;
+  }
+}
+
+void aigen_rel_host_project_apply(const aigen_rel_plan *plan,
+                                  const aigen_rel_host_project *project,
+                                  uint32_t node_index, uint64_t rows,
+                                  const void *const *in_col,
+                                  const char *const *in_base,
+                                  const uint64_t *in_sel,
+                                  void *const *out_col,
+                                  const char *const *out_base) {
+  const aigen_rel_node *node = &plan->node[node_index];
+  const aigen_rel_node *schema = &plan->node[node->u.project.input];
+  for (uint32_t column = 0; column < project->count; ++column) {
+    const aigen_rel_host_project_expr *expr = &project->expr[column];
+    aigen_rel_type out_type = node->out_types[column];
+    switch (expr->kind) {
+    case AIGEN_REL_HOST_PROJECT_COLUMN: {
+      aigen_rel_type in_type = schema->out_types[expr->column];
+      const void *source = in_col[expr->column];
+      void *target = out_col[column];
+      if (in_type == AIGEN_REL_TYPE_STR) {
+        const aigen_raw_slice *in_slices =
+            (const aigen_raw_slice *)source;
+        aigen_raw_slice *out_slices = (aigen_raw_slice *)target;
+        for (uint64_t row = 0; row < rows; ++row) {
+          uint64_t physical = in_sel ? in_sel[row] : row;
+          out_slices[row] = in_slices[physical];
+        }
+      } else if (in_type == AIGEN_REL_TYPE_I32 ||
+                 in_type == AIGEN_REL_TYPE_DATE) {
+        const int32_t *in_values = (const int32_t *)source;
+        int32_t *out_values = (int32_t *)target;
+        for (uint64_t row = 0; row < rows; ++row) {
+          uint64_t physical = in_sel ? in_sel[row] : row;
+          out_values[row] = in_values[physical];
+        }
+      } else if (in_type == AIGEN_REL_TYPE_F64) {
+        const double *in_values = (const double *)source;
+        double *out_values = (double *)target;
+        for (uint64_t row = 0; row < rows; ++row) {
+          uint64_t physical = in_sel ? in_sel[row] : row;
+          out_values[row] = in_values[physical];
+        }
+      } else {
+        const int64_t *in_values = (const int64_t *)source;
+        int64_t *out_values = (int64_t *)target;
+        for (uint64_t row = 0; row < rows; ++row) {
+          uint64_t physical = in_sel ? in_sel[row] : row;
+          out_values[row] = in_values[physical];
+        }
+      }
+      break;
+    }
+    case AIGEN_REL_HOST_PROJECT_CONST_I64:
+      if (out_type == AIGEN_REL_TYPE_F64) {
+        double *out_values = (double *)out_col[column];
+        for (uint64_t row = 0; row < rows; ++row)
+          out_values[row] = (double)expr->constant;
+      } else if (out_type == AIGEN_REL_TYPE_I32 ||
+                 out_type == AIGEN_REL_TYPE_DATE) {
+        int32_t *out_values = (int32_t *)out_col[column];
+        for (uint64_t row = 0; row < rows; ++row)
+          out_values[row] = (int32_t)expr->constant;
+      } else {
+        int64_t *out_values = (int64_t *)out_col[column];
+        for (uint64_t row = 0; row < rows; ++row)
+          out_values[row] = expr->constant;
+      }
+      break;
+    case AIGEN_REL_HOST_PROJECT_SUBSTR: {
+      const aigen_raw_slice *in_slices =
+          (const aigen_raw_slice *)in_col[expr->column];
+      aigen_raw_slice *out_slices = (aigen_raw_slice *)out_col[column];
+      const char *source_base = in_base[expr->column];
+      const char *target_base = out_base[column];
+      uint32_t start = expr->start;
+      uint32_t length = expr->length;
+      for (uint64_t row = 0; row < rows; ++row) {
+        uint64_t physical = in_sel ? in_sel[row] : row;
+        aigen_raw_slice slice = in_slices[physical];
+        uint32_t clamped =
+            start < slice.length ? start : slice.length;
+        uint32_t remaining = slice.length - clamped;
+        uint32_t take = length < remaining ? length : remaining;
+        const char *pointer = source_base + slice.offset + clamped;
+        out_slices[row].offset = (uint32_t)(pointer - target_base);
+        out_slices[row].length = take;
+      }
+      break;
+    }
+    default: {
+      for (uint64_t row = 0; row < rows; ++row) {
+        uint64_t physical = in_sel ? in_sel[row] : row;
+        int is_f64 = 0;
+        int64_t value_i64 = 0;
+        double value_f64 = 0.0;
+        (void)host_eval_numeric(plan, schema, expr->expr_index, physical,
+                                in_col, &is_f64, &value_i64, &value_f64);
+        if (out_type == AIGEN_REL_TYPE_F64) {
+          double *out_values = (double *)out_col[column];
+          out_values[row] = is_f64 ? value_f64 : (double)value_i64;
+        } else if (out_type == AIGEN_REL_TYPE_I32 ||
+                   out_type == AIGEN_REL_TYPE_DATE) {
+          int32_t *out_values = (int32_t *)out_col[column];
+          out_values[row] = (int32_t)value_i64;
+        } else {
+          int64_t *out_values = (int64_t *)out_col[column];
+          out_values[row] = value_i64;
+        }
+      }
+      break;
+    }
+    }
   }
 }
