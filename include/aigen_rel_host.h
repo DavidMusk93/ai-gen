@@ -31,8 +31,29 @@ typedef enum {
   AIGEN_REL_HOST_FILTER_COMPARE,
   AIGEN_REL_HOST_FILTER_LIKE,
   AIGEN_REL_HOST_FILTER_STR_CMP,
-  AIGEN_REL_HOST_FILTER_RANGE
+  AIGEN_REL_HOST_FILTER_RANGE,
+  AIGEN_REL_HOST_FILTER_CONJUNCTION
 } aigen_rel_host_filter_kind;
+
+#define AIGEN_REL_HOST_CONJ_MAX_NUMERIC 8u
+#define AIGEN_REL_HOST_CONJ_MAX_STRINGS 4u
+#define AIGEN_REL_HOST_CONJ_MAX_LITERALS 8u
+
+typedef struct {
+  uint32_t column;
+  uint32_t other_column;
+  aigen_rel_host_cmp cmp;
+  uint8_t right_is_column;
+  uint8_t reserved[3];
+  int32_t constant;
+} aigen_rel_host_conj_leaf;
+
+typedef struct {
+  uint32_t column;
+  uint32_t literal_count;
+  const char *text[AIGEN_REL_HOST_CONJ_MAX_LITERALS];
+  uint32_t length[AIGEN_REL_HOST_CONJ_MAX_LITERALS];
+} aigen_rel_host_conj_string;
 
 typedef enum {
   AIGEN_REL_HOST_STR_EQ = 0,
@@ -64,6 +85,10 @@ typedef struct {
   uint32_t str_negate;
   const char *str_text;
   uint32_t str_length;
+  uint32_t conj_numeric_count;
+  aigen_rel_host_conj_leaf conj_numeric[AIGEN_REL_HOST_CONJ_MAX_NUMERIC];
+  uint32_t conj_string_count;
+  aigen_rel_host_conj_string conj_string[AIGEN_REL_HOST_CONJ_MAX_STRINGS];
 } aigen_rel_host_filter;
 
 typedef enum {
