@@ -94,6 +94,18 @@ class FullchainOptFramework(unittest.TestCase):
         regimes, _ = fullchain_opt.match_rules(facts)
         self.assertIn("filter_host_range_routed", regimes)
 
+    def test_filter_host_compare_simd_regime(self):
+        value = profile([
+            node(1, 40, input_rows=12_000_000, output_rows=7_500_000,
+                 mode=3, fused=1, filter_host_compare_simd=1),
+        ], execute_ns=1000)
+        facts = fullchain_opt.node_facts(value)
+        self.assertEqual(facts["filter_host_compare_simd_nodes"], 1)
+        self.assertEqual(facts["filter_host_compare_simd_rows"], 12_000_000)
+        self.assertTrue(facts["filter_host_compare_simd_present"])
+        regimes, _ = fullchain_opt.match_rules(facts)
+        self.assertIn("filter_host_compare_simd_routed", regimes)
+
     def test_dense_domain_join_regime(self):
         value = profile([
             node(3, 120, input_rows=59_000, build_rows=1_600_000,

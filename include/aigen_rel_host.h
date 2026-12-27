@@ -93,6 +93,7 @@ typedef struct {
 int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
                                   uint32_t node_index,
                                   aigen_rel_host_filter *filter);
+int aigen_rel_host_filter_vector_compare(const aigen_rel_host_filter *filter);
 void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
                                  uint64_t rows,
                                  const void *const *columns,

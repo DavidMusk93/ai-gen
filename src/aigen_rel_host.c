@@ -368,6 +368,105 @@ int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
   return 1;
 }
 
+int aigen_rel_host_filter_vector_compare(const aigen_rel_host_filter *filter) {
+#if defined(__SSE2__)
+  if (!filter || filter->kind != AIGEN_REL_HOST_FILTER_COMPARE)
+    return 0;
+  const aigen_rel_host_leaf *leaf = &filter->leaf;
+  if (leaf->left_wide)
+    return 0;
+  if (leaf->right_is_column)
+    return leaf->right_wide == 0;
+  return leaf->constant >= INT32_MIN && leaf->constant <= INT32_MAX;
+#else
+  (void)filter;
+  return 0;
+#endif
+}
+
+#if defined(__SSE2__)
+static inline int host_compare_scalar_match(int64_t left, int64_t right,
+                                            uint32_t cmp) {
+  switch (cmp) {
+  case AIGEN_REL_HOST_CMP_EQ:
+    return left == right;
+  case AIGEN_REL_HOST_CMP_NE:
+    return left != right;
+  case AIGEN_REL_HOST_CMP_LT:
+    return left < right;
+  case AIGEN_REL_HOST_CMP_LE:
+    return left <= right;
+  case AIGEN_REL_HOST_CMP_GT:
+    return left > right;
+  default:
+    return left >= right;
+  }
+}
+
+static uint64_t host_compare_sse2_int32(const int32_t *left,
+                                        const int32_t *right,
+                                        int right_is_column, int32_t constant,
+                                        uint32_t cmp, uint64_t rows,
+                                        uint64_t *output_sel) {
+  __m128i ones = _mm_set1_epi32(-1);
+  __m128i vright = _mm_set1_epi32(constant);
+  (void)ones;
+  uint64_t selected = 0;
+  uint64_t row = 0;
+#define HOST_VECTOR_SCAN(MASK_EXPR)                                           \
+  for (; row + 4u <= rows; row += 4u) {                                      \
+    __m128i lv = _mm_loadu_si128((const __m128i *)(left + row));             \
+    __m128i rv;                                                              \
+    if (right_is_column)                                                     \
+      rv = _mm_loadu_si128((const __m128i *)(right + row));                  \
+    else                                                                     \
+      rv = vright;                                                           \
+    __m128i mask = (MASK_EXPR);                                              \
+    uint32_t bits = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(mask));       \
+    if (bits == 0xFu) {                                                      \
+      output_sel[selected++] = row;                                          \
+      output_sel[selected++] = row + 1u;                                     \
+      output_sel[selected++] = row + 2u;                                     \
+      output_sel[selected++] = row + 3u;                                     \
+    } else {                                                                 \
+      while (bits) {                                                         \
+        unsigned lane = (unsigned)__builtin_ctz(bits);                       \
+        output_sel[selected++] = row + lane;                                 \
+        bits &= bits - 1u;                                                   \
+      }                                                                      \
+    }                                                                        \
+  }
+  switch (cmp) {
+  case AIGEN_REL_HOST_CMP_EQ:
+    HOST_VECTOR_SCAN(_mm_cmpeq_epi32(lv, rv));
+    break;
+  case AIGEN_REL_HOST_CMP_NE:
+    HOST_VECTOR_SCAN(_mm_xor_si128(_mm_cmpeq_epi32(lv, rv), ones));
+    break;
+  case AIGEN_REL_HOST_CMP_LT:
+    HOST_VECTOR_SCAN(_mm_cmpgt_epi32(rv, lv));
+    break;
+  case AIGEN_REL_HOST_CMP_LE:
+    HOST_VECTOR_SCAN(_mm_xor_si128(_mm_cmpgt_epi32(lv, rv), ones));
+    break;
+  case AIGEN_REL_HOST_CMP_GT:
+    HOST_VECTOR_SCAN(_mm_cmpgt_epi32(lv, rv));
+    break;
+  default:
+    HOST_VECTOR_SCAN(_mm_xor_si128(_mm_cmpgt_epi32(rv, lv), ones));
+    break;
+  }
+#undef HOST_VECTOR_SCAN
+  for (; row < rows; ++row) {
+    int64_t l = (int64_t)left[row];
+    int64_t r = right_is_column ? (int64_t)right[row] : (int64_t)constant;
+    if (host_compare_scalar_match(l, r, cmp))
+      output_sel[selected++] = row;
+  }
+  return selected;
+}
+#endif
+
 #define HOST_RANGE_FILTER_LOOP(TYPE, LO_OP, HI_OP)                           \
   do {                                                                       \
     const TYPE *values = (const TYPE *)range_data;                           \
@@ -509,6 +608,22 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
     aigen_rel_host_cmp cmp = leaf->cmp;
     const void *left_data = columns[leaf->column];
     int left_wide = leaf->left_wide;
+#if defined(__SSE2__)
+    if (!input_sel && !leaf->left_wide &&
+        ((!leaf->right_is_column && leaf->constant >= INT32_MIN &&
+          leaf->constant <= INT32_MAX) ||
+         (leaf->right_is_column && !leaf->right_wide))) {
+      const int32_t *left = (const int32_t *)left_data;
+      const int32_t *right =
+          leaf->right_is_column
+              ? (const int32_t *)columns[leaf->other_column]
+              : NULL;
+      *out_rows = host_compare_sse2_int32(
+          left, right, leaf->right_is_column ? 1 : 0,
+          (int32_t)leaf->constant, (uint32_t)cmp, rows, output_sel);
+      return;
+    }
+#endif
     if (!leaf->right_is_column) {
       int64_t constant = leaf->constant;
       if (left_wide) {
