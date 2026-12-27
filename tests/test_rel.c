@@ -552,6 +552,8 @@ int main(void) {
          "policy probe-heavy join buckets");
   expect(aigen_rel_policy_join_buckets(100000, 1000) == 131072,
          "policy build-heavy join buckets");
+  expect(aigen_rel_policy_join_buckets(100000, 150000) == 131072,
+         "policy mild probe bias join buckets");
   expect(aigen_rel_policy_topn_mode(100, 10, 1) == AIGEN_REL_TOPN_MODE_HEAP,
          "policy bounded topn heap mode");
   expect(aigen_rel_policy_topn_mode(10, 10, 1) == AIGEN_REL_TOPN_MODE_FULL,
@@ -974,6 +976,29 @@ int main(void) {
       aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LE,
                             aigen_rel_expr_column(&host_plan, 0),
                             aigen_rel_expr_const_i64(&host_plan, 10)));
+  uint32_t host_conj_mode = aigen_rel_expr_binary(
+      &host_plan, AIGEN_REL_EXPR_OR,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_EQ,
+          aigen_rel_expr_column(&host_plan, 2),
+          aigen_rel_expr_const_str(&host_plan, "alpha", 5)),
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_EQ,
+          aigen_rel_expr_column(&host_plan, 2),
+          aigen_rel_expr_const_str(&host_plan, "gamma", 5)));
+  filter_node(
+      &host_plan, 25, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_AND,
+          aigen_rel_expr_binary(
+              &host_plan, AIGEN_REL_EXPR_AND,
+              aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GE,
+                                    aigen_rel_expr_column(&host_plan, 0),
+                                    aigen_rel_expr_const_i64(&host_plan, 0)),
+              aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LT,
+                                    aigen_rel_expr_column(&host_plan, 0),
+                                    aigen_rel_expr_column(&host_plan, 3))),
+          host_conj_mode));
   host_plan.root = 24;
   expect(aigen_rel_finalize(&host_plan, error, sizeof error),
          "finalize host filter plan");
@@ -1064,6 +1089,19 @@ int main(void) {
          "host range filter declines negated range");
   expect(!aigen_rel_host_filter_compile(&host_plan, 12, &host_filter),
          "host range filter declines LIKE subtree");
+  expect(aigen_rel_host_filter_compile(&host_plan, 25, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_CONJUNCTION &&
+             aigen_rel_host_filter_vector_compare(&host_filter),
+         "host filter compiles numeric and string conjunction");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 0,
+         "host conjunction keeps matching row");
+  uint64_t host_conj_sel[3] = {2, 0, 1};
+  aigen_rel_host_filter_apply(&host_filter, 3, host_columns, host_bases,
+                              host_conj_sel, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 0,
+         "host conjunction maps selection rows");
   expect(aigen_rel_host_filter_compile(&host_plan, 13, &host_filter) &&
              host_filter.kind == AIGEN_REL_HOST_FILTER_RANGE,
          "host range filter compiles same-column i64 range");

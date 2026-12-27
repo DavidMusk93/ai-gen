@@ -1580,6 +1580,55 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
       int64_t *sum_out = (int64_t *)agg_output[0];
       int64_t *count_out = (int64_t *)agg_output[1];
       uint64_t g = groups;
+      /* Dense reused domains keep one interleaved sum/count cell per key in
+       * L2/L3 and compact first-seen order into the output columns. */
+      if (groups == 0 && hash_capacity > 0 &&
+          rows >= hash_capacity * 4u) {
+        typedef struct {
+          int64_t sum;
+          int64_t count;
+        } lane_direct_sum_count;
+        lane_direct_sum_count *acc =
+            calloc((size_t)hash_capacity, sizeof(*acc));
+        if (!acc)
+          return -1;
+        uint32_t *seen = (uint32_t *)slots;
+        uint64_t seen_count = 0;
+        for (uint64_t row = 0; row < rows; ++row) {
+#if defined(__GNUC__) || defined(__clang__)
+          if (row + 16u < rows) {
+            uint64_t future = selection ? selection[row + 16u] : row + 16u;
+            uint64_t future_index =
+                (uint64_t)(int64_t)keys[future] - tail;
+            if (future_index < hash_capacity)
+              __builtin_prefetch(&acc[future_index], 1, 1);
+          }
+#endif
+          uint64_t physical = selection ? selection[row] : row;
+          int32_t key = keys[physical];
+          uint64_t index = (uint64_t)(int64_t)key - tail;
+          if (index >= hash_capacity) {
+            free(acc);
+            return -1;
+          }
+          lane_direct_sum_count *cell = &acc[index];
+          if (cell->count == 0)
+            seen[seen_count++] = (uint32_t)index;
+          cell->sum =
+              (int64_t)((uint64_t)cell->sum + (uint64_t)sum_in[physical]);
+          cell->count++;
+        }
+        for (uint64_t index = 0; index < seen_count; ++index) {
+          uint32_t domain_index = seen[index];
+          okey[index] = (int32_t)((uint64_t)domain_index + tail);
+          sum_out[index] = acc[domain_index].sum;
+          count_out[index] = acc[domain_index].count;
+        }
+        free(acc);
+        *groups_io = seen_count;
+        output->rows = seen_count;
+        return 1;
+      }
       if (!selection) {
         for (uint64_t row = 0; row < rows; ++row) {
           int32_t key = keys[row];
@@ -1638,6 +1687,37 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
       const int32_t *keys = (const int32_t *)key_data;
       int64_t *count_out = (int64_t *)agg_output[0];
       uint64_t g = groups;
+      /* Dense reused count-only domains accumulate one uint32 cell per key
+       * and compact first-seen order, halving random cache-line traffic. */
+      if (groups == 0 && hash_capacity > 0 &&
+          rows >= hash_capacity * 4u) {
+        uint32_t *acc = calloc((size_t)hash_capacity, sizeof(*acc));
+        if (!acc)
+          return -1;
+        uint32_t *seen = (uint32_t *)slots;
+        uint64_t seen_count = 0;
+        for (uint64_t row = 0; row < rows; ++row) {
+          uint64_t physical = selection ? selection[row] : row;
+          int32_t key = keys[physical];
+          uint64_t index = (uint64_t)(int64_t)key - tail;
+          if (index >= hash_capacity) {
+            free(acc);
+            return -1;
+          }
+          if (acc[index] == 0)
+            seen[seen_count++] = (uint32_t)index;
+          acc[index]++;
+        }
+        for (uint64_t index = 0; index < seen_count; ++index) {
+          uint32_t domain_index = seen[index];
+          okey[index] = (int32_t)((uint64_t)domain_index + tail);
+          count_out[index] = (int64_t)acc[domain_index];
+        }
+        free(acc);
+        *groups_io = seen_count;
+        output->rows = seen_count;
+        return 1;
+      }
       for (uint64_t row = 0; row < rows; ++row) {
         uint64_t physical = selection ? selection[row] : row;
         int32_t key = keys[physical];

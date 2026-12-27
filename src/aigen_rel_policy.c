@@ -28,7 +28,8 @@ uint64_t aigen_rel_policy_join_buckets(uint64_t build_rows,
   if (probe_rows > build_rows) {
     if (build_rows > (UINT64_MAX - 1u) / 2u)
       return aigen_rel_policy_next_power_of_two(build_rows);
-    return aigen_rel_policy_next_power_of_two(build_rows * 2u + 1u);
+    if (probe_rows > build_rows * 2u)
+      return aigen_rel_policy_next_power_of_two(build_rows * 2u + 1u);
   }
   uint64_t target = build_rows + (build_rows >> 2);
   if (target < build_rows || target == UINT64_MAX)

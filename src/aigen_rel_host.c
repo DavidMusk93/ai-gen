@@ -297,6 +297,115 @@ static int host_extract_range(const aigen_rel_plan *plan,
   return 1;
 }
 
+static int host_conj_collect_string(const aigen_rel_plan *plan,
+                                    const aigen_rel_node *schema,
+                                    uint32_t index,
+                                    aigen_rel_host_conj_string *out,
+                                    uint32_t depth) {
+  if (depth > 16u || index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind == AIGEN_REL_EXPR_OR) {
+    return host_conj_collect_string(plan, schema, expr->left, out, depth + 1u) &&
+           host_conj_collect_string(plan, schema, expr->right, out,
+                                    depth + 1u);
+  }
+  if (expr->kind != AIGEN_REL_EXPR_EQ || expr->left >= plan->expr_count ||
+      expr->right >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *left = &plan->expr[expr->left];
+  const aigen_rel_expr *right = &plan->expr[expr->right];
+  const aigen_rel_expr *column = NULL;
+  const aigen_rel_expr *literal = NULL;
+  if (left->kind == AIGEN_REL_EXPR_COLUMN &&
+      right->kind == AIGEN_REL_EXPR_CONST_STR) {
+    column = left;
+    literal = right;
+  } else if (left->kind == AIGEN_REL_EXPR_CONST_STR &&
+             right->kind == AIGEN_REL_EXPR_COLUMN) {
+    column = right;
+    literal = left;
+  } else {
+    return 0;
+  }
+  if (column->column >= schema->out_count ||
+      schema->out_types[column->column] != AIGEN_REL_TYPE_STR)
+    return 0;
+  if (out->literal_count == 0)
+    out->column = column->column;
+  else if (out->column != column->column)
+    return 0;
+  if (out->literal_count >= AIGEN_REL_HOST_CONJ_MAX_LITERALS)
+    return 0;
+  uint32_t slot = out->literal_count++;
+  out->text[slot] = literal->text ? literal->text : "";
+  out->length[slot] = literal->text_length;
+  return 1;
+}
+
+static int host_conj_compile_node(const aigen_rel_plan *plan,
+                                  const aigen_rel_node *schema, uint32_t index,
+                                  aigen_rel_host_filter *temp, uint32_t depth) {
+  if (depth > 32u || index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind == AIGEN_REL_EXPR_AND) {
+    return host_conj_compile_node(plan, schema, expr->left, temp, depth + 1u) &&
+           host_conj_compile_node(plan, schema, expr->right, temp,
+                                  depth + 1u);
+  }
+  aigen_rel_host_conj_string str;
+  memset(&str, 0, sizeof(str));
+  if (host_conj_collect_string(plan, schema, index, &str, 0)) {
+    if (str.literal_count == 0 ||
+        temp->conj_string_count >= AIGEN_REL_HOST_CONJ_MAX_STRINGS)
+      return 0;
+    temp->conj_string[temp->conj_string_count++] = str;
+    return 1;
+  }
+  aigen_rel_host_leaf leaf;
+  if (!host_extract_leaf(plan, schema, index, &leaf) || leaf.left_wide)
+    return 0;
+  if (leaf.right_is_column) {
+    if (leaf.right_wide)
+      return 0;
+  } else if (leaf.constant < INT32_MIN || leaf.constant > INT32_MAX) {
+    return 0;
+  }
+  if (temp->conj_numeric_count >= AIGEN_REL_HOST_CONJ_MAX_NUMERIC)
+    return 0;
+  aigen_rel_host_conj_leaf *target =
+      &temp->conj_numeric[temp->conj_numeric_count++];
+  memset(target, 0, sizeof(*target));
+  target->column = leaf.column;
+  target->other_column = leaf.other_column;
+  target->cmp = leaf.cmp;
+  target->right_is_column = leaf.right_is_column;
+  target->constant = (int32_t)leaf.constant;
+  return 1;
+}
+
+static int host_conj_compile(const aigen_rel_plan *plan,
+                             const aigen_rel_node *schema, uint32_t predicate,
+                             aigen_rel_host_filter *filter) {
+  aigen_rel_host_filter temp;
+  memset(&temp, 0, sizeof(temp));
+  if (!host_conj_compile_node(plan, schema, predicate, &temp, 0))
+    return 0;
+  uint32_t numeric = temp.conj_numeric_count;
+  uint32_t strings = temp.conj_string_count;
+  if (numeric == 0 || numeric + strings < 2u)
+    return 0;
+  filter->kind = AIGEN_REL_HOST_FILTER_CONJUNCTION;
+  filter->conj_numeric_count = numeric;
+  memcpy(filter->conj_numeric, temp.conj_numeric,
+         numeric * sizeof(temp.conj_numeric[0]));
+  filter->conj_string_count = strings;
+  memcpy(filter->conj_string, temp.conj_string,
+         strings * sizeof(temp.conj_string[0]));
+  return 1;
+}
+
 int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
                                   uint32_t node_index,
                                   aigen_rel_host_filter *filter) {
@@ -362,14 +471,17 @@ int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
     filter->str_length = length;
     return 1;
   }
-  if (!host_extract_range(plan, schema, predicate, &filter->range))
-    return 0;
-  filter->kind = AIGEN_REL_HOST_FILTER_RANGE;
-  return 1;
+  if (host_extract_range(plan, schema, predicate, &filter->range)) {
+    filter->kind = AIGEN_REL_HOST_FILTER_RANGE;
+    return 1;
+  }
+  return host_conj_compile(plan, schema, predicate, filter);
 }
 
 int aigen_rel_host_filter_vector_compare(const aigen_rel_host_filter *filter) {
 #if defined(__SSE2__)
+  if (filter && filter->kind == AIGEN_REL_HOST_FILTER_CONJUNCTION)
+    return 1;
   if (!filter || filter->kind != AIGEN_REL_HOST_FILTER_COMPARE)
     return 0;
   const aigen_rel_host_leaf *leaf = &filter->leaf;
@@ -583,6 +695,12 @@ static uint64_t host_compare_sse2_int32(const int32_t *left,
     break;                                                                     \
   }
 
+static void host_conj_apply(const aigen_rel_host_filter *filter, uint64_t rows,
+                            const void *const *columns,
+                            const char *const *bases,
+                            const uint64_t *input_sel, uint64_t *output_sel,
+                            uint64_t *out_rows);
+
 void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
                                  uint64_t rows,
                                  const void *const *columns,
@@ -742,9 +860,146 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
     }
     return;
   }
+  case AIGEN_REL_HOST_FILTER_CONJUNCTION: {
+    host_conj_apply(filter, rows, columns, bases, input_sel, output_sel,
+                    out_rows);
+    return;
+  }
   default:
     return;
   }
+}
+
+static inline int host_conj_cmp_scalar(int32_t left, int32_t right,
+                                       aigen_rel_host_cmp cmp) {
+  switch (cmp) {
+  case AIGEN_REL_HOST_CMP_EQ:
+    return left == right;
+  case AIGEN_REL_HOST_CMP_NE:
+    return left != right;
+  case AIGEN_REL_HOST_CMP_LT:
+    return left < right;
+  case AIGEN_REL_HOST_CMP_LE:
+    return left <= right;
+  case AIGEN_REL_HOST_CMP_GT:
+    return left > right;
+  default:
+    return left >= right;
+  }
+}
+
+static inline int host_conj_strings_match(const aigen_rel_host_filter *filter,
+                                          uint64_t row,
+                                          const void *const *columns,
+                                          const char *const *bases) {
+  for (uint32_t index = 0; index < filter->conj_string_count; ++index) {
+    const aigen_rel_host_conj_string *leaf = &filter->conj_string[index];
+    const aigen_raw_slice *slices =
+        (const aigen_raw_slice *)columns[leaf->column];
+    aigen_raw_slice slice = slices[row];
+    const char *base = bases[leaf->column];
+    const char *text = base + slice.offset;
+    int matched = 0;
+    for (uint32_t literal = 0; literal < leaf->literal_count; ++literal) {
+      if (host_key_equal_inline(text, slice.length, leaf->text[literal],
+                                leaf->length[literal])) {
+        matched = 1;
+        break;
+      }
+    }
+    if (!matched)
+      return 0;
+  }
+  return 1;
+}
+
+static inline int host_conj_match_row(const aigen_rel_host_filter *filter,
+                                      uint64_t row,
+                                      const void *const *columns,
+                                      const char *const *bases) {
+  for (uint32_t index = 0; index < filter->conj_numeric_count; ++index) {
+    const aigen_rel_host_conj_leaf *leaf = &filter->conj_numeric[index];
+    int32_t left = ((const int32_t *)columns[leaf->column])[row];
+    int32_t right =
+        leaf->right_is_column
+            ? ((const int32_t *)columns[leaf->other_column])[row]
+            : leaf->constant;
+    if (!host_conj_cmp_scalar(left, right, leaf->cmp))
+      return 0;
+  }
+  return host_conj_strings_match(filter, row, columns, bases);
+}
+
+#if defined(__SSE2__)
+static inline __m128i host_conj_cmp_vector(aigen_rel_host_cmp cmp,
+                                           __m128i left, __m128i right,
+                                           __m128i ones) {
+  switch (cmp) {
+  case AIGEN_REL_HOST_CMP_EQ:
+    return _mm_cmpeq_epi32(left, right);
+  case AIGEN_REL_HOST_CMP_NE:
+    return _mm_xor_si128(_mm_cmpeq_epi32(left, right), ones);
+  case AIGEN_REL_HOST_CMP_LT:
+    return _mm_cmpgt_epi32(right, left);
+  case AIGEN_REL_HOST_CMP_LE:
+    return _mm_xor_si128(_mm_cmpgt_epi32(left, right), ones);
+  case AIGEN_REL_HOST_CMP_GT:
+    return _mm_cmpgt_epi32(left, right);
+  default:
+    return _mm_xor_si128(_mm_cmpgt_epi32(right, left), ones);
+  }
+}
+#endif
+
+static void host_conj_apply(const aigen_rel_host_filter *filter, uint64_t rows,
+                            const void *const *columns,
+                            const char *const *bases,
+                            const uint64_t *input_sel, uint64_t *output_sel,
+                            uint64_t *out_rows) {
+  uint64_t selected = 0;
+#if defined(__SSE2__)
+  if (!input_sel && filter->conj_numeric_count > 0) {
+    __m128i ones = _mm_set1_epi32(-1);
+    uint64_t row = 0;
+    for (; row + 4u <= rows; row += 4u) {
+      __m128i mask = ones;
+      for (uint32_t index = 0; index < filter->conj_numeric_count; ++index) {
+        const aigen_rel_host_conj_leaf *leaf = &filter->conj_numeric[index];
+        __m128i left = _mm_loadu_si128(
+            (const __m128i *)((const int32_t *)columns[leaf->column] + row));
+        __m128i right =
+            leaf->right_is_column
+                ? _mm_loadu_si128(
+                      (const __m128i *)((const int32_t *)
+                                            columns[leaf->other_column] +
+                                        row))
+                : _mm_set1_epi32(leaf->constant);
+        mask = _mm_and_si128(mask,
+                             host_conj_cmp_vector(leaf->cmp, left, right, ones));
+      }
+      uint32_t bits = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(mask));
+      while (bits != 0) {
+        unsigned lane = (unsigned)__builtin_ctz(bits);
+        bits &= bits - 1u;
+        uint64_t candidate = row + lane;
+        if (host_conj_strings_match(filter, candidate, columns, bases))
+          output_sel[selected++] = candidate;
+      }
+    }
+    for (; row < rows; ++row) {
+      if (host_conj_match_row(filter, row, columns, bases))
+        output_sel[selected++] = row;
+    }
+    *out_rows = selected;
+    return;
+  }
+#endif
+  for (uint64_t row = 0; row < rows; ++row) {
+    uint64_t physical = input_sel ? input_sel[row] : row;
+    if (host_conj_match_row(filter, physical, columns, bases))
+      output_sel[selected++] = physical;
+  }
+  *out_rows = selected;
 }
 
 static int host_project_numeric_supported(const aigen_rel_plan *plan,
