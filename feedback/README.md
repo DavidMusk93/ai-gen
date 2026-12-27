@@ -164,3 +164,5 @@ core note; this index is a map of the decision records.
 | [0170](0170-w9-compact-lazy-offsets.md)                      | Wave 9: adaptive compact lazy row-offset materialization and single-pass selected decode                   | done     |
 | [0171](0171-w10-host-join-probe.md)                          | Wave 10: sampled host single fixed-width inner join probe with grouped-width output copies                 | done     |
 | [0172](0172-w11-host-range-filter.md)                        | Wave 11: host same-column numeric range filters with SSE2 mask loops and generated-kernel skip             | done     |
+| [0173](0173-w12-host-vector-compare.md)                      | Wave 12: host SSE2 mask loops for single-leaf int32 comparison filter predicates                           | done     |
+| [0174](0174-w13-raw-simd-scan.md)                            | Wave 13: SSE2 digit/date parsing, single-pass DEC2 and localized raw scan state                            | done     |
