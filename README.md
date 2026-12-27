@@ -25,8 +25,8 @@ the TPC-H optimization loop.
 The native full-chain engine reads the same raw TSV files as DuckDB, runs a
 plan-driven relational JIT pipeline and streams the TSV answer.
 
-On all 22 queries at SF1/SF2 it lands at 0.102-0.349x of DuckDB time
-(2.86x-9.81x faster) with exact answers and eligible paired receipts.
+On all 22 queries at SF1/SF2 it lands at 0.102-0.355x of DuckDB time
+(2.82x-9.78x faster) with exact answers and eligible paired receipts.
 
 The timed window includes JIT preparation, raw source parse, relational
 execution and sink write.
@@ -71,7 +71,7 @@ graph: flat
 | Line                         | Latest result                                                                               | Evidence                                                                        |
 | ---------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | TPC-H suite                  | 46 scenarios, 22/22 complete, geomean 0.029528 (33.87x), 46 wins, claim `general-tpch-sota` | [tpch-suite.md](docs/tpch-suite.md)                                             |
-| Native full-chain 22 queries | SF1+SF2: 0.102-0.349x DuckDB time (2.86x-9.81x faster), exact, 44/44 eligible               | [native-fullchain.md](docs/native-fullchain.md)                                 |
+| Native full-chain 22 queries | SF1+SF2: 0.102-0.355x DuckDB time (2.82x-9.78x faster), exact, 44/44 eligible               | [native-fullchain.md](docs/native-fullchain.md)                                 |
 | Full-chain optimization      | node profiles -> policy -> tiled fusion, fan-out, liveness, join swap -> paired gates       | [fullchain-optimization-framework.md](docs/fullchain-optimization-framework.md) |
 | Legacy fair raw arm          | Q2/Q20/Q21 SF1+SF2: 1.043x-1.292x DuckDB time, exact answers, 6/6 eligible                  | [fair-tpch.md](docs/fair-tpch.md)                                               |
 | Parquet read Q6              | fused 0.232598 (SF1) / 0.255127 (SF2) of DuckDB; eager compact 4.07x slower                 | [parquet.md](docs/parquet.md)                                                   |
@@ -93,9 +93,12 @@ The [native full-chain engine](docs/native-fullchain.md) reads identical raw
 TSV files and times source parse, query execution and sink write over all
 22 TPC-H queries at SF1/SF2.
 
-Shared buffers, DEC2 mask-table dot removal, compact skip-sentinel field
-types, SSE2 dates and localized raw scan state plus host kernels bring all 44
-receipts to 0.102-0.349x of DuckDB, exact.
+Ordered raw field dispatch, one `safe_end` bound, DEC2 mask-table dot
+removal, SSE2 dates and `mem2reg` JIT kernels plus host kernels bring all 44
+receipts to 0.102-0.355x of DuckDB, exact.
+
+Generated relational kernels run only `function(mem2reg)` so loop state
+stays in SSA without broad JIT preparation.
 
 Host range filters, host filters/projects, ranked radix top-N, tiled
 streaming, swapped join probes and lazy payloads complete the pipeline.
