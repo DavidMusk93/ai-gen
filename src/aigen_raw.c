@@ -137,10 +137,53 @@ static RAW_ALWAYS_INLINE uint32_t raw_value2(uint32_t word) {
   return (word & 0xFu) * 10u + ((word >> 8) & 0xFu);
 }
 
-/* SWAR fast path for 1..8 ASCII digits: load eight mapped bytes, mask the
- * field, validate every kept byte, left-pad with zero digits, and evaluate
- * the eight-digit polynomial with two multiply-add stages. Callers fall back
- * to the exact scalar grammar for signs, wider fields and malformed input. */
+/* Zero-byte digit padding for left-aligned 1..8 digit fields. */
+static const uint64_t raw_digit_pad[9] = {
+    0x3030303030303030ULL, 0x0030303030303030ULL,
+    0x0000303030303030ULL, 0x0000003030303030ULL,
+    0x0000000030303030ULL, 0x0000000000303030ULL,
+    0x0000000000003030ULL, 0x0000000000000030ULL,
+    0x0000000000000000ULL};
+
+/* Validate and convert eight left-aligned ASCII digit bytes. SSE2 validates
+ * all bytes with one unsigned range test and evaluates the eight-digit value
+ * with three pmaddwd stages; non-SSE2 hosts keep the SWAR polynomial. */
+static RAW_ALWAYS_INLINE int raw_convert_digits8(uint64_t aligned,
+                                                 uint64_t *out) {
+#if defined(__SSE2__)
+  __m128i packed = _mm_cvtsi64_si128((long long)aligned);
+  __m128i digits = _mm_sub_epi8(packed, _mm_set1_epi8(0x30));
+  __m128i clamped = _mm_min_epu8(digits, _mm_set1_epi8(9));
+  if ((_mm_movemask_epi8(_mm_cmpeq_epi8(digits, clamped)) & 0xFF) != 0xFF)
+    return 0;
+  __m128i words = _mm_unpacklo_epi8(digits, _mm_setzero_si128());
+  __m128i pairs = _mm_madd_epi16(words, _mm_set1_epi32(0x0001000A));
+  __m128i quads = _mm_madd_epi16(
+      _mm_packs_epi32(pairs, _mm_setzero_si128()),
+      _mm_set1_epi32(0x00010064));
+  __m128i value = _mm_madd_epi16(
+      _mm_packs_epi32(quads, _mm_setzero_si128()),
+      _mm_set1_epi32(0x00012710));
+  *out = (uint64_t)(uint32_t)_mm_cvtsi128_si32(value);
+  return 1;
+#else
+  const uint64_t high = 0xF0F0F0F0F0F0F0F0ULL;
+  const uint64_t ascii = 0x3030303030303030ULL;
+  if ((aligned & high) != ascii ||
+      ((aligned + 0x0606060606060606ULL) & high) != ascii)
+    return 0;
+  uint64_t x = aligned & 0x0F0F0F0F0F0F0F0FULL;
+  uint64_t y = (x * 10u + (x >> 8)) & 0x00FF00FF00FF00FFULL;
+  uint64_t z = (y * 100u + (y >> 16)) & 0x0000FFFF0000FFFFULL;
+  *out = (z & 0xFFFFULL) * 10000ULL + (z >> 32);
+  return 1;
+#endif
+}
+
+/* Fast path for 1..8 ASCII digits: load eight mapped bytes, align the field
+ * to the high bytes, pad low bytes with '0', then validate and convert all
+ * eight bytes in one pass. Callers fall back to the exact scalar grammar for
+ * signs, wider fields, near-EOF loads and malformed input. */
 static RAW_ALWAYS_INLINE int raw_parse_short_digits(const char *p,
                                                     size_t length,
                                                     const char *base,
@@ -152,24 +195,14 @@ static RAW_ALWAYS_INLINE int raw_parse_short_digits(const char *p,
     return 0;
   uint64_t word = 0;
   memcpy(&word, p, sizeof(word));
-  size_t shift = (8u - length) * 8u;
-  uint64_t byte_mask = ~0ULL >> shift;
-  uint64_t digits = word & byte_mask;
-  uint64_t high = 0xF0F0F0F0F0F0F0F0ULL & byte_mask;
-  if ((digits & high) != (0x3030303030303030ULL & byte_mask))
-    return 0;
-  if (((digits + 0x0606060606060606ULL) & high) !=
-      (0x3030303030303030ULL & byte_mask))
-    return 0;
-  uint64_t x = (digits & 0x0F0F0F0F0F0F0F0FULL) << shift;
-  uint64_t y = (x * 10u + (x >> 8)) & 0x00FF00FF00FF00FFULL;
-  uint64_t z = (y * 100u + (y >> 16)) & 0x0000FFFF0000FFFFULL;
-  *out = (z & 0xFFFFULL) * 10000ULL + (z >> 32);
-  return 1;
+  uint64_t aligned =
+      (word << ((8u - length) * 8u)) | raw_digit_pad[length];
+  return raw_convert_digits8(aligned, out);
 }
 
-/* Fast path for positive DECIMAL(15,2) fields with 1..8 whole digits and a
- * fixed two-digit fraction; other forms keep the scalar decimal parser. */
+/* Fast path for positive DECIMAL(15,2) fields: 4..8 byte fields remove the
+ * dot, align whole+fraction digits to one eight-digit word and convert them
+ * in a single pass; longer fields keep the whole/fraction SWAR path. */
 static RAW_ALWAYS_INLINE int raw_parse_dec2_fast(const char *start,
                                                 const char *end,
                                                 const char *base,
@@ -178,6 +211,22 @@ static RAW_ALWAYS_INLINE int raw_parse_dec2_fast(const char *start,
   size_t length = (size_t)(end - start);
   if (length < 4u || length > 11u || start[length - 3u] != '.')
     return 0;
+  if (length <= 8u && (uint64_t)(start - base) + 8u <= bytes) {
+    uint64_t word = 0;
+    memcpy(&word, start, sizeof(word));
+    unsigned dot = (unsigned)(length - 3u);
+    uint64_t whole = word & ((1ULL << (dot * 8u)) - 1u);
+    uint64_t frac = (word >> ((dot + 1u) * 8u)) & 0xFFFFu;
+    unsigned digits = (unsigned)(length - 1u);
+    uint64_t aligned =
+        ((whole | (frac << (dot * 8u))) << ((8u - digits) * 8u)) |
+        raw_digit_pad[digits];
+    uint64_t value = 0;
+    if (!raw_convert_digits8(aligned, &value))
+      return 0;
+    *out = (int64_t)value;
+    return 1;
+  }
   uint64_t whole = 0;
   uint32_t fraction_word = raw_load_le16(end - 2);
   if (!raw_parse_short_digits(start, length - 3u, base, bytes, &whole) ||
@@ -662,6 +711,42 @@ static const int raw_civil_month_days[201 * 12] = {
       47482, 47513, 47541, 47572, 47602, 47633, 47663, 47694, 47725, 47755, 47786, 47816,
 };
 
+/* Exact ten-byte YYYY-MM-DD date parser: validate the whole date with one
+ * eight-digit SWAR check, then evaluate year and month/day with paired
+ * multiply-add stages and the existing civil-day table. */
+static RAW_ALWAYS_INLINE int raw_parse_date_fast(const char *p, size_t length,
+                                                 int32_t *out) {
+  if (length != 10u || p[4] != '-' || p[7] != '-')
+    return 0;
+  uint32_t year_word = raw_load_le32(p);
+  uint32_t month_word = raw_load_le16(p + 5);
+  uint32_t day_word = raw_load_le16(p + 8);
+  uint64_t month_day = (uint64_t)month_word | ((uint64_t)day_word << 16);
+  uint64_t digits = (uint64_t)year_word | (month_day << 32);
+  const uint64_t high = 0xF0F0F0F0F0F0F0F0ULL;
+  const uint64_t ascii = 0x3030303030303030ULL;
+  if ((digits & high) != ascii ||
+      ((digits + 0x0606060606060606ULL) & high) != ascii)
+    return 0;
+  uint64_t yb = (uint64_t)(year_word & 0x0F0F0F0Fu);
+  uint64_t yp = (yb * 10u + (yb >> 8)) & 0x00FF00FFu;
+  unsigned year =
+      (unsigned)((((yp & 0xFFFFu) * 100u) + (yp >> 16)) & 0xFFFFu);
+  uint64_t mb = month_day & 0x0F0F0F0Fu;
+  uint64_t mp = (mb * 10u + (mb >> 8)) & 0x00FF00FFu;
+  unsigned month = (unsigned)(mp & 0xFFu);
+  unsigned day = (unsigned)((mp >> 16) & 0xFFu);
+  if (month < 1u || month > 12u || day < 1u || day > 31u)
+    return 0;
+  if (year >= 1900u && year <= 2100u) {
+    unsigned index = (year - 1900u) * 12u + month - 1u;
+    *out = raw_civil_month_days[index] + (int)day - 1;
+  } else {
+    *out = days_from_civil((int)year, month, day);
+  }
+  return 1;
+}
+
 static RAW_ALWAYS_INLINE int parse_date_field(const char **cursor,
                                               const char *limit,
                                               int32_t *out) {
@@ -765,7 +850,7 @@ static RAW_ALWAYS_INLINE int raw_filter_keep(const aigen_raw_filter *filter,
       switch ((aigen_raw_type)leaf->type) {
       case AIGEN_RAW_DATE: {
         int32_t parsed = 0;
-        valid = parse_date_field(&cursor, limit, &parsed) && cursor == limit;
+        valid = raw_parse_date_fast(start, slice.length, &parsed);
         value = parsed;
         break;
       }
@@ -851,6 +936,7 @@ static int raw_field_error(RawParser *parser, uint32_t field, uint64_t row,
 }
 
 static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
+                                             const char *base, uint64_t bytes,
                                              uint32_t field, uint64_t row,
                                              const char *start, const char *end,
                                              int strip_cr) {
@@ -861,18 +947,16 @@ static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
     return 1;
   aigen_raw_type type = parser->field_type[field];
   void *target = parser->field_target[field];
-  const char *cursor = start;
   switch (type) {
   case AIGEN_RAW_STR: {
     aigen_raw_slice *slices = target;
-    slices[row].offset = (uint32_t)(start - parser->table->base);
+    slices[row].offset = (uint32_t)(start - base);
     slices[row].length = (uint32_t)(end - start);
     return 1;
   }
   case AIGEN_RAW_DEC2: {
     int64_t fast = 0;
-    if (raw_parse_dec2_fast(start, end, parser->table->base,
-                            parser->table->bytes, &fast)) {
+    if (raw_parse_dec2_fast(start, end, base, bytes, &fast)) {
       ((int64_t *)target)[row] = fast;
       return 1;
     }
@@ -884,8 +968,7 @@ static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
   }
   case AIGEN_RAW_I32: {
     uint64_t fast = 0;
-    if (raw_parse_short_digits(start, (size_t)(end - start),
-                               parser->table->base, parser->table->bytes,
+    if (raw_parse_short_digits(start, (size_t)(end - start), base, bytes,
                                &fast)) {
       ((int32_t *)target)[row] = (int32_t)fast;
       return 1;
@@ -898,15 +981,14 @@ static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
   }
   case AIGEN_RAW_DATE: {
     int32_t value = 0;
-    if (!parse_date_field(&cursor, end, &value) || cursor != end)
+    if (!raw_parse_date_fast(start, (size_t)(end - start), &value))
       return raw_field_error(parser, field, row, "date");
     ((int32_t *)target)[row] = value;
     return 1;
   }
   case AIGEN_RAW_I64: {
     uint64_t fast = 0;
-    if (raw_parse_short_digits(start, (size_t)(end - start),
-                               parser->table->base, parser->table->bytes,
+    if (raw_parse_short_digits(start, (size_t)(end - start), base, bytes,
                                &fast)) {
       ((int64_t *)target)[row] = (int64_t)fast;
       return 1;
@@ -1162,26 +1244,31 @@ static int raw_open_impl(const char *path, const aigen_raw_column *columns,
     }
   }
 
+  const char *base = (const char *)data;
+  uint32_t field = 0;
+  uint64_t line = 0;
+  const char *field_start = base;
+
 #define RAW_PARSE_DELIMITER(position, delimiter)                               \
   do {                                                                         \
-    const char *field_end = (const char *)data + (position);                   \
-    if (parser.field + 1u < parser.field_count) {                              \
+    const char *field_end = base + (position);                                 \
+    if (field + 1u < field_count) {                                            \
       if ((delimiter) != '\t')                                                 \
         goto field_count_error;                                                \
-      if (!raw_store_field(&parser, parser.field, parser.line,                 \
-                           parser.field_start, field_end, 0))                  \
+      if (!raw_store_field(&parser, base, bytes, field, line, field_start,     \
+                           field_end, 0))                                      \
         goto fail;                                                             \
-      parser.field++;                                                          \
+      field++;                                                                 \
     } else {                                                                   \
       if ((delimiter) != '\n')                                                 \
         goto field_count_error;                                                \
-      if (!raw_store_field(&parser, parser.field, parser.line,                 \
-                           parser.field_start, field_end, 1))                  \
+      if (!raw_store_field(&parser, base, bytes, field, line, field_start,     \
+                           field_end, 1))                                      \
         goto fail;                                                             \
-      parser.field = 0;                                                        \
-      parser.line++;                                                           \
+      field = 0;                                                               \
+      line++;                                                                  \
     }                                                                          \
-    parser.field_start = field_end + 1;                                        \
+    field_start = field_end + 1;                                               \
   } while (0)
 
   size_t position = 0;
@@ -1214,17 +1301,17 @@ static int raw_open_impl(const char *path, const aigen_raw_column *columns,
       RAW_PARSE_DELIMITER(position, delimiter);
     position++;
   }
-  const char *limit = (const char *)data + bytes;
-  if (parser.field > 0 || parser.field_start < limit) {
-    if (parser.field + 1u != field_count)
+  const char *limit = base + bytes;
+  if (field > 0 || field_start < limit) {
+    if (field + 1u != field_count)
       goto field_count_error;
-    if (!raw_store_field(&parser, parser.field, parser.line, parser.field_start,
-                         limit, 1))
+    if (!raw_store_field(&parser, base, bytes, field, line, field_start, limit,
+                         1))
       goto fail;
-    parser.line++;
+    line++;
   }
 #undef RAW_PARSE_DELIMITER
-  table->rows = parser.line;
+  table->rows = line;
   *out = table;
   return 1;
 
@@ -1232,7 +1319,7 @@ field_count_error:
   if (error && error_capacity)
     snprintf(error, error_capacity,
              "raw source: %s line %llu has wrong field count", path,
-             (unsigned long long)(parser.line_base + parser.line + 1));
+             (unsigned long long)(line + 1));
 fail:
   aigen_raw_close(table);
   return 0;
@@ -1403,6 +1490,16 @@ static int aigen_raw_tile_next_filtered(aigen_raw_tile_reader *reader,
   uint32_t field = 0;
   const char *field_start = reader->field_start;
   uint64_t rows = 0;
+  /* Keep the scan hot state in locals: field stores go through void * column
+   * targets, so reader fields would otherwise be reloaded per delimiter. */
+  uint64_t mask = reader->mask;
+  size_t chunk_start = reader->chunk_start;
+  size_t cursor = reader->cursor;
+  uint64_t total_rows = reader->total_rows;
+  const uint64_t tile_rows = reader->tile_rows;
+  const int has_filter = reader->has_filter;
+  aigen_raw_row_filter_fn row_filter = reader->row_filter;
+  void *row_filter_context = reader->row_filter_context;
 
 #define FILTER_STORE_SLICE(field_index, start, end, strip_cr)                   \
   do {                                                                         \
@@ -1419,12 +1516,12 @@ static int aigen_raw_tile_next_filtered(aigen_raw_tile_reader *reader,
 
 #define FILTER_FINISH_ROW()                                                    \
   do {                                                                         \
-    int kept = reader->has_filter                                               \
+    int kept = has_filter                                                       \
                    ? raw_filter_keep(&reader->filter, (const char *)data,      \
                                      row_slices)                               \
-                   : reader->row_filter(reader->row_filter_context,            \
-                                        (const char *)data, row_slices);       \
-    reader->total_rows++;                                                      \
+                   : row_filter(row_filter_context, (const char *)data,        \
+                                row_slices);                                   \
+    total_rows++;                                                              \
     if (kept) {                                                                \
       for (uint32_t copy = 0; copy < column_count; ++copy) {                   \
         if (reader->values[copy])                                              \
@@ -1434,12 +1531,21 @@ static int aigen_raw_tile_next_filtered(aigen_raw_tile_reader *reader,
     }                                                                          \
   } while (0)
 
+#define FILTER_SYNC_STATE()                                                    \
+  do {                                                                         \
+    reader->mask = mask;                                                       \
+    reader->chunk_start = chunk_start;                                         \
+    reader->cursor = cursor;                                                   \
+    reader->total_rows = total_rows;                                           \
+    reader->field_start = field_start;                                         \
+  } while (0)
+
   for (;;) {
-    if (reader->mask != 0) {
-      while (reader->mask != 0) {
-        unsigned bit = (unsigned)__builtin_ctzll(reader->mask);
-        reader->mask &= reader->mask - 1u;
-        size_t position = reader->chunk_start + bit;
+    if (mask != 0) {
+      while (mask != 0) {
+        unsigned bit = (unsigned)__builtin_ctzll(mask);
+        mask &= mask - 1u;
+        size_t position = chunk_start + bit;
         const char *field_end = (const char *)data + position;
         unsigned char delimiter = data[position];
         if (field + 1u < field_count) {
@@ -1455,8 +1561,8 @@ static int aigen_raw_tile_next_filtered(aigen_raw_tile_reader *reader,
           field = 0;
           field_start = field_end + 1;
           FILTER_FINISH_ROW();
-          if (rows == reader->tile_rows) {
-            reader->field_start = field_start;
+          if (rows == tile_rows) {
+            FILTER_SYNC_STATE();
             tile->rows = rows;
             tile->base = (const char *)data;
             tile->data = (const void *const *)reader->values;
@@ -1467,34 +1573,34 @@ static int aigen_raw_tile_next_filtered(aigen_raw_tile_reader *reader,
       }
       continue;
     }
-    if (reader->cursor + 64u <= length) {
-      const unsigned char *block = data + reader->cursor;
-      reader->chunk_start = reader->cursor;
-      reader->mask =
+    if (cursor + 64u <= length) {
+      const unsigned char *block = data + cursor;
+      chunk_start = cursor;
+      mask =
           (uint64_t)delimiter_mask16(block) |
           ((uint64_t)delimiter_mask16(block + 16u) << 16) |
           ((uint64_t)delimiter_mask16(block + 32u) << 32) |
           ((uint64_t)delimiter_mask16(block + 48u) << 48);
-      reader->cursor += 64u;
+      cursor += 64u;
       continue;
     }
-    if (reader->cursor + 16u <= length) {
-      reader->chunk_start = reader->cursor;
-      reader->mask = delimiter_mask16(data + reader->cursor);
-      reader->cursor += 16u;
+    if (cursor + 16u <= length) {
+      chunk_start = cursor;
+      mask = delimiter_mask16(data + cursor);
+      cursor += 16u;
       continue;
     }
-    if (reader->cursor < length) {
-      size_t tail_start = reader->cursor;
+    if (cursor < length) {
+      size_t tail_start = cursor;
       uint64_t tail_mask = 0;
-      while (reader->cursor < length) {
-        unsigned char byte = data[reader->cursor];
+      while (cursor < length) {
+        unsigned char byte = data[cursor];
         if (byte == '\t' || byte == '\n')
-          tail_mask |= 1ull << (reader->cursor - tail_start);
-        reader->cursor++;
+          tail_mask |= 1ull << (cursor - tail_start);
+        cursor++;
       }
-      reader->chunk_start = tail_start;
-      reader->mask = tail_mask;
+      chunk_start = tail_start;
+      mask = tail_mask;
       if (tail_mask != 0)
         continue;
     }
@@ -1507,23 +1613,30 @@ static int aigen_raw_tile_next_filtered(aigen_raw_tile_reader *reader,
       FILTER_FINISH_ROW();
     }
     if (rows > 0) {
-      reader->field_start = field_start;
+      FILTER_SYNC_STATE();
       tile->rows = rows;
       tile->base = (const char *)data;
       tile->data = (const void *const *)reader->values;
       tile->bytes = reader->length;
       return 1;
     }
+    FILTER_SYNC_STATE();
     return 0;
   }
+#undef FILTER_SYNC_STATE
 #undef FILTER_FINISH_ROW
 #undef FILTER_STORE_SLICE
 
 filtered_field_count_error:
+  reader->mask = mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
   if (error && error_capacity)
     snprintf(error, error_capacity,
              "raw source: %s line %llu has wrong field count", reader->path,
-             (unsigned long long)(reader->total_rows + 1));
+             (unsigned long long)(total_rows + 1));
   return -1;
 }
 
@@ -1560,73 +1673,85 @@ int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
   const uint32_t field_count = parser->field_count;
   const unsigned char *data = reader->data;
   const size_t length = reader->length;
+  /* Keep the scan hot state in locals: field stores go through void * column
+   * targets, so reader fields would otherwise be reloaded per delimiter. */
+  uint64_t mask = reader->mask;
+  size_t chunk_start = reader->chunk_start;
+  size_t cursor = reader->cursor;
+  uint64_t total_rows = reader->total_rows;
+  uint32_t *row_offsets = reader->row_offsets;
+  const uint64_t tile_rows = reader->tile_rows;
+  const char *base = (const char *)data;
+  const uint64_t bytes = (uint64_t)length;
 
 #define TILE_STORE_DELIMITER(position, delimiter)                             \
   do {                                                                        \
-    const char *field_end = (const char *)data + (position);                  \
+    const char *field_end = base + (position);                                \
     if (field + 1u < field_count) {                                           \
       if ((delimiter) != '\t')                                                \
         goto field_count_error;                                               \
-      if (!raw_store_field(parser, field, rows, field_start, field_end, 0))   \
+      if (!raw_store_field(parser, base, bytes, field, rows, field_start,     \
+                           field_end, 0))                                     \
         goto fail;                                                            \
       field++;                                                                \
       field_start = field_end + 1;                                            \
     } else {                                                                  \
       if ((delimiter) != '\n')                                                \
         goto field_count_error;                                               \
-      if (!raw_store_field(parser, field, rows, field_start, field_end, 1))   \
+      if (!raw_store_field(parser, base, bytes, field, rows, field_start,     \
+                           field_end, 1))                                     \
         goto fail;                                                            \
-      if (reader->row_offsets)                                                \
-        reader->row_offsets[rows] =                                           \
+      if (row_offsets)                                                        \
+        row_offsets[rows] =                                                   \
             (uint32_t)(row_start - (const char *)data);                       \
       field = 0;                                                              \
       rows++;                                                                 \
-      reader->total_rows++;                                                   \
+      total_rows++;                                                           \
       field_start = field_end + 1;                                            \
       row_start = field_start;                                                \
-      if (rows == reader->tile_rows)                                          \
+      if (rows == tile_rows)                                                  \
         goto yield_tile;                                                      \
     }                                                                         \
   } while (0)
 
   for (;;) {
-    if (reader->mask != 0) {
-      while (reader->mask != 0) {
-        unsigned bit = (unsigned)__builtin_ctzll(reader->mask);
-        reader->mask &= reader->mask - 1u;
-        size_t position = reader->chunk_start + bit;
+    if (mask != 0) {
+      while (mask != 0) {
+        unsigned bit = (unsigned)__builtin_ctzll(mask);
+        mask &= mask - 1u;
+        size_t position = chunk_start + bit;
         TILE_STORE_DELIMITER(position, data[position]);
       }
       continue;
     }
-    if (reader->cursor + 64u <= length) {
-      const unsigned char *block = data + reader->cursor;
-      reader->chunk_start = reader->cursor;
-      reader->mask =
+    if (cursor + 64u <= length) {
+      const unsigned char *block = data + cursor;
+      chunk_start = cursor;
+      mask =
           (uint64_t)delimiter_mask16(block) |
           ((uint64_t)delimiter_mask16(block + 16u) << 16) |
           ((uint64_t)delimiter_mask16(block + 32u) << 32) |
           ((uint64_t)delimiter_mask16(block + 48u) << 48);
-      reader->cursor += 64u;
+      cursor += 64u;
       continue;
     }
-    if (reader->cursor + 16u <= length) {
-      reader->chunk_start = reader->cursor;
-      reader->mask = delimiter_mask16(data + reader->cursor);
-      reader->cursor += 16u;
+    if (cursor + 16u <= length) {
+      chunk_start = cursor;
+      mask = delimiter_mask16(data + cursor);
+      cursor += 16u;
       continue;
     }
-    if (reader->cursor < length) {
-      size_t tail_start = reader->cursor;
+    if (cursor < length) {
+      size_t tail_start = cursor;
       uint64_t tail_mask = 0;
-      while (reader->cursor < length) {
-        unsigned char byte = data[reader->cursor];
+      while (cursor < length) {
+        unsigned char byte = data[cursor];
         if (byte == '\t' || byte == '\n')
-          tail_mask |= 1ull << (reader->cursor - tail_start);
-        reader->cursor++;
+          tail_mask |= 1ull << (cursor - tail_start);
+        cursor++;
       }
-      reader->chunk_start = tail_start;
-      reader->mask = tail_mask;
+      chunk_start = tail_start;
+      mask = tail_mask;
       if (tail_mask != 0)
         continue;
     }
@@ -1635,27 +1760,36 @@ int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
     if (field > 0 || field_start < limit) {
       if (field + 1u != field_count)
         goto field_count_error;
-      if (!raw_store_field(parser, field, rows, field_start, limit, 1))
+      if (!raw_store_field(parser, base, bytes, field, rows, field_start, limit,
+                           1))
         goto fail;
-      if (reader->row_offsets)
-        reader->row_offsets[rows] =
-            (uint32_t)(row_start - (const char *)data);
+      if (row_offsets)
+        row_offsets[rows] = (uint32_t)(row_start - (const char *)data);
       rows++;
-      reader->total_rows++;
+      total_rows++;
     }
     if (rows > 0)
       goto yield_tile;
+    reader->mask = 0;
+    reader->chunk_start = chunk_start;
+    reader->cursor = cursor;
+    reader->total_rows = total_rows;
+    reader->field_start = field_start;
     return 0;
   }
 #undef TILE_STORE_DELIMITER
 
 yield_tile:
+  reader->mask = mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
   reader->field_start = field_start;
   tile->rows = rows;
   tile->base = (const char *)reader->data;
   tile->data = (const void *const *)reader->values;
   tile->bytes = length;
-  if (reader->compact_lazy && reader->row_offsets) {
+  if (reader->compact_lazy && row_offsets) {
     tile->compact_lazy = 1;
     tile->field_count = field_count;
     tile->row_offsets = reader->row_offsets;
@@ -1664,10 +1798,15 @@ yield_tile:
   return 1;
 
 field_count_error:
+  reader->mask = mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
   if (error && error_capacity)
     snprintf(error, error_capacity,
              "raw source: %s line %llu has wrong field count", reader->path,
-             (unsigned long long)(reader->total_rows + 1));
+             (unsigned long long)(total_rows + 1));
   return -1;
 fail:
   return -1;
@@ -1817,7 +1956,6 @@ static RAW_ALWAYS_INLINE int raw_decode_value(
     const aigen_raw_tile *tile, uint32_t column, uint64_t row,
     aigen_raw_type type, const char *start, const char *limit, void *target,
     uint64_t target_index, char *error, size_t error_capacity) {
-  const char *cursor = start;
   switch (type) {
   case AIGEN_RAW_STR: {
     aigen_raw_slice *slices = (aigen_raw_slice *)target;
@@ -1853,7 +1991,7 @@ static RAW_ALWAYS_INLINE int raw_decode_value(
   }
   case AIGEN_RAW_DATE: {
     int32_t value = 0;
-    if (!parse_date_field(&cursor, limit, &value) || cursor != limit)
+    if (!raw_parse_date_fast(start, (size_t)(limit - start), &value))
       return raw_lazy_decode_error(error, error_capacity, column, row,
                                    "date");
     ((int32_t *)target)[target_index] = value;
@@ -1913,7 +2051,6 @@ int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
       uint64_t target_index = (sparse && selected) ? row : index;
       const char *start = tile->base + slices[row].offset;
       const char *limit = start + slices[row].length;
-      const char *cursor = start;
       switch (type) {
       case AIGEN_RAW_STR:
         ((aigen_raw_slice *)target)[target_index] = slices[row];
@@ -1948,7 +2085,7 @@ int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
       }
       case AIGEN_RAW_DATE: {
         int32_t value = 0;
-        if (!parse_date_field(&cursor, limit, &value) || cursor != limit)
+        if (!raw_parse_date_fast(start, (size_t)(limit - start), &value))
           return raw_lazy_decode_error(error, error_capacity, column, row,
                                        "date");
         ((int32_t *)target)[target_index] = value;

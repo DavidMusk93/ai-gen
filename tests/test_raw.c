@@ -865,6 +865,135 @@ int main(void) {
   }
   aigen_raw_tile_close(short_reader);
 
+  expect(write_file(input_path,
+                    "1994-01-01\t1.00\n"
+                    "2100-12-31\t99999.99\n"
+                    "1899-12-31\t0.04\n"
+                    "2101-01-01\t17.00\n"
+                    "0000-01-01\t0.00\n"
+                    "9999-12-31\t0001.50\n"),
+         "write date fast fixture");
+  static const aigen_raw_column schema11[] = {
+      {"day", AIGEN_RAW_DATE, 0},
+      {"amount", AIGEN_RAW_DEC2, 1},
+  };
+  table = NULL;
+  expect(aigen_raw_open(input_path, schema11, 2, 2, &table, error,
+                        sizeof error),
+         "load date fast fixture");
+  if (table != NULL && aigen_raw_rows(table) == 6) {
+    const int32_t *days = aigen_raw_date(table, 0);
+    const int64_t *amounts = aigen_raw_dec2(table, 1);
+    static const int32_t expected_days[6] = {8766, 47846, -25568, 47847,
+                                             -719528, 2932896};
+    static const int64_t expected_amounts[6] = {100, 9999999, 4, 1700, 0, 150};
+    int ok = days != NULL && amounts != NULL;
+    for (int row = 0; ok && row < 6; ++row)
+      ok = days[row] == expected_days[row] &&
+           amounts[row] == expected_amounts[row];
+    expect(ok, "date fast values");
+  } else {
+    expect(0, "date fast fixture shape");
+  }
+  aigen_raw_close(table);
+
+  aigen_raw_tile_reader *date_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema11, 2, 2, 3, &date_reader, error,
+                             sizeof error),
+         "open date fast tile reader");
+  if (date_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy(date_reader, 0x1ull, error, sizeof error),
+           "mark date lazy");
+    aigen_raw_tile date_tile;
+    expect(aigen_raw_tile_next(date_reader, &date_tile, error, sizeof error) ==
+               1,
+           "date lazy tile");
+    uint64_t picks[2] = {1, 2};
+    int32_t out_days[3] = {0, 0, 0};
+    expect(aigen_raw_tile_decode_selected(&date_tile, 0, AIGEN_RAW_DATE, picks,
+                                          2, out_days, 1, error,
+                                          sizeof error) &&
+               out_days[1] == 47846 && out_days[2] == -25568,
+           "lazy date values");
+    expect(aigen_raw_tile_next(date_reader, &date_tile, error, sizeof error) ==
+               1,
+           "date lazy tile second");
+    int32_t tail_days[3] = {0, 0, 0};
+    expect(aigen_raw_tile_decode_selected(&date_tile, 0, AIGEN_RAW_DATE, NULL,
+                                          3, tail_days, 0, error,
+                                          sizeof error) &&
+               tail_days[0] == 47847 && tail_days[1] == -719528 &&
+               tail_days[2] == 2932896,
+           "lazy date slow years");
+    expect(aigen_raw_tile_next(date_reader, &date_tile, error, sizeof error) ==
+               0,
+           "date lazy eof");
+  }
+  aigen_raw_tile_close(date_reader);
+
+  aigen_raw_tile_reader *date_filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema11, 2, 2, 3, &date_filter_reader,
+                             error, sizeof error),
+         "open date filter reader");
+  if (date_filter_reader != NULL) {
+    aigen_raw_filter date_filter;
+    memset(&date_filter, 0, sizeof(date_filter));
+    date_filter.leaf_count = 1;
+    date_filter.leaf[0].column = 0;
+    date_filter.leaf[0].type = AIGEN_RAW_DATE;
+    date_filter.leaf[0].op = AIGEN_RAW_FILTER_GE;
+    date_filter.leaf[0].constant = 47847;
+    expect(aigen_raw_tile_set_filter(date_filter_reader, &date_filter, error,
+                                     sizeof error),
+           "set date filter");
+    int kept = 0;
+    for (;;) {
+      aigen_raw_tile filtered;
+      int got = aigen_raw_tile_next(date_filter_reader, &filtered, error,
+                                    sizeof error);
+      expect(got >= 0, "date filter tile next");
+      if (got <= 0)
+        break;
+      kept += (int)filtered.rows;
+    }
+    expect(kept == 2 && aigen_raw_tile_input_rows(date_filter_reader) == 6,
+           "date filter keeps two rows");
+  }
+  aigen_raw_tile_close(date_filter_reader);
+
+  static const aigen_raw_column date_only[] = {{"day", AIGEN_RAW_DATE, 0}};
+  static const char *const bad_dates[] = {
+      "1994-1-02",  "1994-01-2",  "1994-01-0a", "1994_01-02",
+      "1994-01_02", "1994-13-01", "1994-00-12", "1994-01-00",
+      "1994-01-32", "1994-01-02 "};
+  for (size_t index = 0; index < sizeof(bad_dates) / sizeof(bad_dates[0]);
+       ++index) {
+    char line[32];
+    snprintf(line, sizeof line, "%s\n", bad_dates[index]);
+    expect(write_file(input_path, line), "write bad date");
+    table = NULL;
+    expect(!aigen_raw_open(input_path, date_only, 1, 1, &table, error,
+                           sizeof error),
+           "reject malformed date");
+    if (table != NULL)
+      aigen_raw_close(table);
+  }
+  static const aigen_raw_column dec_only[] = {{"amount", AIGEN_RAW_DEC2, 0}};
+  static const char *const bad_decimals[] = {
+      "12a.34", "12.3a", "1.2.3", "1,23", ".01", "12.3.45"};
+  for (size_t index = 0;
+       index < sizeof(bad_decimals) / sizeof(bad_decimals[0]); ++index) {
+    char line[32];
+    snprintf(line, sizeof line, "%s\n", bad_decimals[index]);
+    expect(write_file(input_path, line), "write bad decimal");
+    table = NULL;
+    expect(!aigen_raw_open(input_path, dec_only, 1, 1, &table, error,
+                           sizeof error),
+           "reject malformed decimal");
+    if (table != NULL)
+      aigen_raw_close(table);
+  }
+
   aigen_tsv_sink sink;
   expect(aigen_tsv_sink_open(&sink, output_path, error, sizeof error),
          "open sink");
