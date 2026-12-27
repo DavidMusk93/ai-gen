@@ -31,6 +31,8 @@ typedef struct {
   const uint64_t *build_sel;
   uint64_t *out_sel;
   uint8_t *match_flags;
+  const uint64_t *join_filter;
+  uint64_t join_filter_word_mask;
 } aigen_rel_io;
 
 typedef void (*aigen_rel_kernel_fn)(aigen_rel_io *);

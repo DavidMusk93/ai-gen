@@ -1508,6 +1508,86 @@ static void host_join_build_fixture(void) {
   unlink(right_path);
 }
 
+static uint32_t host_join_filter_key(uint32_t row) {
+  return (uint32_t)(((uint64_t)row * 2654435761ull) % 500000ull);
+}
+
+static void host_join_filter_fixture(void) {
+  char left_path[128], right_path[128];
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_hf_left_%ld.tsv",
+           (long)getpid());
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_hf_right_%ld.tsv",
+           (long)getpid());
+  const uint32_t probe_rows = 262144;
+  FILE *left = fopen(left_path, "wb");
+  expect(left != NULL, "open host join filter probe fixture");
+  if (left != NULL) {
+    for (uint32_t row = 0; row < probe_rows; ++row)
+      fprintf(left, "%u\t%u\n", host_join_filter_key(row), row);
+    expect(fclose(left) == 0, "close host join filter probe fixture");
+  }
+  FILE *right = fopen(right_path, "wb");
+  expect(right != NULL, "open host join filter build fixture");
+  if (right != NULL) {
+    for (uint32_t row = 0; row < 128; ++row) {
+      uint32_t key = row < 8 ? host_join_filter_key(1000u + row * 1000u)
+                             : 500000u + row;
+      fprintf(right, "%u\t%u\n", key, row);
+    }
+    expect(fclose(right) == 0, "close host join filter build fixture");
+  }
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, left_path, 2, 2);
+  scan_col(&plan, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  scan_table(&plan, 1, right_path, 2, 2);
+  scan_col(&plan, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 1, 1, "cost", AIGEN_REL_TYPE_I32, 1);
+  aigen_rel_node *join = &plan.node[2];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  join->u.join.left = 0;
+  join->u.join.right = 1;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.map_count = 3;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 0;
+  join->u.join.out_side[1] = 1;
+  join->u.join.out_column[1] = 1;
+  join->u.join.out_side[2] = 0;
+  join->u.join.out_column[2] = 1;
+  plan.node_count = 3;
+  plan.root = 2;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize host join filter plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_host_join_filter_out",
+                               NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare host join filter lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run host join filter profile");
+  expect(actual.table != NULL && actual.table->rows == 8 &&
+             profile.node[2].join_host_probe == 1 &&
+             profile.node[2].build_rows == 128 &&
+             profile.node[2].probe_rows == probe_rows,
+         "host join filter uses sparse host probe");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release host join filter lane");
+  unlink(left_path);
+  unlink(right_path);
+}
+
 static void host_group_fixture(void) {
   char path[128];
   snprintf(path, sizeof path, "/tmp/aigen_rel_host_group_%ld.tsv",
@@ -1756,6 +1836,7 @@ int main(void) {
   sorted_group_fixture();
   dense_group_fixture();
   host_join_build_fixture();
+  host_join_filter_fixture();
   host_group_fixture();
   host_single_group_fixture();
   scan_filter_fusion_fixture();

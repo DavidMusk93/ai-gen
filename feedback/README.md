@@ -169,3 +169,4 @@ core note; this index is a map of the decision records.
 | [0175](0175-w14-raw-tables.md)                               | Wave 14: DEC2 mask tables, compact field types and SSE2 date extraction                                    | done     |
 | [0176](0176-w15-raw-dispatch-mem2reg.md)                     | Wave 15: ordered raw field dispatch, safe_end bounds and mem2reg relational kernels                        | done     |
 | [0177](0177-w16-cachekernel.md)                              | Wave 16: interleaved direct groups, probe-aware join buckets, host conjunctions, inline short string keys  | done     |
+| [0178](0178-w17-joinfilter.md)                               | Wave 17: compact word-bitmap prefilter for sparse host join probes                                         | done     |
