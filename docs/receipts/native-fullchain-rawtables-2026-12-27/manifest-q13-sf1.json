@@ -1,0 +1,46 @@
+{
+  "schema": "aigen-native-raw-v1",
+  "query": "q13",
+  "scale": 1,
+  "alignment": "Both engines read the exact same headerless TSV files exported from full-cardinality dbgen raw tables (query-referenced columns only). No filters, flags, ranks or derived keys are exported.",
+  "tables": [
+    {
+      "table": "customer",
+      "file": "customer.tsv",
+      "rows": 150000,
+      "bytes": 938895,
+      "sha256": "771c3995129ed087c7336651f32a510b009e3c9d2190f13bda69d91dd91a257e",
+      "columns": [
+        {
+          "name": "c_custkey",
+          "type": "INTEGER"
+        }
+      ],
+      "source_mirror": "customer_sf1.parquet",
+      "source_sha256": "03c0b6476ca1232e961b1447c7f89144bc3f125b39012ab665389b55526517a4"
+    },
+    {
+      "table": "orders",
+      "file": "orders.tsv",
+      "rows": 1500000,
+      "bytes": 95382885,
+      "sha256": "a98f11c8b9bb815f06425a11ff9180f6e6ff15c3118c6611c07848d43fdbc7e2",
+      "columns": [
+        {
+          "name": "o_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "o_custkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "o_comment",
+          "type": "VARCHAR"
+        }
+      ],
+      "source_mirror": "orders_sf1.parquet",
+      "source_sha256": "ca3edfa835368b70fe83072e2b4cd686ac179825445fb31e261d2073705806cb"
+    }
+  ]
+}

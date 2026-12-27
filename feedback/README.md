@@ -166,3 +166,4 @@ core note; this index is a map of the decision records.
 | [0172](0172-w11-host-range-filter.md)                        | Wave 11: host same-column numeric range filters with SSE2 mask loops and generated-kernel skip             | done     |
 | [0173](0173-w12-host-vector-compare.md)                      | Wave 12: host SSE2 mask loops for single-leaf int32 comparison filter predicates                           | done     |
 | [0174](0174-w13-raw-simd-scan.md)                            | Wave 13: SSE2 digit/date parsing, single-pass DEC2 and localized raw scan state                            | done     |
+| [0175](0175-w14-raw-tables.md)                               | Wave 14: DEC2 mask tables, compact field types and SSE2 date extraction                                    | done     |
