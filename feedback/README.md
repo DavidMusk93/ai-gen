@@ -163,3 +163,4 @@ core note; this index is a map of the decision records.
 | [0169](0169-w8-host-single-key-group.md)                     | Wave 8: typed host single-key group kernels for dense, sorted and hash modes                               | done     |
 | [0170](0170-w9-compact-lazy-offsets.md)                      | Wave 9: adaptive compact lazy row-offset materialization and single-pass selected decode                   | done     |
 | [0171](0171-w10-host-join-probe.md)                          | Wave 10: sampled host single fixed-width inner join probe with grouped-width output copies                 | done     |
+| [0172](0172-w11-host-range-filter.md)                        | Wave 11: host same-column numeric range filters with SSE2 mask loops and generated-kernel skip             | done     |

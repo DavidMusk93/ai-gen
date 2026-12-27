@@ -57,6 +57,8 @@ typedef struct {
   uint32_t join_domain;
   /* Join probe ran on the sampled host hash-probe kernel. */
   uint32_t join_host_probe;
+  /* Filter: 1 when a host same-column numeric range filter was compiled. */
+  uint32_t filter_host_range;
   /* Group: 1 when the single integer/date key maps directly to group ids. */
   uint32_t group_domain;
   /* Group: 1 when host column-key kernels replace the generated group kernel. */

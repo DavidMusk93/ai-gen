@@ -2143,8 +2143,14 @@ static int lane_filter(aigen_rel_lane *lane, const aigen_rel_plan *plan,
         (const char *const *)input->base, input->selection, output->selection,
         &selected);
     output->rows = selected;
-    if (profile)
+    if (profile) {
       profile->selected_output = 1;
+      profile->filter_host_range =
+          ((const aigen_rel_host_filter *)lane->host_filter[node_index])->kind ==
+                  AIGEN_REL_HOST_FILTER_RANGE
+              ? 1u
+              : 0u;
+    }
     return 1;
   }
   if (lane_filter_string_like(plan, node, input, output, profile))
@@ -2759,6 +2765,12 @@ static int lane_scan_filter_execute(
     filter_profile->mode = AIGEN_REL_FILTER_MODE_FUSED;
     filter_profile->selected_output = 1;
     filter_profile->fused = 1;
+    filter_profile->filter_host_range =
+        lane->host_filter[filter_node] &&
+                ((const aigen_rel_host_filter *)lane->host_filter[filter_node])
+                        ->kind == AIGEN_REL_HOST_FILTER_RANGE
+            ? 1u
+            : 0u;
   }
   return 1;
 }
@@ -3515,7 +3527,8 @@ static void lane_chain_join_swap_finish(
 }
 
 static void lane_chain_fill_scan_filters(
-    aigen_rel_profile *profile, const lane_chain *chain, uint64_t total_rows,
+    const aigen_rel_lane *lane, aigen_rel_profile *profile,
+    const lane_chain *chain, uint64_t total_rows,
     uint64_t parse_ns, const uint64_t *filter_in,
     const uint64_t *filter_out, const uint64_t *filter_ns) {
   if (!profile)
@@ -3531,6 +3544,7 @@ static void lane_chain_fill_scan_filters(
   for (uint32_t index = 0; index < chain->filter_count; ++index) {
     uint32_t node_index = chain->filters[index];
     aigen_rel_node_profile *filter = &profile->node[node_index];
+    const aigen_rel_host_filter *host_filter = lane->host_filter[node_index];
     filter->node_index = node_index;
     filter->kind = AIGEN_REL_NODE_FILTER;
     filter->input_rows = filter_in[index];
@@ -3539,6 +3553,11 @@ static void lane_chain_fill_scan_filters(
     filter->selected_output = 0;
     filter->fused = 1;
     filter->elapsed_ns = filter_ns[index];
+    filter->filter_host_range =
+        host_filter &&
+                host_filter->kind == AIGEN_REL_HOST_FILTER_RANGE
+            ? 1u
+            : 0u;
   }
 }
 
@@ -3938,7 +3957,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     free(raw_programs);
     free(lazy_storage);
     if (profile) {
-      lane_chain_fill_scan_filters(profile, chain, total_rows, parse_ns,
+      lane_chain_fill_scan_filters(lane, profile, chain, total_rows, parse_ns,
                                    filter_in, filter_out, filter_ns);
       profile->node[chain->scan].lazy = lazy ? 1u : 0u;
       profile->node[chain->scan].lazy_columns = lazy ? lazy_columns : 0u;
@@ -4106,7 +4125,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     free(raw_programs);
     free(lazy_storage);
     if (profile) {
-      lane_chain_fill_scan_filters(profile, chain, total_rows, parse_ns,
+      lane_chain_fill_scan_filters(lane, profile, chain, total_rows, parse_ns,
                                    filter_in, filter_out, filter_ns);
       profile->node[chain->scan].lazy = lazy ? 1u : 0u;
       profile->node[chain->scan].lazy_columns = lazy ? lazy_columns : 0u;
@@ -4248,7 +4267,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
   free(raw_programs);
   free(lazy_storage);
   if (profile) {
-    lane_chain_fill_scan_filters(profile, chain, total_rows, parse_ns,
+    lane_chain_fill_scan_filters(lane, profile, chain, total_rows, parse_ns,
                                  filter_in, filter_out, filter_ns);
     profile->node[chain->scan].lazy = lazy ? 1u : 0u;
     profile->node[chain->scan].lazy_columns = lazy ? lazy_columns : 0u;
