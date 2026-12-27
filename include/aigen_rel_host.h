@@ -30,7 +30,8 @@ typedef enum {
   AIGEN_REL_HOST_FILTER_NONE = 0,
   AIGEN_REL_HOST_FILTER_COMPARE,
   AIGEN_REL_HOST_FILTER_LIKE,
-  AIGEN_REL_HOST_FILTER_STR_CMP
+  AIGEN_REL_HOST_FILTER_STR_CMP,
+  AIGEN_REL_HOST_FILTER_RANGE
 } aigen_rel_host_filter_kind;
 
 typedef enum {
@@ -41,8 +42,18 @@ typedef enum {
 } aigen_rel_host_str_op;
 
 typedef struct {
+  uint32_t column;
+  uint32_t left_wide;
+  uint32_t lower_inclusive;
+  uint32_t upper_inclusive;
+  int64_t lower_bound;
+  int64_t upper_bound;
+} aigen_rel_host_range;
+
+typedef struct {
   aigen_rel_host_filter_kind kind;
   aigen_rel_host_leaf leaf;
+  aigen_rel_host_range range;
   uint32_t like_column;
   uint32_t like_negate;
   const char *like_pattern;

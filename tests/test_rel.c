@@ -849,7 +849,96 @@ int main(void) {
           &host_plan, AIGEN_REL_EXPR_STR_ENDS,
           aigen_rel_expr_column(&host_plan, 2),
           aigen_rel_expr_const_str(&host_plan, "ta", 2)));
-  host_plan.root = 8;
+  filter_node(
+      &host_plan, 9, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_AND,
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GE,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 0)),
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LT,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 7))));
+  filter_node(
+      &host_plan, 10, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_OR,
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_EQ,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 3)),
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GT,
+                                aigen_rel_expr_column(&host_plan, 1),
+                                aigen_rel_expr_const_i64(&host_plan, 0))));
+  filter_node(
+      &host_plan, 11, 0,
+      aigen_rel_expr_unary(
+          &host_plan, AIGEN_REL_EXPR_NOT,
+          aigen_rel_expr_binary(
+              &host_plan, AIGEN_REL_EXPR_AND,
+              aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GE,
+                                    aigen_rel_expr_column(&host_plan, 0),
+                                    aigen_rel_expr_const_i64(&host_plan, 0)),
+              aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LT,
+                                    aigen_rel_expr_column(&host_plan, 0),
+                                    aigen_rel_expr_const_i64(&host_plan, 7)))));
+  filter_node(
+      &host_plan, 12, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_AND, host_like,
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GE,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 0))));
+  filter_node(
+      &host_plan, 13, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_AND,
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GE,
+                                aigen_rel_expr_column(&host_plan, 1),
+                                aigen_rel_expr_const_i64(&host_plan, -100)),
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LE,
+                                aigen_rel_expr_column(&host_plan, 1),
+                                aigen_rel_expr_const_i64(&host_plan, 100))));
+  filter_node(
+      &host_plan, 14, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_AND,
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GT,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 0)),
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LE,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 7))));
+  filter_node(
+      &host_plan, 15, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_AND,
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GT,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, -10)),
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LT,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 7))));
+  filter_node(
+      &host_plan, 16, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_AND,
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GE,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 0)),
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LE,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 7))));
+  filter_node(
+      &host_plan, 17, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_AND,
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GE,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, -5000000000LL)),
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LT,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 5000000000LL))));
+  host_plan.root = 17;
   expect(aigen_rel_finalize(&host_plan, error, sizeof error),
          "finalize host filter plan");
   int32_t host_ids[4] = {3, -10, 7, 0};
@@ -891,7 +980,7 @@ int main(void) {
              host_sel[2] == 3,
          "host filter negated LIKE rows");
   expect(!aigen_rel_host_filter_compile(&host_plan, 4, &host_filter),
-         "host filter declines numeric conjunction");
+         "host filter declines numeric conjunction across columns");
   expect(aigen_rel_host_filter_compile(&host_plan, 5, &host_filter) &&
              host_filter.kind == AIGEN_REL_HOST_FILTER_STR_CMP,
          "host filter compiles string equality");
@@ -918,6 +1007,60 @@ int main(void) {
                               NULL, host_sel, &host_rows);
   expect(host_rows == 2 && host_sel[0] == 1 && host_sel[1] == 3,
          "host filter string suffix rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 9, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_RANGE,
+         "host range filter compiles same-column int32 range");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 0 && host_sel[1] == 3,
+         "host range filter int32 rows");
+  aigen_rel_host_filter_apply(&host_filter, 3, host_columns, host_bases,
+                              host_input_sel, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 0,
+         "host range filter maps selection rows");
+  expect(!aigen_rel_host_filter_compile(&host_plan, 10, &host_filter),
+         "host range filter declines numeric OR");
+  expect(!aigen_rel_host_filter_compile(&host_plan, 11, &host_filter),
+         "host range filter declines negated range");
+  expect(!aigen_rel_host_filter_compile(&host_plan, 12, &host_filter),
+         "host range filter declines LIKE subtree");
+  expect(aigen_rel_host_filter_compile(&host_plan, 13, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_RANGE,
+         "host range filter compiles same-column i64 range");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 0 && host_sel[1] == 2,
+         "host range filter i64 rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 14, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_RANGE,
+         "host range filter compiles GT/LE bounds");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 0 && host_sel[1] == 2,
+         "host range filter GT/LE rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 15, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_RANGE,
+         "host range filter compiles GT/LT bounds");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 0 && host_sel[1] == 3,
+         "host range filter GT/LT rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 16, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_RANGE,
+         "host range filter compiles GE/LE bounds");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 3 && host_sel[0] == 0 && host_sel[1] == 2 &&
+             host_sel[2] == 3,
+         "host range filter GE/LE rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 17, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_RANGE,
+         "host range filter compiles wide int64 bounds on i32 column");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 4 && host_sel[0] == 0 && host_sel[1] == 1 &&
+             host_sel[2] == 2 && host_sel[3] == 3,
+         "host range filter wide bounds fall back to scalar");
 
   static aigen_rel_plan host_project_plan;
   memset(&host_project_plan, 0, sizeof host_project_plan);

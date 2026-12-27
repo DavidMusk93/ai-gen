@@ -76,6 +76,8 @@ def node_facts(profile: dict) -> dict:
     raw_columns_max = 0
     string_kernel_nodes = 0
     string_kernel_rows = 0
+    filter_host_range_nodes = 0
+    filter_host_range_rows = 0
     join_domain_nodes = 0
     join_domain_rows = 0
     group_domain_nodes = 0
@@ -155,6 +157,9 @@ def node_facts(profile: dict) -> dict:
             if int(node.get("string_short_circuit", 0)):
                 string_short_circuit_nodes += 1
                 string_short_circuit_rows += input_rows
+            if int(node.get("filter_host_range", 0)):
+                filter_host_range_nodes += 1
+                filter_host_range_rows += input_rows
         if kind in ("join", "group") and fused:
             fused_operator_rows += input_rows
         if kind == "join":
@@ -262,6 +267,9 @@ def node_facts(profile: dict) -> dict:
         "raw_columns_max": raw_columns_max,
         "string_kernel_nodes": string_kernel_nodes,
         "string_kernel_rows": string_kernel_rows,
+        "filter_host_range_nodes": filter_host_range_nodes,
+        "filter_host_range_rows": filter_host_range_rows,
+        "filter_host_range_present": filter_host_range_nodes > 0,
         "string_short_circuit_nodes": string_short_circuit_nodes,
         "string_short_circuit_rows": string_short_circuit_rows,
         "string_short_circuit_present": string_short_circuit_nodes > 0,
@@ -538,6 +546,14 @@ RULES = [
         "score": lambda f: 0.0,
     },
     {
+        "id": "filter_host_range_routed",
+        "kind": "regime",
+        "description": "Same-column numeric/date range predicates compile to a host bound filter kernel with an SSE2 mask loop for 32-bit columns and a scalar loop for wide or selected rows.",
+        "lever": "host numeric range filter kernels",
+        "when": lambda f: f["filter_host_range_nodes"] > 0,
+        "score": lambda f: 0.0,
+    },
+    {
         "id": "string_like_kernel_routed",
         "kind": "regime",
         "description": "Simple LIKE filters route to a host word/SIMD column kernel; selective unanchored literals scan contiguous bytes after data-sampled anchor selection.",
@@ -631,8 +647,8 @@ RULES = [
 RULE_DISPOSITIONS = {
     "source_tiled_scan_filter_fusion": {
         "status": "closed_by_refinement",
-        "decision": "Generic tiled scan/filter fusion and host string filtering cover blended scan/filter shapes.",
-        "evidence": "scan_filter_fused and string_like_kernel_routed regimes; string-kernel rows excluded.",
+        "decision": "Generic tiled scan/filter fusion and host string/filter kernels cover blended scan/filter shapes, including same-column numeric range predicates.",
+        "evidence": "scan_filter_fused, string_like_kernel_routed and filter_host_range_routed regimes; string-kernel rows excluded and host numeric range filters cover same-column bound pairs.",
     },
     "scan_tiled_operator_fusion": {
         "status": "closed_by_measurement",
@@ -784,6 +800,10 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                         facts["string_short_circuit_nodes"]),
                     "string_short_circuit_rows": int(
                         facts["string_short_circuit_rows"]),
+                    "filter_host_range_nodes": int(
+                        facts["filter_host_range_nodes"]),
+                    "filter_host_range_rows": int(
+                        facts["filter_host_range_rows"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))

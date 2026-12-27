@@ -2,6 +2,10 @@
 
 #include <string.h>
 
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
+
 static int host_numeric_column(const aigen_rel_node *schema, uint32_t column,
                                uint8_t *wide) {
   if (column >= schema->out_count)
@@ -122,7 +126,7 @@ static inline int host_key_equal_inline(const char *left, uint32_t left_length,
     return 1;
   if (left_length == 1)
     return left[0] == right[0];
-  if (left_length >= 8 && left_length <= 16) {
+  if (left_length >= 8 && left_length <= 32) {
     uint64_t left_first, right_first;
     memcpy(&left_first, left, sizeof left_first);
     memcpy(&right_first, right, sizeof right_first);
@@ -133,7 +137,12 @@ static inline int host_key_equal_inline(const char *left, uint32_t left_length,
     uint64_t left_last, right_last;
     memcpy(&left_last, left + left_length - 8, sizeof left_last);
     memcpy(&right_last, right + right_length - 8, sizeof right_last);
-    return left_last == right_last;
+    if (left_last != right_last)
+      return 0;
+    for (uint32_t index = 8; index + 8 < left_length; ++index)
+      if (left[index] != right[index])
+        return 0;
+    return 1;
   }
   if (left_length >= 4 && left_length < 8) {
     uint32_t left_first, right_first;
@@ -245,6 +254,49 @@ static int host_string_cmp_parts(const aigen_rel_plan *plan,
   return 0;
 }
 
+static int host_extract_range(const aigen_rel_plan *plan,
+                              const aigen_rel_node *schema, uint32_t index,
+                              aigen_rel_host_range *out) {
+  if (index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind != AIGEN_REL_EXPR_AND)
+    return 0;
+  aigen_rel_host_leaf left;
+  aigen_rel_host_leaf right;
+  if (!host_extract_leaf(plan, schema, expr->left, &left) ||
+      !host_extract_leaf(plan, schema, expr->right, &right))
+    return 0;
+  if (left.right_is_column || right.right_is_column ||
+      left.column != right.column || left.left_wide != right.left_wide)
+    return 0;
+  const aigen_rel_host_leaf *lower = NULL;
+  const aigen_rel_host_leaf *upper = NULL;
+  if ((left.cmp == AIGEN_REL_HOST_CMP_GE ||
+       left.cmp == AIGEN_REL_HOST_CMP_GT) &&
+      (right.cmp == AIGEN_REL_HOST_CMP_LE ||
+       right.cmp == AIGEN_REL_HOST_CMP_LT)) {
+    lower = &left;
+    upper = &right;
+  } else if ((right.cmp == AIGEN_REL_HOST_CMP_GE ||
+              right.cmp == AIGEN_REL_HOST_CMP_GT) &&
+             (left.cmp == AIGEN_REL_HOST_CMP_LE ||
+              left.cmp == AIGEN_REL_HOST_CMP_LT)) {
+    lower = &right;
+    upper = &left;
+  } else {
+    return 0;
+  }
+  memset(out, 0, sizeof(*out));
+  out->column = lower->column;
+  out->left_wide = lower->left_wide;
+  out->lower_inclusive = lower->cmp == AIGEN_REL_HOST_CMP_GE;
+  out->upper_inclusive = upper->cmp == AIGEN_REL_HOST_CMP_LE;
+  out->lower_bound = lower->constant;
+  out->upper_bound = upper->constant;
+  return 1;
+}
+
 int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
                                   uint32_t node_index,
                                   aigen_rel_host_filter *filter) {
@@ -291,8 +343,6 @@ int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
       }
     }
   }
-  if (plan->expr[predicate].kind == AIGEN_REL_EXPR_OR)
-    return 0;
   aigen_rel_host_leaf leaf;
   if (host_extract_leaf(plan, schema, predicate, &leaf)) {
     filter->kind = AIGEN_REL_HOST_FILTER_COMPARE;
@@ -302,17 +352,96 @@ int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
   uint32_t column = 0, op = 0, str_negate = 0;
   const char *text = NULL;
   uint32_t length = 0;
-  if (!host_string_cmp_parts(plan, schema, predicate, &column, &op, &text,
-                             &length, &str_negate))
+  if (host_string_cmp_parts(plan, schema, predicate, &column, &op, &text,
+                            &length, &str_negate)) {
+    filter->kind = AIGEN_REL_HOST_FILTER_STR_CMP;
+    filter->str_column = column;
+    filter->str_op = op;
+    filter->str_negate = str_negate;
+    filter->str_text = text;
+    filter->str_length = length;
+    return 1;
+  }
+  if (!host_extract_range(plan, schema, predicate, &filter->range))
     return 0;
-  filter->kind = AIGEN_REL_HOST_FILTER_STR_CMP;
-  filter->str_column = column;
-  filter->str_op = op;
-  filter->str_negate = str_negate;
-  filter->str_text = text;
-  filter->str_length = length;
+  filter->kind = AIGEN_REL_HOST_FILTER_RANGE;
   return 1;
 }
+
+#define HOST_RANGE_FILTER_LOOP(TYPE, LO_OP, HI_OP)                           \
+  do {                                                                       \
+    const TYPE *values = (const TYPE *)range_data;                           \
+    uint64_t selected = 0;                                                   \
+    if (!input_sel) {                                                        \
+      for (uint64_t row = 0; row < rows; ++row) {                            \
+        int64_t value = (int64_t)values[row];                                \
+        if (value LO_OP lower_bound && value HI_OP upper_bound)              \
+          output_sel[selected++] = row;                                      \
+      }                                                                      \
+    } else {                                                                 \
+      for (uint64_t row = 0; row < rows; ++row) {                            \
+        uint64_t physical = input_sel[row];                                  \
+        int64_t value = (int64_t)values[physical];                           \
+        if (value LO_OP lower_bound && value HI_OP upper_bound)              \
+          output_sel[selected++] = physical;                                 \
+      }                                                                      \
+    }                                                                        \
+    *out_rows = selected;                                                    \
+  } while (0)
+
+#if defined(__SSE2__)
+#define HOST_RANGE_FILTER_SSE2(LO_OP, HI_OP, LO_MASK, HI_MASK)               \
+  do {                                                                       \
+    const int32_t *values32 = (const int32_t *)range_data;                   \
+    int64_t selected = 0;                                                    \
+    __m128i vlo = _mm_set1_epi32((int32_t)lower_bound);                      \
+    __m128i vhi = _mm_set1_epi32((int32_t)upper_bound);                      \
+    __m128i ones = _mm_set1_epi32(-1);                                       \
+    (void)ones;                                                              \
+    uint64_t row = 0;                                                        \
+    for (; row + 4u <= rows; row += 4u) {                                    \
+      __m128i values =                                                       \
+          _mm_loadu_si128((const __m128i *)(values32 + row));                \
+      __m128i lo_mask = (LO_MASK);                                           \
+      __m128i hi_mask = (HI_MASK);                                           \
+      __m128i mask = _mm_and_si128(lo_mask, hi_mask);                        \
+      uint32_t bits = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(mask));     \
+      while (bits) {                                                         \
+        unsigned lane = (unsigned)__builtin_ctz(bits);                       \
+        output_sel[selected++] = row + lane;                                 \
+        bits &= bits - 1u;                                                   \
+      }                                                                      \
+    }                                                                        \
+    for (; row < rows; ++row) {                                              \
+      int64_t value = (int64_t)values32[row];                                \
+      if (value LO_OP lower_bound && value HI_OP upper_bound)                \
+        output_sel[selected++] = row;                                        \
+    }                                                                        \
+    *out_rows = selected;                                                    \
+  } while (0)
+
+#define HOST_RANGE_FILTER_DISPATCH(LO_OP, HI_OP, LO_MASK, HI_MASK)           \
+  do {                                                                       \
+    if (wide) {                                                              \
+      HOST_RANGE_FILTER_LOOP(int64_t, LO_OP, HI_OP);                         \
+    } else if (!input_sel && lower_bound >= INT32_MIN &&                     \
+               lower_bound <= INT32_MAX && upper_bound >= INT32_MIN &&       \
+               upper_bound <= INT32_MAX) {                                   \
+      HOST_RANGE_FILTER_SSE2(LO_OP, HI_OP, LO_MASK, HI_MASK);                \
+    } else {                                                                 \
+      HOST_RANGE_FILTER_LOOP(int32_t, LO_OP, HI_OP);                         \
+    }                                                                        \
+  } while (0)
+#else
+#define HOST_RANGE_FILTER_DISPATCH(LO_OP, HI_OP, LO_MASK, HI_MASK)           \
+  do {                                                                       \
+    if (wide) {                                                              \
+      HOST_RANGE_FILTER_LOOP(int64_t, LO_OP, HI_OP);                         \
+    } else {                                                                 \
+      HOST_RANGE_FILTER_LOOP(int32_t, LO_OP, HI_OP);                         \
+    }                                                                        \
+  } while (0)
+#endif
 
 #define HOST_COMPARE_LOOP(LOAD_LEFT, LOAD_RIGHT, OP)                          \
   do {                                                                        \
@@ -465,6 +594,37 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
       }
     }
     *out_rows = selected;
+    return;
+  }
+  case AIGEN_REL_HOST_FILTER_RANGE: {
+    const aigen_rel_host_range *range = &filter->range;
+    const void *range_data = columns[range->column];
+    int wide = range->left_wide != 0;
+    int64_t lower_bound = range->lower_bound;
+    int64_t upper_bound = range->upper_bound;
+    int lower_inclusive = range->lower_inclusive != 0;
+    int upper_inclusive = range->upper_inclusive != 0;
+    switch ((lower_inclusive << 1) | upper_inclusive) {
+    case 0:
+      HOST_RANGE_FILTER_DISPATCH(>, <, _mm_cmpgt_epi32(values, vlo),
+                                 _mm_cmpgt_epi32(vhi, values));
+      break;
+    case 1:
+      HOST_RANGE_FILTER_DISPATCH(
+          >, <=, _mm_cmpgt_epi32(values, vlo),
+          _mm_xor_si128(_mm_cmpgt_epi32(values, vhi), ones));
+      break;
+    case 2:
+      HOST_RANGE_FILTER_DISPATCH(
+          >=, <, _mm_xor_si128(_mm_cmpgt_epi32(vlo, values), ones),
+          _mm_cmpgt_epi32(vhi, values));
+      break;
+    default:
+      HOST_RANGE_FILTER_DISPATCH(
+          >=, <=, _mm_xor_si128(_mm_cmpgt_epi32(vlo, values), ones),
+          _mm_xor_si128(_mm_cmpgt_epi32(values, vhi), ones));
+      break;
+    }
     return;
   }
   default:
