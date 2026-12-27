@@ -167,3 +167,4 @@ core note; this index is a map of the decision records.
 | [0173](0173-w12-host-vector-compare.md)                      | Wave 12: host SSE2 mask loops for single-leaf int32 comparison filter predicates                           | done     |
 | [0174](0174-w13-raw-simd-scan.md)                            | Wave 13: SSE2 digit/date parsing, single-pass DEC2 and localized raw scan state                            | done     |
 | [0175](0175-w14-raw-tables.md)                               | Wave 14: DEC2 mask tables, compact field types and SSE2 date extraction                                    | done     |
+| [0176](0176-w15-raw-dispatch-mem2reg.md)                     | Wave 15: ordered raw field dispatch, safe_end bounds and mem2reg relational kernels                        | done     |

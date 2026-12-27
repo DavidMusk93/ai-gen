@@ -180,18 +180,22 @@ static RAW_ALWAYS_INLINE int raw_convert_digits8(uint64_t aligned,
 #endif
 }
 
+static RAW_ALWAYS_INLINE const char *raw_safe_end(const char *base,
+                                                  uint64_t bytes) {
+  return bytes >= 8u ? base + (bytes - 8u) : NULL;
+}
+
 /* Fast path for 1..8 ASCII digits: load eight mapped bytes, align the field
  * to the high bytes, pad low bytes with '0', then validate and convert all
  * eight bytes in one pass. Callers fall back to the exact scalar grammar for
  * signs, wider fields, near-EOF loads and malformed input. */
 static RAW_ALWAYS_INLINE int raw_parse_short_digits(const char *p,
                                                     size_t length,
-                                                    const char *base,
-                                                    uint64_t bytes,
+                                                    const char *safe_end,
                                                     uint64_t *out) {
   if (length == 0 || length > 8u)
     return 0;
-  if ((uint64_t)(p - base) + 8u > bytes)
+  if ((uintptr_t)p > (uintptr_t)safe_end)
     return 0;
   uint64_t word = 0;
   memcpy(&word, p, sizeof(word));
@@ -209,34 +213,26 @@ static const uint32_t raw_dec2_shift[9] = {0, 0, 0, 0, 40, 32, 24, 16, 8};
 
 /* Fast path for positive DECIMAL(15,2) fields: 4..8 byte fields remove the
  * dot, align whole+fraction digits to one eight-digit word and convert them
- * in a single pass; longer fields keep the whole/fraction SWAR path. */
+ * in a single pass; wider, signed and malformed fields use the exact scalar
+ * fallback in raw_parse_dec2_slow. */
 static RAW_ALWAYS_INLINE int raw_parse_dec2_fast(const char *start,
                                                 const char *end,
-                                                const char *base,
-                                                uint64_t bytes,
+                                                const char *safe_end,
                                                 int64_t *out) {
   size_t length = (size_t)(end - start);
-  if (length < 4u || length > 11u || start[length - 3u] != '.')
+  if ((length - 4u) > 4u || start[length - 3u] != '.' ||
+      (uintptr_t)start > (uintptr_t)safe_end)
     return 0;
-  if (length <= 8u && (uint64_t)(start - base) + 8u <= bytes) {
-    uint64_t word = 0;
-    memcpy(&word, start, sizeof(word));
-    uint64_t low = raw_dec2_low_mask[length];
-    uint64_t shifted = (word & low) | ((word >> 8) & ~low);
-    uint64_t aligned =
-        (shifted << raw_dec2_shift[length]) | raw_digit_pad[length - 1u];
-    uint64_t value = 0;
-    if (!raw_convert_digits8(aligned, &value))
-      return 0;
-    *out = (int64_t)value;
-    return 1;
-  }
-  uint64_t whole = 0;
-  uint32_t fraction_word = raw_load_le16(end - 2);
-  if (!raw_parse_short_digits(start, length - 3u, base, bytes, &whole) ||
-      !raw_digits2(fraction_word))
+  uint64_t word = 0;
+  memcpy(&word, start, sizeof(word));
+  uint64_t low = raw_dec2_low_mask[length];
+  uint64_t shifted = (word & low) | ((word >> 8) & ~low);
+  uint64_t aligned =
+      (shifted << raw_dec2_shift[length]) | raw_digit_pad[length - 1u];
+  uint64_t value = 0;
+  if (!raw_convert_digits8(aligned, &value))
     return 0;
-  *out = (int64_t)(whole * 100u + raw_value2(fraction_word));
+  *out = (int64_t)value;
   return 1;
 }
 
@@ -962,7 +958,8 @@ static int raw_field_error(RawParser *parser, uint32_t field, uint64_t row,
 }
 
 static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
-                                             const char *base, uint64_t bytes,
+                                             const char *base,
+                                             const char *safe_end,
                                              uint32_t field, uint64_t row,
                                              const char *start, const char *end,
                                              int strip_cr) {
@@ -971,18 +968,10 @@ static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
   uint8_t raw_type = parser->field_type[field];
   if (raw_type == RAW_FIELD_SKIP)
     return 1;
-  aigen_raw_type type = (aigen_raw_type)raw_type;
   void *target = parser->field_target[field];
-  switch (type) {
-  case AIGEN_RAW_STR: {
-    aigen_raw_slice *slices = target;
-    slices[row].offset = (uint32_t)(start - base);
-    slices[row].length = (uint32_t)(end - start);
-    return 1;
-  }
-  case AIGEN_RAW_DEC2: {
+  if (raw_type == AIGEN_RAW_DEC2) {
     int64_t fast = 0;
-    if (raw_parse_dec2_fast(start, end, base, bytes, &fast)) {
+    if (raw_parse_dec2_fast(start, end, safe_end, &fast)) {
       ((int64_t *)target)[row] = fast;
       return 1;
     }
@@ -992,9 +981,9 @@ static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
     ((int64_t *)target)[row] = value;
     return 1;
   }
-  case AIGEN_RAW_I32: {
+  if (raw_type == AIGEN_RAW_I32) {
     uint64_t fast = 0;
-    if (raw_parse_short_digits(start, (size_t)(end - start), base, bytes,
+    if (raw_parse_short_digits(start, (size_t)(end - start), safe_end,
                                &fast)) {
       ((int32_t *)target)[row] = (int32_t)fast;
       return 1;
@@ -1005,16 +994,22 @@ static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
     ((int32_t *)target)[row] = value;
     return 1;
   }
-  case AIGEN_RAW_DATE: {
+  if (raw_type == AIGEN_RAW_STR) {
+    aigen_raw_slice *slices = target;
+    slices[row].offset = (uint32_t)(start - base);
+    slices[row].length = (uint32_t)(end - start);
+    return 1;
+  }
+  if (raw_type == AIGEN_RAW_DATE) {
     int32_t value = 0;
     if (!raw_parse_date_fast(start, (size_t)(end - start), &value))
       return raw_field_error(parser, field, row, "date");
     ((int32_t *)target)[row] = value;
     return 1;
   }
-  case AIGEN_RAW_I64: {
+  if (raw_type == AIGEN_RAW_I64) {
     uint64_t fast = 0;
-    if (raw_parse_short_digits(start, (size_t)(end - start), base, bytes,
+    if (raw_parse_short_digits(start, (size_t)(end - start), safe_end,
                                &fast)) {
       ((int64_t *)target)[row] = (int64_t)fast;
       return 1;
@@ -1025,13 +1020,12 @@ static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
     ((int64_t *)target)[row] = value;
     return 1;
   }
-  case AIGEN_RAW_F64: {
+  if (raw_type == AIGEN_RAW_F64) {
     double value = 0.0;
     if (!parse_f64(start, end, &value))
       return raw_field_error(parser, field, row, "f64");
     ((double *)target)[row] = value;
     return 1;
-  }
   }
   return 0;
 }
@@ -1250,6 +1244,7 @@ static int raw_open_impl(const char *path, const aigen_raw_column *columns,
     return 1;
   }
 
+  const char *safe_end = raw_safe_end((const char *)data, bytes);
   RawParser parser;
   memset(&parser, 0, sizeof(parser));
   parser.table = table;
@@ -1281,14 +1276,14 @@ static int raw_open_impl(const char *path, const aigen_raw_column *columns,
     if (field + 1u < field_count) {                                            \
       if ((delimiter) != '\t')                                                 \
         goto field_count_error;                                                \
-      if (!raw_store_field(&parser, base, bytes, field, line, field_start,     \
+      if (!raw_store_field(&parser, base, safe_end, field, line, field_start,  \
                            field_end, 0))                                      \
         goto fail;                                                             \
       field++;                                                                 \
     } else {                                                                   \
       if ((delimiter) != '\n')                                                 \
         goto field_count_error;                                                \
-      if (!raw_store_field(&parser, base, bytes, field, line, field_start,     \
+      if (!raw_store_field(&parser, base, safe_end, field, line, field_start,  \
                            field_end, 1))                                      \
         goto fail;                                                             \
       field = 0;                                                               \
@@ -1331,8 +1326,8 @@ static int raw_open_impl(const char *path, const aigen_raw_column *columns,
   if (field > 0 || field_start < limit) {
     if (field + 1u != field_count)
       goto field_count_error;
-    if (!raw_store_field(&parser, base, bytes, field, line, field_start, limit,
-                         1))
+    if (!raw_store_field(&parser, base, safe_end, field, line, field_start,
+                         limit, 1))
       goto fail;
     line++;
   }
@@ -1709,6 +1704,7 @@ int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
   const uint64_t tile_rows = reader->tile_rows;
   const char *base = (const char *)data;
   const uint64_t bytes = (uint64_t)length;
+  const char *safe_end = raw_safe_end(base, bytes);
 
 #define TILE_STORE_DELIMITER(position, delimiter)                             \
   do {                                                                        \
@@ -1716,7 +1712,7 @@ int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
     if (field + 1u < field_count) {                                           \
       if ((delimiter) != '\t')                                                \
         goto field_count_error;                                               \
-      if (!raw_store_field(parser, base, bytes, field, rows, field_start,     \
+      if (!raw_store_field(parser, base, safe_end, field, rows, field_start,  \
                            field_end, 0))                                     \
         goto fail;                                                            \
       field++;                                                                \
@@ -1724,7 +1720,7 @@ int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
     } else {                                                                  \
       if ((delimiter) != '\n')                                                \
         goto field_count_error;                                               \
-      if (!raw_store_field(parser, base, bytes, field, rows, field_start,     \
+      if (!raw_store_field(parser, base, safe_end, field, rows, field_start,  \
                            field_end, 1))                                     \
         goto fail;                                                            \
       if (row_offsets)                                                        \
@@ -1786,8 +1782,8 @@ int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
     if (field > 0 || field_start < limit) {
       if (field + 1u != field_count)
         goto field_count_error;
-      if (!raw_store_field(parser, base, bytes, field, rows, field_start, limit,
-                           1))
+      if (!raw_store_field(parser, base, safe_end, field, rows, field_start,
+                           limit, 1))
         goto fail;
       if (row_offsets)
         row_offsets[rows] = (uint32_t)(row_start - (const char *)data);
@@ -1995,7 +1991,8 @@ static RAW_ALWAYS_INLINE int raw_decode_value(
   }
   case AIGEN_RAW_DEC2: {
     int64_t fast = 0;
-    if (raw_parse_dec2_fast(start, limit, tile->base, tile->bytes, &fast)) {
+    if (raw_parse_dec2_fast(start, limit,
+                            raw_safe_end(tile->base, tile->bytes), &fast)) {
       ((int64_t *)target)[target_index] = fast;
       return 1;
     }
@@ -2008,8 +2005,9 @@ static RAW_ALWAYS_INLINE int raw_decode_value(
   }
   case AIGEN_RAW_I32: {
     uint64_t fast = 0;
-    if (raw_parse_short_digits(start, (size_t)(limit - start), tile->base,
-                               tile->bytes, &fast)) {
+    if (raw_parse_short_digits(start, (size_t)(limit - start),
+                               raw_safe_end(tile->base, tile->bytes),
+                               &fast)) {
       ((int32_t *)target)[target_index] = (int32_t)fast;
       return 1;
     }
@@ -2029,8 +2027,9 @@ static RAW_ALWAYS_INLINE int raw_decode_value(
   }
   case AIGEN_RAW_I64: {
     uint64_t fast = 0;
-    if (raw_parse_short_digits(start, (size_t)(limit - start), tile->base,
-                               tile->bytes, &fast)) {
+    if (raw_parse_short_digits(start, (size_t)(limit - start),
+                               raw_safe_end(tile->base, tile->bytes),
+                               &fast)) {
       ((int64_t *)target)[target_index] = (int64_t)fast;
       return 1;
     }
@@ -2087,7 +2086,8 @@ int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
         continue;
       case AIGEN_RAW_DEC2: {
         int64_t fast = 0;
-        if (raw_parse_dec2_fast(start, limit, tile->base, tile->bytes,
+        if (raw_parse_dec2_fast(start, limit,
+                                raw_safe_end(tile->base, tile->bytes),
                                 &fast)) {
           ((int64_t *)target)[target_index] = fast;
           continue;
@@ -2101,8 +2101,9 @@ int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
       }
       case AIGEN_RAW_I32: {
         uint64_t fast = 0;
-        if (raw_parse_short_digits(start, (size_t)(limit - start), tile->base,
-                                   tile->bytes, &fast)) {
+        if (raw_parse_short_digits(start, (size_t)(limit - start),
+                                   raw_safe_end(tile->base, tile->bytes),
+                                   &fast)) {
           ((int32_t *)target)[target_index] = (int32_t)fast;
           continue;
         }
@@ -2123,8 +2124,9 @@ int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
       }
       case AIGEN_RAW_I64: {
         uint64_t fast = 0;
-        if (raw_parse_short_digits(start, (size_t)(limit - start), tile->base,
-                                   tile->bytes, &fast)) {
+        if (raw_parse_short_digits(start, (size_t)(limit - start),
+                                   raw_safe_end(tile->base, tile->bytes),
+                                   &fast)) {
           ((int64_t *)target)[target_index] = (int64_t)fast;
           continue;
         }
