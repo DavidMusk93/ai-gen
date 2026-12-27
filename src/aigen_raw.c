@@ -200,6 +200,13 @@ static RAW_ALWAYS_INLINE int raw_parse_short_digits(const char *p,
   return raw_convert_digits8(aligned, out);
 }
 
+/* Whole-digit masks and left-alignment shifts for 4..8 byte DECIMAL(15,2)
+ * fields; the dot sits at index length-3 and is removed with one byte shift. */
+static const uint64_t raw_dec2_low_mask[9] = {
+    0, 0, 0, 0, 0xFFULL, 0xFFFFULL, 0xFFFFFFULL, 0xFFFFFFFFULL,
+    0xFFFFFFFFFFULL};
+static const uint32_t raw_dec2_shift[9] = {0, 0, 0, 0, 40, 32, 24, 16, 8};
+
 /* Fast path for positive DECIMAL(15,2) fields: 4..8 byte fields remove the
  * dot, align whole+fraction digits to one eight-digit word and convert them
  * in a single pass; longer fields keep the whole/fraction SWAR path. */
@@ -214,13 +221,10 @@ static RAW_ALWAYS_INLINE int raw_parse_dec2_fast(const char *start,
   if (length <= 8u && (uint64_t)(start - base) + 8u <= bytes) {
     uint64_t word = 0;
     memcpy(&word, start, sizeof(word));
-    unsigned dot = (unsigned)(length - 3u);
-    uint64_t whole = word & ((1ULL << (dot * 8u)) - 1u);
-    uint64_t frac = (word >> ((dot + 1u) * 8u)) & 0xFFFFu;
-    unsigned digits = (unsigned)(length - 1u);
+    uint64_t low = raw_dec2_low_mask[length];
+    uint64_t shifted = (word & low) | ((word >> 8) & ~low);
     uint64_t aligned =
-        ((whole | (frac << (dot * 8u))) << ((8u - digits) * 8u)) |
-        raw_digit_pad[digits];
+        (shifted << raw_dec2_shift[length]) | raw_digit_pad[length - 1u];
     uint64_t value = 0;
     if (!raw_convert_digits8(aligned, &value))
       return 0;
@@ -711,9 +715,9 @@ static const int raw_civil_month_days[201 * 12] = {
       47482, 47513, 47541, 47572, 47602, 47633, 47663, 47694, 47725, 47755, 47786, 47816,
 };
 
-/* Exact ten-byte YYYY-MM-DD date parser: validate the whole date with one
- * eight-digit SWAR check, then evaluate year and month/day with paired
- * multiply-add stages and the existing civil-day table. */
+/* Exact ten-byte YYYY-MM-DD date parser: validate eight digits with one SSE2
+ * range test and extract year and month/day with paired multiply-add stages;
+ * non-SSE2 hosts keep the SWAR checks, and both reuse the civil-day table. */
 static RAW_ALWAYS_INLINE int raw_parse_date_fast(const char *p, size_t length,
                                                  int32_t *out) {
   if (length != 10u || p[4] != '-' || p[7] != '-')
@@ -723,6 +727,25 @@ static RAW_ALWAYS_INLINE int raw_parse_date_fast(const char *p, size_t length,
   uint32_t day_word = raw_load_le16(p + 8);
   uint64_t month_day = (uint64_t)month_word | ((uint64_t)day_word << 16);
   uint64_t digits = (uint64_t)year_word | (month_day << 32);
+  unsigned year = 0;
+  unsigned month = 0;
+  unsigned day = 0;
+#if defined(__SSE2__)
+  __m128i packed = _mm_cvtsi64_si128((long long)digits);
+  __m128i values = _mm_sub_epi8(packed, _mm_set1_epi8(0x30));
+  __m128i clamped = _mm_min_epu8(values, _mm_set1_epi8(9));
+  if ((_mm_movemask_epi8(_mm_cmpeq_epi8(values, clamped)) & 0xFF) != 0xFF)
+    return 0;
+  __m128i words = _mm_unpacklo_epi8(values, _mm_setzero_si128());
+  __m128i weights = _mm_set_epi16(1, 10, 1, 10, 1, 10, 100, 1000);
+  __m128i pairs = _mm_madd_epi16(words, weights);
+  __m128i year_vec =
+      _mm_add_epi32(pairs, _mm_shuffle_epi32(pairs, _MM_SHUFFLE(0, 0, 0, 1)));
+  year = (unsigned)(uint32_t)_mm_cvtsi128_si32(year_vec);
+  uint64_t md = (uint64_t)_mm_cvtsi128_si64(_mm_unpackhi_epi64(pairs, pairs));
+  month = (unsigned)(uint32_t)md;
+  day = (unsigned)(uint32_t)(md >> 32);
+#else
   const uint64_t high = 0xF0F0F0F0F0F0F0F0ULL;
   const uint64_t ascii = 0x3030303030303030ULL;
   if ((digits & high) != ascii ||
@@ -730,12 +753,12 @@ static RAW_ALWAYS_INLINE int raw_parse_date_fast(const char *p, size_t length,
     return 0;
   uint64_t yb = (uint64_t)(year_word & 0x0F0F0F0Fu);
   uint64_t yp = (yb * 10u + (yb >> 8)) & 0x00FF00FFu;
-  unsigned year =
-      (unsigned)((((yp & 0xFFFFu) * 100u) + (yp >> 16)) & 0xFFFFu);
+  year = (unsigned)((((yp & 0xFFFFu) * 100u) + (yp >> 16)) & 0xFFFFu);
   uint64_t mb = month_day & 0x0F0F0F0Fu;
   uint64_t mp = (mb * 10u + (mb >> 8)) & 0x00FF00FFu;
-  unsigned month = (unsigned)(mp & 0xFFu);
-  unsigned day = (unsigned)((mp >> 16) & 0xFFu);
+  month = (unsigned)(mp & 0xFFu);
+  day = (unsigned)((mp >> 16) & 0xFFu);
+#endif
   if (month < 1u || month > 12u || day < 1u || day > 31u)
     return 0;
   if (year >= 1900u && year <= 2100u) {
@@ -909,6 +932,9 @@ static RAW_ALWAYS_INLINE int raw_filter_keep(const aigen_raw_filter *filter,
   return 1;
 }
 
+/* Internal field type sentinel for skipped or compact-lazy raw fields. */
+#define RAW_FIELD_SKIP 0xFFu
+
 typedef struct {
   aigen_raw_table *table;
   const char *path;
@@ -920,7 +946,7 @@ typedef struct {
   uint64_t line_base;
   const char *field_start;
   int32_t field_column[AIGEN_RAW_FIELD_LIMIT];
-  aigen_raw_type field_type[AIGEN_RAW_FIELD_LIMIT];
+  uint8_t field_type[AIGEN_RAW_FIELD_LIMIT];
   void *field_target[AIGEN_RAW_FIELD_LIMIT];
 } RawParser;
 
@@ -942,10 +968,10 @@ static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
                                              int strip_cr) {
   if (strip_cr && end > start && end[-1] == '\r')
     end--;
-  int32_t column = parser->field_column[field];
-  if (column < 0)
+  uint8_t raw_type = parser->field_type[field];
+  if (raw_type == RAW_FIELD_SKIP)
     return 1;
-  aigen_raw_type type = parser->field_type[field];
+  aigen_raw_type type = (aigen_raw_type)raw_type;
   void *target = parser->field_target[field];
   switch (type) {
   case AIGEN_RAW_STR: {
@@ -1239,7 +1265,7 @@ static int raw_open_impl(const char *path, const aigen_raw_column *columns,
       parser.field_type[field] = table->columns[column].type;
       parser.field_target[field] = table->values[column];
     } else {
-      parser.field_type[field] = AIGEN_RAW_STR;
+      parser.field_type[field] = RAW_FIELD_SKIP;
       parser.field_target[field] = NULL;
     }
   }
@@ -1465,7 +1491,7 @@ int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
       parser->field_target[field] = reader->values[column];
       reader->column_field[column] = (uint8_t)field;
     } else {
-      parser->field_type[field] = AIGEN_RAW_STR;
+      parser->field_type[field] = RAW_FIELD_SKIP;
       parser->field_target[field] = NULL;
     }
   }
@@ -1913,8 +1939,10 @@ int aigen_raw_tile_set_lazy_compact(aigen_raw_tile_reader *reader,
   RawParser *parser = &reader->parser;
   for (uint32_t field = 0; field < parser->field_count; ++field) {
     int32_t column = parser->field_column[field];
-    if (column >= 0 && (lazy_mask & (1ull << (uint32_t)column)) != 0)
+    if (column >= 0 && (lazy_mask & (1ull << (uint32_t)column)) != 0) {
       parser->field_column[field] = -1;
+      parser->field_type[field] = RAW_FIELD_SKIP;
+    }
   }
   reader->compact_lazy = lazy_mask != 0 ? 1 : 0;
   return 1;
@@ -1936,8 +1964,10 @@ int aigen_raw_tile_skip_columns(aigen_raw_tile_reader *reader,
   RawParser *parser = &reader->parser;
   for (uint32_t field = 0; field < parser->field_count; ++field) {
     int32_t column = parser->field_column[field];
-    if (column >= 0 && (skip_mask & (1ull << (uint32_t)column)) != 0)
+    if (column >= 0 && (skip_mask & (1ull << (uint32_t)column)) != 0) {
       parser->field_column[field] = -1;
+      parser->field_type[field] = RAW_FIELD_SKIP;
+    }
   }
   return 1;
 }

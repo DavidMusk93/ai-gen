@@ -866,6 +866,29 @@ int main(void) {
   aigen_raw_tile_close(short_reader);
 
   expect(write_file(input_path,
+                    "0.00\n0.01\n1.23\n12.34\n123.45\n1234.56\n12345.67\n"
+                    "00001.23\n99999.99\n"),
+         "write decimal width fixture");
+  static const aigen_raw_column decimal_width[] = {
+      {"amount", AIGEN_RAW_DEC2, 0}};
+  table = NULL;
+  expect(aigen_raw_open(input_path, decimal_width, 1, 1, &table, error,
+                        sizeof error),
+         "load decimal width fixture");
+  if (table != NULL && aigen_raw_rows(table) == 9) {
+    const int64_t *amounts = aigen_raw_dec2(table, 0);
+    static const int64_t expected[9] = {0,    1,    123,     1234, 12345,
+                                        123456, 1234567, 123, 9999999};
+    int ok = amounts != NULL;
+    for (int row = 0; ok && row < 9; ++row)
+      ok = amounts[row] == expected[row];
+    expect(ok, "decimal width mask values");
+  } else {
+    expect(0, "decimal width fixture shape");
+  }
+  aigen_raw_close(table);
+
+  expect(write_file(input_path,
                     "1994-01-01\t1.00\n"
                     "2100-12-31\t99999.99\n"
                     "1899-12-31\t0.04\n"
