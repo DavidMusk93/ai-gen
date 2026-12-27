@@ -78,6 +78,8 @@ def node_facts(profile: dict) -> dict:
     string_kernel_rows = 0
     filter_host_range_nodes = 0
     filter_host_range_rows = 0
+    filter_host_compare_simd_nodes = 0
+    filter_host_compare_simd_rows = 0
     join_domain_nodes = 0
     join_domain_rows = 0
     group_domain_nodes = 0
@@ -160,6 +162,9 @@ def node_facts(profile: dict) -> dict:
             if int(node.get("filter_host_range", 0)):
                 filter_host_range_nodes += 1
                 filter_host_range_rows += input_rows
+            if int(node.get("filter_host_compare_simd", 0)):
+                filter_host_compare_simd_nodes += 1
+                filter_host_compare_simd_rows += input_rows
         if kind in ("join", "group") and fused:
             fused_operator_rows += input_rows
         if kind == "join":
@@ -270,6 +275,9 @@ def node_facts(profile: dict) -> dict:
         "filter_host_range_nodes": filter_host_range_nodes,
         "filter_host_range_rows": filter_host_range_rows,
         "filter_host_range_present": filter_host_range_nodes > 0,
+        "filter_host_compare_simd_nodes": filter_host_compare_simd_nodes,
+        "filter_host_compare_simd_rows": filter_host_compare_simd_rows,
+        "filter_host_compare_simd_present": filter_host_compare_simd_nodes > 0,
         "string_short_circuit_nodes": string_short_circuit_nodes,
         "string_short_circuit_rows": string_short_circuit_rows,
         "string_short_circuit_present": string_short_circuit_nodes > 0,
@@ -554,6 +562,14 @@ RULES = [
         "score": lambda f: 0.0,
     },
     {
+        "id": "filter_host_compare_simd_routed",
+        "kind": "regime",
+        "description": "Single-leaf int32 numeric/date comparisons compile to a host SSE2 compare mask loop for constant or column operands and skip generated kernels.",
+        "lever": "host SSE2 scalar comparison filters",
+        "when": lambda f: f["filter_host_compare_simd_nodes"] > 0,
+        "score": lambda f: 0.0,
+    },
+    {
         "id": "string_like_kernel_routed",
         "kind": "regime",
         "description": "Simple LIKE filters route to a host word/SIMD column kernel; selective unanchored literals scan contiguous bytes after data-sampled anchor selection.",
@@ -804,6 +820,10 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                         facts["filter_host_range_nodes"]),
                     "filter_host_range_rows": int(
                         facts["filter_host_range_rows"]),
+                    "filter_host_compare_simd_nodes": int(
+                        facts["filter_host_compare_simd_nodes"]),
+                    "filter_host_compare_simd_rows": int(
+                        facts["filter_host_compare_simd_rows"]),
                 },
             })
     candidates.sort(key=lambda item: (-item["score"], item["rule"]))

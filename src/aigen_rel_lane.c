@@ -2144,12 +2144,13 @@ static int lane_filter(aigen_rel_lane *lane, const aigen_rel_plan *plan,
         &selected);
     output->rows = selected;
     if (profile) {
+      const aigen_rel_host_filter *host_filter =
+          (const aigen_rel_host_filter *)lane->host_filter[node_index];
       profile->selected_output = 1;
       profile->filter_host_range =
-          ((const aigen_rel_host_filter *)lane->host_filter[node_index])->kind ==
-                  AIGEN_REL_HOST_FILTER_RANGE
-              ? 1u
-              : 0u;
+          host_filter->kind == AIGEN_REL_HOST_FILTER_RANGE ? 1u : 0u;
+      profile->filter_host_compare_simd =
+          aigen_rel_host_filter_vector_compare(host_filter) ? 1u : 0u;
     }
     return 1;
   }
@@ -2765,12 +2766,12 @@ static int lane_scan_filter_execute(
     filter_profile->mode = AIGEN_REL_FILTER_MODE_FUSED;
     filter_profile->selected_output = 1;
     filter_profile->fused = 1;
+    const aigen_rel_host_filter *host_filter =
+        (const aigen_rel_host_filter *)lane->host_filter[filter_node];
     filter_profile->filter_host_range =
-        lane->host_filter[filter_node] &&
-                ((const aigen_rel_host_filter *)lane->host_filter[filter_node])
-                        ->kind == AIGEN_REL_HOST_FILTER_RANGE
-            ? 1u
-            : 0u;
+        host_filter && host_filter->kind == AIGEN_REL_HOST_FILTER_RANGE ? 1u : 0u;
+    filter_profile->filter_host_compare_simd =
+        host_filter && aigen_rel_host_filter_vector_compare(host_filter) ? 1u : 0u;
   }
   return 1;
 }
@@ -3558,6 +3559,8 @@ static void lane_chain_fill_scan_filters(
                 host_filter->kind == AIGEN_REL_HOST_FILTER_RANGE
             ? 1u
             : 0u;
+    filter->filter_host_compare_simd =
+        host_filter && aigen_rel_host_filter_vector_compare(host_filter) ? 1u : 0u;
   }
 }
 
@@ -4655,6 +4658,16 @@ static int lane_fanout_execute(aigen_rel_lane *lane,
         filter_profile->selected_output = 0;
         filter_profile->fused = 1;
         filter_profile->elapsed_ns = branch_state->filter_ns[filter];
+        const aigen_rel_host_filter *host_filter =
+            (const aigen_rel_host_filter *)lane->host_filter[filter_node];
+        filter_profile->filter_host_range =
+            host_filter && host_filter->kind == AIGEN_REL_HOST_FILTER_RANGE
+                ? 1u
+                : 0u;
+        filter_profile->filter_host_compare_simd =
+            host_filter && aigen_rel_host_filter_vector_compare(host_filter)
+                ? 1u
+                : 0u;
       }
       uint32_t terminal_index = branch_state->branch.terminal;
       aigen_rel_node_profile *terminal_profile =

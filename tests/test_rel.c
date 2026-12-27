@@ -794,10 +794,11 @@ int main(void) {
 
   static aigen_rel_plan host_plan;
   memset(&host_plan, 0, sizeof host_plan);
-  scan_table(&host_plan, 0, "/tmp/aigen_rel_host_unused", "host", 3, 3);
+  scan_table(&host_plan, 0, "/tmp/aigen_rel_host_unused", "host", 4, 4);
   scan_col(&host_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
   scan_col(&host_plan, 0, 1, "amount", AIGEN_REL_TYPE_I64, 1);
   scan_col(&host_plan, 0, 2, "name", AIGEN_REL_TYPE_STR, 2);
+  scan_col(&host_plan, 0, 3, "score", AIGEN_REL_TYPE_I32, 3);
   filter_node(
       &host_plan, 1, 0,
       aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LT,
@@ -938,7 +939,42 @@ int main(void) {
           aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LT,
                                 aigen_rel_expr_column(&host_plan, 0),
                                 aigen_rel_expr_const_i64(&host_plan, 5000000000LL))));
-  host_plan.root = 17;
+  filter_node(
+      &host_plan, 18, 0,
+      aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LT,
+                            aigen_rel_expr_column(&host_plan, 0),
+                            aigen_rel_expr_column(&host_plan, 3)));
+  filter_node(
+      &host_plan, 19, 0,
+      aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GE,
+                            aigen_rel_expr_column(&host_plan, 0),
+                            aigen_rel_expr_column(&host_plan, 3)));
+  filter_node(
+      &host_plan, 20, 0,
+      aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_EQ,
+                            aigen_rel_expr_column(&host_plan, 0),
+                            aigen_rel_expr_const_i64(&host_plan, 3)));
+  filter_node(
+      &host_plan, 21, 0,
+      aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_NE,
+                            aigen_rel_expr_column(&host_plan, 0),
+                            aigen_rel_expr_const_i64(&host_plan, 3)));
+  filter_node(
+      &host_plan, 22, 0,
+      aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LE,
+                            aigen_rel_expr_column(&host_plan, 0),
+                            aigen_rel_expr_const_i64(&host_plan, 0)));
+  filter_node(
+      &host_plan, 23, 0,
+      aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GT,
+                            aigen_rel_expr_column(&host_plan, 0),
+                            aigen_rel_expr_const_i64(&host_plan, 3)));
+  filter_node(
+      &host_plan, 24, 0,
+      aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_LE,
+                            aigen_rel_expr_column(&host_plan, 0),
+                            aigen_rel_expr_const_i64(&host_plan, 10)));
+  host_plan.root = 24;
   expect(aigen_rel_finalize(&host_plan, error, sizeof error),
          "finalize host filter plan");
   int32_t host_ids[4] = {3, -10, 7, 0};
@@ -946,14 +982,17 @@ int main(void) {
   static const char host_text[] = "alpha beta gamma delta";
   aigen_raw_slice host_slices[4] = {
       {0, 5}, {6, 4}, {11, 5}, {17, 5}};
-  const void *host_columns[3] = {host_ids, host_amounts, host_slices};
-  const char *host_bases[3] = {NULL, NULL, host_text};
+  int32_t host_scores[4] = {7, 50, -100, 3};
+  const void *host_columns[4] = {host_ids, host_amounts, host_slices,
+                                 host_scores};
+  const char *host_bases[4] = {NULL, NULL, host_text, NULL};
   aigen_rel_host_filter host_filter;
   uint64_t host_sel[4];
   uint64_t host_rows = 0;
   expect(aigen_rel_host_filter_compile(&host_plan, 1, &host_filter) &&
-             host_filter.kind == AIGEN_REL_HOST_FILTER_COMPARE,
-         "host filter compiles i32 comparison");
+             host_filter.kind == AIGEN_REL_HOST_FILTER_COMPARE &&
+             aigen_rel_host_filter_vector_compare(&host_filter),
+         "host filter compiles i32 comparison with SSE2 vector path");
   aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
                               NULL, host_sel, &host_rows);
   expect(host_rows == 1 && host_sel[0] == 1,
@@ -963,8 +1002,9 @@ int main(void) {
                               host_input_sel, host_sel, &host_rows);
   expect(host_rows == 1 && host_sel[0] == 1,
          "host filter selection maps physical rows");
-  expect(aigen_rel_host_filter_compile(&host_plan, 2, &host_filter),
-         "host filter compiles swapped i64 comparison");
+  expect(aigen_rel_host_filter_compile(&host_plan, 2, &host_filter) &&
+             !aigen_rel_host_filter_vector_compare(&host_filter),
+         "host filter compiles swapped i64 comparison with scalar path");
   aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
                               NULL, host_sel, &host_rows);
   expect(host_rows == 3 && host_sel[0] == 0 && host_sel[1] == 2 &&
@@ -1061,6 +1101,58 @@ int main(void) {
   expect(host_rows == 4 && host_sel[0] == 0 && host_sel[1] == 1 &&
              host_sel[2] == 2 && host_sel[3] == 3,
          "host range filter wide bounds fall back to scalar");
+  expect(aigen_rel_host_filter_compile(&host_plan, 18, &host_filter) &&
+             aigen_rel_host_filter_vector_compare(&host_filter),
+         "host compare compiles column LT with SSE2 vector path");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 3 && host_sel[0] == 0 && host_sel[1] == 1 &&
+             host_sel[2] == 3,
+         "host compare column LT rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 19, &host_filter) &&
+             aigen_rel_host_filter_vector_compare(&host_filter),
+         "host compare compiles column GE with SSE2 vector path");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 2,
+         "host compare column GE rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 20, &host_filter) &&
+             aigen_rel_host_filter_vector_compare(&host_filter),
+         "host compare compiles constant EQ with SSE2 vector path");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 0,
+         "host compare constant EQ rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 21, &host_filter) &&
+             aigen_rel_host_filter_vector_compare(&host_filter),
+         "host compare compiles constant NE with SSE2 vector path");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 3 && host_sel[0] == 1 && host_sel[1] == 2 &&
+             host_sel[2] == 3,
+         "host compare constant NE rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 22, &host_filter) &&
+             aigen_rel_host_filter_vector_compare(&host_filter),
+         "host compare compiles constant LE with SSE2 vector path");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 1 && host_sel[1] == 3,
+         "host compare constant LE rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 23, &host_filter) &&
+             aigen_rel_host_filter_vector_compare(&host_filter),
+         "host compare compiles constant GT with SSE2 vector path");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 2,
+         "host compare constant GT rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 24, &host_filter) &&
+             aigen_rel_host_filter_vector_compare(&host_filter),
+         "host compare compiles dense all-pass mask");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 4 && host_sel[0] == 0 && host_sel[1] == 1 &&
+             host_sel[2] == 2 && host_sel[3] == 3,
+         "host compare dense all-pass rows");
 
   static aigen_rel_plan host_project_plan;
   memset(&host_project_plan, 0, sizeof host_project_plan);
