@@ -182,8 +182,10 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
   }
   jitkit_config config = {0};
   /* Point-relational kernels are memory-bound; O1-O3 adds ~69 ms of prep
-   * without changing the measured execution time. */
+   * without changing the measured execution time. Promote loop allocas with
+   * mem2reg only so generated kernels stay close to SSA at minimal prep. */
   config.opt_level = 0;
+  config.pipeline = "function(mem2reg)";
   config.max_object_bytes = 8u << 20;
   jitkit_target_info host;
   if (native) {
