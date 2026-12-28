@@ -13,14 +13,20 @@ of the measured engine or the paired receipt path.
   scan, filter, join and group component benefits.
 - A gated historical action prior applies when a scenario has no full-chain
   profile (`profile_available=0`). It trains on 1032 legacy candidate-grid
-  arms, 167 feedback-note rows from 62 notes and 16 fidx/pidx domain trials.
+  arms, 172 feedback-note rows from 63 notes and 16 fidx/pidx domain trials.
 - Scenario features (30) cover component shares, compile share, routed
   host/lazy/raw/string fractions, row scale, ns/row efficiency, profile
   availability, input-domain flags and normalized index facts.
-- Lever inputs are 27 capability attributes: targets and host/SIMD/branchless/
+- Lever inputs are 28 capability attributes: targets and host/SIMD/branchless/
   bitmap/lazy/locality/compile/string/raw/IO/parallel/prefetch/projection/
-  domain/encoding/reuse plus index build/query, block-skip, index-encoding and
-  layout dimensions. The catalog has 45 levers, including 9 fidx/pidx levers.
+  domain/encoding/reuse/capability-reuse plus index build/query, block-skip,
+  index-encoding and layout dimensions. The catalog has 50 levers, including
+  9 fidx/pidx levers and 4 capability-reuse bridge levers.
+- `capabilities.json` records legacy join/flow/parquet capabilities alongside
+  full-chain capabilities; `tests/test_capability_registry.py` requires every
+  `reused_in_fullchain` claim to name a real consumer call and keeps
+  `legacy_only` gaps explicit. The flow buddy allocator is currently reused as
+  the full-chain single scan buffer pool.
 - Lambda 100 is selected by leave-one-wave-out CV on training waves; `model.json`
   records weights, feature stats, action prior, feedback/domain rows and heads.
 
@@ -28,18 +34,18 @@ of the measured engine or the paired receipt path.
 
 - 22 wave definitions in `waves.json`: 21 training waves (`w0148`..`w20`),
   with `w21` held out for the post-commit regression check.
-- 4908 rows in `dataset.jsonl` cover eight evidence sources: full-chain
+- 4913 rows in `dataset.jsonl` cover eight evidence sources: full-chain
   profile cases/components/suites, 968 `native-fullchain` receipt ratios,
   28 paired A/B totals, 1032 legacy candidate-grid arms from 225 receipt
-  files, 167 feedback-note rows, 16 fidx/pidx domain trials, curated negative
+  files, 172 feedback-note rows, 16 fidx/pidx domain trials, curated negative
   trials and 5 real post-model paired trials in `real_trials.json`.
 - `metrics.json` records head RMSE, LOWO CV, legacy leave-one-domain-out,
   feedback leave-one-note-out and real-trial prediction errors.
 - LOWO CV: top-1 4/21 (19.0%), top-3 5/21 (23.8%), wave MAE 1.594 pp,
   correlation 0.497, component R² 0.186.
-- Legacy prior: sign accuracy 0.81, clipped MAE 17.12 pp; feedback prior:
-  leave-one-note-out sign accuracy 0.665, MAE 13.96 pp (legacy-only prior on
-  feedback: 0.635 / 14.49 pp).
+- Legacy prior: sign accuracy 0.808, clipped MAE 17.64 pp; feedback prior:
+  leave-one-note-out sign accuracy 0.663, MAE 14.02 pp (legacy-only prior on
+  feedback: 0.622 / 14.65 pp).
 
 ## Real iteration loop
 

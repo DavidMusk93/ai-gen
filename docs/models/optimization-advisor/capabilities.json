@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "description": "Capability reuse ledger for aigen engines. Every entry names a real implementation and entrypoints; reused_in_fullchain entries must be referenced by their declared fullchain consumer and checked by tests/test_capability_registry.py.",
+  "engines": {
+    "flow": {
+      "source": "src/aigen_flow*",
+      "role": "columnar fused aggregation and shared memory primitives"
+    },
+    "join": {
+      "source": "src/aigen_join*.c",
+      "role": "two-input join plans, reference and codegen"
+    },
+    "parquet": {
+      "source": "src/aigen_parquet*.c",
+      "role": "columnar parquet scan/decode/write"
+    },
+    "fullchain": {
+      "source": "src/aigen_rel*.c",
+      "role": "raw TSV full-chain plan lane"
+    }
+  },
+  "capabilities": [
+    {
+      "id": "flow_buddy_allocator",
+      "engine": "flow",
+      "kind": "memory_allocator",
+      "implementation": "src/aigen_flow_alloc.c",
+      "entrypoints": [
+        "aigen_flow_buddy_create",
+        "aigen_flow_buddy_acquire",
+        "aigen_flow_buddy_release",
+        "aigen_flow_buddy_destroy"
+      ],
+      "fullchain_consumer": "src/aigen_rel_lane.c",
+      "status": "reused_in_fullchain",
+      "evidence": "feedback/0189-capability-layer-and-flow-scan-pool.md",
+      "note": "Full-chain lane scan readers acquire one aligned scan buffer from a lane-owned flow buddy pool and release it at reader close, giving one reusable scan buffer lifetime across scans."
+    },
+    {
+      "id": "join_sorted_merge",
+      "engine": "join",
+      "kind": "join_kernel",
+      "implementation": "src/aigen_join_codegen.c",
+      "entrypoints": [
+        "sorted_merge"
+      ],
+      "fullchain_consumer": null,
+      "status": "legacy_only",
+      "evidence": "feedback/0068-sorted-merge-join.md",
+      "note": "Existing optimized sorted-merge join codegen lives only in the old join engine; W23 reimplementation in the full-chain lane was withdrawn. Needs an adapter to be reused rather than rewritten."
+    },
+    {
+      "id": "join_skip_block_policy",
+      "engine": "join",
+      "kind": "join_policy",
+      "implementation": "src/aigen_join_policy.c",
+      "entrypoints": [
+        "aigen_join_policy"
+      ],
+      "fullchain_consumer": null,
+      "status": "legacy_only",
+      "evidence": "feedback/0139-small-sorted-merge-skip-block.md",
+      "note": "Historical sorted-merge skip-block decisions are not callable from the full-chain join policy."
+    },
+    {
+      "id": "flow_columnar_aggregate",
+      "engine": "flow",
+      "kind": "fused_aggregate",
+      "implementation": "src/aigen_flow_lane.c",
+      "entrypoints": [
+        "aigen_flow_prepare"
+      ],
+      "fullchain_consumer": null,
+      "status": "legacy_only",
+      "evidence": "feedback/0055-composable-flow-q1.md",
+      "note": "Flow vector/DAG aggregate lane consumes bounded SoA data; full-chain lane has no plan adapter for it yet."
+    },
+    {
+      "id": "parquet_vector_scan",
+      "engine": "parquet",
+      "kind": "columnar_scan",
+      "implementation": "src/aigen_parquet.c",
+      "entrypoints": [
+        "aigen_parquet_prepare_read",
+        "aigen_parquet_scan_fused"
+      ],
+      "fullchain_consumer": null,
+      "status": "legacy_only",
+      "evidence": "feedback/0106-parquet-decode-plans-io.md",
+      "note": "Existing parquet fused decode/scan capability is not exposed as a full-chain scan source."
+    },
+    {
+      "id": "fullchain_single_scan_buffer",
+      "engine": "fullchain",
+      "kind": "scan_buffer_lifecycle",
+      "implementation": "src/aigen_raw.c",
+      "entrypoints": [
+        "aigen_raw_tile_open_provider"
+      ],
+      "fullchain_consumer": "src/aigen_rel_lane.c",
+      "status": "native",
+      "evidence": "feedback/0188-w24-scan-buffer-lifecycle.md",
+      "note": "One aligned allocation per raw tile reader holding all column buffers and row offsets; now supplied by the reusable flow buddy pool."
+    },
+    {
+      "id": "fullchain_host_filter",
+      "engine": "fullchain",
+      "kind": "host_filter",
+      "implementation": "src/aigen_rel_host.c",
+      "entrypoints": [
+        "aigen_rel_host_filter_compile"
+      ],
+      "fullchain_consumer": "src/aigen_rel_lane.c",
+      "status": "native",
+      "evidence": "feedback/0180-w19-hostbranchless.md",
+      "note": "Typed host filter kernels are compiled and dispatched by the full-chain lane."
+    },
+    {
+      "id": "fullchain_host_group",
+      "engine": "fullchain",
+      "kind": "host_group",
+      "implementation": "src/aigen_rel_lane.c",
+      "entrypoints": [
+        "aigen_rel_group_host_only"
+      ],
+      "fullchain_consumer": "src/aigen_rel_lane.c",
+      "status": "native",
+      "evidence": "feedback/0178-w17-joinfilter.md",
+      "note": "Full-chain host group kernels remain in the lane."
+    }
+  ]
+}

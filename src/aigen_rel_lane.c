@@ -2,6 +2,7 @@
 #include "aigen_rel_policy.h"
 #include "aigen_rel_exec.h"
 #include "aigen_rel_host.h"
+#include "aigen_flow_alloc.h"
 #include "aigen_rel_raw.h"
 #include "jitkit_ir.h"
 
@@ -10,6 +11,64 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+
+#define LANE_SCAN_POOL_ARENA_BYTES (4u << 20)
+#define LANE_SCAN_POOL_SLOTS 8u
+
+typedef struct lane_scan_pool {
+  aigen_flow_buddy *buddy;
+  aigen_flow_buddy_block blocks[LANE_SCAN_POOL_SLOTS];
+  void *data[LANE_SCAN_POOL_SLOTS];
+  aigen_raw_buffer_provider provider;
+  uint64_t acquisitions;
+  uint64_t releases;
+} lane_scan_pool;
+
+static void *lane_scan_pool_acquire(void *context, size_t bytes, char *error,
+                                    size_t cap) {
+  lane_scan_pool *pool = (lane_scan_pool *)context;
+  if (!pool || !pool->buddy) {
+    if (error && cap)
+      snprintf(error, cap, "scan pool: unavailable");
+    return NULL;
+  }
+  for (uint32_t slot = 0; slot < LANE_SCAN_POOL_SLOTS; ++slot) {
+    if (pool->data[slot])
+      continue;
+    aigen_flow_buddy_block block = {0};
+    if (!aigen_flow_buddy_acquire(pool->buddy, bytes, &block, error, cap))
+      return NULL;
+    void *data = aigen_flow_buddy_data(pool->buddy, &block);
+    if (!data) {
+      (void)aigen_flow_buddy_release(pool->buddy, &block);
+      if (error && cap)
+        snprintf(error, cap, "scan pool: buddy data lookup failed");
+      return NULL;
+    }
+    pool->blocks[slot] = block;
+    pool->data[slot] = data;
+    pool->acquisitions++;
+    return data;
+  }
+  if (error && cap)
+    snprintf(error, cap, "scan pool: exhausted");
+  return NULL;
+}
+
+static void lane_scan_pool_release(void *context, void *block) {
+  lane_scan_pool *pool = (lane_scan_pool *)context;
+  if (!pool || !pool->buddy || !block)
+    return;
+  for (uint32_t slot = 0; slot < LANE_SCAN_POOL_SLOTS; ++slot) {
+    if (pool->data[slot] != block)
+      continue;
+    (void)aigen_flow_buddy_release(pool->buddy, &pool->blocks[slot]);
+    pool->data[slot] = NULL;
+    pool->blocks[slot] = (aigen_flow_buddy_block){0};
+    pool->releases++;
+    return;
+  }
+}
 
 typedef struct {
   uint32_t count;
@@ -162,8 +221,37 @@ int aigen_rel_lane_release(aigen_rel_lane *lane, char *error,
     free(lane->host_project[node]);
     free(lane->host_probe[node]);
   }
+  if (lane->scan_pool) {
+    if (lane->scan_pool->buddy) {
+      char pool_error[128] = {0};
+      if (!aigen_flow_buddy_destroy(lane->scan_pool->buddy, pool_error,
+                                    sizeof pool_error))
+        ok = 0;
+      lane->scan_pool->buddy = NULL;
+    }
+    free(lane->scan_pool);
+    lane->scan_pool = NULL;
+  }
   free(lane);
   return ok;
+}
+
+void aigen_rel_lane_scan_pool_stats(const aigen_rel_lane *lane,
+                                    aigen_rel_scan_pool_stats *out) {
+  if (!out)
+    return;
+  memset(out, 0, sizeof(*out));
+  if (!lane || !lane->scan_pool || !lane->scan_pool->buddy)
+    return;
+  aigen_flow_buddy_stats stats =
+      aigen_flow_buddy_stats_read(lane->scan_pool->buddy);
+  out->reserved_bytes = stats.reserved_bytes;
+  out->live_blocks = stats.live_blocks;
+  out->peak_live_bytes = stats.peak_live_bytes;
+  out->acquisitions = lane->scan_pool->acquisitions;
+  out->releases = lane->scan_pool->releases;
+  out->buddy_reused_allocations = stats.reused_allocations;
+  out->buddy_backing_allocations = stats.backing_allocations;
 }
 
 int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
@@ -180,6 +268,21 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
     lane_error(error, capacity, "rel lane: allocation failed");
     return 0;
   }
+  lane->scan_pool = calloc(1, sizeof(*lane->scan_pool));
+  if (!lane->scan_pool) {
+    lane_error(error, capacity, "rel lane: scan pool allocation failed");
+    free(lane);
+    return 0;
+  }
+  if (!aigen_flow_buddy_create(LANE_SCAN_POOL_ARENA_BYTES,
+                               &lane->scan_pool->buddy, error, capacity)) {
+    free(lane->scan_pool);
+    free(lane);
+    return 0;
+  }
+  lane->scan_pool->provider.context = lane->scan_pool;
+  lane->scan_pool->provider.acquire = lane_scan_pool_acquire;
+  lane->scan_pool->provider.release = lane_scan_pool_release;
   jitkit_config config = {0};
   /* Point-relational kernels are memory-bound; O1-O3 adds ~69 ms of prep
    * without changing the measured execution time. Promote loop allocas with
@@ -190,7 +293,8 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
   jitkit_target_info host;
   if (native) {
     if (jitkit_target_host(&host, error, capacity) != JITKIT_OK) {
-      free(lane);
+      char teardown[128];
+      (void)aigen_rel_lane_release(lane, teardown, sizeof teardown);
       return 0;
     }
     config.triple = host.triple;
@@ -198,7 +302,8 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
     config.features = host.features;
   }
   if (jitkit_create(&config, &lane->engine, error, capacity) != JITKIT_OK) {
-    free(lane);
+    char teardown[128];
+    (void)aigen_rel_lane_release(lane, teardown, sizeof teardown);
     return 0;
   }
   if (jitkit_add_host_symbol(lane->engine, "memcpy", (void *)&memcpy, error,
@@ -2813,11 +2918,10 @@ static int lane_scan_filter_execute(
       ~dead_scan_mask;
   uint32_t lazy_columns = lane_mask_count(lazy_mask);
   aigen_raw_tile_reader *reader = NULL;
-  if (!aigen_raw_tile_open(scan_spec->u.scan.path, columns,
-                           scan_spec->u.scan.column_count,
-                           scan_spec->u.scan.field_count,
-                           AIGEN_REL_SCAN_FILTER_TILE_ROWS, &reader, error,
-                           capacity))
+  if (!aigen_raw_tile_open_provider(
+          scan_spec->u.scan.path, columns, scan_spec->u.scan.column_count,
+          scan_spec->u.scan.field_count, AIGEN_REL_SCAN_FILTER_TILE_ROWS,
+          &lane->scan_pool->provider, &reader, error, capacity))
     return -1;
   if (dead_scan_mask &&
       !aigen_raw_tile_skip_columns(reader, dead_scan_mask, error, capacity)) {
@@ -4053,11 +4157,10 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       ~dead_scan_mask;
   uint32_t lazy_columns = lane_mask_count(lazy_mask);
   aigen_raw_tile_reader *reader = NULL;
-  if (!aigen_raw_tile_open(scan_spec->u.scan.path, columns,
-                           scan_spec->u.scan.column_count,
-                           scan_spec->u.scan.field_count,
-                           AIGEN_REL_SCAN_FILTER_TILE_ROWS, &reader, error,
-                           capacity))
+  if (!aigen_raw_tile_open_provider(
+          scan_spec->u.scan.path, columns, scan_spec->u.scan.column_count,
+          scan_spec->u.scan.field_count, AIGEN_REL_SCAN_FILTER_TILE_ROWS,
+          &lane->scan_pool->provider, &reader, error, capacity))
     return -1;
   if (dead_scan_mask &&
       !aigen_raw_tile_skip_columns(reader, dead_scan_mask, error, capacity)) {
@@ -4886,11 +4989,10 @@ static int lane_fanout_execute(aigen_rel_lane *lane,
   uint64_t dead_scan_mask =
       lane_row_mask(scan_spec->out_count) & ~scan_live_mask;
   aigen_raw_tile_reader *reader = NULL;
-  if (!aigen_raw_tile_open(scan_spec->u.scan.path, columns,
-                           scan_spec->u.scan.column_count,
-                           scan_spec->u.scan.field_count,
-                           AIGEN_REL_SCAN_FILTER_TILE_ROWS, &reader, error,
-                           capacity))
+  if (!aigen_raw_tile_open_provider(
+          scan_spec->u.scan.path, columns, scan_spec->u.scan.column_count,
+          scan_spec->u.scan.field_count, AIGEN_REL_SCAN_FILTER_TILE_ROWS,
+          &lane->scan_pool->provider, &reader, error, capacity))
     return -1;
   if (dead_scan_mask &&
       !aigen_raw_tile_skip_columns(reader, dead_scan_mask, error, capacity)) {

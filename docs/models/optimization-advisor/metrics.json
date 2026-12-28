@@ -28,7 +28,7 @@
     "w21"
   ],
   "lambda": 100.0,
-  "rows": 4908,
+  "rows": 4913,
   "heads": {
     "total_exec": {
       "rows": 1428,
@@ -36,7 +36,7 @@
     },
     "scan": {
       "rows": 489,
-      "train_rmse_pp": 7.421638137350226
+      "train_rmse_pp": 7.421638137350227
     },
     "filter": {
       "rows": 417,
@@ -71,7 +71,7 @@
   "scope_counts": {
     "component": 1576,
     "domain_trial": 16,
-    "feedback_note": 167,
+    "feedback_note": 172,
     "legacy_grid": 1032,
     "native_receipt": 968,
     "negative_trial": 6,
@@ -89,9 +89,9 @@
       "parquet"
     ],
     "rows": 1032,
-    "sign_accuracy": 0.810077519379845,
-    "mae_pp": 17.118433788256823,
-    "r2": -0.18096101191205416,
+    "sign_accuracy": 0.8081395348837209,
+    "mae_pp": 17.644392381286707,
+    "r2": -0.25691768414927263,
     "details": [
       {
         "domain": "codegen",
@@ -114,11 +114,11 @@
     "target_clip_pp": 30.0
   },
   "feedback_cv": {
-    "rows": 167,
-    "notes": 62,
-    "sign_accuracy": 0.6646706586826348,
-    "mae_pp": 13.959535057009179,
-    "r2": -0.05818186193035779,
+    "rows": 172,
+    "notes": 63,
+    "sign_accuracy": 0.6627906976744186,
+    "mae_pp": 14.017317893025675,
+    "r2": -0.0808051157425882,
     "evaluation": "leave_one_note_out",
     "target_clip_pp": 30.0
   },

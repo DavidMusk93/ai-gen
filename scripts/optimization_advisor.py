@@ -89,6 +89,7 @@ ACTION_DIMS = [
     "index_block_skip",
     "index_encoding",
     "index_layout",
+    "capability_reuse",
 ]
 
 HEADS = ["total_exec", "scan", "filter", "join", "group", "compile"]
@@ -828,6 +829,10 @@ def extract_feedback_rows(levers_doc):
         note = Path(wave["feedback"]).name[:4]
         wave_by_note[note] = wave["lever"]
     lever_keywords = [
+        ("flow_buddy_scan_buffer", r"flow buddy|scan buffer life|single scan buffer|scan pool"),
+        ("join_sorted_merge_bridge", r"sorted[- ]merge|skip[- ]block|skip[- ]run"),
+        ("flow_vector_plan_bridge", r"flow vector|flow lane|flow kernel|columnar aggregate|flow strategy|flow_{0,1}(agent|q1|q6|q14)"),
+        ("parquet_columnar_source_bridge", r"parquet"),
         ("value_memoization_cache", r"value memoiz|memoization cache|dec2/date value cache"),
         ("host_group_expression", r"flat host group expression|host group expression|group expression evaluation"),
         ("mmap_prefault", r"mmap prefault|prefault|thp advice"),
@@ -926,7 +931,7 @@ def extract_feedback_rows(levers_doc):
     feedback_dir = ROOT / "feedback"
     for path in sorted(feedback_dir.glob("0*.md")):
         note = path.name[:4]
-        if not note.isdigit() or int(note) >= 182 or note in holdout_feedback:
+        if not note.isdigit() or (182 <= int(note) < 189) or note in holdout_feedback:
             continue
         raw = path.read_text()
         parts = raw.split("---", 2)
