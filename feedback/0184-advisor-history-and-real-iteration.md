@@ -70,6 +70,18 @@ compat: "Model tooling and documentation only for the shipped engine; rejected s
 | `host_conj_short_string_word` | q12 `-0.045%`; filter +1.04%; q19 control ±3.7% noise      | below 1% floor, reverted                       |
 | `shared_selection_filter`     | predicted +0.93%                                           | next candidate, below 1% floor so not promoted |
 
+## Post-commit W21 regression
+
+- Run after commit `cc28062`: actual W21 lever `host_conj_vector_narrow_str`
+  ranks 2nd in latency and balanced order among remaining levers, with
+  predicted `+1.661%` vs paired A/B `+0.223%` and profile `+0.603%`.
+- Total magnitude error narrows from 1.652 pp (v1) to 1.058 pp; filter
+  component predicted `+12.126%` vs actual `+7.238%` (4.888 pp error vs
+  5.64 pp in v1); artifact updated in `regression-w21.json`.
+- Trade-off: v1 ranked W21 top-1; v2 trades one rank position for broader
+  historical coverage, better magnitude/component calibration and a real
+  feedback loop.
+
 ## Verification gates
 
 - `python3 scripts/optimization_advisor.py dataset` reproduces 4719 rows.
