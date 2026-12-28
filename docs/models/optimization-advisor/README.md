@@ -33,6 +33,10 @@ of the measured engine or the paired receipt path.
   top-1 lever 3/21 (14.3%), top-3 lever 6/21 (28.6%), wave benefit MAE
   1.65 pp, correlation 0.51, component benefit R² 0.15, and per-wave details.
 
+- `regression-w21.json` records the post-commit holdout check: the actual
+  lever ranks first; predicted total 2.26% vs paired A/B 0.22% (profile 0.60%)
+  and predicted filter +12.88% vs actual +7.24%.
+
 ## Usage
 
 ```bash
