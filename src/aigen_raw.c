@@ -1421,6 +1421,9 @@ struct aigen_raw_tile_reader {
   int has_filter;
   aigen_raw_filter filter;
   void *values[AIGEN_RAW_MAX_COLUMNS];
+  void *value_block;
+  unsigned char *value_storage;
+  uint32_t *row_offsets_storage;
   uint32_t *row_offsets;
   uint8_t column_field[AIGEN_RAW_MAX_COLUMNS];
   int compact_lazy;
@@ -1502,18 +1505,43 @@ int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
     return 0;
   }
   memcpy(reader->path, path, path_length);
+  size_t offsets[AIGEN_RAW_MAX_COLUMNS] = {0};
+  size_t total = 0;
   for (size_t column = 0; column < column_count; ++column) {
     size_t width = type_width(columns[column].type);
     if (width < sizeof(aigen_raw_slice))
       width = sizeof(aigen_raw_slice);
     size_t needed = (size_t)tile_rows * width;
-    reader->values[column] = malloc(needed);
-    if (!reader->values[column]) {
+    if (needed > SIZE_MAX - total - 128u) {
       aigen_raw_tile_close(reader);
       set_error(error, error_capacity, "raw source: allocation failed");
       return 0;
     }
+    offsets[column] = total;
+    total += (needed + 63u) & ~(size_t)63u;
+    total += 64u * (column + 1u);
   }
+  size_t row_offset_bytes = (size_t)tile_rows * sizeof(uint32_t);
+  size_t row_offset_start = total;
+  if (row_offset_bytes > SIZE_MAX - total - 128u) {
+    aigen_raw_tile_close(reader);
+    set_error(error, error_capacity, "raw source: allocation failed");
+    return 0;
+  }
+  total += (row_offset_bytes + 63u) & ~(size_t)63u;
+  void *block = malloc(total + 64u);
+  if (!block) {
+    aigen_raw_tile_close(reader);
+    set_error(error, error_capacity, "raw source: allocation failed");
+    return 0;
+  }
+  reader->value_block = block;
+  reader->value_storage =
+      (unsigned char *)(((uintptr_t)block + 63u) & ~(uintptr_t)63u);
+  for (size_t column = 0; column < column_count; ++column)
+    reader->values[column] = reader->value_storage + offsets[column];
+  reader->row_offsets_storage =
+      (uint32_t *)(reader->value_storage + row_offset_start);
   reader->field_start = (const char *)data;
   RawParser *parser = &reader->parser;
   parser->table = table;
@@ -1966,14 +1994,8 @@ int aigen_raw_tile_set_lazy_compact(aigen_raw_tile_reader *reader,
     set_error(error, error_capacity, "raw source: invalid lazy column mask");
     return 0;
   }
-  if (lazy_mask != 0 && !reader->row_offsets) {
-    reader->row_offsets =
-        malloc((size_t)reader->tile_rows * sizeof(uint32_t));
-    if (!reader->row_offsets) {
-      set_error(error, error_capacity, "raw source: allocation failed");
-      return 0;
-    }
-  }
+  if (lazy_mask != 0 && !reader->row_offsets)
+    reader->row_offsets = reader->row_offsets_storage;
   RawParser *parser = &reader->parser;
   for (uint32_t field = 0; field < parser->field_count; ++field) {
     int32_t column = parser->field_column[field];
@@ -2375,9 +2397,7 @@ aigen_raw_table *aigen_raw_tile_take_table(aigen_raw_tile_reader *reader) {
 void aigen_raw_tile_close(aigen_raw_tile_reader *reader) {
   if (!reader)
     return;
-  for (size_t column = 0; column < AIGEN_RAW_MAX_COLUMNS; ++column)
-    free(reader->values[column]);
-  free(reader->row_offsets);
+  free(reader->value_block);
   if (reader->table)
     aigen_raw_close(reader->table);
   free(reader->path);

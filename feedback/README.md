@@ -172,8 +172,8 @@ core note; this index is a map of the decision records.
 | [0178](0178-w17-joinfilter.md)                               | Wave 17: compact word-bitmap prefilter for sparse host join probes                                         | done     |
 | [0179](0179-w18-hotraw-hostprobe.md)                         | Wave 18: unrolled raw hot loops and sparse semi/anti host probes                                           | done     |
 | [0180](0180-w19-hostbranchless.md)                           | Wave 19: branchless host filter compaction                                                                 | done     |
-| [0187](0187-w23-sorted-merge-join.md)                        | W23: sorted merge join for ordered fixed-width inner joins                                                 | done     |
 | [0186](0186-w22-compact-lazy-vector.md)                      | W22: vectorized compact-lazy row decode and wider compact admission                                        | done     |
+| [0188](0188-w24-scan-buffer-lifecycle.md)                    | W24: revert duplicate join path and unify scan buffer lifecycle                                            | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
