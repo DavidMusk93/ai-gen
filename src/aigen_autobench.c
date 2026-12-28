@@ -200,14 +200,16 @@ static void prepare(Candidate *candidate, const aigen_dataset *dataset,
 
   plan.strategy = candidate->strategy;
   if (aigen_plan_validate(&plan, dataset, &layout, err, errlen) != AIGEN_OK) {
-    snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
+    snprintf(candidate->rejection, sizeof candidate->rejection, "%.*s",
+               (int)(sizeof candidate->rejection - 1), err);
     return;
   }
   memset(&config, 0, sizeof config);
   config.max_object_bytes = 4u << 20;
   config.opt_level = candidate->opt_level;
   if (jitkit_create(&config, &candidate->engine, err, errlen) != JITKIT_OK) {
-    snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
+    snprintf(candidate->rejection, sizeof candidate->rejection, "%.*s",
+               (int)(sizeof candidate->rejection - 1), err);
     return;
   }
   publish_runtime_symbols(candidate->engine, err, errlen);
@@ -220,7 +222,8 @@ static void prepare(Candidate *candidate, const aigen_dataset *dataset,
     return;
   }
   if (jitkit_add_module(candidate->engine, module, err, errlen) != JITKIT_OK) {
-    snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
+    snprintf(candidate->rejection, sizeof candidate->rejection, "%.*s",
+               (int)(sizeof candidate->rejection - 1), err);
     LLVMDisposeModule(module);
     LLVMContextDispose(context);
     return;
@@ -229,7 +232,8 @@ static void prepare(Candidate *candidate, const aigen_dataset *dataset,
   LLVMContextDispose(context);
   if (jitkit_lookup(candidate->engine, "aigen_kernel", &entry, err, errlen) !=
       JITKIT_OK) {
-    snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
+    snprintf(candidate->rejection, sizeof candidate->rejection, "%.*s",
+               (int)(sizeof candidate->rejection - 1), err);
     return;
   }
   candidate->kernel = (aigen_kernel_fn)entry;

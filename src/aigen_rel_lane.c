@@ -1270,7 +1270,7 @@ static int lane_sorted_merge_join_attempt(aigen_rel_lane *lane,
                                           aigen_rel_node_profile *profile,
                                           char *error, size_t capacity) {
   if (node->u.join.kind != AIGEN_REL_JOIN_INNER ||
-      left->rows < 1024 || right->rows < 1024)
+      left->rows < 32768 || right->rows < 32768)
     return 0;
   const lane_host_join *join =
       (const lane_host_join *)lane->host_probe[node_index];
@@ -3538,7 +3538,9 @@ static int lane_detect_chain(const aigen_rel_plan *plan, uint32_t scan_node,
         node->u.join.left == current) {
       if (node->u.join.kind == AIGEN_REL_JOIN_INNER &&
           node->u.join.right < plan->node_count &&
-          plan->node[node->u.join.right].kind == AIGEN_REL_NODE_SCAN)
+          plan->node[node->u.join.right].kind == AIGEN_REL_NODE_SCAN &&
+          lane_scan_row_bound_estimate(plan, node->u.join.right) >= 32768u &&
+          lane_scan_row_bound_estimate(plan, chain->scan) >= 32768u)
         return 0;
       chain->terminal = consumer;
       chain->join_stream_right = 0;

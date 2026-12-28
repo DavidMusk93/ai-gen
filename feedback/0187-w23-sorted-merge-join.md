@@ -18,7 +18,7 @@ compat: "Inner join row order and exact oracle semantics preserved; fallback to 
   fixed-width keys; the full-chain lane previously always used hash/direct
   joins. This wave adds a **host sorted merge join** for inner joins when:
   probe keys non-decreasing, build keys strictly increasing (unique), fixed
-  width single key, rows >= 1024; otherwise it falls back to hash/direct.
+  width single key, rows >= 32768; otherwise it falls back to hash/direct.
 - Output preserves probe row order and exact semantics; every one of the 19
   SF1 queries passed the exact oracle.
 - 21-round paired SF1 evidence: q7 `+15.76%` (join8 `102.5 -> 44.0 ms`,
@@ -30,11 +30,11 @@ compat: "Inner join row order and exact oracle semantics preserved; fallback to 
 
 ## Changes
 
-| File                                                            | Change                                                                                                                                                                                |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/aigen_rel_lane.c`                                          | Add sorted-order key checks, merge apply preserving probe order, attempt before direct/hash join; avoid chain fusion for scan-build inner joins so merge eligibility can be evaluated |
-| `docs/receipts/sf1-sorted-merge-join-2026-12-28/paired-ab.json` | Paired SF1 evidence + profile node timings                                                                                                                                            |
-| tests                                                           | Existing relation/raw tests plus exact oracle run on all 19 generated SF1 queries                                                                                                     |
+| File                                                            | Change                                                                                                                                                                                      |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/aigen_rel_lane.c`                                          | Add sorted-order key checks, merge apply preserving probe order, attempt before direct/hash join; avoid chain fusion for large scan-build inner joins so merge eligibility can be evaluated |
+| `docs/receipts/sf1-sorted-merge-join-2026-12-28/paired-ab.json` | Paired SF1 evidence + profile node timings                                                                                                                                                  |
+| tests                                                           | Existing relation/raw tests plus exact oracle run on all 19 generated SF1 queries                                                                                                           |
 
 ## Evidence
 
