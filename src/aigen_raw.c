@@ -33,6 +33,11 @@
 #else
 #define RAW_HOT_OPT
 #endif
+#if defined(__GNUC__) || defined(__clang__)
+#define RAW_HOT_ALIGN __attribute__((aligned(128)))
+#else
+#define RAW_HOT_ALIGN
+#endif
 
 struct aigen_raw_table {
   aigen_raw_column *columns;
@@ -1501,7 +1506,7 @@ int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
   return 1;
 }
 
-static int aigen_raw_tile_next_filtered(
+static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
     aigen_raw_tile_reader *reader, aigen_raw_tile *tile, char *error,
                                         size_t error_capacity) {
   RawParser *parser = &reader->parser;
@@ -1668,7 +1673,7 @@ filtered_field_count_error:
   return -1;
 }
 
-int RAW_HOT_OPT aigen_raw_tile_next(aigen_raw_tile_reader *reader,
+int RAW_HOT_OPT RAW_HOT_ALIGN aigen_raw_tile_next(aigen_raw_tile_reader *reader,
                                     aigen_raw_tile *tile, char *error,
                                     size_t error_capacity) {
   if (!reader || !tile) {
@@ -2059,7 +2064,7 @@ static RAW_ALWAYS_INLINE int raw_decode_value(
   return 0;
 }
 
-int RAW_HOT_OPT aigen_raw_tile_decode_selected(
+int aigen_raw_tile_decode_selected(
     const aigen_raw_tile *tile, uint32_t column, aigen_raw_type type,
                                    const uint64_t *selected, uint64_t count,
                                    void *target, int sparse, char *error,
@@ -2194,7 +2199,7 @@ int RAW_HOT_OPT aigen_raw_tile_decode_selected(
   return 1;
 }
 
-int RAW_HOT_OPT aigen_raw_tile_decode_selected_multi(
+int aigen_raw_tile_decode_selected_multi(
     const aigen_raw_tile *tile, const uint64_t *selected, uint64_t count,
     const aigen_raw_decode_target *targets, uint32_t target_count, int sparse,
     char *error, size_t error_capacity) {
