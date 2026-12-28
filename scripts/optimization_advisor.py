@@ -829,6 +829,7 @@ def extract_feedback_rows(levers_doc):
         note = Path(wave["feedback"]).name[:4]
         wave_by_note[note] = wave["lever"]
     lever_keywords = [
+        ("join_probe_prefilter", r"probe-key|build-side (join )?prefilter|join build prefilter|prefiltered build"),
         ("join_predicate_pushdown", r"join predicate pushdown|cross-side or|cross-side predicate|necessary-condition predicate|pushdown across inner join|predicate pushdown across"),
         ("flow_buddy_scan_buffer", r"flow buddy|scan buffer life|single scan buffer|scan pool"),
         ("join_sorted_merge_bridge", r"sorted[- ]merge|skip[- ]block|skip[- ]run"),

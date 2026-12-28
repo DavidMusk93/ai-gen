@@ -1524,6 +1524,256 @@ static uint32_t host_join_filter_key(uint32_t row) {
   return (uint32_t)(((uint64_t)row * 2654435761ull) % 500000ull);
 }
 
+static void join_prefilter_fixture(void) {
+  char left_path[128], right_path[128];
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_pf_left_%ld.tsv",
+           (long)getpid());
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_pf_right_%ld.tsv",
+           (long)getpid());
+  const uint32_t right_rows = 131072;
+  FILE *left = fopen(left_path, "wb");
+  expect(left != NULL, "open join prefilter left fixture");
+  if (left != NULL) {
+    for (uint32_t row = 0; row < 64; ++row)
+      fprintf(left, "%u\t0\t%u\n", (row % 16u) * 2000u, row);
+    expect(fclose(left) == 0, "close join prefilter left fixture");
+  }
+  FILE *right = fopen(right_path, "wb");
+  expect(right != NULL, "open join prefilter right fixture");
+  if (right != NULL) {
+    for (uint32_t row = 0; row < right_rows; ++row)
+      fprintf(right, "%u\t0\t%u\n", row, row);
+    expect(fclose(right) == 0, "close join prefilter right fixture");
+  }
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, left_path, 3, 3);
+  scan_col(&plan, 0, 0, "key1", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "key2", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 0, 2, "val", AIGEN_REL_TYPE_I32, 2);
+  scan_table(&plan, 1, right_path, 3, 3);
+  scan_col(&plan, 1, 0, "key1", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 1, 1, "key2", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 1, 2, "cost", AIGEN_REL_TYPE_I32, 2);
+  aigen_rel_node *filter = &plan.node[2];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 1;
+  filter->u.filter.predicate = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&plan, 0),
+      aigen_rel_expr_const_i64(&plan, 0));
+  aigen_rel_node *join = &plan.node[3];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  join->u.join.left = 0;
+  join->u.join.right = 2;
+  join->u.join.key_count = 2;
+  join->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.left_key[1] = aigen_rel_expr_column(&plan, 1);
+  join->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.right_key[1] = aigen_rel_expr_column(&plan, 1);
+  join->u.join.map_count = 3;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 0;
+  join->u.join.out_side[1] = 0;
+  join->u.join.out_column[1] = 2;
+  join->u.join.out_side[2] = 1;
+  join->u.join.out_column[2] = 2;
+  plan.node_count = 4;
+  plan.root = 3;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize join prefilter plan");
+  if (error[0])
+    fprintf(stderr, "join prefilter finalize error: %s\n", error);
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_join_prefilter_out",
+                               NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare join prefilter lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  memset(&profile, 0, sizeof(profile));
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run join prefilter profile");
+  expect(actual.table != NULL && actual.table->rows == 64 &&
+             profile.node[3].join_prefilter == 1 &&
+             profile.node[3].build_rows < right_rows &&
+             profile.node[3].join_prefilter_saved_rows ==
+                 right_rows - profile.node[3].build_rows,
+         "join prefilter compacts skewed multi-key build");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release join prefilter lane");
+
+  static aigen_rel_plan wide_plan;
+  memset(&wide_plan, 0, sizeof wide_plan);
+  scan_table(&wide_plan, 0, left_path, 3, 3);
+  scan_col(&wide_plan, 0, 0, "key", AIGEN_REL_TYPE_I64, 0);
+  scan_col(&wide_plan, 0, 1, "key2", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&wide_plan, 0, 2, "val", AIGEN_REL_TYPE_I32, 2);
+  scan_table(&wide_plan, 1, right_path, 3, 3);
+  scan_col(&wide_plan, 1, 0, "key", AIGEN_REL_TYPE_I64, 0);
+  scan_col(&wide_plan, 1, 1, "key2", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&wide_plan, 1, 2, "cost", AIGEN_REL_TYPE_I32, 2);
+  aigen_rel_node *wide_join = &wide_plan.node[2];
+  memset(wide_join, 0, sizeof(*wide_join));
+  wide_join->kind = AIGEN_REL_NODE_JOIN;
+  wide_join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  wide_join->u.join.left = 0;
+  wide_join->u.join.right = 1;
+  wide_join->u.join.key_count = 1;
+  wide_join->u.join.left_key[0] = aigen_rel_expr_column(&wide_plan, 0);
+  wide_join->u.join.right_key[0] = aigen_rel_expr_column(&wide_plan, 0);
+  wide_join->u.join.map_count = 2;
+  wide_join->u.join.out_side[0] = 0;
+  wide_join->u.join.out_column[0] = 2;
+  wide_join->u.join.out_side[1] = 1;
+  wide_join->u.join.out_column[1] = 2;
+  wide_plan.node_count = 3;
+  wide_plan.root = 2;
+  error[0] = '\0';
+  expect(aigen_rel_finalize(&wide_plan, error, sizeof error),
+         "finalize wide join prefilter plan");
+  check_plan_against_reference(&wide_plan, "/tmp/aigen_rel_pf_wide_out",
+                               NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&wide_plan, 1, &lane, error, sizeof error),
+         "prepare wide join prefilter lane");
+  memset(&profile, 0, sizeof(profile));
+  expect(aigen_rel_lane_run_profile(lane, &wide_plan, &actual, &profile, error,
+                                    sizeof error),
+         "run wide join prefilter profile");
+  expect(actual.table != NULL && actual.table->rows == 64 &&
+             profile.node[2].join_prefilter == 1 &&
+             profile.node[2].build_rows < right_rows,
+         "wide key join prefilter compacts build");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release wide join prefilter lane");
+
+  static aigen_rel_plan key3_plan;
+  memset(&key3_plan, 0, sizeof key3_plan);
+  scan_table(&key3_plan, 0, left_path, 3, 3);
+  scan_col(&key3_plan, 0, 0, "key1", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&key3_plan, 0, 1, "key2", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&key3_plan, 0, 2, "key3", AIGEN_REL_TYPE_I32, 2);
+  scan_table(&key3_plan, 1, right_path, 3, 3);
+  scan_col(&key3_plan, 1, 0, "key1", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&key3_plan, 1, 1, "key2", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&key3_plan, 1, 2, "key3", AIGEN_REL_TYPE_I32, 2);
+  aigen_rel_node *key3_join = &key3_plan.node[2];
+  memset(key3_join, 0, sizeof(*key3_join));
+  key3_join->kind = AIGEN_REL_NODE_JOIN;
+  key3_join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  key3_join->u.join.left = 0;
+  key3_join->u.join.right = 1;
+  key3_join->u.join.key_count = 3;
+  for (uint32_t k = 0; k < 3; ++k) {
+    key3_join->u.join.left_key[k] = aigen_rel_expr_column(&key3_plan, k);
+    key3_join->u.join.right_key[k] = aigen_rel_expr_column(&key3_plan, k);
+  }
+  key3_join->u.join.map_count = 1;
+  key3_join->u.join.out_side[0] = 0;
+  key3_join->u.join.out_column[0] = 0;
+  key3_plan.node_count = 3;
+  key3_plan.root = 2;
+  error[0] = '\0';
+  expect(aigen_rel_finalize(&key3_plan, error, sizeof error),
+         "finalize three-key join plan");
+  check_plan_against_reference(&key3_plan, "/tmp/aigen_rel_pf_key3_out",
+                               NULL);
+
+  static aigen_rel_plan expr_plan;
+  memset(&expr_plan, 0, sizeof expr_plan);
+  scan_table(&expr_plan, 0, left_path, 3, 3);
+  scan_col(&expr_plan, 0, 0, "key1", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&expr_plan, 0, 1, "key2", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&expr_plan, 0, 2, "val", AIGEN_REL_TYPE_I32, 2);
+  scan_table(&expr_plan, 1, right_path, 3, 3);
+  scan_col(&expr_plan, 1, 0, "key1", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&expr_plan, 1, 1, "key2", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&expr_plan, 1, 2, "cost", AIGEN_REL_TYPE_I32, 2);
+  aigen_rel_node *expr_join = &expr_plan.node[2];
+  memset(expr_join, 0, sizeof(*expr_join));
+  expr_join->kind = AIGEN_REL_NODE_JOIN;
+  expr_join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  expr_join->u.join.left = 0;
+  expr_join->u.join.right = 1;
+  expr_join->u.join.key_count = 1;
+  expr_join->u.join.left_key[0] = aigen_rel_expr_binary(
+      &expr_plan, AIGEN_REL_EXPR_ADD, aigen_rel_expr_column(&expr_plan, 0),
+      aigen_rel_expr_const_i64(&expr_plan, 0));
+  expr_join->u.join.right_key[0] = aigen_rel_expr_column(&expr_plan, 0);
+  expr_join->u.join.map_count = 1;
+  expr_join->u.join.out_side[0] = 0;
+  expr_join->u.join.out_column[0] = 2;
+  expr_plan.node_count = 3;
+  expr_plan.root = 2;
+  error[0] = '\0';
+  expect(aigen_rel_finalize(&expr_plan, error, sizeof error),
+         "finalize expression-key join plan");
+  check_plan_against_reference(&expr_plan, "/tmp/aigen_rel_pf_expr_out", NULL);
+
+  char skip_right_path[128];
+  snprintf(skip_right_path, sizeof skip_right_path,
+           "/tmp/aigen_rel_pf_skip_right_%ld.tsv", (long)getpid());
+  FILE *skip_right = fopen(skip_right_path, "wb");
+  expect(skip_right != NULL, "open join prefilter skip fixture");
+  if (skip_right != NULL) {
+    for (uint32_t row = 0; row < right_rows; ++row)
+      fprintf(skip_right, "999999\t0\t%u\n", row);
+    expect(fclose(skip_right) == 0, "close join prefilter skip fixture");
+  }
+  static aigen_rel_plan skip_plan;
+  memset(&skip_plan, 0, sizeof skip_plan);
+  scan_table(&skip_plan, 0, left_path, 3, 3);
+  scan_col(&skip_plan, 0, 0, "key1", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&skip_plan, 0, 1, "key2", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&skip_plan, 0, 2, "val", AIGEN_REL_TYPE_I32, 2);
+  scan_table(&skip_plan, 1, skip_right_path, 3, 3);
+  scan_col(&skip_plan, 1, 0, "key1", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&skip_plan, 1, 1, "key2", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&skip_plan, 1, 2, "cost", AIGEN_REL_TYPE_I32, 2);
+  aigen_rel_node *skip_join = &skip_plan.node[2];
+  memset(skip_join, 0, sizeof(*skip_join));
+  skip_join->kind = AIGEN_REL_NODE_JOIN;
+  skip_join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  skip_join->u.join.left = 0;
+  skip_join->u.join.right = 1;
+  skip_join->u.join.key_count = 1;
+  skip_join->u.join.left_key[0] = aigen_rel_expr_column(&skip_plan, 0);
+  skip_join->u.join.right_key[0] = aigen_rel_expr_column(&skip_plan, 0);
+  skip_join->u.join.map_count = 1;
+  skip_join->u.join.out_side[0] = 0;
+  skip_join->u.join.out_column[0] = 2;
+  skip_plan.node_count = 3;
+  skip_plan.root = 2;
+  error[0] = '\0';
+  expect(aigen_rel_finalize(&skip_plan, error, sizeof error),
+         "finalize skip join prefilter plan");
+  check_plan_against_reference(&skip_plan, "/tmp/aigen_rel_pf_skip_out", NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&skip_plan, 1, &lane, error, sizeof error),
+         "prepare skip join prefilter lane");
+  memset(&profile, 0, sizeof(profile));
+  expect(aigen_rel_lane_run_profile(lane, &skip_plan, &actual, &profile, error,
+                                    sizeof error),
+         "run skip join prefilter profile");
+  expect(actual.table != NULL && actual.table->rows == 0 &&
+             profile.node[2].join_prefilter == 0,
+         "join prefilter skips low-reduction build");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release skip join prefilter lane");
+  unlink(skip_right_path);
+  unlink(left_path);
+  unlink(right_path);
+}
+
 static void host_join_filter_fixture(void) {
   char left_path[128], right_path[128];
   snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_hf_left_%ld.tsv",
@@ -2346,6 +2596,7 @@ int main(void) {
   sorted_group_fixture();
   dense_group_fixture();
   host_join_build_fixture();
+  join_prefilter_fixture();
   host_join_filter_fixture();
   host_group_fixture();
   host_single_group_fixture();

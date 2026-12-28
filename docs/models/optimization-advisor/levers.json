@@ -1984,6 +1984,46 @@
       "evidence": [
         "feedback/0191-w27-join-predicate-pushdown.md"
       ]
+    },
+    "join_probe_prefilter": {
+      "title": "Probe-key hash bitmap prefilter for skewed join build inputs",
+      "family": "join",
+      "recommend": true,
+      "historical": false,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.5,
+        "target_join": 1.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.4,
+        "state_locality": 0.8,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.5,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0,
+        "target_index_build": 0.0,
+        "target_index_query": 0.0,
+        "index_block_skip": 0.0,
+        "index_encoding": 0.0,
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
+      },
+      "summary": "Build a probe-key hash bitmap for build-heavy inner joins, compact right build rows passing the bitmap before hash build, and preserve original output order and exact match results.",
+      "evidence": [
+        "feedback/0192-w28-join-build-prefilter.md"
+      ]
     }
   },
   "objective_proxy": {

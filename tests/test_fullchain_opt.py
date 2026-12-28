@@ -248,6 +248,19 @@ class FullchainOptFramework(unittest.TestCase):
         regimes, _ = fullchain_opt.match_rules(facts)
         self.assertIn("join_host_probe_routed", regimes)
 
+    def test_join_probe_prefilter_regime(self):
+        value = profile([
+            node(3, 900, input_rows=2_570_970, output_rows=404_288,
+                 build_rows=461_737, probe_rows=675_568,
+                 join_prefilter=1, join_prefilter_saved_rows=2_109_233),
+        ], compile_ns=10, execute_ns=1000)
+        facts = fullchain_opt.node_facts(value)
+        self.assertEqual(facts["join_prefilter_nodes"], 1)
+        self.assertEqual(facts["join_prefilter_saved_rows"], 2_109_233)
+        self.assertTrue(facts["join_prefilter_present"])
+        regimes, _ = fullchain_opt.match_rules(facts)
+        self.assertIn("join_probe_prefilter_routed", regimes)
+
     def test_raw_predicate_pushdown_is_regime_and_clears_candidates(self):
         def base_profile(raw_eligible=1, raw_columns=2):
             return profile([

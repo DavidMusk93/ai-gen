@@ -147,6 +147,14 @@ int aigen_rel_policy_join_domain_admit(uint64_t build_rows,
   return span <= build_rows * 4u + 4096u;
 }
 
+int aigen_rel_policy_join_prefilter_admit(uint64_t probe_rows,
+                                          uint64_t build_rows) {
+  if (probe_rows < AIGEN_REL_JOIN_PREFILTER_MIN_PROBE ||
+      build_rows < AIGEN_REL_JOIN_PREFILTER_MIN_BUILD)
+    return 0;
+  return probe_rows <= build_rows / 2u;
+}
+
 int aigen_rel_policy_scan_raw_admit(int predicate_supported,
                                     uint32_t predicate_columns,
                                     uint64_t sampled_rows,

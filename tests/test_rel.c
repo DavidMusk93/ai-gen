@@ -626,6 +626,18 @@ int main(void) {
          "policy join/host-probe declines dense matches");
   expect(!aigen_rel_policy_join_host_probe_admit(0, 0),
          "policy join/host-probe declines empty sample");
+  expect(aigen_rel_policy_join_prefilter_admit(64, 131072),
+         "policy join/prefilter admits minimum skew boundary");
+  expect(!aigen_rel_policy_join_prefilter_admit(63, 131072),
+         "policy join/prefilter declines tiny probe");
+  expect(!aigen_rel_policy_join_prefilter_admit(64, 131071),
+         "policy join/prefilter declines small build");
+  expect(aigen_rel_policy_join_prefilter_admit(65536, 131072),
+         "policy join/prefilter admits 2x skew boundary");
+  expect(!aigen_rel_policy_join_prefilter_admit(65537, 131072),
+         "policy join/prefilter declines shallow skew");
+  expect(!aigen_rel_policy_join_prefilter_admit(0, 0),
+         "policy join/prefilter declines empty inputs");
   expect(aigen_rel_policy_scan_filter_admit(0, 4, 2048, 1024),
          "policy scan/filter admits selective sample");
   expect(!aigen_rel_policy_scan_filter_admit(1, 3, 2048, 1290),

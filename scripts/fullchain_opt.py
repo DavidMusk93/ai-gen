@@ -47,6 +47,8 @@ def node_facts(profile: dict) -> dict:
     join_build_heavy = False
     join_host_probe_nodes = 0
     join_host_probe_rows = 0
+    join_prefilter_nodes = 0
+    join_prefilter_saved_rows = 0
     join_swap_probe_rows = 0
     max_probe_over_build = 0.0
     max_probe_rows = 0
@@ -182,6 +184,10 @@ def node_facts(profile: dict) -> dict:
             if int(node.get("join_host_probe", 0)):
                 join_host_probe_nodes += 1
                 join_host_probe_rows += probe_rows
+            if int(node.get("join_prefilter", 0)):
+                join_prefilter_nodes += 1
+                join_prefilter_saved_rows += int(
+                    node.get("join_prefilter_saved_rows", 0))
             if mode == 2:
                 join_swap_probe_rows += probe_rows
             max_probe_rows = max(max_probe_rows, probe_rows)
@@ -235,6 +241,9 @@ def node_facts(profile: dict) -> dict:
         "join_host_probe_nodes": join_host_probe_nodes,
         "join_host_probe_rows": join_host_probe_rows,
         "join_host_probe_present": join_host_probe_nodes > 0,
+        "join_prefilter_nodes": join_prefilter_nodes,
+        "join_prefilter_saved_rows": join_prefilter_saved_rows,
+        "join_prefilter_present": join_prefilter_nodes > 0,
         "join_swap_probe_rows": join_swap_probe_rows,
         "join_swap_present": join_swap_probe_rows > 0,
         "join_domain_nodes": join_domain_nodes,
@@ -634,6 +643,14 @@ RULES = [
         "score": lambda f: 0.0,
     },
     {
+        "id": "join_probe_prefilter_routed",
+        "kind": "regime",
+        "description": "Build-heavy inner joins with at least 2x probe/build skew compact the right build input through a probe-key hash bitmap before hash build.",
+        "lever": "probe-key build-side prefilter",
+        "when": lambda f: f["join_prefilter_present"],
+        "score": lambda f: 0.0,
+    },
+    {
         "id": "probe_heavy_join_buckets",
         "kind": "regime",
         "description": "Probe-heavy joins keep wider bucket tables to protect lookup chains.",
@@ -702,9 +719,9 @@ RULE_DISPOSITIONS = {
         "evidence": "join_dense_domain_probed and join_host_probe_routed regimes; sampling admits matched fraction <= 1/3 and rejects probe-heavy direct host copy on high-match q7 joins.",
     },
     "join_build_probe_layout": {
-        "status": "closed_by_measurement",
-        "decision": "Admitted build-heavy joins use dense direct arrays or host-only semi/anti kernels.",
-        "evidence": "join_dense_domain_probed and host-only join compile regimes; no matched build-heavy candidate remains.",
+        "status": "implemented_partial",
+        "decision": "Build-heavy inner joins with at least 2x probe/build skew prefilter the right build input through a probe-key hash bitmap and compact surviving rows before hash build; balanced and dense-direct shapes keep existing paths.",
+        "evidence": "join_probe_prefilter_routed regime and W28 paired evidence: q9/q21/q12/q8/q17/q18 join nodes shrink build rows and stay exact.",
     },
     "topn_bounded_heap": {
         "status": "implemented",
@@ -788,6 +805,10 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "join_host_probe_nodes": int(
                         facts["join_host_probe_nodes"]),
                     "join_host_probe_rows": int(facts["join_host_probe_rows"]),
+                    "join_prefilter_nodes": int(
+                        facts["join_prefilter_nodes"]),
+                    "join_prefilter_saved_rows": int(
+                        facts["join_prefilter_saved_rows"]),
                     "fanout_scan_rows": int(facts["fanout_scan_rows"]),
                     "max_fanout_branches": int(
                         facts["max_fanout_branches"]),

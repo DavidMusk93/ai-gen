@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "wave": "W28",
+  "title": "Probe-key build-side prefilter for skewed inner joins",
+  "date": "2026-12-28",
+  "base_commit": "265650f",
+  "host": "Intel Xeon Platinum 8336C core 31 shared host; alternating paired medians",
+  "protocol": "11 alternating paired rounds per scenario; exact oracle verified every timed run",
+  "binary_hashes": {
+    "w27_baseline": "dc97cd45ae9cf13331f41e6f95a25d988909ffe77ac83c344c8316706bdba6ca",
+    "w28_candidate": "a88331c1f99faa325f2c3f5fd12f125db9279fb1a702bc961519642ceab434a0"
+  },
+  "results": {
+    "q9-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 431.616,
+      "new_execute_ms": 409.876,
+      "exec_benefit_pct": 3.817,
+      "old_compile_ms": 32.15,
+      "new_compile_ms": 31.057,
+      "compile_benefit_pct": 4.124,
+      "old_total_ms": 463.13,
+      "new_total_ms": 439.075,
+      "total_benefit_pct": 5.194,
+      "runs": 22
+    },
+    "q9-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 916.005,
+      "new_execute_ms": 826.037,
+      "exec_benefit_pct": 11.024,
+      "old_compile_ms": 29.085,
+      "new_compile_ms": 32.118,
+      "compile_benefit_pct": -1.273,
+      "old_total_ms": 945.043,
+      "new_total_ms": 858.823,
+      "total_benefit_pct": 9.123,
+      "runs": 22
+    },
+    "q21-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 368.593,
+      "new_execute_ms": 325.455,
+      "exec_benefit_pct": 13.436,
+      "old_compile_ms": 21.001,
+      "new_compile_ms": 20.628,
+      "compile_benefit_pct": 2.053,
+      "old_total_ms": 388.165,
+      "new_total_ms": 346.876,
+      "total_benefit_pct": 10.637,
+      "runs": 22
+    },
+    "q21-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 748.734,
+      "new_execute_ms": 665.925,
+      "exec_benefit_pct": 13.553,
+      "old_compile_ms": 21.501,
+      "new_compile_ms": 20.091,
+      "compile_benefit_pct": 6.557,
+      "old_total_ms": 767.223,
+      "new_total_ms": 684.132,
+      "total_benefit_pct": 10.83,
+      "runs": 22
+    }
+  }
+}
