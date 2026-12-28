@@ -13,7 +13,7 @@ of the measured engine or the paired receipt path.
   scan, filter, join and group component benefits.
 - A gated historical action prior applies when a scenario has no full-chain
   profile (`profile_available=0`). It trains on 1032 legacy candidate-grid
-  arms, 172 feedback-note rows from 63 notes and 16 fidx/pidx domain trials.
+  arms, 174 feedback-note rows from 64 notes and 16 fidx/pidx domain trials.
 - Scenario features (30) cover component shares, compile share, routed
   host/lazy/raw/string fractions, row scale, ns/row efficiency, profile
   availability, input-domain flags and normalized index facts.
@@ -25,8 +25,11 @@ of the measured engine or the paired receipt path.
 - `capabilities.json` records legacy join/flow/parquet capabilities alongside
   full-chain capabilities; `tests/test_capability_registry.py` requires every
   `reused_in_fullchain` claim to name a real consumer call and keeps
-  `legacy_only` gaps explicit. The flow buddy allocator is currently reused as
-  the full-chain single scan buffer pool.
+  `legacy_only` gaps explicit. Currently 2 capabilities are reused in the
+  full chain: the flow buddy allocator as the single scan buffer pool, and the
+  flow vector/DAG aggregate compiler through the tiled string-key group bridge
+  (`src/aigen_rel_flow_bridge.c`); join sorted-merge/policy and parquet fused
+  scan remain legacy-only.
 - Lambda 100 is selected by leave-one-wave-out CV on training waves; `model.json`
   records weights, feature stats, action prior, feedback/domain rows and heads.
 
@@ -34,18 +37,18 @@ of the measured engine or the paired receipt path.
 
 - 22 wave definitions in `waves.json`: 21 training waves (`w0148`..`w20`),
   with `w21` held out for the post-commit regression check.
-- 4913 rows in `dataset.jsonl` cover eight evidence sources: full-chain
+- 4915 rows in `dataset.jsonl` cover eight evidence sources: full-chain
   profile cases/components/suites, 968 `native-fullchain` receipt ratios,
   28 paired A/B totals, 1032 legacy candidate-grid arms from 225 receipt
-  files, 172 feedback-note rows, 16 fidx/pidx domain trials, curated negative
+  files, 174 feedback-note rows, 16 fidx/pidx domain trials, curated negative
   trials and 5 real post-model paired trials in `real_trials.json`.
 - `metrics.json` records head RMSE, LOWO CV, legacy leave-one-domain-out,
   feedback leave-one-note-out and real-trial prediction errors.
 - LOWO CV: top-1 4/21 (19.0%), top-3 5/21 (23.8%), wave MAE 1.594 pp,
   correlation 0.497, component R² 0.186.
-- Legacy prior: sign accuracy 0.808, clipped MAE 17.64 pp; feedback prior:
-  leave-one-note-out sign accuracy 0.663, MAE 14.02 pp (legacy-only prior on
-  feedback: 0.622 / 14.65 pp).
+- Legacy prior: sign accuracy 0.808, clipped MAE 17.59 pp; feedback prior:
+  leave-one-note-out sign accuracy 0.667, MAE 13.99 pp (legacy-only prior on
+  feedback: 0.626 / 14.58 pp).
 
 ## Real iteration loop
 
@@ -59,6 +62,9 @@ exact-oracle verified, alternating rounds on an idle core:
 - After feeding trials back, real-trial prediction error on raw-string
   q12/q19 narrowed from `+7.2 / +15.9 pp` to `1.59 / 4.76 pp`; next full-chain
   recommendation is `shared_selection_filter` at +0.93% (below floor).
+- W26 flow vector/DAG aggregate bridge (feedback `0190`): q1 SF1 21-round
+  paired execute `+14.79%`, group node `+41.24%`, compile `-35.64%`; net q1
+  elapsed still `-14.47%` (`427.1 -> 365.3 ms`).
 
 ## fidx/pidx next round
 

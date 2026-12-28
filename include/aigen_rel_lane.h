@@ -3,10 +3,12 @@
 
 #include "aigen_rel.h"
 #include "aigen_rel_codegen.h"
+#include "aigen_rel_flow_bridge.h"
 #include "aigen_rel_profile.h"
 #include "jitkit.h"
 
 struct lane_scan_pool;
+struct lane_flow_group_bridge;
 
 typedef struct {
   uint64_t reserved_bytes;
@@ -33,6 +35,7 @@ typedef struct {
   jitkit_target_info target;
   jitkit_ledger ledger;
   struct lane_scan_pool *scan_pool;
+  struct lane_flow_group_bridge *flow_group;
 } aigen_rel_lane;
 
 int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
@@ -50,5 +53,7 @@ int aigen_rel_lane_release(aigen_rel_lane *lane, char *error,
                            size_t capacity);
 void aigen_rel_lane_scan_pool_stats(const aigen_rel_lane *lane,
                                     aigen_rel_scan_pool_stats *out);
+void aigen_rel_lane_flow_bridge_stats(const aigen_rel_lane *lane,
+                                      aigen_rel_flow_bridge_stats *out);
 
 #endif

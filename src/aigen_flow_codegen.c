@@ -8,6 +8,7 @@ typedef struct {
   LLVMContextRef c;
   LLVMModuleRef m;
   LLVMBuilderRef b;
+  unsigned width[AIGEN_FLOW_COLUMNS];
   LLVMValueRef io, column[AIGEN_FLOW_COLUMNS];
 } FlowGenerator;
 static LLVMTypeRef it(FlowGenerator *g, unsigned bits) {
@@ -27,12 +28,14 @@ static LLVMValueRef load_field(FlowGenerator *g, size_t offset,
 }
 static LLVMValueRef column_value(FlowGenerator *g, unsigned c,
                                  LLVMValueRef row) {
-  LLVMTypeRef t = it(g, aigen_flow_width[c] * 8);
+  LLVMTypeRef t = it(g, g->width[c] * 8);
   LLVMValueRef p =
       LLVMBuildBitCast(g->b, g->column[c], LLVMPointerType(t, 0), "");
   p = LLVMBuildInBoundsGEP2(g->b, t, p, &row, 1, "");
   LLVMValueRef v = LLVMBuildLoad2(g->b, t, p, "encoded.column");
-  LLVMSetAlignment(v, aigen_flow_width[c]);
+  LLVMSetAlignment(v, g->width[c]);
+  if (g->width[c] == 8)
+    return v;
   return LLVMBuildZExt(g->b, v, it(g, 64), "");
 }
 static void expressions(FlowGenerator *g, const aigen_flow_plan *p,
@@ -148,7 +151,7 @@ static LLVMValueRef splat_mask(FlowGenerator *g, int value) {
 }
 static LLVMValueRef column_vector(FlowGenerator *g, unsigned c,
                                   LLVMValueRef row) {
-  unsigned bytes = aigen_flow_width[c];
+  unsigned bytes = g->width[c];
   LLVMTypeRef lane = it(g, bytes * 8);
   LLVMTypeRef vt = LLVMVectorType(lane, AIGEN_FLOW_VECTOR_LANES);
   LLVMValueRef offset = LLVMBuildMul(g->b, row, ci(g, bytes), "vector.byte");
@@ -157,6 +160,8 @@ static LLVMValueRef column_vector(FlowGenerator *g, unsigned c,
   p = LLVMBuildBitCast(g->b, p, LLVMPointerType(vt, 0), "");
   LLVMValueRef v = LLVMBuildLoad2(g->b, vt, p, "vector.column");
   LLVMSetAlignment(v, bytes);
+  if (bytes == 8)
+    return v;
   return LLVMBuildZExt(g->b, v, vector64(g), "");
 }
 static void mark_node(const aigen_flow_plan *p, unsigned node, unsigned *need) {
@@ -250,10 +255,11 @@ static LLVMValueRef vector_reduce(FlowGenerator *g, LLVMValueRef vec) {
 }
 
 static unsigned collect_groups(const aigen_flow_plan *p,
-                               const aigen_flow_data *d, unsigned *groups) {
+                               const aigen_flow_data *d,
+                               const unsigned *width, unsigned *groups) {
   unsigned mask = 0;
-  if (p->group_columns == 2 && aigen_flow_width[p->group_column[0]] == 1 &&
-      aigen_flow_width[p->group_column[1]] == 1) {
+  if (p->group_columns == 2 && width[p->group_column[0]] == 1 &&
+      width[p->group_column[1]] == 1) {
     const uint8_t *a = d->column[p->group_column[0]];
     const uint8_t *b = d->column[p->group_column[1]];
     unsigned dom = p->group_domain[1];
@@ -303,11 +309,11 @@ static LLVMValueRef column_vector8(FlowGenerator *g, unsigned c,
   return v;
 }
 
-static int vector_mask8_ok(const aigen_flow_plan *p) {
+static int vector_mask8_ok(const aigen_flow_plan *p, const unsigned *width) {
   if (!p->group_columns || p->group_columns > 2 || p->groups > 256)
     return 0;
   for (unsigned i = 0; i < p->group_columns; ++i)
-    if (aigen_flow_width[p->group_column[i]] != 1)
+    if (width[p->group_column[i]] != 1)
       return 0;
   return 1;
 }
@@ -485,7 +491,7 @@ static void aggregate_vector(FlowGenerator *g, const aigen_flow_plan *p,
   int enable_unroll = strategy == FLOW_VECTOR_UNROLL;
   int enable_mul32 =
       strategy == FLOW_VECTOR_MUL32 || dynamic || singlepack;
-  int use_mask8 = enable_mask8 && vector_mask8_ok(p);
+  int use_mask8 = enable_mask8 && vector_mask8_ok(p, g->width);
   uint64_t node_lo[AIGEN_FLOW_NODES], node_hi[AIGEN_FLOW_NODES];
   int ranges_ok = flow_node_ranges(p, d, node_lo, node_hi);
   LLVMValueRef f = function(g, "flow_aggregate"), zero = ci(g, 0);
@@ -499,7 +505,7 @@ static void aggregate_vector(FlowGenerator *g, const aigen_flow_plan *p,
   LLVMValueRef zero_vec = LLVMConstNull(vector64(g));
   LLVMValueRef vector_full = NULL;
   unsigned groups[8] = {0};
-  unsigned ngroups = collect_groups(p, d, groups);
+  unsigned ngroups = collect_groups(p, d, g->width, groups);
   if (ngroups) {
     unsigned chunk = 24 / ngroups;
     if (chunk < 1)
@@ -822,11 +828,11 @@ static void finalize(FlowGenerator *g, const aigen_flow_plan *p) {
     }
   LLVMBuildRetVoid(g->b);
 }
-LLVMModuleRef aigen_flow_codegen(const aigen_flow_plan *p,
-                                 const aigen_flow_data *d,
-                                 aigen_flow_strategy strategy, LLVMContextRef c,
-                                 char *error, size_t cap) {
-  if (!aigen_flow_admit(p, d, error, cap))
+LLVMModuleRef aigen_flow_codegen_layout(
+    const aigen_flow_plan *p, const aigen_flow_data *d,
+    const aigen_flow_layout *layout, aigen_flow_strategy strategy,
+    LLVMContextRef c, char *error, size_t cap) {
+  if (!aigen_flow_admit_layout(p, d, layout, error, cap))
     return NULL;
   if (strategy != FLOW_DIRECT && strategy != FLOW_MASKED &&
       strategy != FLOW_PACKED && !vector_strategy(strategy)) {
@@ -835,10 +841,20 @@ LLVMModuleRef aigen_flow_codegen(const aigen_flow_plan *p,
   }
   FlowGenerator g = {0};
   g.c = c;
+  for (unsigned column = 0; column < AIGEN_FLOW_COLUMNS; ++column)
+    g.width[column] = layout ? layout->width[column]
+                             : aigen_flow_width[column];
   g.m = LLVMModuleCreateWithNameInContext("flow_pipeline", c);
   g.b = LLVMCreateBuilderInContext(c);
   aggregate(&g, p, d, strategy);
   finalize(&g, p);
   LLVMDisposeBuilder(g.b);
   return g.m;
+}
+
+LLVMModuleRef aigen_flow_codegen(const aigen_flow_plan *p,
+                                 const aigen_flow_data *d,
+                                 aigen_flow_strategy strategy, LLVMContextRef c,
+                                 char *error, size_t cap) {
+  return aigen_flow_codegen_layout(p, d, NULL, strategy, c, error, cap);
 }

@@ -68,12 +68,15 @@
       "kind": "fused_aggregate",
       "implementation": "src/aigen_flow_lane.c",
       "entrypoints": [
-        "aigen_flow_prepare"
+        "aigen_flow_prepare_shared_layout"
       ],
-      "fullchain_consumer": null,
-      "status": "legacy_only",
-      "evidence": "feedback/0055-composable-flow-q1.md",
-      "note": "Flow vector/DAG aggregate lane consumes bounded SoA data; full-chain lane has no plan adapter for it yet."
+      "additional_entrypoints": [
+        "aigen_flow_run_layout"
+      ],
+      "fullchain_consumer": "src/aigen_rel_flow_bridge.c",
+      "status": "reused_in_fullchain",
+      "evidence": "feedback/0190-w26-flow-vector-aggregate-bridge.md",
+      "note": "Full-chain tiled group nodes bridge eligible two-key string groups with 64-bit integer expression aggregates into the flow vector/DAG plan, compile it into the lane's jitkit engine, load DEC2/i64 columns directly via a widened layout, and fall back to the native group path on narrow types or wider group domains."
     },
     {
       "id": "parquet_vector_scan",

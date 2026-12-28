@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "aigen_flow_lane.h"
 #include "aigen_rel_exec.h"
 #include "aigen_rel_lane.h"
 #include "aigen_rel_policy.h"
@@ -1836,6 +1837,504 @@ static void host_single_group_fixture(void) {
   unlink(sorted_path);
 }
 
+static void build_flow_group_plan(aigen_rel_plan *plan, const char *path) {
+  memset(plan, 0, sizeof(*plan));
+  scan_table(plan, 0, path, 6, 6);
+  scan_col(plan, 0, 0, "flag_a", AIGEN_REL_TYPE_STR, 0);
+  scan_col(plan, 0, 1, "flag_b", AIGEN_REL_TYPE_STR, 1);
+  scan_col(plan, 0, 2, "quantity", AIGEN_REL_TYPE_DEC2, 2);
+  scan_col(plan, 0, 3, "price", AIGEN_REL_TYPE_DEC2, 3);
+  scan_col(plan, 0, 4, "discount", AIGEN_REL_TYPE_DEC2, 4);
+  scan_col(plan, 0, 5, "tax", AIGEN_REL_TYPE_DEC2, 5);
+  aigen_rel_node *group = &plan->node[1];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 0;
+  group->u.group.group_count = 2;
+  group->u.group.group_key[0] = aigen_rel_expr_column(plan, 0);
+  group->u.group.group_key[1] = aigen_rel_expr_column(plan, 1);
+  group->u.group.aggregate_count = 6;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  group->u.group.aggregate[0].name = "count";
+  group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_I64;
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = aigen_rel_expr_column(plan, 2);
+  group->u.group.aggregate[1].name = "sum_qty";
+  group->u.group.aggregate[1].result_type = AIGEN_REL_TYPE_DEC2;
+  group->u.group.aggregate[2].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[2].expr = aigen_rel_expr_column(plan, 3);
+  group->u.group.aggregate[2].name = "sum_price";
+  group->u.group.aggregate[2].result_type = AIGEN_REL_TYPE_DEC2;
+  uint32_t one_minus_discount = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_SUB, aigen_rel_expr_const_i64(plan, 100),
+      aigen_rel_expr_column(plan, 4));
+  uint32_t disc_price = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_MUL, aigen_rel_expr_column(plan, 3),
+      one_minus_discount);
+  group->u.group.aggregate[3].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[3].expr = disc_price;
+  group->u.group.aggregate[3].name = "sum_disc_price";
+  group->u.group.aggregate[3].result_type = AIGEN_REL_TYPE_DEC4;
+  uint32_t one_plus_tax = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_ADD, aigen_rel_expr_const_i64(plan, 100),
+      aigen_rel_expr_column(plan, 5));
+  uint32_t charge = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_MUL, disc_price, one_plus_tax);
+  group->u.group.aggregate[4].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[4].expr = charge;
+  group->u.group.aggregate[4].name = "sum_charge";
+  group->u.group.aggregate[4].result_type = AIGEN_REL_TYPE_DEC6;
+  group->u.group.aggregate[5].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[5].expr = aigen_rel_expr_column(plan, 4);
+  group->u.group.aggregate[5].name = "sum_discount";
+  group->u.group.aggregate[5].result_type = AIGEN_REL_TYPE_DEC2;
+  aigen_rel_node *project = &plan->node[2];
+  memset(project, 0, sizeof(*project));
+  project->kind = AIGEN_REL_NODE_PROJECT;
+  project->u.project.input = 1;
+  project->u.project.count = 8;
+  for (uint32_t column = 0; column < 8; ++column)
+    project->u.project.expr[column] = aigen_rel_expr_column(plan, column);
+  aigen_rel_node *topn = &plan->node[3];
+  memset(topn, 0, sizeof(*topn));
+  topn->kind = AIGEN_REL_NODE_TOPN;
+  topn->u.topn.input = 2;
+  topn->u.topn.key_count = 2;
+  topn->u.topn.key_column[0] = 0;
+  topn->u.topn.key_column[1] = 1;
+  topn->u.topn.limit = UINT32_MAX;
+  plan->node_count = 4;
+  plan->root = 3;
+}
+
+static void flow_group_bridge_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_flow_group_%ld.tsv",
+           (long)getpid());
+  FILE *file = fopen(path, "wb");
+  expect(file != NULL, "flow group fixture file");
+  if (!file)
+    return;
+  static const char *first[] = {"A", "N", "R"};
+  static const char *second[] = {"F", "O"};
+  for (uint32_t row = 0; row < 2999; ++row) {
+    fprintf(file, "%s\t%s\t%d.00\t%d.%02d\t0.%02d\t0.%02d\n",
+            first[row % 3], second[(row / 3) % 2], (int)(row % 50) + 1,
+            (int)(row % 1000) + 1, (int)(row % 100), (int)(row % 11),
+            (int)(row % 3));
+  }
+  fprintf(file, "R\tO\t3.00\t-100.00\t0.05\t0.02\n");
+  expect(fclose(file) == 0, "flow group fixture close");
+
+  static aigen_rel_plan plan;
+  build_flow_group_plan(&plan, path);
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "flow group plan finalize");
+  aigen_rel_result reference;
+  expect(aigen_rel_run_reference(&plan, &reference, error, sizeof error),
+         "flow group reference");
+  expect(reference.table != NULL && reference.table->rows == 6,
+         "flow group reference rows");
+  uint64_t reference_digest = aigen_rel_digest(reference.table);
+  aigen_rel_result_free(&reference);
+
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "flow group lane prepare");
+  aigen_rel_result actual;
+  memset(&actual, 0, sizeof(actual));
+  aigen_rel_profile profile;
+  memset(&profile, 0, sizeof(profile));
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "flow group lane run");
+  expect(actual.table != NULL && actual.table->rows == 6 &&
+             aigen_rel_digest(actual.table) == reference_digest,
+         "flow group bridge exact oracle");
+  aigen_rel_flow_bridge_stats stats;
+  aigen_rel_lane_flow_bridge_stats(lane, &stats);
+  expect(stats.attempts == 1 && stats.used == 1 && stats.fallbacks == 0 &&
+             stats.encoded_rows == 3000,
+         "flow group bridge handled the tiled chain");
+  expect(profile.node[1].group_flow_bridge == 1,
+         "flow group profile marks bridge");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "flow group lane release");
+  unlink(path);
+
+  snprintf(path, sizeof path, "/tmp/aigen_rel_flow_small_%ld.tsv",
+           (long)getpid());
+  file = fopen(path, "wb");
+  expect(file != NULL, "flow small fixture file");
+  if (!file)
+    return;
+  for (int row = 0; row < 12; ++row) {
+    fprintf(file, "%s\t%s\t%d.00\t%d.%02d\t0.05\t0.02\n",
+            row % 2 ? "A" : "N", row % 3 ? "F" : "O", row + 1, 100 + row,
+            row % 100);
+  }
+  expect(fclose(file) == 0, "flow small fixture close");
+  static aigen_rel_plan small;
+  build_flow_group_plan(&small, path);
+  expect(aigen_rel_finalize(&small, error, sizeof error),
+         "flow small plan finalize");
+  aigen_rel_result small_reference;
+  expect(aigen_rel_run_reference(&small, &small_reference, error,
+                                 sizeof error),
+         "flow small reference");
+  uint64_t small_digest = aigen_rel_digest(small_reference.table);
+  aigen_rel_result_free(&small_reference);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&small, 1, &lane, error, sizeof error),
+         "flow small lane prepare");
+  memset(&actual, 0, sizeof(actual));
+  memset(&profile, 0, sizeof(profile));
+  expect(aigen_rel_lane_run_profile(lane, &small, &actual, &profile, error,
+                                    sizeof error),
+         "flow small lane run");
+  expect(actual.table != NULL && aigen_rel_digest(actual.table) == small_digest,
+         "flow whole-table bridge exact oracle");
+  aigen_rel_lane_flow_bridge_stats(lane, &stats);
+  expect(stats.used == 1 && stats.fallbacks == 0 && stats.encoded_rows == 12 &&
+             profile.node[1].group_flow_bridge == 1,
+         "flow whole-table bridge handled small chain");
+
+  struct lane_flow_group_bridge *rejected = (void *)1;
+  aigen_rel_plan bad = small;
+  aigen_rel_flow_bridge_stats discarded;
+  expect(!aigen_rel_flow_group_prepare(NULL, 0, lane->engine, &rejected, NULL,
+                                       0) &&
+             rejected == NULL,
+         "flow bridge prepare null plan");
+  expect(!aigen_rel_flow_group_prepare(&small, 1, NULL, &rejected, NULL, 0) &&
+             rejected == NULL,
+         "flow bridge prepare null engine");
+  expect(!aigen_rel_flow_group_prepare(&small, 99, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge prepare bad node");
+  bad = small;
+  bad.node[1].kind = AIGEN_REL_NODE_FILTER;
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects non-group node");
+  bad = small;
+  bad.node[1].u.group.input = 99;
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects bad input index");
+  bad = small;
+  bad.node[1].u.group.group_count = 0;
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects empty group keys");
+  bad = small;
+  bad.node[1].u.group.aggregate_count = 0;
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects empty aggregate list");
+  bad = small;
+  bad.node[1].u.group.group_key[0] = 999;
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects bad key expression");
+  bad = small;
+  bad.node[1].u.group.group_key[1] = bad.node[1].u.group.group_key[0];
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects duplicate key");
+  bad = small;
+  bad.node[1].out_types[2] = AIGEN_REL_TYPE_I32;
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects narrow aggregate output");
+  bad = small;
+  bad.node[1].u.group.aggregate[0].kind = AIGEN_REL_AGG_MIN;
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects unsupported aggregate kind");
+  bad = small;
+  bad.node[0].out_types[2] = AIGEN_REL_TYPE_I32;
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects narrow input column");
+  bad = small;
+  bad.expr[bad.node[1].u.group.aggregate[3].expr].left = 999;
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects bad expression child");
+  bad = small;
+  bad.expr[bad.node[1].u.group.aggregate[1].expr].column = 999;
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects bad expression column");
+  bad = small;
+  uint32_t five = aigen_rel_expr_const_i64(&bad, 5);
+  uint32_t discount = aigen_rel_expr_column(&bad, 4);
+  bad.node[1].u.group.aggregate[1].expr = aigen_rel_expr_binary(
+      &bad, AIGEN_REL_EXPR_SUB, five, discount);
+  expect(!aigen_rel_flow_group_prepare(&bad, 1, lane->engine, &rejected,
+                                       NULL, 0),
+         "flow bridge rejects underflowing dummy expression");
+
+  aigen_rel_flow_group_stats(lane->flow_group, NULL);
+  aigen_rel_flow_group_stats(NULL, &discarded);
+  expect(!aigen_rel_flow_group_stream_init(NULL, 1),
+         "flow stream init rejects null bridge");
+  expect(!aigen_rel_flow_group_stream_init(lane->flow_group, 99),
+         "flow stream init rejects wrong node");
+  aigen_flow_io flow_io;
+  memset(&flow_io, 0, sizeof(flow_io));
+  expect(aigen_rel_flow_group_stream_init(lane->flow_group, 1),
+         "flow stream init accepts node");
+  expect(!aigen_rel_flow_group_stream_apply(NULL, &small, 1, NULL, NULL, NULL,
+                                            NULL, 1, &flow_io, NULL, 0),
+         "flow stream apply rejects null bridge");
+  expect(aigen_rel_flow_group_stream_apply(lane->flow_group, &small, 1, NULL,
+                                           NULL, NULL, NULL, 0, &flow_io,
+                                           NULL, 0),
+         "flow stream apply skips empty tile");
+  expect(!aigen_rel_flow_group_stream_apply(
+             lane->flow_group, &small, 1, NULL, NULL, NULL, NULL,
+             AIGEN_FLOW_BATCH + 1u, &flow_io, NULL, 0),
+         "flow stream apply rejects oversized tile");
+  expect(!aigen_rel_flow_group_stream_finish(NULL, &small, 1, &flow_io, NULL,
+                                             NULL, 0),
+         "flow stream finish rejects null bridge");
+  expect(aigen_rel_flow_group_stream_init(lane->flow_group, 1),
+         "flow stream reinit for empty finish");
+  aigen_rel_table empty_table;
+  memset(&empty_table, 0, sizeof(empty_table));
+  expect(!aigen_rel_flow_group_stream_finish(lane->flow_group, &small, 1,
+                                             &flow_io, &empty_table, NULL, 0),
+         "flow stream finish falls back on empty stream");
+  expect(aigen_rel_flow_group_stream_init(lane->flow_group, 1),
+         "flow stream reinit for invalid group");
+  const void *columns[16] = {0};
+  const char *bases[16] = {0};
+  expect(!aigen_rel_flow_group_stream_apply(
+             lane->flow_group, &small, 1, small.node[0].out_types, columns,
+             bases, NULL, 1, &flow_io, NULL, 0),
+         "flow stream apply rejects missing column");
+  expect(aigen_rel_flow_group_stream_init(lane->flow_group, 1),
+         "flow stream reinit for type mismatch");
+  aigen_raw_slice slices[2] = {{0, 1}, {0, 1}};
+  int64_t numbers[4] = {100, 1000, 5, 2};
+  columns[0] = &slices[0];
+  columns[1] = &slices[1];
+  bases[0] = "A";
+  bases[1] = "F";
+  for (int index = 0; index < 4; ++index)
+    columns[2 + index] = &numbers[index];
+  aigen_rel_type bad_types[6];
+  memcpy(bad_types, small.node[0].out_types, sizeof(bad_types));
+  bad_types[2] = AIGEN_REL_TYPE_I32;
+  expect(!aigen_rel_flow_group_stream_apply(
+             lane->flow_group, &small, 1, bad_types, columns, bases, NULL, 1,
+             &flow_io, NULL, 0),
+         "flow stream apply rejects numeric type mismatch");
+  expect(aigen_rel_flow_group_stream_init(lane->flow_group, 1),
+         "flow stream reinit for base change");
+  expect(aigen_rel_flow_group_stream_apply(
+             lane->flow_group, &small, 1, small.node[0].out_types, columns,
+             bases, NULL, 1, &flow_io, NULL, 0),
+         "flow stream apply accepts single valid tile");
+  bases[0] = "B";
+  expect(!aigen_rel_flow_group_stream_apply(
+             lane->flow_group, &small, 1, small.node[0].out_types, columns,
+             bases, NULL, 1, &flow_io, NULL, 0),
+         "flow stream apply rejects base change");
+  aigen_rel_table huge;
+  memset(&huge, 0, sizeof(huge));
+  huge.rows = UINT64_MAX / 2u;
+  expect(!aigen_rel_flow_group_run(NULL, &small, 1, &huge, &empty_table, NULL,
+                                   0),
+         "flow whole run rejects null bridge");
+  expect(!aigen_rel_flow_group_run(lane->flow_group, &small, 1, &empty_table,
+                                   &empty_table, NULL, 0),
+         "flow whole run skips empty input");
+  expect(!aigen_rel_flow_group_run(lane->flow_group, &small, 1, &huge,
+                                   &empty_table, NULL, 0),
+         "flow whole run rejects overflow rows");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "flow small lane release");
+  unlink(path);
+
+  snprintf(path, sizeof path, "/tmp/aigen_rel_flow_fallback_%ld.tsv",
+           (long)getpid());
+  file = fopen(path, "wb");
+  expect(file != NULL, "flow fallback fixture file");
+  if (!file)
+    return;
+  fprintf(file, "A\tF\t1.00\t10.00\t0.05\t0.02\n");
+  fprintf(file, "B\tF\t2.00\t20.00\t0.05\t0.02\n");
+  fprintf(file, "C\tF\t3.00\t30.00\t0.05\t0.02\n");
+  fprintf(file, "D\tF\t4.00\t40.00\t0.05\t0.02\n");
+  expect(fclose(file) == 0, "flow fallback fixture close");
+  static aigen_rel_plan fallback;
+  build_flow_group_plan(&fallback, path);
+  expect(aigen_rel_finalize(&fallback, error, sizeof error),
+         "flow fallback plan finalize");
+  aigen_rel_result fallback_reference;
+  expect(aigen_rel_run_reference(&fallback, &fallback_reference, error,
+                                 sizeof error),
+         "flow fallback reference");
+  uint64_t fallback_digest = aigen_rel_digest(fallback_reference.table);
+  aigen_rel_result_free(&fallback_reference);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&fallback, 1, &lane, error, sizeof error),
+         "flow fallback lane prepare");
+  memset(&actual, 0, sizeof(actual));
+  expect(aigen_rel_lane_run(lane, &fallback, &actual, error, sizeof error),
+         "flow fallback lane run");
+  expect(actual.table != NULL &&
+             aigen_rel_digest(actual.table) == fallback_digest,
+         "flow fallback keeps exact oracle");
+  aigen_rel_lane_flow_bridge_stats(lane, &stats);
+  expect(stats.fallbacks >= 1 && stats.used == 0,
+         "flow bridge falls back on too many group values");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "flow fallback lane release");
+  unlink(path);
+}
+
+static void build_flow_single_plan(aigen_rel_plan *plan, const char *path) {
+  memset(plan, 0, sizeof(*plan));
+  scan_table(plan, 0, path, 4, 4);
+  scan_col(plan, 0, 0, "flag", AIGEN_REL_TYPE_STR, 0);
+  scan_col(plan, 0, 1, "quantity", AIGEN_REL_TYPE_DEC2, 1);
+  scan_col(plan, 0, 2, "price", AIGEN_REL_TYPE_DEC2, 2);
+  scan_col(plan, 0, 3, "discount", AIGEN_REL_TYPE_DEC2, 3);
+  aigen_rel_node *group = &plan->node[1];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 0;
+  group->u.group.group_count = 1;
+  group->u.group.group_key[0] = aigen_rel_expr_column(plan, 0);
+  group->u.group.aggregate_count = 2;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[0].expr = aigen_rel_expr_column(plan, 1);
+  group->u.group.aggregate[0].name = "quantity";
+  group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC2;
+  uint32_t one_minus = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_SUB, aigen_rel_expr_const_i64(plan, 100),
+      aigen_rel_expr_column(plan, 3));
+  group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[1].expr = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_MUL, aigen_rel_expr_column(plan, 2), one_minus);
+  group->u.group.aggregate[1].name = "discount_price";
+  group->u.group.aggregate[1].result_type = AIGEN_REL_TYPE_DEC4;
+  aigen_rel_node *project = &plan->node[2];
+  memset(project, 0, sizeof(*project));
+  project->kind = AIGEN_REL_NODE_PROJECT;
+  project->u.project.input = 1;
+  project->u.project.count = 3;
+  for (uint32_t column = 0; column < 3; ++column)
+    project->u.project.expr[column] = aigen_rel_expr_column(plan, column);
+  aigen_rel_node *topn = &plan->node[3];
+  memset(topn, 0, sizeof(*topn));
+  topn->kind = AIGEN_REL_NODE_TOPN;
+  topn->u.topn.input = 2;
+  topn->u.topn.key_count = 1;
+  topn->u.topn.key_column[0] = 0;
+  topn->u.topn.limit = UINT32_MAX;
+  plan->node_count = 4;
+  plan->root = 3;
+}
+
+static void flow_bridge_edges_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_flow_single_%ld.tsv",
+           (long)getpid());
+  FILE *file = fopen(path, "wb");
+  expect(file != NULL, "flow single fixture file");
+  if (!file)
+    return;
+  for (int row = 0; row < 12; ++row) {
+    fprintf(file, "%s\t%d.00\t%d.%02d\t0.05\n", row % 2 ? "ALPHA" : "BETA",
+            row + 1, 100 + row, row % 100);
+  }
+  expect(fclose(file) == 0, "flow single fixture close");
+  static aigen_rel_plan plan;
+  build_flow_single_plan(&plan, path);
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "flow single plan finalize");
+  aigen_rel_result reference;
+  expect(aigen_rel_run_reference(&plan, &reference, error, sizeof error),
+         "flow single reference");
+  uint64_t digest = aigen_rel_digest(reference.table);
+  aigen_rel_result_free(&reference);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "flow single lane prepare");
+  aigen_rel_result actual;
+  memset(&actual, 0, sizeof(actual));
+  aigen_rel_profile profile;
+  memset(&profile, 0, sizeof(profile));
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "flow single lane run");
+  expect(actual.table != NULL && aigen_rel_digest(actual.table) == digest,
+         "flow single exact oracle");
+  aigen_rel_flow_bridge_stats stats;
+  aigen_rel_lane_flow_bridge_stats(lane, &stats);
+  expect(stats.used == 1 && stats.fallbacks == 0 && stats.encoded_rows == 12,
+         "flow single bridge hidden count path");
+  expect(profile.node[1].group_flow_bridge == 1,
+         "flow single profile marks bridge");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "flow single lane release");
+  unlink(path);
+
+  /* Flow layout API rejection and shared lane invalid-argument edges. */
+  char flow_error[128] = {0};
+  aigen_flow_fn aggregate = NULL;
+  aigen_flow_fn finalize = NULL;
+  expect(!aigen_flow_prepare_shared(NULL, NULL, NULL, FLOW_PACKED, &aggregate,
+                                    &finalize, flow_error,
+                                    sizeof flow_error) &&
+             flow_error[0] != 0,
+         "flow shared rejects null arguments");
+  aigen_rel_lane *lane_again = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane_again, error, sizeof error),
+         "flow single second prepare");
+  aigen_flow_plan empty_plan;
+  memset(&empty_plan, 0, sizeof(empty_plan));
+  aigen_flow_data empty_data;
+  memset(&empty_data, 0, sizeof(empty_data));
+  flow_error[0] = 0;
+  expect(!aigen_flow_prepare_shared(lane_again->engine, &empty_plan,
+                                    &empty_data, FLOW_PACKED, &aggregate,
+                                    &finalize, flow_error,
+                                    sizeof flow_error),
+         "flow shared rejects malformed plan");
+  aigen_flow_plan tiny_plan;
+  memset(&tiny_plan, 0, sizeof(tiny_plan));
+  tiny_plan.nodes = 1;
+  tiny_plan.sums = 1;
+  tiny_plan.groups = 1;
+  tiny_plan.node[0] = (aigen_flow_node){FLOW_CONST, 0, 0, 0};
+  tiny_plan.sum[0] = 0;
+  aigen_flow_layout bad_layout;
+  memset(&bad_layout, 0, sizeof(bad_layout));
+  bad_layout.width[0] = 3;
+  expect(!aigen_flow_admit_layout(&tiny_plan, &empty_data, &bad_layout,
+                                  flow_error, sizeof flow_error),
+         "flow admit rejects invalid layout width");
+  aigen_rel_lane_flow_bridge_stats(lane_again, NULL);
+  expect(aigen_rel_lane_release(lane_again, release_error,
+                                sizeof release_error),
+         "flow single second release");
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -1854,6 +2353,8 @@ int main(void) {
   scan_operator_fusion_fixture();
   scan_fanout_fixture();
   semi_join_stream_fixture();
+  flow_group_bridge_fixture();
+  flow_bridge_edges_fixture();
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);
     return 1;

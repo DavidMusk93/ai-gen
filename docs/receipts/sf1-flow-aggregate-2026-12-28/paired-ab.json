@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "wave": "W26",
+  "title": "Flow vector/DAG aggregate bridge for full-chain string-key groups",
+  "date": "2026-12-28",
+  "base_commit": "4f1cfda",
+  "scope": "q1 SF1 tiled scan->filter->group chain: eligible two-key string group with DEC2 expression aggregates runs through the flow vector/DAG FLOW_PACKED kernel in the full-chain lane jitkit engine; native fallback covers unsupported shapes",
+  "host": "Intel Xeon Platinum 8336C core 31 shared host; paired medians",
+  "protocol": "alternating paired runs, exact oracle verified every run; 21 rounds q1 SF1",
+  "binary_hashes": {
+    "w25_baseline": "23871d30fcb5c3c09c3515e3795603a18017f964ee8c816a6214568ac8bd21f0",
+    "w26_candidate": "5d610ade01eb1f65e97b58b50b5d6fa101068c69ccbe522aab6beb5745c3721e"
+  },
+  "raw_fixture_sha256": "c2ae6dc68f44450c10ed08634124fb677b9c8d03c66326a38f02c4eea7eb4c93",
+  "oracle_verified_runs": 42,
+  "results": {
+    "q1": {
+      "rounds": 21,
+      "old_compile_ms": 17.494,
+      "new_compile_ms": 23.153,
+      "old_execute_ms": 409.515,
+      "new_execute_ms": 342.075,
+      "old_sink_ms": 0.066,
+      "new_sink_ms": 0.069,
+      "paired_exec_ratio_median": 0.852111,
+      "exec_benefit_pct": 14.789,
+      "paired_compile_ratio_median": 1.356434,
+      "compile_benefit_pct": -35.643,
+      "median_separate_exec_benefit_pct": 16.468,
+      "group_node": {
+        "old_ms": 84.910,
+        "new_ms": 46.215,
+        "paired_ratio_median": 0.587631,
+        "benefit_pct": 41.237,
+        "bridge_handled_new_runs": 21
+      },
+      "total_elapsed_ms": {
+        "old": 427.076,
+        "new": 365.297,
+        "benefit_pct": 14.465
+      }
+    }
+  }
+}

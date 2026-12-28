@@ -77,6 +77,13 @@ typedef struct {
   size_t allocation_bytes;
   unsigned allocator;
 } aigen_flow_data;
+/* Optional in-memory column layout for callers that already hold wider
+ * columns (for example full-chain DEC2 int64 arrays). A NULL layout keeps the
+ * canonical AIGEN_FLOW1 widths and domains. */
+typedef struct {
+  unsigned char width[AIGEN_FLOW_COLUMNS];
+  uint64_t domain_max[AIGEN_FLOW_COLUMNS];
+} aigen_flow_layout;
 typedef struct {
   uint64_t sum[AIGEN_FLOW_GROUPS][AIGEN_FLOW_SUMS];
   double mean[AIGEN_FLOW_GROUPS][AIGEN_FLOW_MEANS];
@@ -102,6 +109,8 @@ int aigen_flow_load(const char *, aigen_flow_data *, char *, size_t);
 void aigen_flow_close(aigen_flow_data *);
 int aigen_flow_admit(const aigen_flow_plan *, const aigen_flow_data *, char *,
                      size_t);
+int aigen_flow_admit_layout(const aigen_flow_plan *, const aigen_flow_data *,
+                            const aigen_flow_layout *, char *, size_t);
 aigen_flow_plan aigen_flow_q1(void);
 aigen_flow_plan aigen_flow_q6(void);
 aigen_flow_plan aigen_flow_q14(void);
@@ -111,4 +120,8 @@ aigen_flow_result aigen_flow_reference(const aigen_flow_data *,
 aigen_flow_result aigen_flow_run(const aigen_flow_data *,
                                  aigen_flow_fn aggregate,
                                  aigen_flow_fn finalize);
+aigen_flow_result aigen_flow_run_layout(const aigen_flow_data *,
+                                        const aigen_flow_layout *,
+                                        aigen_flow_fn aggregate,
+                                        aigen_flow_fn finalize);
 #endif
