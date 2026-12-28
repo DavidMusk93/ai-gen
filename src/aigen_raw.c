@@ -2278,6 +2278,10 @@ int aigen_raw_tile_decode_selected_multi(
     }
     return 1;
   }
+  uint32_t max_target_field = 0;
+  for (uint32_t field = 0; field < tile->field_count; ++field)
+    if (field_target[field] >= 0 && field > max_target_field)
+      max_target_field = field;
   const char *file_end = tile->base + tile->bytes;
   for (uint64_t index = 0; index < count; ++index) {
     uint64_t row = selected ? selected[index] : index;
@@ -2287,7 +2291,47 @@ int aigen_raw_tile_decode_selected_multi(
     }
     uint64_t target_index = (sparse && selected) ? row : index;
     const char *field_start = tile->base + tile->row_offsets[row];
-    for (uint32_t field = 0; field < tile->field_count; ++field) {
+    uint32_t field = 0;
+    const char *cursor = field_start;
+    while (field <= max_target_field) {
+      if ((size_t)(file_end - cursor) >= 16u) {
+#if defined(__SSE2__)
+        uint32_t mask = delimiter_mask16((const unsigned char *)cursor);
+        while (mask && field <= max_target_field) {
+          unsigned bit = (unsigned)__builtin_ctz(mask);
+          const char *delim = cursor + bit;
+          int target = field_target[field];
+          if (target >= 0) {
+            const char *limit = delim;
+            if (field + 1u == tile->field_count && limit > field_start &&
+                limit[-1] == '\r')
+              limit--;
+            if (!raw_decode_value(tile, targets[target].column, row,
+                                  targets[target].type, field_start, limit,
+                                  targets[target].target, target_index, error,
+                                  error_capacity))
+              return 0;
+          }
+          field++;
+          if (*delim == '\n') {
+            if (field <= max_target_field) {
+              set_error(error, error_capacity,
+                        "raw source: compact lazy field missing");
+              return 0;
+            }
+            break;
+          }
+          field_start = delim + 1;
+          mask &= mask - 1u;
+        }
+        if (field > max_target_field)
+          break;
+        cursor += 16u;
+        continue;
+#else
+#endif
+      }
+      /* Scalar fallback near file end or non-SSE2 hosts. */
       const char *field_end = field_start;
       while (field_end < file_end && *field_end != '\t' && *field_end != '\n')
         field_end++;
@@ -2303,7 +2347,8 @@ int aigen_raw_tile_decode_selected_multi(
                               error_capacity))
           return 0;
       }
-      if (field + 1u == tile->field_count)
+      field++;
+      if (field > max_target_field)
         break;
       if (field_end >= file_end || *field_end != '\t') {
         set_error(error, error_capacity,
@@ -2311,6 +2356,7 @@ int aigen_raw_tile_decode_selected_multi(
         return 0;
       }
       field_start = field_end + 1;
+      cursor = field_start;
     }
   }
   return 1;
