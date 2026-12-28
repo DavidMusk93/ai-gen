@@ -144,11 +144,12 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
 | Legacy fair raw arm      | [fair-tpch.md](docs/fair-tpch.md), `docs/receipts/fair-input-aligned-2026-12-22/`                       |
 | Parquet read/write       | [parquet.md](docs/parquet.md), `docs/receipts/parquet-native-joinstream-2026-12-25/`                    |
 | Optimization patterns    | [optimization-patterns.md](docs/optimization-patterns.md), `scripts/optimization_patterns.py`           |
+| Optimization advisor     | [optimization-advisor](docs/models/optimization-advisor/README.md), `scripts/optimization_advisor.py`   |
 | Vortex-style source      | [vortex-source.md](docs/vortex-source.md), `docs/receipts/vortex-source-2026-12-25/`                    |
 | String search            | [string-search.md](docs/string-search.md), [fidx-test.md](docs/fidx-test.md)                            |
 | Terminal state           | [terminal-state.md](docs/terminal-state.md)                                                             |
 | Formal models            | [models](docs/models/) (admission, Q2/Q16/Q20/Q21 closures, flow allocator)                             |
-| Decision history         | [feedback](feedback/README.md) (0001-0175)                                                              |
+| Decision history         | [feedback](feedback/README.md) (0001-0183)                                                              |
 
 ## Measurement contract
 
