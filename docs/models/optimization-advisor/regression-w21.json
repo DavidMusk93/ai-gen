@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "holdout_wave": "w21",
+  "model_training_waves": [
+    "w0148",
+    "w0149",
+    "w0150",
+    "w0151",
+    "w4",
+    "w5",
+    "w6",
+    "w7",
+    "w8",
+    "w9",
+    "w10",
+    "w11",
+    "w12",
+    "w13",
+    "w14",
+    "w15",
+    "w16",
+    "w17",
+    "w18",
+    "w19",
+    "w20"
+  ],
+  "model_excluded_waves": [
+    "w21"
+  ],
+  "actual_lever": "host_conj_vector_narrow_str",
+  "implemented_levers_excluded": 21,
+  "candidate_levers": 4,
+  "actual_benefit_pct_profile": 0.603,
+  "actual_benefit_pct_paired_ab": 0.223,
+  "compile_benefit_pct_paired_ab": 0.872,
+  "paired_ab_source": "feedback/0182-w21-hostword-strin.md",
+  "predicted_actual_lever_gain_pct": 2.255,
+  "prediction_error_pp": 1.652,
+  "actual_lever_latency_rank": 1,
+  "actual_lever_balanced_rank": 1,
+  "actual_lever_predicted_components_pct": {
+    "scan": 1.514,
+    "filter": 12.878,
+    "join": 0.524,
+    "group": 0.917
+  },
+  "actual_components_pct": {
+    "scan": 0.45,
+    "filter": 7.238,
+    "join": -0.439,
+    "group": -1.621
+  },
+  "top_latency_levers": [
+    {
+      "lever": "host_conj_vector_narrow_str",
+      "predicted_gain_pct": 2.255
+    },
+    {
+      "lever": "raw_predicate_pushdown",
+      "predicted_gain_pct": 1.744
+    },
+    {
+      "lever": "bounded_topk_heap",
+      "predicted_gain_pct": 1.437
+    },
+    {
+      "lever": "tiled_scan_filter_fusion",
+      "predicted_gain_pct": 0.985
+    }
+  ],
+  "top_balanced_levers": [
+    {
+      "lever": "host_conj_vector_narrow_str",
+      "rank_score": 2.236,
+      "predicted_gain_pct": 2.255
+    },
+    {
+      "lever": "raw_predicate_pushdown",
+      "rank_score": 1.605,
+      "predicted_gain_pct": 1.744
+    },
+    {
+      "lever": "bounded_topk_heap",
+      "rank_score": 1.337,
+      "predicted_gain_pct": 1.437
+    },
+    {
+      "lever": "tiled_scan_filter_fusion",
+      "rank_score": 0.886,
+      "predicted_gain_pct": 0.985
+    }
+  ],
+  "checks": {
+    "actual_lever_top1_latency": true,
+    "actual_lever_top3_latency": true,
+    "predicted_positive": true,
+    "filter_component_error_pp": 5.64
+  }
+}

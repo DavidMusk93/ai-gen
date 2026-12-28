@@ -57,6 +57,21 @@ compat: "Adds Python data tooling and model artifacts under scripts/ and docs/mo
 - `python3 scripts/check-public-tree.py`, `make lint-docs`, `make test`,
   `make test-filc`, `git diff --check` pass; CI gates pass on the PR.
 
+## Post-commit W21 holdout regression
+
+- `python3 scripts/optimization_advisor.py regress --wave w21` was run after
+  merging the model commit `b951008` on `main`; the artifact is
+  `docs/models/optimization-advisor/regression-w21.json`.
+- With 21 prior-wave levers excluded, the model ranks the actual W21 lever
+  `host_conj_vector_narrow_str` first in latency and balanced order among four
+  candidates.
+- Predicted total gain is 2.255% vs paired A/B 0.223% (single-run profile
+  0.603%); predicted filter gain is +12.878% vs actual +7.238% (5.64 pp error).
+- The remaining ranked candidates are `raw_predicate_pushdown` 1.744%,
+  `bounded_topk_heap` 1.437% and `tiled_scan_filter_fusion` 0.985%. Ranking
+  and direction match; total magnitude is optimistic, so the model stays an
+  advisory leaderboard rather than an outcome oracle.
+
 ## Boundaries
 
 - Recommendations remain hypotheses; exact paired receipts are still required

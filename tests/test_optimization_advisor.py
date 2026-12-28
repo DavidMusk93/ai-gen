@@ -11,6 +11,7 @@ import optimization_advisor as advisor
 MODEL = ROOT / "docs/models/optimization-advisor/model.json"
 LEVERS = ROOT / "docs/models/optimization-advisor/levers.json"
 DATASET = ROOT / "docs/models/optimization-advisor/dataset.jsonl"
+REGRESSION = ROOT / "docs/models/optimization-advisor/regression-w21.json"
 WAVES = ROOT / "docs/models/optimization-advisor/waves.json"
 SUITE = ROOT / "docs/receipts/fullchain-opt-hostbranchless-2026-12-28/profile-suite.json"
 
@@ -56,6 +57,15 @@ class OptimizationAdvisorContract(unittest.TestCase):
         filtered = advisor.recommend(model, levers, features, top_k=3,
                                      exclude=prior)
         self.assertFalse(prior & {item["lever"] for item in filtered})
+
+    def test_committed_regression_artifact(self):
+        result = json.loads(REGRESSION.read_text())
+        self.assertEqual(result["holdout_wave"], "w21")
+        self.assertEqual(result["actual_lever"], "host_conj_vector_narrow_str")
+        self.assertEqual(result["actual_lever_latency_rank"], 1)
+        self.assertEqual(result["actual_lever_balanced_rank"], 1)
+        self.assertEqual(result["paired_ab_source"],
+                         "feedback/0182-w21-hostword-strin.md")
 
     def test_wave_metadata_has_holdout(self):
         waves = json.loads(WAVES.read_text())
