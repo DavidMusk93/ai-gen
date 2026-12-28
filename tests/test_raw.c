@@ -453,6 +453,11 @@ int main(void) {
                compact_tile.row_offsets != NULL &&
                compact_tile.column_field != NULL,
            "compact lazy tile metadata");
+    expect(((uintptr_t)compact_tile.data[0] & 63u) == 0 &&
+               ((uintptr_t)compact_tile.data[1] & 63u) == 0 &&
+               ((uintptr_t)compact_tile.data[2] & 63u) == 0,
+           "scan buffer columns are 64-byte aligned");
+    const void *scan_buffer0 = compact_tile.data[0];
     uint64_t picks[2] = {1, 0};
     int32_t ids[2] = {0, 0};
     aigen_raw_slice names[2] = {{0, 0}, {0, 0}};
@@ -494,6 +499,8 @@ int main(void) {
     expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
                                sizeof error) == 1,
            "compact lazy tile two");
+    expect(compact_tile.data[0] == scan_buffer0,
+           "scan buffer reused across tiles");
     int32_t ids2[2] = {0, 0};
     int64_t amounts2[2] = {0, 0};
     expect(aigen_raw_tile_decode_selected(

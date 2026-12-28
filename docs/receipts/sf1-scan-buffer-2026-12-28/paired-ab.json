@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "wave": "W24",
+  "title": "Single scan buffer arena and compact-lazy buffer aliasing",
+  "date": "2026-12-28",
+  "base_commit": "c12c846",
+  "scope": "scan buffer lifecycle: one aligned allocation per scan reader; columns plus reserved row offsets share one lifetime; compact-lazy decode reuses reader column buffers instead of allocating lazy_storage",
+  "host": "Intel Xeon Platinum 8336C core 31 shared host; paired medians",
+  "protocol": "alternating paired runs, exact oracle verified every run; 15 rounds q7/q12/q19",
+  "results": {
+    "q7": {
+      "rounds": 15,
+      "exec_benefit_pct": 0.272,
+      "old_execute_ms": 382.4,
+      "new_execute_ms": 394.8
+    },
+    "q12": {
+      "rounds": 15,
+      "exec_benefit_pct": 0.642,
+      "old_execute_ms": 269.4,
+      "new_execute_ms": 259.4
+    },
+    "q19": {
+      "rounds": 15,
+      "exec_benefit_pct": 2.89,
+      "old_execute_ms": 177.9,
+      "new_execute_ms": 176.5
+    }
+  },
+  "buffer_metrics": {
+    "allocations_before": "column_count malloc + optional row_offsets malloc + optional lazy_storage malloc",
+    "allocations_after": "one aligned allocation per scan reader; lazy_storage allocation removed for compact-lazy",
+    "compact_lazy_saved_bytes_per_scan": "lazy_columns * AIGEN_REL_SCAN_FILTER_TILE_ROWS * 8 (e.g. 4 cols = 64 KiB)",
+    "alignment": "64-byte aligned columns with per-column 64-byte skew to avoid set conflicts"
+  }
+}
