@@ -15,8 +15,13 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_DIR = ROOT / "docs/models/optimization-advisor"
@@ -41,6 +46,11 @@ FEATURES = [
     "filter_efficiency",
     "join_efficiency",
     "group_efficiency",
+    "profile_available",
+    "domain_flow",
+    "domain_parquet",
+    "domain_join",
+    "domain_codegen",
 ]
 
 ACTION_DIMS = [
@@ -59,6 +69,13 @@ ACTION_DIMS = [
     "compile_reduction",
     "string_specialized",
     "raw_domain",
+    "target_io",
+    "parallelism",
+    "prefetch",
+    "projection_pruning",
+    "domain_specialization",
+    "encoding_policy",
+    "reuse_cache",
 ]
 
 HEADS = ["total_exec", "scan", "filter", "join", "group", "compile"]
@@ -72,7 +89,18 @@ TARGET_WEIGHTS = {
     "compile": 0.35,
 }
 TRAIN_CLIP = 60.0
-DEFAULT_LAMBDA = 50.0
+DEFAULT_LAMBDA = 100.0
+PRIOR_CLIP = 30.0
+PRIOR_LAMBDA = 10.0
+PRIOR_WEIGHT = 1.0
+PRIOR_FEATURES = [
+    "profile_available",
+    "domain_flow",
+    "domain_parquet",
+    "domain_join",
+    "domain_codegen",
+    "log_rows_norm",
+]
 
 
 def _load_json(path):
@@ -161,6 +189,11 @@ def summarize_nodes(nodes, compile_ns, execute_ns):
         "filter_efficiency": _eff(filter_ms / 1e6),
         "join_efficiency": _eff(join_ms / 1e6),
         "group_efficiency": _eff(group_ms / 1e6),
+        "profile_available": 1.0,
+        "domain_flow": 0.0,
+        "domain_parquet": 0.0,
+        "domain_join": 0.0,
+        "domain_codegen": 0.0,
     }
 
 
@@ -231,6 +264,42 @@ def build_dataset():
         wave_after_nodes, wave_after_compile, wave_after_exec = _suite_rows(after)
         wave_features = summarize_nodes(wave_before_nodes, wave_before_compile,
                                         wave_before_exec)
+        paired = wave.get("paired_ab")
+        if isinstance(paired, dict):
+            old_ms = float(paired.get("exec_old_ms", 0) or 0)
+            new_ms = float(paired.get("exec_new_ms", 0) or 0)
+            if old_ms > 0:
+                benefit = (old_ms - new_ms) / old_ms * 100.0
+                rows.append({
+                    "id": "%s:paired_ab:total_exec" % wid,
+                    "wave": wid,
+                    "query": "*",
+                    "scope": "paired_ab",
+                    "target": "total_exec",
+                    "action": lever_id,
+                    "benefit_pct": benefit,
+                    "weight": 2.5,
+                    "split": split,
+                    "features": wave_features,
+                    "source": paired.get("source", wave["feedback"]),
+                })
+            cop = float(paired.get("compile_old_ms", 0) or 0)
+            cnp = float(paired.get("compile_new_ms", 0) or 0)
+            if cop > 0:
+                benefit = (cop - cnp) / cop * 100.0
+                rows.append({
+                    "id": "%s:paired_ab:compile" % wid,
+                    "wave": wid,
+                    "query": "*",
+                    "scope": "paired_ab",
+                    "target": "compile",
+                    "action": lever_id,
+                    "benefit_pct": benefit,
+                    "weight": 1.5,
+                    "split": split,
+                    "features": wave_features,
+                    "source": paired.get("source", wave["feedback"]),
+                })
         if wave_before_exec > 0:
             benefit = (wave_before_exec - wave_after_exec) / wave_before_exec * 100.0
             rows.append({
@@ -340,6 +409,56 @@ def build_dataset():
                     "features": features,
                     "source": wave["feedback"],
                 })
+        rows.extend(extract_native_rows(
+            wave, before_cases, native_suite_dir(wave["before_suite"]),
+            native_suite_dir(wave["after_suite"])))
+    rows.extend(extract_legacy_rows())
+    real_path = MODEL_DIR / "real_trials.json"
+    if real_path.exists():
+        real = _load_json(real_path)
+        for trial in real.get("trials", []):
+            if float(trial.get("benefit_pct", 0.0)) >= 0.0:
+                continue
+            features = {name: float(trial.get("features", {}).get(name, 0.0))
+                        for name in FEATURES}
+            source = trial.get("evidence",
+                               "docs/models/optimization-advisor/real_trials.json")
+            rows.append({
+                "id": trial["id"],
+                "wave": "real",
+                "query": trial["query"],
+                "scope": "real_trial",
+                "target": "total_exec",
+                "action": trial["lever"],
+                "benefit_pct": float(trial["benefit_pct"]),
+                "weight": float(trial.get("weight", 6.0)),
+                "split": "train",
+                "features": features,
+                "source": source,
+            })
+            by_kind = {}
+            for node in trial.get("nodes", []):
+                by_kind.setdefault((node["kind"], node["index"]), node)
+            for kind, name in sorted(KIND_NAMES.items()):
+                old_ms = sum(float(node.get("old_ms", 0))
+                             for (nk, _), node in by_kind.items() if nk == kind)
+                new_ms = sum(float(node.get("new_ms", 0))
+                             for (nk, _), node in by_kind.items() if nk == kind)
+                if old_ms <= 0 or new_ms <= 0:
+                    continue
+                rows.append({
+                    "id": "%s:%s" % (trial["id"], name),
+                    "wave": "real",
+                    "query": trial["query"],
+                    "scope": "real_trial_component",
+                    "target": name,
+                    "action": trial["lever"],
+                    "benefit_pct": (old_ms - new_ms) / old_ms * 100.0,
+                    "weight": 3.0,
+                    "split": "train",
+                    "features": features,
+                    "source": source,
+                })
     negative = _load_json(MODEL_DIR / "negative_trials.json")
     for trial in negative.get("trials", []):
         suite = _load_json(RECEIPTS / trial["before_suite"] / "profile-suite.json")
@@ -382,6 +501,296 @@ def action_vector(levers, lever_id):
     return [float(action.get(name, 0.0)) for name in ACTION_DIMS]
 
 
+def row_action_vector(levers, row):
+    if isinstance(row.get("action_vector"), list):
+        values = [float(v) for v in row["action_vector"]]
+        if len(values) == len(ACTION_DIMS):
+            return values
+    return action_vector(levers, row["action"])
+
+
+LEGACY_BASELINE_TOKENS = (
+    "vector_base", "staged_generic", "plain_snappy", "baseline", "scalar",
+)
+
+
+def legacy_domain(path, tool, plan, strategy):
+    text = " ".join((str(path), str(tool), str(plan), str(strategy))).lower()
+    if "parquet" in text:
+        return "parquet"
+    if "join" in text or "sorted_merge" in text or "shared4" in text:
+        return "join"
+    if "flow" in text or "alloc" in text:
+        return "flow"
+    return "codegen"
+
+
+def legacy_action_vector(strategy, candidate, plan, domain):
+    """Map a recorded legacy candidate arm to generic capability attributes.
+
+    This is a deterministic translation of historical arm names and explicit
+    candidate flags into the same capability vector used by generic levers.
+    Baseline arms map to all zeros so benefit is relative to that arm.
+    """
+    a = {name: 0.0 for name in ACTION_DIMS}
+
+    def lift(name, value):
+        a[name] = max(a[name], float(value))
+
+    text = str(strategy or "").lower()
+    plan_text = str(plan or "").lower()
+    if text in LEGACY_BASELINE_TOKENS or "scalar" in text:
+        return [a[name] for name in ACTION_DIMS]
+    if domain == "join":
+        lift("target_join", 0.5)
+    elif domain == "parquet":
+        lift("target_io", 0.4)
+    elif domain == "flow":
+        lift("target_scan", 0.4)
+    else:
+        lift("target_scan", 0.2)
+    if "join" in plan_text:
+        lift("target_join", 0.5)
+    if "write" in plan_text:
+        lift("target_io", 0.8)
+        lift("encoding_policy", 0.4)
+    if any(token in text for token in ("vec", "simd")):
+        lift("simd", 0.9)
+        lift("generated_codegen", 0.4)
+    if "pack" in text:
+        lift("simd", 0.7)
+        lift("state_locality", 0.5)
+    if "unroll" in text:
+        lift("state_locality", 0.4)
+    if "branchless" in text or "mask" in text:
+        lift("branchless", 0.8)
+    if any(token in text for token in ("prefilter", "bitmap", "bloom",
+                                       "granule")):
+        lift("sparse_bitmap", 0.9)
+    if any(token in text for token in ("compact", "defer", "hoist", "carry",
+                                       "cache", "reuse", "shared", "staging")):
+        lift("state_locality", 0.7)
+    if "parallel" in text or int(candidate.get("partitions", 1) or 1) > 1:
+        lift("parallelism", 1.0)
+    if "prefetch" in text or text.endswith("_pf") or "fread" in text:
+        lift("prefetch", 0.8)
+    if any(token in text for token in ("direct", "wideskip", "blockpass",
+                                       "skip", "match", "semivec", "fused")):
+        lift("branchless", 0.5)
+        lift("state_locality", 0.5)
+    if "pipelined" in text or "fused" in text:
+        lift("generated_codegen", 0.4)
+        lift("state_locality", 0.6)
+    if any(token in text for token in ("adaptive", "mixed", "snappy", "dict",
+                                       "encode")):
+        lift("encoding_policy", 0.9)
+    if "mmap" in text or "fread" in text or "staging" in text:
+        lift("target_io", 0.8)
+    if "map" in text or "ro" in text:
+        lift("prefetch", 0.4)
+    if candidate.get("runtime_filter"):
+        lift("sparse_bitmap", 0.6)
+    if candidate.get("sorted_merge"):
+        lift("state_locality", 0.4)
+        lift("domain_specialization", 0.5)
+    if candidate.get("compact_sums") or candidate.get("compact_counts"):
+        lift("state_locality", 0.6)
+    if candidate.get("blocked_bloom"):
+        lift("sparse_bitmap", 0.7)
+    if candidate.get("two_level"):
+        lift("state_locality", 0.5)
+    if candidate.get("bitmap_filter") or candidate.get("granule_filter"):
+        lift("sparse_bitmap", 0.8)
+    if candidate.get("hoist_pointers"):
+        lift("state_locality", 0.4)
+    if candidate.get("block_predicate"):
+        lift("branchless", 0.4)
+    if "dense" in text or "domain" in text or "closure" in text:
+        lift("domain_specialization", 0.7)
+    if "project" in text or "prune" in text or "direct" in text:
+        lift("projection_pruning", 0.5)
+    if "string" in text or "str" in text:
+        lift("string_specialized", 0.7)
+    if "raw" in text:
+        lift("raw_domain", 0.6)
+    if "host" in text:
+        lift("host_kernel", 0.7)
+    if "generic" in text:
+        lift("generated_codegen", 0.3)
+    if "defer" in text or "lazy" in text:
+        lift("lazy_defer", 0.6)
+    if "alloc" in text or "buddy" in text or "slots" in text or "reuse" in text:
+        lift("reuse_cache", 0.6)
+    if "packed" in text or "format" in text:
+        lift("state_locality", 0.4)
+    opt = candidate.get("opt_level")
+    if isinstance(opt, (int, float)) and 0 <= opt < 3:
+        lift("compile_reduction", 0.4)
+    return [a[name] for name in ACTION_DIMS]
+
+
+def legacy_feature_vector(rows, domain):
+    features = {name: 0.0 for name in FEATURES}
+    features["profile_available"] = 0.0
+    features["log_rows_norm"] = math.log10(float(rows or 0) + 1.0) / 7.0
+    key = "domain_" + domain
+    if key in features:
+        features[key] = 1.0
+    return features
+
+
+def extract_legacy_rows():
+    """Extract measured candidate-grid arms from every committed receipt."""
+    rows = []
+    seen = set()
+    for path in sorted(RECEIPTS.glob("**/*.json")):
+        rel = str(path.relative_to(RECEIPTS))
+        if rel.startswith("formal-") or rel.startswith("native-fullchain-"):
+            continue
+        try:
+            doc = _load_json(path)
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+        if not isinstance(doc, dict) or not isinstance(doc.get("candidates"), list):
+            continue
+        candidates = doc["candidates"]
+        if not all(isinstance(item, dict) for item in candidates):
+            continue
+        tool = doc.get("tool", "")
+        digest = ""
+        identity = doc.get("source_identity")
+        if isinstance(identity, dict):
+            digest = str(identity.get("repo_digest", ""))
+        if not digest:
+            digest = str(doc.get("binary_sha256", ""))
+        scale = doc.get("scale")
+        if scale is None:
+            base = path.stem
+            if "-sf2" in base or "sf2" in base:
+                scale = 2
+            elif "-sf1" in base or "sf1" in base:
+                scale = 1
+        by_plan = {}
+        for index, cand in enumerate(candidates):
+            plan = str(cand.get("plan", ""))
+            median = cand.get("median_ns")
+            if not isinstance(median, (int, float)) or median <= 0:
+                continue
+            if cand.get("eligible") is False or cand.get("exact") is False:
+                continue
+            by_plan.setdefault(plan, []).append((index, cand))
+        for plan, arms in sorted(by_plan.items()):
+            if len(arms) < 2:
+                continue
+            domain = legacy_domain(rel, tool, plan, "")
+            scored = []
+            for index, cand in arms:
+                strategy = str(cand.get("strategy", ""))
+                action = legacy_action_vector(strategy, cand, plan, domain)
+                scored.append((index, cand, strategy, action))
+            baseline = None
+            for token in LEGACY_BASELINE_TOKENS:
+                for item in scored:
+                    if token in item[2].lower():
+                        baseline = item
+                        break
+                if baseline is not None:
+                    break
+            if baseline is None:
+                baseline = min(scored, key=lambda item: (sum(item[3]),
+                                                         float(item[1]["median_ns"])))
+            base_ns = float(baseline[1]["median_ns"])
+            if base_ns <= 0:
+                continue
+            base_action = baseline[3]
+            for index, cand, strategy, action in scored:
+                if index == baseline[0] or action == base_action:
+                    continue
+                median = float(cand["median_ns"])
+                benefit = (base_ns - median) / base_ns * 100.0
+                if not math.isfinite(benefit):
+                    continue
+                rows_total = doc.get("rows", doc.get("input_rows", 0))
+                if not isinstance(rows_total, (int, float)):
+                    rows_total = 0
+                key = (digest, tool, plan, strategy, int(rows_total),
+                       cand.get("opt_level"), float(median))
+                if key in seen:
+                    continue
+                seen.add(key)
+                features = legacy_feature_vector(rows_total, domain)
+                rows.append({
+                    "id": "legacy:%s:%d:%s" % (path.stem, index, plan),
+                    "wave": "legacy",
+                    "query": "*",
+                    "scope": "legacy_grid",
+                    "domain": domain,
+                    "target": "total_exec",
+                    "action": "legacy_strategy",
+                    "action_vector": action,
+                    "benefit_pct": benefit,
+                    "weight": 0.35,
+                    "split": "train",
+                    "features": features,
+                    "source": "docs/receipts/" + rel,
+                })
+    return rows
+
+
+def native_suite_dir(suite_name):
+    if suite_name.startswith("fullchain-opt-"):
+        return "native-fullchain-" + suite_name[len("fullchain-opt-"):]
+    return None
+
+
+def extract_native_rows(wave, before_cases, before_native, after_native):
+    rows = []
+    if not before_native or not after_native:
+        return rows
+    old_dir = RECEIPTS / before_native
+    new_dir = RECEIPTS / after_native
+    if not old_dir.is_dir() or not new_dir.is_dir():
+        return rows
+    wid = wave["id"]
+    lever_id = wave["lever"]
+    split = wave["split"]
+    for raw_path in sorted(old_dir.glob("compare-rel-q*-sf*.json")):
+        name = raw_path.name
+        query = name.split("-")[2]
+        scale = name.split("-")[3].split(".")[0]
+        after_path = new_dir / name
+        if not after_path.exists():
+            continue
+        try:
+            old = _load_json(raw_path)
+            new = _load_json(after_path)
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+        old_ratio = old.get("aigen_over_duckdb")
+        new_ratio = new.get("aigen_over_duckdb")
+        if not old_ratio or not new_ratio or old_ratio <= 0:
+            continue
+        case = before_cases.get(query)
+        if not case:
+            continue
+        benefit = (float(old_ratio) - float(new_ratio)) / float(old_ratio) * 100.0
+        rows.append({
+            "id": "%s:%s:%s:native_ratio" % (wid, query, scale),
+            "wave": wid,
+            "query": query,
+            "scale": scale,
+            "scope": "native_receipt",
+            "target": "total_exec",
+            "action": lever_id,
+            "benefit_pct": benefit,
+            "weight": 0.5,
+            "split": split,
+            "features": scenario_features(case),
+            "source": "docs/receipts/%s -> %s" % (before_native, after_native),
+        })
+    return rows
+
+
 def design_row(features, stats, action):
     x = []
     for name in FEATURES:
@@ -394,27 +803,77 @@ def design_row(features, stats, action):
     return [1.0] + x + list(action) + interaction
 
 
-def fit_model(rows, levers_doc, excluded_waves, lam, clip=TRAIN_CLIP):
+def design_prior(features, action):
+    x = [float(features.get(name, 0.0)) for name in PRIOR_FEATURES]
+    return [1.0] + x + list(action)
+
+
+def fit_action_prior(rows, lam=PRIOR_LAMBDA, clip=PRIOR_CLIP):
     import numpy as np
+    prior_rows = [row for row in rows
+                  if row["scope"] == "legacy_grid"
+                  and row["split"] == "train"]
+    if not prior_rows:
+        return None
+    Z = [design_prior(row["features"], row["action_vector"])
+         for row in prior_rows]
+    y = [max(-clip, min(clip, float(row["benefit_pct"])))
+         for row in prior_rows]
+    weights = [float(row.get("weight", 1.0)) for row in prior_rows]
+    zmat = np.asarray(Z, dtype=float)
+    yvec = np.asarray(y, dtype=float)
+    wvec = np.asarray(weights, dtype=float)
+    weighted = zmat * wvec[:, None]
+    gram = zmat.T @ weighted
+    reg = np.eye(gram.shape[0]) * lam
+    reg[0, 0] = 0.0
+    theta = np.linalg.solve(gram + reg, weighted.T @ yvec)
+    pred = zmat @ theta
+    rmse = math.sqrt(float(np.average((pred - yvec) ** 2, weights=wvec)))
+    return {
+        "features": PRIOR_FEATURES,
+        "weights": [float(v) for v in theta],
+        "lambda": float(lam),
+        "rows": len(prior_rows),
+        "train_rmse": rmse,
+    }
+
+
+def predict_prior(prior, features, action):
+    if not prior:
+        return 0.0
+    x = design_prior(features, action)
+    return sum(float(w) * v for w, v in zip(prior["weights"], x))
+
+
+def fit_model(rows, levers_doc, excluded_waves, lam, clip=TRAIN_CLIP,
+              prior_weight=None):
+    import numpy as np
+    if prior_weight is None:
+        prior_weight = PRIOR_WEIGHT
     levers = levers_doc["levers"]
     train_rows = [row for row in rows
                   if row["split"] == "train" and row["wave"] not in excluded_waves]
+    profile_rows = [row for row in train_rows if row["scope"] != "legacy_grid"]
     feature_stats = {}
+    profile_feature_rows = [row for row in profile_rows
+                            if float(row["features"].get("profile_available", 1.0)) >= 0.5]
+    stat_rows = profile_feature_rows if len(profile_feature_rows) >= 16 else profile_rows
     for name in FEATURES:
-        values = [float(row["features"].get(name, 0.0)) for row in train_rows]
+        values = [float(row["features"].get(name, 0.0)) for row in stat_rows]
         mean = sum(values) / len(values) if values else 0.0
         var = sum((v - mean) ** 2 for v in values) / len(values) if values else 0.0
         feature_stats[name] = (mean, math.sqrt(var) if var > 1e-12 else 1.0)
     heads = {}
     for head in HEADS:
-        selected = [row for row in train_rows if row["target"] == head]
+        selected = [row for row in profile_rows if row["target"] == head]
         if not selected:
             continue
         Z = []
         y = []
         weights = []
         for row in selected:
-            action = action_vector(levers, row["action"])
+            action = row_action_vector(levers, row)
             Z.append(design_row(row["features"], feature_stats, action))
             y.append(max(-clip, min(clip, float(row["benefit_pct"]))))
             weights.append(TARGET_WEIGHTS[head] * float(row.get("weight", 1.0)))
@@ -447,23 +906,26 @@ def fit_model(rows, levers_doc, excluded_waves, lam, clip=TRAIN_CLIP):
             "train_rmse": rmse,
             "rows": len(selected),
         }
+    prior = fit_action_prior(train_rows)
     return {
         "schema_version": 1,
         "name": "aigen-optimization-advisor",
-        "model_type": "bilinear_ridge",
+        "model_type": "bilinear_ridge_plus_history_prior",
         "features": FEATURES,
         "actions": ACTION_DIMS,
         "feature_stats": {name: {"mean": stats[0], "std": stats[1]}
                           for name, stats in feature_stats.items()},
         "heads": heads,
+        "action_prior": prior,
+        "prior_weight": float(prior_weight),
         "excluded_waves": sorted(excluded_waves),
         "lambda": float(lam),
         "train_clip_pct": float(clip),
-        "training_waves": sorted({row["wave"] for row in train_rows
-                                  if row["wave"] != "negative"}),
-        "source": "docs/receipts/fullchain-opt-*/profile-suite.json",
+        "training_waves": sorted({row["wave"] for row in profile_rows
+                                  if row["wave"] not in ("negative", "legacy", "real")}),
+        "source": "docs/receipts/fullchain-opt-*/profile-suite.json + native-fullchain-*/compare-rel-*.json + legacy candidate grids",
+        "row_scopes": sorted({row["scope"] for row in train_rows}),
     }
-
 
 def predict_head(model, head, features, action):
     if head not in model["heads"]:
@@ -504,6 +966,10 @@ def recommend(model, levers_doc, features, top_k=5, rank_by="balanced",
             continue
         action = action_vector(levers, lever_id)
         total = predict_head(model, "total_exec", features, action)
+        prior_gate = max(0.0, 1.0 - float(
+            features.get("profile_available", 1.0)))
+        total += (model.get("prior_weight", 0.0) * prior_gate
+                  * predict_prior(model.get("action_prior"), features, action))
         comps = {name: predict_head(model, name, features, action)
                  for name in ("scan", "filter", "join", "group")}
         obj = objective_scores(levers_doc, lever_id, action)
@@ -569,7 +1035,7 @@ def evaluate_groups(rows, levers_doc, excluded_waves, lam):
     wave_map = {w["id"]: w for w in wave_specs}
     wave_order = [w["id"] for w in wave_specs]
     lever_by_wave = {w["id"]: w["lever"] for w in wave_specs}
-    waves = sorted({row["wave"] for row in train_rows if row["wave"] != "negative"})
+    waves = [wid for wid in wave_order if wid in {row["wave"] for row in train_rows}]
     top1 = top3 = total_waves = 0
     preds = []
     truths = []
@@ -583,8 +1049,10 @@ def evaluate_groups(rows, levers_doc, excluded_waves, lam):
                                                     spec["after_suite"])
         prior = {lever_by_wave[w] for w in wave_order
                  if wave_order.index(w) < wave_order.index(held)}
+        historical_future = {lid for lid, lev in levers.items()
+                             if lev.get("historical") is False}
         recs = recommend(model, levers_doc, feature, top_k=5,
-                         rank_by="balanced", exclude=prior)
+                         rank_by="balanced", exclude=prior | historical_future)
         latency = sorted(recs, key=lambda item: -item["predicted_gain_pct"])
         latency_rank = next((i + 1 for i, item in enumerate(latency)
                              if item["lever"] == spec["lever"]), 999)
@@ -649,6 +1117,50 @@ def evaluate_groups(rows, levers_doc, excluded_waves, lam):
     }
 
 
+def evaluate_legacy(rows, levers_doc, lam):
+    """Leave-one-domain-out evaluation of the historical action prior."""
+    legacy = [row for row in rows if row["scope"] == "legacy_grid"]
+    domains = sorted({row.get("domain", "codegen") for row in legacy})
+    details = []
+    all_preds = []
+    all_truths = []
+    for held in domains:
+        train = [row for row in rows
+                 if not (row["scope"] == "legacy_grid"
+                         and row.get("domain", "codegen") == held)]
+        prior = fit_action_prior(train)
+        for row in legacy:
+            if row.get("domain", "codegen") != held:
+                continue
+            pred = predict_prior(prior, row["features"], row["action_vector"])
+            truth = max(-PRIOR_CLIP, min(PRIOR_CLIP, float(row["benefit_pct"])))
+            all_preds.append(pred)
+            all_truths.append(truth)
+    if all_preds:
+        sign_hits = sum(1 for p, t in zip(all_preds, all_truths)
+                        if (p >= 0.0) == (t >= 0.0))
+        sign_acc = sign_hits / len(all_preds)
+        mae = sum(abs(p - t) for p, t in zip(all_preds, all_truths)) / len(all_preds)
+        mean_t = sum(all_truths) / len(all_truths)
+        ss_tot = sum((t - mean_t) ** 2 for t in all_truths)
+        ss_res = sum((p - t) ** 2 for p, t in zip(all_preds, all_truths))
+        r2 = 1.0 - ss_res / ss_tot if ss_tot > 1e-9 else 0.0
+    else:
+        sign_acc = mae = r2 = 0.0
+    for domain in domains:
+        subset = [row for row in legacy if row.get("domain", "codegen") == domain]
+        details.append({"domain": domain, "rows": len(subset)})
+    return {
+        "domains": domains,
+        "rows": len(legacy),
+        "sign_accuracy": sign_acc,
+        "mae_pp": mae,
+        "r2": r2,
+        "details": details,
+        "evaluation": "leave_one_domain_out",
+        "target_clip_pp": PRIOR_CLIP,
+    }
+
 def cmd_dataset(args):
     rows = build_dataset()
     write_jsonl(args.out, rows)
@@ -692,13 +1204,35 @@ def cmd_train(args):
         "rows": len(rows),
         "heads": {head: {"rows": params["rows"], "train_rmse_pp": params["train_rmse"]}
                   for head, params in model["heads"].items()},
+        "row_scopes": sorted({row["scope"] for row in rows}),
+        "scope_counts": {scope: sum(1 for row in rows if row["scope"] == scope)
+                         for scope in sorted({row["scope"] for row in rows})},
+        "legacy_cv": evaluate_legacy(rows, _load_json(MODEL_DIR / "levers.json"), lam),
+        "real_trial_eval": [
+            {
+                "id": row["id"],
+                "lever": row["action"],
+                "query": row["query"],
+                "predicted_gain_pct": round(predict_head(
+                    model, "total_exec", row["features"],
+                    row_action_vector(_load_json(MODEL_DIR / "levers.json")["levers"], row)), 3),
+                "actual_gain_pct": round(float(row["benefit_pct"]), 3),
+                "error_pp": round(predict_head(
+                    model, "total_exec", row["features"],
+                    row_action_vector(_load_json(MODEL_DIR / "levers.json")["levers"], row))
+                    - float(row["benefit_pct"]), 3),
+            }
+            for row in rows if row["scope"] == "real_trial"
+        ],
         "lowo_cv": cv,
     }
     Path(args.metrics).write_text(json.dumps(metrics, indent=2) + "\n")
     print(json.dumps({"model": str(model_path), "metrics": str(args.metrics),
                       "lambda": lam, "rows": len(rows),
                       "lowo_top1": cv["top1_rate"], "lowo_top3": cv["top3_rate"],
-                      "lowo_mae_pp": cv["wave_benefit_mae_pp"]}, indent=2))
+                      "lowo_mae_pp": cv["wave_benefit_mae_pp"],
+                      "legacy_sign": metrics["legacy_cv"]["sign_accuracy"],
+                      "legacy_mae_pp": metrics["legacy_cv"]["mae_pp"]}, indent=2))
     return 0
 
 
@@ -742,8 +1276,10 @@ def cmd_regress(args):
     wave_order = [w["id"] for w in specs["waves"]]
     prior = {w["lever"] for w in specs["waves"]
              if wave_order.index(w["id"]) < wave_order.index(spec["id"])}
+    historical_future = {lid for lid, lev in levers_doc["levers"].items()
+                         if lev.get("historical") is False}
     recs = recommend(model, levers_doc, feature, top_k=5, rank_by="balanced",
-                     exclude=prior)
+                     exclude=prior | historical_future)
     latency = sorted(recs, key=lambda item: -item["predicted_gain_pct"])
     latency_rank = next((i + 1 for i, item in enumerate(latency)
                          if item["lever"] == spec["lever"]), None)

@@ -87,7 +87,12 @@
       "before_suite": "fullchain-opt-hostproject-2026-12-26",
       "after_suite": "fullchain-opt-swarscan-2026-12-26",
       "lever": "raw_short_digit_swar",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0168-w7-short-digit-scan.md",
+        "exec_old_ms": 11539.0,
+        "exec_new_ms": 10737.0
+      }
     },
     {
       "id": "w8",
@@ -95,7 +100,12 @@
       "before_suite": "fullchain-opt-swarscan-2026-12-26",
       "after_suite": "fullchain-opt-singlekeygroup-2026-12-26",
       "lever": "host_group_single_key",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0169-w8-host-single-key-group.md",
+        "compile_old_ms": 359.2,
+        "compile_new_ms": 330.5
+      }
     },
     {
       "id": "w9",
@@ -103,7 +113,14 @@
       "before_suite": "fullchain-opt-singlekeygroup-2026-12-26",
       "after_suite": "fullchain-opt-compactlazy-2026-12-26",
       "lever": "compact_lazy_offsets",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0170-w9-compact-lazy-offsets.md",
+        "exec_old_ms": 10672.3,
+        "exec_new_ms": 10546.4,
+        "compile_old_ms": 330.1,
+        "compile_new_ms": 330.2
+      }
     },
     {
       "id": "w10",
@@ -111,7 +128,14 @@
       "before_suite": "fullchain-opt-compactlazy-2026-12-26",
       "after_suite": "fullchain-opt-hostjoinprobe-2026-12-26",
       "lever": "host_join_probe",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0171-w10-host-join-probe.md",
+        "exec_old_ms": 10520.1,
+        "exec_new_ms": 10439.7,
+        "compile_old_ms": 330.1,
+        "compile_new_ms": 330.7
+      }
     },
     {
       "id": "w11",
@@ -119,7 +143,14 @@
       "before_suite": "fullchain-opt-hostjoinprobe-2026-12-26",
       "after_suite": "fullchain-opt-hostrangefilter-2026-12-27",
       "lever": "host_range_filter",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0172-w11-host-range-filter.md",
+        "exec_old_ms": 10462.8,
+        "exec_new_ms": 10343.2,
+        "compile_old_ms": 331.1,
+        "compile_new_ms": 320.0
+      }
     },
     {
       "id": "w12",
@@ -127,7 +158,14 @@
       "before_suite": "fullchain-opt-hostrangefilter-2026-12-27",
       "after_suite": "fullchain-opt-hostvectorcompare-2026-12-27",
       "lever": "host_vector_compare",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0173-w12-host-vector-compare.md",
+        "exec_old_ms": 10359.8,
+        "exec_new_ms": 10243.8,
+        "compile_old_ms": 319.2,
+        "compile_new_ms": 320.2
+      }
     },
     {
       "id": "w13",
@@ -135,7 +173,14 @@
       "before_suite": "fullchain-opt-hostvectorcompare-2026-12-27",
       "after_suite": "fullchain-opt-rawsimdscan-2026-12-27",
       "lever": "raw_simd_parse",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0174-w13-raw-simd-scan.md",
+        "exec_old_ms": 10233.2,
+        "exec_new_ms": 9335.4,
+        "compile_old_ms": 320.0,
+        "compile_new_ms": 319.8
+      }
     },
     {
       "id": "w14",
@@ -143,7 +188,14 @@
       "before_suite": "fullchain-opt-rawsimdscan-2026-12-27",
       "after_suite": "fullchain-opt-rawtables-2026-12-27",
       "lever": "raw_table_decode",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0175-w14-raw-tables.md",
+        "exec_old_ms": 9341.7,
+        "exec_new_ms": 8911.9,
+        "compile_old_ms": 319.2,
+        "compile_new_ms": 319.5
+      }
     },
     {
       "id": "w15",
@@ -151,7 +203,14 @@
       "before_suite": "fullchain-opt-rawtables-2026-12-27",
       "after_suite": "fullchain-opt-rawdispatch-2026-12-27",
       "lever": "raw_dispatch_mem2reg",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0176-w15-raw-dispatch-mem2reg.md",
+        "exec_old_ms": 8908.9,
+        "exec_new_ms": 8646.0,
+        "compile_old_ms": 320.1,
+        "compile_new_ms": 327.8
+      }
     },
     {
       "id": "w16",
@@ -159,7 +218,14 @@
       "before_suite": "fullchain-opt-rawdispatch-2026-12-27",
       "after_suite": "fullchain-opt-cachekernel-2026-12-27",
       "lever": "cache_kernel",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0177-w16-cachekernel.md",
+        "exec_old_ms": 8625.6,
+        "exec_new_ms": 8529.1,
+        "compile_old_ms": 326.7,
+        "compile_new_ms": 328.5
+      }
     },
     {
       "id": "w17",
@@ -167,7 +233,14 @@
       "before_suite": "fullchain-opt-cachekernel-2026-12-27",
       "after_suite": "fullchain-opt-joinfilter-2026-12-27",
       "lever": "join_word_bitmap",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0178-w17-joinfilter.md",
+        "exec_old_ms": 8582.5,
+        "exec_new_ms": 8435.9,
+        "compile_old_ms": 330.0,
+        "compile_new_ms": 330.4
+      }
     },
     {
       "id": "w18",
@@ -175,7 +248,14 @@
       "before_suite": "fullchain-opt-joinfilter-2026-12-27",
       "after_suite": "fullchain-opt-hostprobe-2026-12-27",
       "lever": "hot_raw_semi_probe",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0179-w18-hotraw-hostprobe.md",
+        "exec_old_ms": 8401.8,
+        "exec_new_ms": 8239.3,
+        "compile_old_ms": 328.2,
+        "compile_new_ms": 329.0
+      }
     },
     {
       "id": "w19",
@@ -183,7 +263,14 @@
       "before_suite": "fullchain-opt-hostprobe-2026-12-27",
       "after_suite": "fullchain-opt-hostbranchless-2026-12-28",
       "lever": "branchless_host_filters",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0180-w19-hostbranchless.md",
+        "exec_old_ms": 8254.8,
+        "exec_new_ms": 8077.5,
+        "compile_old_ms": 329.9,
+        "compile_new_ms": 330.4
+      }
     },
     {
       "id": "w20",
@@ -191,7 +278,14 @@
       "before_suite": "fullchain-opt-hostbranchless-2026-12-28",
       "after_suite": "fullchain-opt-strbranchless-2026-12-28",
       "lever": "string_branchless_cache",
-      "split": "train"
+      "split": "train",
+      "paired_ab": {
+        "source": "feedback/0181-w20-strbranchless.md",
+        "exec_old_ms": 8069.2,
+        "exec_new_ms": 7983.9,
+        "compile_old_ms": 328.6,
+        "compile_new_ms": 320.9
+      }
     },
     {
       "id": "w21",
