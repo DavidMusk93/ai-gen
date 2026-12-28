@@ -1162,6 +1162,161 @@ int aigen_rel_join_host_build(const aigen_rel_plan *plan, uint32_t node_index,
   return 1;
 }
 
+static int lane_sorted_merge_key_ordered(const aigen_rel_table *table,
+                                         uint32_t column, int wide,
+                                         int require_unique) {
+  if (!table || column >= table->column_count || !table->data[column])
+    return 0;
+  const uint64_t *selection = table->selection;
+  int64_t previous = 0;
+  int have_previous = 0;
+  if (!wide) {
+    const int32_t *values = (const int32_t *)table->data[column];
+    for (uint64_t row = 0; row < table->rows; ++row) {
+      uint64_t physical = selection ? selection[row] : row;
+      int64_t value = (int64_t)values[physical];
+      if (have_previous) {
+        if (value < previous)
+          return 0;
+        if (require_unique && value == previous)
+          return 0;
+      }
+      previous = value;
+      have_previous = 1;
+    }
+    return 1;
+  }
+  const int64_t *values = (const int64_t *)table->data[column];
+  for (uint64_t row = 0; row < table->rows; ++row) {
+    uint64_t physical = selection ? selection[row] : row;
+    int64_t value = values[physical];
+    if (have_previous) {
+      if (value < previous)
+        return 0;
+      if (require_unique && value == previous)
+        return 0;
+    }
+    previous = value;
+    have_previous = 1;
+  }
+  return 1;
+}
+
+static void lane_sorted_merge_join_apply(const lane_host_join *join,
+                                         aigen_rel_io *io) {
+  if (join->out_count == 0 || io->in_rows == 0)
+    return;
+  const uint64_t *in_sel = io->in_sel;
+  const uint64_t *build_sel = io->build_sel;
+  const void *left4_src[AIGEN_REL_MAX_COLUMNS];
+  const void *left8_src[AIGEN_REL_MAX_COLUMNS];
+  const void *right4_src[AIGEN_REL_MAX_COLUMNS];
+  const void *right8_src[AIGEN_REL_MAX_COLUMNS];
+  void *outputs[AIGEN_REL_MAX_COLUMNS];
+  for (uint32_t i = 0; i < join->left4.count; ++i)
+    left4_src[i] = io->in_col[join->left4.source[i]];
+  for (uint32_t i = 0; i < join->left8.count; ++i)
+    left8_src[i] = io->in_col[join->left8.source[i]];
+  for (uint32_t i = 0; i < join->right4.count; ++i)
+    right4_src[i] = io->build_col[join->right4.source[i]];
+  for (uint32_t i = 0; i < join->right8.count; ++i)
+    right8_src[i] = io->build_col[join->right8.source[i]];
+  for (uint32_t i = 0; i < join->out_count; ++i)
+    outputs[i] = io->out_col[i];
+  uint64_t out_row = io->out_rows;
+#define LANE_SORTED_MERGE_LOOP(KEY_TYPE)                                       \
+  do {                                                                         \
+    const KEY_TYPE *left =                                                     \
+        (const KEY_TYPE *)io->in_col[join->left_key_column];                   \
+    const KEY_TYPE *right =                                                    \
+        (const KEY_TYPE *)io->build_col[join->right_key_column];               \
+    uint64_t build_pos = 0;                                                    \
+    for (uint64_t row = 0; row < io->in_rows; ++row) {                         \
+      uint64_t probe = in_sel ? in_sel[row] : row;                             \
+      int64_t key = (int64_t)left[probe];                                      \
+      while (build_pos < io->build_rows) {                                     \
+        uint64_t build = build_sel ? build_sel[build_pos] : build_pos;         \
+        if ((int64_t)right[build] < key)                                       \
+          build_pos++;                                                         \
+        else                                                                   \
+          break;                                                               \
+      }                                                                        \
+      if (build_pos >= io->build_rows)                                         \
+        break;                                                                 \
+      uint64_t build = build_sel ? build_sel[build_pos] : build_pos;           \
+      if ((int64_t)right[build] == key) {                                      \
+        lane_host_join_copy_lists(                                             \
+            &join->left4, &join->left8, &join->right4, &join->right8,          \
+            left4_src, left8_src, right4_src, right8_src, outputs, probe,      \
+            build, out_row);                                                   \
+        out_row++;                                                             \
+      }                                                                        \
+    }                                                                          \
+  } while (0)
+  if (!join->wide)
+    LANE_SORTED_MERGE_LOOP(int32_t);
+  else
+    LANE_SORTED_MERGE_LOOP(int64_t);
+#undef LANE_SORTED_MERGE_LOOP
+  io->out_rows = out_row;
+}
+
+static int lane_sorted_merge_join_attempt(aigen_rel_lane *lane,
+                                          uint32_t node_index,
+                                          aigen_rel_state *state,
+                                          const aigen_rel_node *node,
+                                          const aigen_rel_table *left,
+                                          const aigen_rel_table *right,
+                                          aigen_rel_node_profile *profile,
+                                          char *error, size_t capacity) {
+  if (node->u.join.kind != AIGEN_REL_JOIN_INNER ||
+      left->rows < 32768 || right->rows < 32768)
+    return 0;
+  const lane_host_join *join =
+      (const lane_host_join *)lane->host_probe[node_index];
+  if (!join || join->out_count == 0)
+    return 0;
+  if (!lane_sorted_merge_key_ordered(left, join->left_key_column, join->wide, 0))
+    return 0;
+  if (!lane_sorted_merge_key_ordered(right, join->right_key_column, join->wide,
+                                     1))
+    return 0;
+  aigen_rel_table *output = &state->table[node_index];
+  const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
+  for (uint32_t c = 0; c < node->out_count; ++c) {
+    uint8_t side = node->u.join.out_side[c];
+    uint32_t source_col = node->u.join.out_column[c];
+    const aigen_rel_table *source = side == 0 ? left : right;
+    bases[c] = source->base[source_col] ? source->base[source_col] : "";
+  }
+  if (!aigen_rel_table_alloc(output, node->out_types, node->out_count,
+                             left->rows, bases, error, capacity))
+    return -1;
+  state->table_owned[node_index] = 1;
+  aigen_rel_io io;
+  memset(&io, 0, sizeof(io));
+  io.in_rows = left->rows;
+  io.build_rows = right->rows;
+  io.in_sel = left->selection;
+  io.build_sel = right->selection;
+  for (uint32_t c = 0; c < left->column_count; ++c) {
+    io.in_col[c] = left->data[c];
+    io.in_base[c] = left->base[c];
+  }
+  for (uint32_t c = 0; c < right->column_count; ++c) {
+    io.build_col[c] = right->data[c];
+    io.build_base[c] = right->base[c];
+  }
+  for (uint32_t c = 0; c < node->out_count; ++c)
+    io.out_col[c] = output->data[c];
+  io.out_rows = 0;
+  lane_sorted_merge_join_apply(join, &io);
+  output->rows = io.out_rows;
+  if (profile)
+    profile->buckets = 0;
+  return 1;
+}
+
 static int lane_join_direct(const aigen_rel_plan *plan,
                             const aigen_rel_node *node,
                             const aigen_rel_table *left,
@@ -1396,6 +1551,12 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
     profile->probe_rows = left->rows;
   }
   int host_only = aigen_rel_join_host_only(plan, node_index);
+  int sorted = lane_sorted_merge_join_attempt(
+      lane, node_index, state, node, left, right, profile, error, capacity);
+  if (sorted < 0)
+    return 0;
+  if (sorted > 0)
+    return 1;
   int direct = lane_join_direct(plan, node, left, right, host_only,
                                 &state->table[node_index], profile, error,
                                 capacity);
@@ -3375,6 +3536,12 @@ static int lane_detect_chain(const aigen_rel_plan *plan, uint32_t scan_node,
     }
     if (node->kind == AIGEN_REL_NODE_JOIN && role == 1 &&
         node->u.join.left == current) {
+      if (node->u.join.kind == AIGEN_REL_JOIN_INNER &&
+          node->u.join.right < plan->node_count &&
+          plan->node[node->u.join.right].kind == AIGEN_REL_NODE_SCAN &&
+          lane_scan_row_bound_estimate(plan, node->u.join.right) >= 32768u &&
+          lane_scan_row_bound_estimate(plan, chain->scan) >= 32768u)
+        return 0;
       chain->terminal = consumer;
       chain->join_stream_right = 0;
       return 1;

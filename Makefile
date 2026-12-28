@@ -22,7 +22,7 @@ LLVM_LIB   ?= $(firstword $(wildcard $(LLVM_ROOT)/lib/libLLVM-$(LLVM_MAJOR).so \
 CFLAGS ?= -O2 -g -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror
 INC    := -Iinclude -I$(JITKIT_DIR)/include -isystem $(LLVM_ROOT)/include
 LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
-          $(JITKIT_DIR)/build/libjitkit.a
+          $(JITKIT_DIR)/build/libjitkit.a -pthread
 
 .PHONY: all check-env test verify test-filc test-asan test-fidx release-q6 release-flow release-parquet test-q6-tools test-flow-tools test-parquet-tools test-suite-tools corpus generate compare \
         autobench autoplan lint-public lint-docs hooks clean

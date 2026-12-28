@@ -421,7 +421,8 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     if (plan.sorted_merge) {
       if (aigen_join_validate(&plan, build, probe, &active_layout, err, errlen) !=
           AIGEN_OK) {
-        snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
+        snprintf(candidate->rejection, sizeof candidate->rejection, "%.*s",
+                 (int)(sizeof candidate->rejection - 1), err);
         return 0;
       }
     }
@@ -465,7 +466,8 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     if (plan.compact_counts || plan.buffered_build || plan.bitmap_filter ||
         plan.granule_filter) {
       if (aigen_join_validate(&plan, build, probe, &active_layout, err, errlen) != AIGEN_OK) {
-        snprintf(candidate->rejection, sizeof candidate->rejection, "%s", err);
+        snprintf(candidate->rejection, sizeof candidate->rejection, "%.*s",
+                 (int)(sizeof candidate->rejection - 1), err);
         return 0;
       }
     }
@@ -496,7 +498,8 @@ static int prepare(GridCandidate *candidate, const aigen_join_plan *base_plan,
     if (module != NULL)
       LLVMDisposeModule(module);
     LLVMContextDispose(context);
-    snprintf(candidate->rejection, sizeof candidate->rejection, "%s",
+    snprintf(candidate->rejection, sizeof candidate->rejection, "%.*s",
+             (int)(sizeof candidate->rejection - 1),
              problem != NULL ? problem : err);
     return 0;
   }
@@ -1088,7 +1091,8 @@ int aigen_join_grid_semi(const aigen_join_plan *base_plan,
        * of the round's evidence. */
       if (candidates[index].rejection[0] == '\0')
         snprintf(candidates[index].rejection,
-                 sizeof candidates[index].rejection, "%s", err);
+                 sizeof candidates[index].rejection, "%.*s",
+                 (int)(sizeof candidates[index].rejection - 1), err);
     }
     if (candidates[index].exact)
       snprintf(candidates[index].answer, sizeof candidates[index].answer, "%s",
