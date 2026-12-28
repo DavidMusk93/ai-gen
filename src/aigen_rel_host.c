@@ -535,18 +535,14 @@ static uint64_t host_compare_sse2_int32(const int32_t *left,
       rv = vright;                                                           \
     __m128i mask = (MASK_EXPR);                                              \
     uint32_t bits = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(mask));       \
-    if (bits == 0xFu) {                                                      \
-      output_sel[selected++] = row;                                          \
-      output_sel[selected++] = row + 1u;                                     \
-      output_sel[selected++] = row + 2u;                                     \
-      output_sel[selected++] = row + 3u;                                     \
-    } else {                                                                 \
-      while (bits) {                                                         \
-        unsigned lane = (unsigned)__builtin_ctz(bits);                       \
-        output_sel[selected++] = row + lane;                                 \
-        bits &= bits - 1u;                                                   \
-      }                                                                      \
-    }                                                                        \
+    output_sel[selected] = row;                                              \
+    selected += (uint64_t)(bits & 1u);                                       \
+    output_sel[selected] = row + 1u;                                         \
+    selected += (uint64_t)((bits >> 1) & 1u);                                \
+    output_sel[selected] = row + 2u;                                         \
+    selected += (uint64_t)((bits >> 2) & 1u);                                \
+    output_sel[selected] = row + 3u;                                         \
+    selected += (uint64_t)((bits >> 3) & 1u);                                \
   }
   switch (cmp) {
   case AIGEN_REL_HOST_CMP_EQ:
@@ -586,15 +582,17 @@ static uint64_t host_compare_sse2_int32(const int32_t *left,
     if (!input_sel) {                                                        \
       for (uint64_t row = 0; row < rows; ++row) {                            \
         int64_t value = (int64_t)values[row];                                \
-        if (value LO_OP lower_bound && value HI_OP upper_bound)              \
-          output_sel[selected++] = row;                                      \
+        int keep = value LO_OP lower_bound && value HI_OP upper_bound;       \
+        output_sel[selected] = row;                                          \
+        selected += (uint64_t)(keep != 0);                                   \
       }                                                                      \
     } else {                                                                 \
       for (uint64_t row = 0; row < rows; ++row) {                            \
         uint64_t physical = input_sel[row];                                  \
         int64_t value = (int64_t)values[physical];                           \
-        if (value LO_OP lower_bound && value HI_OP upper_bound)              \
-          output_sel[selected++] = physical;                                 \
+        int keep = value LO_OP lower_bound && value HI_OP upper_bound;       \
+        output_sel[selected] = physical;                                     \
+        selected += (uint64_t)(keep != 0);                                   \
       }                                                                      \
     }                                                                        \
     *out_rows = selected;                                                    \
@@ -617,11 +615,14 @@ static uint64_t host_compare_sse2_int32(const int32_t *left,
       __m128i hi_mask = (HI_MASK);                                           \
       __m128i mask = _mm_and_si128(lo_mask, hi_mask);                        \
       uint32_t bits = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(mask));     \
-      while (bits) {                                                         \
-        unsigned lane = (unsigned)__builtin_ctz(bits);                       \
-        output_sel[selected++] = row + lane;                                 \
-        bits &= bits - 1u;                                                   \
-      }                                                                      \
+      output_sel[selected] = row;                                            \
+      selected += (uint64_t)(bits & 1u);                                     \
+      output_sel[selected] = row + 1u;                                       \
+      selected += (uint64_t)((bits >> 1) & 1u);                              \
+      output_sel[selected] = row + 2u;                                       \
+      selected += (uint64_t)((bits >> 2) & 1u);                              \
+      output_sel[selected] = row + 3u;                                       \
+      selected += (uint64_t)((bits >> 3) & 1u);                              \
     }                                                                        \
     for (; row < rows; ++row) {                                              \
       int64_t value = (int64_t)values32[row];                                \
@@ -660,14 +661,16 @@ static uint64_t host_compare_sse2_int32(const int32_t *left,
     if (!input_sel) {                                                          \
       for (uint64_t row = 0; row < rows; ++row) {                              \
         uint64_t physical = row;                                               \
-        if ((LOAD_LEFT) OP (LOAD_RIGHT))                                       \
-          output_sel[selected++] = physical;                                   \
+        int keep = (LOAD_LEFT) OP (LOAD_RIGHT);                                \
+        output_sel[selected] = physical;                                       \
+        selected += (uint64_t)(keep != 0);                                     \
       }                                                                        \
     } else {                                                                   \
       for (uint64_t row = 0; row < rows; ++row) {                              \
         uint64_t physical = input_sel[row];                                    \
-        if ((LOAD_LEFT) OP (LOAD_RIGHT))                                       \
-          output_sel[selected++] = physical;                                   \
+        int keep = (LOAD_LEFT) OP (LOAD_RIGHT);                                \
+        output_sel[selected] = physical;                                       \
+        selected += (uint64_t)(keep != 0);                                     \
       }                                                                        \
     }                                                                          \
     *out_rows = selected;                                                      \
@@ -701,6 +704,9 @@ static void host_conj_apply(const aigen_rel_host_filter *filter, uint64_t rows,
                             const uint64_t *input_sel, uint64_t *output_sel,
                             uint64_t *out_rows);
 
+/* Host filters compact selections with an unconditional store at the current
+ * output slot and advance only on a match; selected never exceeds the visited
+ * row, so the trailing store stays inside the caller's rows-bounded buffer. */
 void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
                                  uint64_t rows,
                                  const void *const *columns,
@@ -788,12 +794,23 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
     uint64_t selected = 0;
     if (op == AIGEN_REL_HOST_STR_EQ || op == AIGEN_REL_HOST_STR_NE) {
       if (!input_sel) {
-        for (uint64_t row = 0; row < rows; ++row) {
-          aigen_raw_slice slice = slices[row];
-          int equal = host_key_equal_inline(base + slice.offset, slice.length,
-                                            literal, literal_length);
-          if ((equal ^ invert) != 0)
-            output_sel[selected++] = row;
+        if (literal_length == 1) {
+          unsigned char literal_byte = (unsigned char)literal[0];
+          for (uint64_t row = 0; row < rows; ++row) {
+            aigen_raw_slice slice = slices[row];
+            int equal = slice.length == 1 &&
+                        (unsigned char)base[slice.offset] == literal_byte;
+            output_sel[selected] = row;
+            selected += (uint64_t)((equal ^ invert) != 0);
+          }
+        } else {
+          for (uint64_t row = 0; row < rows; ++row) {
+            aigen_raw_slice slice = slices[row];
+            int equal = host_key_equal_inline(base + slice.offset, slice.length,
+                                              literal, literal_length);
+            output_sel[selected] = row;
+            selected += (uint64_t)((equal ^ invert) != 0);
+          }
         }
       } else {
         for (uint64_t row = 0; row < rows; ++row) {
@@ -801,8 +818,8 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
           aigen_raw_slice slice = slices[physical];
           int equal = host_key_equal_inline(base + slice.offset, slice.length,
                                             literal, literal_length);
-          if ((equal ^ invert) != 0)
-            output_sel[selected++] = physical;
+          output_sel[selected] = physical;
+          selected += (uint64_t)((equal ^ invert) != 0);
         }
       }
     } else {
@@ -812,8 +829,8 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
           aigen_raw_slice slice = slices[row];
           int matched = host_affix_equal(base + slice.offset, slice.length,
                                          literal, literal_length, suffix);
-          if ((matched ^ invert) != 0)
-            output_sel[selected++] = row;
+          output_sel[selected] = row;
+          selected += (uint64_t)((matched ^ invert) != 0);
         }
       } else {
         for (uint64_t row = 0; row < rows; ++row) {
@@ -821,8 +838,8 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
           aigen_raw_slice slice = slices[physical];
           int matched = host_affix_equal(base + slice.offset, slice.length,
                                          literal, literal_length, suffix);
-          if ((matched ^ invert) != 0)
-            output_sel[selected++] = physical;
+          output_sel[selected] = physical;
+          selected += (uint64_t)((matched ^ invert) != 0);
         }
       }
     }

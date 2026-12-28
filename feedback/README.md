@@ -171,3 +171,4 @@ core note; this index is a map of the decision records.
 | [0177](0177-w16-cachekernel.md)                              | Wave 16: interleaved direct groups, probe-aware join buckets, host conjunctions, inline short string keys  | done     |
 | [0178](0178-w17-joinfilter.md)                               | Wave 17: compact word-bitmap prefilter for sparse host join probes                                         | done     |
 | [0179](0179-w18-hotraw-hostprobe.md)                         | Wave 18: unrolled raw hot loops and sparse semi/anti host probes                                           | done     |
+| [0180](0180-w19-hostbranchless.md)                           | Wave 19: branchless host filter compaction                                                                 | done     |
