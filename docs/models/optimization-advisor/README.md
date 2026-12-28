@@ -11,31 +11,52 @@ of the measured engine or the paired receipt path.
 
 - Six bilinear ridge heads: total execute benefit, compile benefit, and the
   scan, filter, join and group component benefits.
-- Scenario features are generic normalized profile facts: component time
-  shares, compile share, routed host/lazy/raw/string fractions, row-count scale
-  and per-component ns/row efficiency.
-- Lever inputs are 15 capability attributes (`target_*`, `host_kernel`,
-  `simd`, `branchless`, `sparse_bitmap`, `lazy_defer`, `state_locality`,
-  `memory_increase`, `compile_reduction`, `string_specialized`, `raw_domain`).
-  A new lever can be scored from its attributes without retraining.
-- Training uses committed `profile-suite.json` pairs under
-  `docs/receipts/fullchain-opt-*` plus five curated negative trials; no query
-  names enter the learned weights. Lambda 50 is fixed for compactness and
-  verified by leave-one-wave-out CV on the training waves.
+- A gated historical action prior trained on legacy candidate grids applies
+  when a scenario has no full-chain profile (`profile_available=0`).
+- Scenario features (23) are generic normalized facts: component time shares,
+  compile share, routed host/lazy/raw/string fractions, row-count scale,
+  per-component ns/row efficiency, profile availability and input-domain flags.
+- Lever inputs are 22 capability attributes: `target_*`, `host_kernel`,
+  `generated_codegen`, `simd`, `branchless`, `sparse_bitmap`, `lazy_defer`,
+  `state_locality`, `memory_increase`, `compile_reduction`,
+  `string_specialized`, `raw_domain`, `target_io`, `parallelism`, `prefetch`,
+  `projection_pruning`, `domain_specialization`, `encoding_policy` and
+  `reuse_cache`. A new lever is scored from its attributes without retraining.
+- Lambda 100 is selected by leave-one-wave-out CV on training waves; `model.json`
+  records weights, feature stats, action prior and head metadata.
 
 ## Training data and holdout
 
 - 22 wave definitions in `waves.json`: 21 training waves (`w0148`..`w20`),
   with `w21` held out for the post-commit regression check.
-- 2682 rows in `dataset.jsonl` (suite/query/component scopes plus curated
-  negative trials).
-- `metrics.json` records train RMSE per head and LOWO CV metrics:
-  top-1 lever 3/21 (14.3%), top-3 lever 6/21 (28.6%), wave benefit MAE
-  1.65 pp, correlation 0.51, component benefit R² 0.15, and per-wave details.
+- 4719 rows in `dataset.jsonl` cover six evidence sources:
+  full-chain profile cases/components/suites, 968 `native-fullchain` receipt
+  ratios, 28 paired A/B wave totals, 1032 legacy candidate-grid arms from 225
+  receipt files across flow/join/parquet/codegen, curated negative trials and
+  real post-model paired experiments in `real_trials.json`.
+- `metrics.json` records head RMSE, LOWO CV, legacy leave-one-domain-out
+  calibration and real-trial prediction errors.
+- LOWO CV: top-1 lever 4/21 (19.0%), top-3 5/21 (23.8%), wave benefit MAE
+  1.61 pp, correlation 0.49, component benefit R² 0.184.
+- Legacy action prior: sign accuracy 0.81 and clipped MAE 20.5 pp over 1032
+  candidate arms across four domains.
 
-- `regression-w21.json` records the post-commit holdout check: the actual
-  lever ranks first; predicted total 2.26% vs paired A/B 0.22% (profile 0.60%)
-  and predicted filter +12.88% vs actual +7.24%.
+## Real iteration loop
+
+`real_trials.json` records two model-guided experiments on a locally generated
+SF1 raw TSV fixture (`dbgen 2.14.0`), with exact oracle verification and paired
+alternating rounds on an idle core:
+
+- Model recommendation `raw_string_predicate_fusion`: real q12 `-6.095%` and
+  q19 `-14.248%` paired execution benefit (scan cost outweighed removed filter
+  cost); lever marked `rejected`.
+- Retrained next recommendation `host_conj_short_string_word`: real q12
+  `-0.045%` (filter node +1.04%, below the 1% floor; q19 control noise
+  ±3.7%); lever marked `below_floor`.
+- After feeding both real trials back, real-trial prediction error narrowed
+  from +7.2 pp / +15.9 pp on raw-string q12/q19 to 1.7 pp / 5.1 pp (lambda 100
+  final model); the next recommendation is `shared_selection_filter` at +0.93%
+  (below the 1% measurement floor).
 
 ## Usage
 
@@ -72,14 +93,17 @@ Inputs and outputs:
 - Cache favors compact/sparse/state-local levers and penalizes memory growth.
 - Memory power favors locality/lazy/sparse and penalizes `memory_increase`.
 - Proxies are explicit domain priors from decision history; latency and
-  component benefit heads are learned from profile data.
+  component benefit heads are learned from data.
 
 ## Boundaries
 
 - The model is advisory: a recommendation is a hypothesis that still requires
   a paired exact-oracle measurement before promotion.
+- The host used for local experiments is a shared 128-core Xeon; same-binary
+  paired controls still show ±1-4% noise, so the 1% decision floor is preserved
+  and small positive measurements are not promoted.
 - The holdout wave `w21` is excluded from model fitting and metrics CV so
   `regression-w21.json` is a true temporal check; future waves should retrain
   and move the holdout forward.
-- `dataset.jsonl` is derived from committed public profile suites, so
-  `scripts/optimization_advisor.py dataset` reproduces it deterministically.
+- Rejected levers remain in `levers.json` with `recommend: false` and
+  `status` so the ranking advances without erasing the evidence trail.

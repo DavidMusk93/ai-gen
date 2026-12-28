@@ -34,15 +34,15 @@
   "actual_benefit_pct_paired_ab": 0.223,
   "compile_benefit_pct_paired_ab": 0.872,
   "paired_ab_source": "feedback/0182-w21-hostword-strin.md",
-  "predicted_actual_lever_gain_pct": 2.255,
-  "prediction_error_pp": 1.652,
-  "actual_lever_latency_rank": 1,
-  "actual_lever_balanced_rank": 1,
+  "predicted_actual_lever_gain_pct": 1.661,
+  "prediction_error_pp": 1.058,
+  "actual_lever_latency_rank": 2,
+  "actual_lever_balanced_rank": 2,
   "actual_lever_predicted_components_pct": {
-    "scan": 1.514,
-    "filter": 12.878,
-    "join": 0.524,
-    "group": 0.917
+    "scan": 0.985,
+    "filter": 12.126,
+    "join": 0.824,
+    "group": 0.898
   },
   "actual_components_pct": {
     "scan": 0.45,
@@ -52,48 +52,48 @@
   },
   "top_latency_levers": [
     {
-      "lever": "host_conj_vector_narrow_str",
-      "predicted_gain_pct": 2.255
-    },
-    {
       "lever": "raw_predicate_pushdown",
-      "predicted_gain_pct": 1.744
+      "predicted_gain_pct": 2.158
     },
     {
-      "lever": "bounded_topk_heap",
-      "predicted_gain_pct": 1.437
+      "lever": "host_conj_vector_narrow_str",
+      "predicted_gain_pct": 1.661
     },
     {
       "lever": "tiled_scan_filter_fusion",
-      "predicted_gain_pct": 0.985
+      "predicted_gain_pct": 1.511
+    },
+    {
+      "lever": "bounded_topk_heap",
+      "predicted_gain_pct": 1.372
     }
   ],
   "top_balanced_levers": [
     {
-      "lever": "host_conj_vector_narrow_str",
-      "rank_score": 2.236,
-      "predicted_gain_pct": 2.255
-    },
-    {
       "lever": "raw_predicate_pushdown",
-      "rank_score": 1.605,
-      "predicted_gain_pct": 1.744
+      "rank_score": 2.019,
+      "predicted_gain_pct": 2.158
     },
     {
-      "lever": "bounded_topk_heap",
-      "rank_score": 1.337,
-      "predicted_gain_pct": 1.437
+      "lever": "host_conj_vector_narrow_str",
+      "rank_score": 1.642,
+      "predicted_gain_pct": 1.661
     },
     {
       "lever": "tiled_scan_filter_fusion",
-      "rank_score": 0.886,
-      "predicted_gain_pct": 0.985
+      "rank_score": 1.412,
+      "predicted_gain_pct": 1.511
+    },
+    {
+      "lever": "bounded_topk_heap",
+      "rank_score": 1.272,
+      "predicted_gain_pct": 1.372
     }
   ],
   "checks": {
-    "actual_lever_top1_latency": true,
+    "actual_lever_top1_latency": false,
     "actual_lever_top3_latency": true,
     "predicted_positive": true,
-    "filter_component_error_pp": 5.64
+    "filter_component_error_pp": 4.888
   }
 }

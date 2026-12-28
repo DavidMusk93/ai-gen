@@ -21,7 +21,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.1,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Use one bounded 8-byte SWAR conversion for short integers and DEC2 fields while keeping exact scalar fallbacks.",
       "evidence": [
@@ -47,7 +54,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.4,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Route dense, sorted and hash single numeric-key groups to typed host loops with inlined hashing and aggregates.",
       "evidence": [
@@ -73,7 +87,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.1,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Store row offsets instead of per-field slices for low-selectivity lazy scans and decode selected rows in one pass.",
       "evidence": [
@@ -99,7 +120,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.3,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Sample probe matches; route sparse single fixed-width inner joins to a host hash loop with width-grouped copies.",
       "evidence": [
@@ -125,7 +153,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Compile same-column numeric/date bound pairs to host mask loops and skip generated filter kernels.",
       "evidence": [
@@ -151,7 +186,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Run constant or column single-leaf int32 comparisons as host compare masks.",
       "evidence": [
@@ -177,7 +219,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 1.0
+        "raw_domain": 1.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Validate and convert short numeric/date fields in SIMD passes and keep scan hot state in locals.",
       "evidence": [
@@ -203,7 +252,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 1.0
+        "raw_domain": 1.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Use byte-mask tables and compact field type metadata for raw decode.",
       "evidence": [
@@ -229,7 +285,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.4,
         "string_specialized": 0.0,
-        "raw_domain": 0.8
+        "raw_domain": 0.8,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Replace jump-table field dispatch with ordered branches and keep loop state in SSA with mem2reg.",
       "evidence": [
@@ -255,7 +318,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.1,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Keep hot group/join state cache-local and inline small string key operations.",
       "evidence": [
@@ -281,7 +351,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Reject unmatched sparse probe rows with one compact word load before random hash buckets.",
       "evidence": [
@@ -307,7 +384,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.6
+        "raw_domain": 0.6,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Unroll hot raw tile loops and route sparse semi/anti probes to bitmap-filtered host kernels.",
       "evidence": [
@@ -333,7 +417,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Replace per-row and per-lane match branches with unconditional slot stores and index advances.",
       "evidence": [
@@ -359,7 +450,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 1.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Compare constant string literals without length branches over padded mappings and reuse same-block expressions.",
       "evidence": [
@@ -385,7 +483,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.7,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Pre-resolve host conjunction leaves over eight rows and compare short string literals with one masked word load.",
       "evidence": [
@@ -411,7 +516,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Evaluate predicates on cache-hot scan tiles and compact selected rows before materializing columns.",
       "evidence": [
@@ -438,7 +550,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 1.0
+        "raw_domain": 1.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Filter flat predicates on raw fields before typed decoding and validate kept rows.",
       "evidence": [
@@ -464,7 +583,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Defer non-predicate numeric payload decoding until after a selective filter selects rows.",
       "evidence": [
@@ -490,7 +616,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.2,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Use a bounded heap for small-limit full top-N sorts instead of sorting the full input.",
       "evidence": [
@@ -516,7 +649,14 @@
         "memory_increase": 0.9,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Memoize raw field values keyed by bytes; rejected because cache-latency-bound.",
       "evidence": [
@@ -542,7 +682,14 @@
         "memory_increase": 1.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Allocate direct domain heads/counts arrays for probe-heavy joins; rejected for memory power and regressions.",
       "evidence": [
@@ -569,7 +716,14 @@
         "memory_increase": 0.7,
         "compile_reduction": 0.5,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Move expression-aggregate groups onto the generic host group path; rejected against generated kernels.",
       "evidence": [
@@ -595,7 +749,14 @@
         "memory_increase": 0.8,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Prefault raw file mappings before scan; rejected because q12 total regressed.",
       "evidence": [
@@ -621,7 +782,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.6
+        "raw_domain": 0.6,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Pack type bits into target pointers for raw field dispatch; rejected by q1 all-column microbench.",
       "evidence": [
@@ -647,7 +815,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Evaluate predicates on cache-hot scan tiles and compact selected rows before materializing columns.",
       "evidence": [
@@ -673,7 +848,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Stream scan tiles directly into downstream filter, add, join and group states without full table materialization.",
       "evidence": [
@@ -699,7 +881,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.0,
         "string_specialized": 0.5,
-        "raw_domain": 0.3
+        "raw_domain": 0.3,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Share one tiled scan across branches, prune dead columns and route LIKE through a sampled anchor kernel.",
       "evidence": [
@@ -725,7 +914,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.4,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Inline host group key/aggregate loops and fill join build hash from host kernels.",
       "evidence": [
@@ -751,7 +947,14 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.3,
         "string_specialized": 0.0,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Route scalar filters to typed host kernels and rank top-N with radix selection.",
       "evidence": [
@@ -777,12 +980,227 @@
         "memory_increase": 0.0,
         "compile_reduction": 0.5,
         "string_specialized": 0.6,
-        "raw_domain": 0.0
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
       },
       "summary": "Project simple expressions on host and compile single-column string comparisons without generated kernels.",
       "evidence": [
         "feedback/0167-w6-host-project-and-string-filters.md"
       ]
+    },
+    "host_conj_short_string_word": {
+      "title": "Word-masked short string compares in host conjunctions",
+      "family": "filter",
+      "recommend": false,
+      "summary": "Use masked 64-bit word loads for short string literals in host conjunction loops and hoist column/literal setup.",
+      "evidence": [
+        "docs/models/optimization-advisor/real_trials.json",
+        "feedback/0182-w21-hostword-strin.md"
+      ],
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 1.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 1.0,
+        "generated_codegen": 0.0,
+        "simd": 0.8,
+        "branchless": 0.5,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.3,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.2,
+        "string_specialized": 0.9,
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
+      },
+      "historical": false,
+      "status": "below_floor"
+    },
+    "join_build_probe_layout": {
+      "title": "Compact host build/probe layout for dense and sparse joins",
+      "family": "join",
+      "recommend": true,
+      "summary": "Specialize the host build/probe domain and copy layout while keeping dense-domain memory bounded.",
+      "evidence": [
+        "docs/receipts/fullchain-opt-hostword-strin-2026-12-28/plan.json"
+      ],
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 1.0,
+        "target_group": 0.0,
+        "host_kernel": 0.8,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.3,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.7,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.4,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.8,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
+      },
+      "historical": false
+    },
+    "group_compact_state_layout": {
+      "title": "Compact host group state layout",
+      "family": "group",
+      "recommend": true,
+      "summary": "Pack group keys and aggregate state to reduce cache footprint while preserving exact group semantics.",
+      "evidence": [
+        "docs/receipts/fullchain-opt-hostword-strin-2026-12-28/plan.json"
+      ],
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 1.0,
+        "host_kernel": 0.8,
+        "generated_codegen": 0.0,
+        "simd": 0.3,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.8,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.2,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
+      },
+      "historical": false
+    },
+    "codegen_template_reuse": {
+      "title": "Compile-time template reuse for generated kernels",
+      "family": "codegen",
+      "recommend": true,
+      "summary": "Reuse compiled kernel templates across equivalent shape/filter/group expressions to cut JIT preparation.",
+      "evidence": [
+        "docs/receipts/fullchain-opt-hostword-strin-2026-12-28/plan.json"
+      ],
+      "action": {
+        "target_scan": 0.2,
+        "target_filter": 0.2,
+        "target_join": 0.2,
+        "target_group": 0.2,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.8,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.4,
+        "memory_increase": 0.0,
+        "compile_reduction": 1.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
+      },
+      "historical": false
+    },
+    "raw_string_predicate_fusion": {
+      "title": "Raw-domain string predicate fusion during parse",
+      "family": "raw_scan+filter",
+      "recommend": false,
+      "summary": "Fuse eligible string equality predicates into raw parsing while keeping padded word comparisons exact.",
+      "evidence": [
+        "docs/models/optimization-advisor/real_trials.json",
+        "feedback/0180-w19-hostbranchless.md"
+      ],
+      "action": {
+        "target_scan": 0.7,
+        "target_filter": 0.8,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.4,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.4,
+        "sparse_bitmap": 0.6,
+        "lazy_defer": 0.0,
+        "state_locality": 0.0,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.8,
+        "raw_domain": 1.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0
+      },
+      "historical": false,
+      "status": "rejected"
+    },
+    "shared_selection_filter": {
+      "title": "Shared selection masks for repeated filter chains",
+      "family": "filter",
+      "recommend": true,
+      "summary": "Share selection masks and column projection setup across repeated predicates on the same input.",
+      "evidence": [
+        "docs/receipts/fullchain-opt-hostword-strin-2026-12-28/plan.json"
+      ],
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 1.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.7,
+        "generated_codegen": 0.0,
+        "simd": 0.4,
+        "branchless": 0.6,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.6,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.4,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.5
+      },
+      "historical": false
     }
   },
   "objective_proxy": {
