@@ -47,6 +47,18 @@ compat: "Python advisor/model/docs only; rejected AVX2 C experiment reverted. En
 | `docs/models/optimization-advisor/levers.json`        | 45 levers incl. 9 fidx/pidx levers                                              |
 | `docs/models/optimization-advisor/fidx-pidx.md`       | Reuse plan and next-round protocol                                              |
 
+## Post-commit W21 regression
+
+- Run after commit `f18eaa6`: actual W21 lever ranks 2nd latency/balanced;
+  predicted `+1.736%` vs paired A/B `+0.223%` / profile `+0.603%` (1.133 pp
+  error); filter component error 4.835 pp.
+- Sample domain predictions: fidx `fidx_prefix_dictionary_cache` `+17.7%`,
+  `fidx_block_aligned_hash` `+15.2%`; pidx `pidx_posting_stream_split`
+  `+17.6%`, `pidx_dictionary_frontcode` `+17.5%`, `pidx_builder_memory` `+11.7%`.
+- These index scores are prior hypotheses from imported receipts/fixture
+  evidence, not measured fidx/pidx wins; the next paired rounds in
+  `fidx-pidx.md` are the proof gate.
+
 ## Verification gates
 
 - `python3 tests/test_optimization_advisor.py` covers feedback/domain source
