@@ -656,6 +656,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0189-capability-layer-and-flow-scan-pool.md \
        feedback/0190-w26-flow-vector-aggregate-bridge.md \
        feedback/0191-w27-join-predicate-pushdown.md \
+       feedback/0192-w28-join-build-prefilter.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

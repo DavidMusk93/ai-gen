@@ -57,6 +57,9 @@ typedef struct {
   uint32_t join_domain;
   /* Join probe ran on the sampled host hash-probe kernel. */
   uint32_t join_host_probe;
+  /* Join built a compact view of the right input filtered by probe keys. */
+  uint32_t join_prefilter;
+  uint64_t join_prefilter_saved_rows;
   /* Filter: 1 when a host same-column numeric range filter was compiled. */
   uint32_t filter_host_range;
   /* Filter: 1 when a host int32 scalar comparison uses the SSE2 mask loop. */

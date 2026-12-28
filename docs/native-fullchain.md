@@ -341,6 +341,20 @@ TPC-H Q7 shrinks intermediate join outputs by two to three orders of magnitude;
 see `feedback/0191` and
 `docs/receipts/sf1-q7-predicate-pushdown-2026-12-28/paired-ab.json`.
 
+### Probe-key build-side join prefilter
+
+Build-heavy inner joins (build rows >= 131072, probe rows >= 64, build >= 2x
+probe) hash probe keys into a two-bit bitmap and keep only right rows that may
+match before hash build.
+
+Numeric column keys up to two columns are supported; compaction preserves row
+order and output bases, while skipped or shallow matches leave the normal build
+untouched.
+
+The pass records `join_prefilter` and `join_prefilter_saved_rows`; see
+`feedback/0192` and
+`docs/receipts/sf1-probe-key-join-prefilter-2026-12-28/paired-ab.json`.
+
 ### Scan fan-out, liveness projection and bounded group domains
 
 A scan with multiple consumer branches can run one tiled parse and
