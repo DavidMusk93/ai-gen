@@ -560,6 +560,41 @@ int main(void) {
   }
   aigen_raw_tile_close(compact_reader);
 
+  expect(write_file(input_path,
+                    "1\t0123456789abcdefghijklmnop\t12.34\n"
+                    "2\tsecond-long-name-abcdefghij\t56.78\n"),
+         "write compact lazy long fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema7, 3, 3, 2, &compact_reader,
+                             error, sizeof error),
+         "open compact lazy long reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0x7ull, error,
+                                           sizeof error),
+           "set compact lazy long columns");
+    aigen_raw_tile compact_tile;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1,
+           "compact lazy long tile one");
+    uint64_t picks[1] = {1};
+    int32_t long_ids[2] = {0, 0};
+    aigen_raw_slice long_names[2] = {{0, 0}, {0, 0}};
+    int64_t long_amounts[2] = {0, 0};
+    aigen_raw_decode_target long_targets[3] = {
+        {0, AIGEN_RAW_I32, long_ids},
+        {1, AIGEN_RAW_STR, long_names},
+        {2, AIGEN_RAW_DEC2, long_amounts}};
+    expect(aigen_raw_tile_decode_selected_multi(
+               &compact_tile, picks, 1, long_targets, 3, 1, error,
+               sizeof error) &&
+               long_ids[1] == 2 && long_names[1].length == 27 &&
+               memcmp(compact_tile.base + long_names[1].offset,
+                      "second-long-name-abcdefghij", 27) == 0 &&
+               long_amounts[1] == 5678,
+           "compact lazy long-row vector decode");
+    aigen_raw_tile_close(compact_reader);
+  }
+
   expect(write_file(input_path, "1\tx\tbad\n2\ty\t2.00\n"),
          "write compact lazy error fixture");
   compact_reader = NULL;

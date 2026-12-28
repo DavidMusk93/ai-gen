@@ -103,7 +103,9 @@ int aigen_rel_policy_scan_lazy_compact_admit(uint32_t lazy_columns,
   if (!aigen_rel_policy_scan_lazy_admit(lazy_columns, column_count,
                                         sampled_rows, sampled_passed))
     return 0;
-  return sampled_passed <= sampled_rows / 8u;
+  /* Vectorized compact-lazy decode makes compact offsets pay for the full
+   * lazy-admitted selectivity range (<= 1/2), avoiding row slice stores. */
+  return sampled_passed <= sampled_rows;
 }
 
 int aigen_rel_policy_join_host_probe_admit(uint64_t sampled_rows,
