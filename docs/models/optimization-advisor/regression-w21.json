@@ -34,15 +34,15 @@
   "actual_benefit_pct_paired_ab": 0.223,
   "compile_benefit_pct_paired_ab": 0.872,
   "paired_ab_source": "feedback/0182-w21-hostword-strin.md",
-  "predicted_actual_lever_gain_pct": 1.661,
-  "prediction_error_pp": 1.058,
+  "predicted_actual_lever_gain_pct": 1.736,
+  "prediction_error_pp": 1.133,
   "actual_lever_latency_rank": 2,
   "actual_lever_balanced_rank": 2,
   "actual_lever_predicted_components_pct": {
-    "scan": 0.985,
-    "filter": 12.126,
+    "scan": 0.948,
+    "filter": 12.073,
     "join": 0.824,
-    "group": 0.898
+    "group": 0.9
   },
   "actual_components_pct": {
     "scan": 0.45,
@@ -53,47 +53,47 @@
   "top_latency_levers": [
     {
       "lever": "raw_predicate_pushdown",
-      "predicted_gain_pct": 2.158
+      "predicted_gain_pct": 2.065
     },
     {
       "lever": "host_conj_vector_narrow_str",
-      "predicted_gain_pct": 1.661
+      "predicted_gain_pct": 1.736
     },
     {
       "lever": "tiled_scan_filter_fusion",
-      "predicted_gain_pct": 1.511
+      "predicted_gain_pct": 1.387
     },
     {
       "lever": "bounded_topk_heap",
-      "predicted_gain_pct": 1.372
+      "predicted_gain_pct": 1.385
     }
   ],
   "top_balanced_levers": [
     {
       "lever": "raw_predicate_pushdown",
-      "rank_score": 2.019,
-      "predicted_gain_pct": 2.158
+      "rank_score": 1.926,
+      "predicted_gain_pct": 2.065
     },
     {
       "lever": "host_conj_vector_narrow_str",
-      "rank_score": 1.642,
-      "predicted_gain_pct": 1.661
+      "rank_score": 1.717,
+      "predicted_gain_pct": 1.736
     },
     {
       "lever": "tiled_scan_filter_fusion",
-      "rank_score": 1.412,
-      "predicted_gain_pct": 1.511
+      "rank_score": 1.288,
+      "predicted_gain_pct": 1.387
     },
     {
       "lever": "bounded_topk_heap",
-      "rank_score": 1.272,
-      "predicted_gain_pct": 1.372
+      "rank_score": 1.285,
+      "predicted_gain_pct": 1.385
     }
   ],
   "checks": {
     "actual_lever_top1_latency": false,
     "actual_lever_top3_latency": true,
     "predicted_positive": true,
-    "filter_component_error_pp": 4.888
+    "filter_component_error_pp": 4.835
   }
 }

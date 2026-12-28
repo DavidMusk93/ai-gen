@@ -1,0 +1,11 @@
+{
+  "domain": "pidx",
+  "rows": 20000,
+  "build_ns": 13670000000,
+  "query_ns": 3034000,
+  "index_bytes": 35511956,
+  "corpus_bytes": 69000000,
+  "blocks_seen": 265,
+  "blocks_skipped": 179,
+  "candidate_rows": 4352
+}
