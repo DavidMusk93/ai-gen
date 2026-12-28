@@ -1,0 +1,310 @@
+{
+  "schema_version": 1,
+  "description": "Measured cross-domain trials from fidx fixture evidence and pidx auto-bench receipts, used by the gated domain action prior.",
+  "trials": [
+    {
+      "id": "domain-pidx-r-r11",
+      "domain": "pidx",
+      "lever": "pidx_dictionary_frontcode",
+      "benefit_pct": 4.717,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r11.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx perf round 11 (per-doc K tables, chunked hash)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r12",
+      "domain": "pidx",
+      "lever": "pidx_block_max_skip",
+      "benefit_pct": 9.454,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r12.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx perf round 12 (block size 64)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r14",
+      "domain": "pidx",
+      "lever": "pidx_posting_stream_split",
+      "benefit_pct": 10.539,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r14.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx round 14 (POSI split: occurrences out of POST)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r19",
+      "domain": "pidx",
+      "lever": "pidx_block_max_skip",
+      "benefit_pct": 6.11,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r19.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx round 19 (seek hoisted out of candidate loop)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r2",
+      "domain": "pidx",
+      "lever": "pidx_dictionary_frontcode",
+      "benefit_pct": 38.966,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r2.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx perf round 2 (hash grouping, pack reserve)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r20",
+      "domain": "pidx",
+      "lever": "pidx_dictionary_frontcode",
+      "benefit_pct": 29.07,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r20.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx round 20 (dictionary restart points)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r22",
+      "domain": "pidx",
+      "lever": "pidx_block_max_skip",
+      "benefit_pct": 5.027,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r22.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx round 22 (single-term theta gating)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r25",
+      "domain": "pidx",
+      "lever": "pidx_block_max_skip",
+      "benefit_pct": 3.989,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r25.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx round 25 (driver intersection, no suffix bound)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r4",
+      "domain": "pidx",
+      "lever": "pidx_dictionary_frontcode",
+      "benefit_pct": 7.497,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r4.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx perf round 4 (search-loop direct access, TERM batching, tok table)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r5",
+      "domain": "pidx",
+      "lever": "pidx_block_max_skip",
+      "benefit_pct": 3.797,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r5.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx perf round 5 (fused loop, blk_total gating, prefetch)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r6",
+      "domain": "pidx",
+      "lever": "pidx_block_max_skip",
+      "benefit_pct": 17.683,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r6.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx perf round 6 (WAND pivot advancement)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r7",
+      "domain": "pidx",
+      "lever": "pidx_builder_memory",
+      "benefit_pct": 8.514,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r7.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx perf round 7 (lazy doc-length array)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r",
+      "domain": "pidx",
+      "lever": "pidx_block_max_skip",
+      "benefit_pct": 3.146,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx perf iteration (noccs-skip, clz, gated checks, single-pass pack)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r15-real",
+      "domain": "pidx",
+      "lever": "pidx_posting_stream_split",
+      "benefit_pct": 3.323,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r15-real.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx round 15 (inline postings df<=4)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-pidx-r-r21-real",
+      "domain": "pidx",
+      "lever": "pidx_block_max_skip",
+      "benefit_pct": 12.244,
+      "weight": 0.5,
+      "source": "external:pidx@e0f296a:docs/reports/auto-bench-receipt-r21-real.json",
+      "metric": "auto-bench win margin proxy (100/runner_up-1); candidate: pidx round 21 (lazy cand_k + gated pivot)",
+      "features": {
+        "profile_available": 0.0,
+        "domain_pidx": 1.0,
+        "log_rows_norm": 0.66,
+        "index_build_share": 0.5,
+        "index_query_share": 0.5,
+        "index_bytes_ratio": 0.514,
+        "index_candidate_ratio": 0.1,
+        "index_block_skip_ratio": 0.6
+      }
+    },
+    {
+      "id": "domain-fidx-eq-probe",
+      "domain": "fidx",
+      "lever": "fidx_block_aligned_hash",
+      "benefit_pct": 97.072,
+      "weight": 0.2,
+      "source": "feedback/0159-route-fix-and-index-head-to-head.md",
+      "metric": "fixture EQ probe ns reduction vs legacy row signature; test-only",
+      "features": {
+        "profile_available": 0.0,
+        "domain_fidx": 1.0,
+        "log_rows_norm": 0.516,
+        "index_build_share": 0.1,
+        "index_query_share": 0.9,
+        "index_bytes_ratio": 0.1002,
+        "index_candidate_ratio": 0.015869140625,
+        "index_block_skip_ratio": 0.5
+      }
+    }
+  ]
+}

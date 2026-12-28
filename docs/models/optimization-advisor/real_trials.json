@@ -7,13 +7,15 @@
     "host": "Intel Xeon Platinum 8336C, taskset core 31 (idle core scan)",
     "rounds": {
       "raw_string_predicate_fusion": 15,
-      "host_conj_short_string_word": 31
+      "host_conj_short_string_word": 31,
+      "raw_delimiter_avx2": 21
     },
     "order": "alternating paired; median of per-round ratios",
     "oracle": "aigen_rel_bench oracle_verified true on every run",
     "noise_floor": "same-binary 21-round control q12 +0.73% and q19 -1.31% paired median; 1% decision floor preserved",
     "source_commit_base": "624eaea",
-    "kept": false
+    "kept": false,
+    "note": "third exploratory scan-domain experiment (AVX2 delimiter dispatch) rejected on q12/q19; source reverted"
   },
   "trials": [
     {
@@ -270,6 +272,164 @@
       },
       "evidence": "docs/models/optimization-advisor/real_trials.json",
       "control_q19_noise_pct": 3.689
+    },
+    {
+      "id": "real-raw-avx2-q12",
+      "lever": "raw_delimiter_avx2",
+      "query": "q12",
+      "scale": "sf1",
+      "status": "rejected",
+      "weight": 6.0,
+      "benefit_pct": -3.587,
+      "compile_benefit_pct": -0.942,
+      "old_execute_ms": 252.144,
+      "new_execute_ms": 268.814,
+      "old_compile_ms": 13.954,
+      "new_compile_ms": 14.596,
+      "paired_exec_ratio_median": 1.035866,
+      "nodes": [
+        {
+          "index": 0,
+          "kind": 0,
+          "old_ms": 23.027925,
+          "new_ms": 24.805324,
+          "paired_ratio_median": 1.0315377556227003,
+          "benefit_pct": -3.1537755622700336
+        },
+        {
+          "index": 0,
+          "kind": 0,
+          "old_ms": 162.183615,
+          "new_ms": 174.197958,
+          "paired_ratio_median": 1.0342585737292311,
+          "benefit_pct": -3.4258573729231134
+        },
+        {
+          "index": 2,
+          "kind": 1,
+          "old_ms": 7.776047,
+          "new_ms": 8.118321,
+          "paired_ratio_median": 1.0248970461243836,
+          "benefit_pct": -2.4897046124383593
+        },
+        {
+          "index": 3,
+          "kind": 1,
+          "old_ms": 27.169532,
+          "new_ms": 28.179955,
+          "paired_ratio_median": 1.0138562906802266,
+          "benefit_pct": -1.3856290680226646
+        }
+      ],
+      "features": {
+        "scan_share": 0.7551752485216587,
+        "filter_share": 0.14161818672882695,
+        "join_share": 0.09149011027779451,
+        "group_share": 0.011697135521894645,
+        "topn_share": 1.9318949825132527e-05,
+        "compile_share": 0.05541255612337797,
+        "scan_lazy_share": 1.0,
+        "scan_raw_share": 0.0,
+        "filter_host_share": 1.0,
+        "filter_string_share": 0.0,
+        "join_host_share": 1.0,
+        "group_host_share": 0.0,
+        "group_sorted_share": 0.0,
+        "log_rows_norm": 0.9683198940686842,
+        "scan_efficiency": 0.5152056984926906,
+        "filter_efficiency": 0.2897337453958231,
+        "join_efficiency": 0.2368265063654362,
+        "group_efficiency": 0.061428756197657884,
+        "profile_available": 1.0,
+        "domain_flow": 0.0,
+        "domain_parquet": 0.0,
+        "domain_join": 0.0,
+        "domain_codegen": 0.0
+      },
+      "evidence": "docs/models/optimization-advisor/real_trials.json"
+    },
+    {
+      "id": "real-raw-avx2-q19",
+      "lever": "raw_delimiter_avx2",
+      "query": "q19",
+      "scale": "sf1",
+      "status": "rejected",
+      "weight": 6.0,
+      "benefit_pct": -10.126,
+      "compile_benefit_pct": 2.204,
+      "old_execute_ms": 168.502,
+      "new_execute_ms": 189.456,
+      "old_compile_ms": 25.276,
+      "new_compile_ms": 24.791,
+      "paired_exec_ratio_median": 1.101259,
+      "nodes": [
+        {
+          "index": 0,
+          "kind": 0,
+          "old_ms": 2.98279,
+          "new_ms": 3.280774,
+          "paired_ratio_median": 1.1100338954148146,
+          "benefit_pct": -11.003389541481457
+        },
+        {
+          "index": 0,
+          "kind": 0,
+          "old_ms": 123.778565,
+          "new_ms": 144.913221,
+          "paired_ratio_median": 1.1341614225448289,
+          "benefit_pct": -13.416142254482889
+        },
+        {
+          "index": 2,
+          "kind": 1,
+          "old_ms": 34.51836,
+          "new_ms": 34.463812,
+          "paired_ratio_median": 1.0007561805716192,
+          "benefit_pct": -0.07561805716191916
+        },
+        {
+          "index": 3,
+          "kind": 1,
+          "old_ms": 2.102131,
+          "new_ms": 2.024535,
+          "paired_ratio_median": 0.9583060473229985,
+          "benefit_pct": 4.169395267700149
+        },
+        {
+          "index": 5,
+          "kind": 1,
+          "old_ms": 0.035109,
+          "new_ms": 0.036532,
+          "paired_ratio_median": 1.0427260628983681,
+          "benefit_pct": -4.272606289836811
+        }
+      ],
+      "features": {
+        "scan_share": 0.7482991387702188,
+        "filter_share": 0.2279503366410443,
+        "join_share": 0.023727111776718306,
+        "group_share": 2.3412812018624628e-05,
+        "topn_share": 0.0,
+        "compile_share": 0.11933174705562113,
+        "scan_lazy_share": 1.0,
+        "scan_raw_share": 0.0,
+        "filter_host_share": 0.0,
+        "filter_string_share": 1.0,
+        "join_host_share": 1.0,
+        "group_host_share": 0.0,
+        "group_sorted_share": 0.0,
+        "log_rows_norm": 0.9683198940686842,
+        "scan_efficiency": 0.45982530296087765,
+        "filter_efficiency": 0.3009213429544993,
+        "join_efficiency": 0.0791810712704466,
+        "group_efficiency": 0.00010395513608778811,
+        "profile_available": 1.0,
+        "domain_flow": 0.0,
+        "domain_parquet": 0.0,
+        "domain_join": 0.0,
+        "domain_codegen": 0.0
+      },
+      "evidence": "docs/models/optimization-advisor/real_trials.json"
     }
   ]
 }

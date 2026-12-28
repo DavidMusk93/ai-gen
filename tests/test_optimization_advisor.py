@@ -78,8 +78,27 @@ class OptimizationAdvisorContract(unittest.TestCase):
         self.assertTrue(any(row["scope"] == "suite" for row in rows))
         self.assertTrue(any(row["scope"] == "negative_trial" for row in rows))
         for scope in ("query", "native_receipt", "paired_ab", "legacy_grid",
-                      "real_trial", "real_trial_component"):
+                      "feedback_note", "domain_trial", "real_trial",
+                      "real_trial_component"):
             self.assertTrue(any(row["scope"] == scope for row in rows), scope)
+
+    def test_index_domain_scenarios_rank_index_levers(self):
+        model = json.loads(MODEL.read_text())
+        levers = json.loads(LEVERS.read_text())
+        for domain, expected in (("fidx", "fidx"), ("pidx", "pidx")):
+            scenario = {
+                "domain": domain, "rows": 20000, "build_ns": 10_000_000,
+                "query_ns": 2_000_000, "index_bytes": 1_000_000,
+                "corpus_bytes": 2_000_000, "blocks_seen": 200,
+                "blocks_skipped": 120, "candidate_rows": 2000,
+            }
+            features = advisor.scenario_features(scenario)
+            self.assertEqual(features["domain_" + domain], 1.0)
+            recs = advisor.recommend(model, levers, features, top_k=3)
+            self.assertTrue(recs)
+            for item in recs[:3]:
+                self.assertEqual(levers["levers"][item["lever"]]["family"],
+                                 expected)
 
     def test_holdout_regression_smoke(self):
         import contextlib
@@ -97,8 +116,11 @@ class OptimizationAdvisorContract(unittest.TestCase):
         self.assertTrue(result["checks"]["predicted_positive"])
         self.assertLessEqual(result["actual_lever_latency_rank"], 2)
         self.assertLessEqual(result["checks"]["filter_component_error_pp"], 10.0)
-        self.assertIn("real_trial_eval", json.loads(
-            (ROOT / "docs/models/optimization-advisor/metrics.json").read_text()))
+        metrics = json.loads(
+            (ROOT / "docs/models/optimization-advisor/metrics.json").read_text())
+        self.assertIn("real_trial_eval", metrics)
+        self.assertIn("feedback_cv", metrics)
+        self.assertGreater(metrics["feedback_cv"]["rows"], 50)
 
 
 if __name__ == "__main__":

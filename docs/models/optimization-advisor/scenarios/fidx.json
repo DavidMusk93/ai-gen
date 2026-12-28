@@ -1,0 +1,11 @@
+{
+  "domain": "fidx",
+  "rows": 4096,
+  "build_ns": 1000000,
+  "query_ns": 71900,
+  "index_bytes": 13135,
+  "corpus_bytes": 131200,
+  "blocks_seen": 64,
+  "blocks_skipped": 48,
+  "candidate_rows": 65
+}

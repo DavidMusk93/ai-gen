@@ -16,6 +16,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -51,6 +52,13 @@ FEATURES = [
     "domain_parquet",
     "domain_join",
     "domain_codegen",
+    "domain_fidx",
+    "domain_pidx",
+    "index_build_share",
+    "index_query_share",
+    "index_bytes_ratio",
+    "index_candidate_ratio",
+    "index_block_skip_ratio",
 ]
 
 ACTION_DIMS = [
@@ -76,6 +84,11 @@ ACTION_DIMS = [
     "domain_specialization",
     "encoding_policy",
     "reuse_cache",
+    "target_index_build",
+    "target_index_query",
+    "index_block_skip",
+    "index_encoding",
+    "index_layout",
 ]
 
 HEADS = ["total_exec", "scan", "filter", "join", "group", "compile"]
@@ -194,6 +207,13 @@ def summarize_nodes(nodes, compile_ns, execute_ns):
         "domain_parquet": 0.0,
         "domain_join": 0.0,
         "domain_codegen": 0.0,
+        "domain_fidx": 0.0,
+        "domain_pidx": 0.0,
+        "index_build_share": 0.0,
+        "index_query_share": 0.0,
+        "index_bytes_ratio": 0.0,
+        "index_candidate_ratio": 0.0,
+        "index_block_skip_ratio": 0.0,
     }
 
 
@@ -218,6 +238,35 @@ def scenario_features(data):
                               data.get("execute_ns", 0))
     elif isinstance(data, dict):
         raw = data
+        domain = str(data.get("domain", "")).lower()
+        if domain in ("fidx", "pidx") or any(
+                key in data for key in ("index_bytes", "query_ns", "build_ns",
+                                         "blocks_seen", "blocks_skipped")):
+            rows = (data.get("rows") or data.get("documents")
+                    or data.get("corpus_rows") or 0)
+            build_ns = float(data.get("build_ns", 0) or 0)
+            query_ns = float(data.get("query_ns", 0) or 0)
+            total_idx = build_ns + query_ns
+            index_bytes = float(data.get("index_bytes", 0) or 0)
+            corpus_bytes = float(data.get("corpus_bytes", 0) or 0)
+            blocks_seen = float(data.get("blocks_seen", 0) or 0)
+            blocks_skipped = float(data.get("blocks_skipped", 0) or 0)
+            candidates = float(data.get("candidate_rows", 0) or 0)
+            raw = {
+                "profile_available": 0.0,
+                "domain_fidx": 1.0 if domain == "fidx" else 0.0,
+                "domain_pidx": 1.0 if domain == "pidx" else 0.0,
+                "log_rows_norm": math.log10(float(rows) + 1.0) / 7.0,
+                "index_build_share": (build_ns / total_idx) if total_idx > 0 else 0.0,
+                "index_query_share": (query_ns / total_idx) if total_idx > 0 else 0.0,
+                "index_bytes_ratio": (index_bytes / corpus_bytes
+                                      if corpus_bytes > 0 else 0.0),
+                "index_candidate_ratio": (candidates / float(rows)
+                                          if rows and candidates else 0.0),
+                "index_block_skip_ratio": (
+                    blocks_skipped / (blocks_seen + blocks_skipped)
+                    if blocks_seen + blocks_skipped > 0 else 0.0),
+            }
     else:
         raise ValueError("scenario must be a JSON object")
     return {name: float(raw.get(name, 0.0) or 0.0) for name in FEATURES}
@@ -248,7 +297,8 @@ def case_compile_ms(case):
 
 def build_dataset():
     specs = _load_json(MODEL_DIR / "waves.json")
-    levers = _load_json(MODEL_DIR / "levers.json")["levers"]
+    levers_doc = _load_json(MODEL_DIR / "levers.json")
+    levers = levers_doc["levers"]
     rows = []
     for wave in specs["waves"]:
         wid = wave["id"]
@@ -413,6 +463,8 @@ def build_dataset():
             wave, before_cases, native_suite_dir(wave["before_suite"]),
             native_suite_dir(wave["after_suite"])))
     rows.extend(extract_legacy_rows())
+    rows.extend(extract_feedback_rows(levers_doc))
+    rows.extend(extract_domain_trials(levers_doc))
     real_path = MODEL_DIR / "real_trials.json"
     if real_path.exists():
         real = _load_json(real_path)
@@ -516,6 +568,10 @@ LEGACY_BASELINE_TOKENS = (
 
 def legacy_domain(path, tool, plan, strategy):
     text = " ".join((str(path), str(tool), str(plan), str(strategy))).lower()
+    if "pidx" in text:
+        return "pidx"
+    if "fidx" in text:
+        return "fidx"
     if "parquet" in text:
         return "parquet"
     if "join" in text or "sorted_merge" in text or "shared4" in text:
@@ -615,6 +671,24 @@ def legacy_action_vector(strategy, candidate, plan, domain):
         lift("raw_domain", 0.6)
     if "host" in text:
         lift("host_kernel", 0.7)
+    if "fidx" in text:
+        lift("target_index_query", 0.8)
+        lift("index_block_skip", 0.8)
+        lift("index_layout", 0.6)
+        lift("sparse_bitmap", 0.5)
+        lift("state_locality", 0.5)
+    if "pidx" in text:
+        lift("target_index_build", 0.6)
+        lift("target_index_query", 0.8)
+        lift("index_block_skip", 0.7)
+        lift("index_encoding", 0.8)
+        lift("index_layout", 0.5)
+    if "posting" in text or "dictionary" in text or "front-coded" in text:
+        lift("target_index_build", 0.7)
+        lift("target_index_query", 0.6)
+        lift("index_encoding", 0.8)
+    if "header-only" in text or "block skip" in text or "block-max" in text:
+        lift("index_block_skip", 0.9)
     if "generic" in text:
         lift("generated_codegen", 0.3)
     if "defer" in text or "lazy" in text:
@@ -737,6 +811,281 @@ def extract_legacy_rows():
     return rows
 
 
+def extract_feedback_rows(levers_doc):
+    """Extract measured performance decisions from committed feedback notes.
+
+    The parser reads every historical feedback note (excluding the W21 holdout
+    and advisor self-notes), joins wrapped paragraphs, extracts explicit
+    millisecond/percent comparisons, and maps each record to a catalog lever
+    or a synthetic capability vector. Rows are weak/derived evidence and carry
+    low weight; they train the gated historical action prior and feedback CV.
+    """
+    import re as _re
+    levers = levers_doc["levers"]
+    wave_doc = _load_json(MODEL_DIR / "waves.json")
+    wave_by_note = {}
+    for wave in wave_doc.get("waves", []):
+        note = Path(wave["feedback"]).name[:4]
+        wave_by_note[note] = wave["lever"]
+    lever_keywords = [
+        ("value_memoization_cache", r"value memoiz|memoization cache|dec2/date value cache"),
+        ("host_group_expression", r"flat host group expression|host group expression|group expression evaluation"),
+        ("mmap_prefault", r"mmap prefault|prefault|thp advice"),
+        ("packed_field_dispatch", r"packed type\+target|packed field dispatch|packed_field"),
+        ("probe_heavy_direct_join", r"probe-heavy direct|direct join copy"),
+        ("host_conj_vector_narrow_str", r"host conjunction|vectorized host conj|narrow string|short literal|same-column or"),
+        ("string_branchless_cache", r"branchless string|padded raw|cached expression|string short-circuit|generated string"),
+        ("branchless_host_filters", r"branchless host|host filter compaction|branchless compaction|filter compaction"),
+        ("hot_raw_semi_probe", r"hot raw|semi/anti host probe|semi probe|unrolled raw"),
+        ("join_word_bitmap", r"word-bitmap|word bitmap|sparse host join|join prefilter"),
+        ("cache_kernel", r"cachekernel|cache kernel|probe-aware join bucket|interleaved direct group"),
+        ("raw_dispatch_mem2reg", r"raw dispatch|mem2reg|ordered raw field"),
+        ("raw_table_decode", r"raw table|dec2 mask|field type"),
+        ("raw_simd_parse", r"raw simd|digit/date parsing|single-pass dec2"),
+        ("host_vector_compare", r"host vector compare|sse2 mask loop|int32 comparison filter"),
+        ("host_range_filter", r"host range filter|same-column numeric range|range filter"),
+        ("host_join_probe", r"host join probe|sampled host|sparse fixed-width"),
+        ("compact_lazy_offsets", r"compact lazy|lazy offset"),
+        ("host_group_single_key", r"single-key group|host single-key|host single key"),
+        ("raw_short_digit_swar", r"short-digit|short digit|swar"),
+        ("host_project_string_filters", r"host project|string filters rank|project and string"),
+        ("host_scalar_filters_rank", r"host scalar filter|scalar filter|top-n"),
+        ("host_group_join_build", r"host group and join build|host group|join build swap"),
+        ("fanout_liveness_like", r"fanout|liveness-like|like-domain"),
+        ("tiled_operator_fusion", r"tiled operator fusion|operator fusion"),
+        ("scan_filter_fusion", r"scan/filter fusion|scan filter fusion"),
+        ("lazy_payload_decode", r"lazy payload|payload materialization"),
+        ("raw_predicate_pushdown", r"raw-domain predicate|raw predicate pushdown|predicate pushdown"),
+        ("bounded_topk_heap", r"bounded top-k|bounded topk|top-n heap|topn heap"),
+    ]
+    action_tokens = [
+        (r"vec4|masked_simd|\bvec\b|vector", "vector"),
+        (r"prefilter", "prefilter"),
+        (r"prefetch", "prefetch"),
+        (r"skip[- ]block|skip[- ]run|match[- ]run|skip mask|match mask", "skip match"),
+        (r"branchless", "branchless"),
+        (r"sorted[- ]merge", "sorted_merge"),
+        (r"blockpass|block pass", "blockpass"),
+        (r"parallel\d*|partitions?", "parallel4"),
+        (r"defer|compact|hoist|carry|packed", "compact defer"),
+        (r"fused|pipelined", "fused"),
+        (r"direct", "direct"),
+        (r"hash", "hash"),
+        (r"staging", "staging"),
+        (r"snappy|codec|encode|writer", "adaptive encode"),
+        (r"hugepage|huge page|mmap|fread", "fread"),
+        (r"runtime filter|bloom|bitmap|prefilter", "prefilter bitmap"),
+    ]
+    bad = _re.compile(
+        r"(margin|pass rate|pass-rate|passing|selectivity|coverage|unique|"
+        r"target_gain|percentage|ratio|relMAD|MAD|share|fraction|budget|"
+        r"capacity|threshold|bytes|groups?\s*=|rows?[:=]|/row|per row|passes|"
+        r"keeps\s+~?\d|kept\s+~?\d|retains\s+~?\d|survives|samples|instructions|cycles|"
+        r"footprint|peak|differs|magnitude|noise|apart|within|dropped from|"
+        r"rejects\s+\d+|receipts refreshed|quiet-verified|DuckDB time|"
+        r"execute range|compile total)", _re.I)
+    neg = _re.compile(r"(slower|regress|worse|penalt|loss|rejected|reject|退化|变慢)", _re.I)
+    pos = _re.compile(
+        r"(faster|speedup|gain|won|winner|\bwin\b|ahead|improve|提升|收益|"
+        r"reduc\w*\s+time|cut\w*\s+time|drop\w*\s+time)", _re.I)
+    perf = _re.compile(
+        r"(faster|slower|regress|speedup|gain|won|winner|\bwin\b|ahead|"
+        r"improve|worse|rejected|reject|penalt|loss)", _re.I)
+    holdout_feedback = {Path(w["feedback"]).name[:4]
+                        for w in wave_doc.get("waves", [])
+                        if w.get("split") == "holdout"}
+
+    def choose_action(text, note):
+        low = text.lower()
+        for lever_id, pattern in lever_keywords:
+            if _re.search(pattern, low):
+                return lever_id, None, 1.0
+        tokens = []
+        for pattern, token in action_tokens:
+            if _re.search(pattern, low):
+                tokens.append(token)
+        if tokens:
+            domain = legacy_domain(text, "", "", " ".join(tokens))
+            vector = legacy_action_vector(" ".join(tokens), {}, "", domain)
+            if sum(vector) >= 0.15:
+                return "feedback_" + note, vector, 0.6
+        if note in wave_by_note:
+            return wave_by_note[note], None, 0.4
+        return None, None, 0.0
+
+    def nearest_sign(context, start, end):
+        before = context[max(0, start - 55):start]
+        after = context[end:end + 55]
+        if neg.search(before) or neg.search(after):
+            return -1
+        if pos.search(before) or pos.search(after):
+            return 1
+        return 0
+
+    rows = []
+    feedback_dir = ROOT / "feedback"
+    for path in sorted(feedback_dir.glob("0*.md")):
+        note = path.name[:4]
+        if not note.isdigit() or int(note) >= 182 or note in holdout_feedback:
+            continue
+        raw = path.read_text()
+        parts = raw.split("---", 2)
+        body = parts[2] if len(parts) >= 3 else raw
+        title_match = _re.search(r'^title:\s*"([^"]+)"', raw, _re.M)
+        area_match = _re.search(r"^area:\s*\[(.*?)\]", raw, _re.M)
+        title = title_match.group(1) if title_match else ""
+        area = area_match.group(1) if area_match else ""
+        blocks = []
+        current = []
+        for rawline in body.splitlines():
+            line = rawline.strip()
+            if not line:
+                if current:
+                    blocks.append(" ".join(current))
+                    current = []
+                continue
+            if line.startswith("|") or line.startswith("```") or line.startswith("#"):
+                if current:
+                    blocks.append(" ".join(current))
+                    current = []
+                blocks.append(line)
+            else:
+                current.append(line)
+        if current:
+            blocks.append(" ".join(current))
+        for block in blocks:
+            line = block.strip()
+            if (not line or line.startswith("|--") or line.startswith("|---")
+                    or line.startswith("```") or line.startswith("#")):
+                continue
+            evidence = []
+            two_ms = _re.search(
+                r"(\d+(?:\.\d+)?)\s*ms[^|]*?(?:\|\s*|\s+)(\d+(?:\.\d+)?)\s*ms",
+                line)
+            if two_ms and perf.search(line) and not bad.search(line):
+                a = float(two_ms.group(1))
+                b = float(two_ms.group(2))
+                benefit = (a - b) / a * 100.0
+                if neg.search(line) and b > a and abs(benefit) <= 200:
+                    evidence.append((benefit, 0.5, line))
+                elif pos.search(line) and b < a and abs(benefit) <= 200:
+                    evidence.append((benefit, 0.5, line))
+            if not evidence:
+                for arrow in _re.finditer(
+                        r"(\d+(?:\.\d+)?)\s*(ms|ns|s)?\s*(?:->|→)\s*"
+                        r"(\d+(?:\.\d+)?)\s*(ms|ns|s)", line):
+                    a = float(arrow.group(1))
+                    b = float(arrow.group(3))
+                    unit = arrow.group(2) or arrow.group(4)
+                    if unit == "s":
+                        a *= 1000.0
+                        b *= 1000.0
+                    if a <= 0 or b <= 0:
+                        continue
+                    benefit = (a - b) / a * 100.0
+                    snippet = line[max(0, arrow.start() - 65):arrow.end() + 40]
+                    if abs(benefit) <= 200 and not bad.search(snippet):
+                        evidence.append((benefit, 0.5, snippet))
+            if not evidence and perf.search(line):
+                for pct in _re.finditer(r"([+-]?\d+(?:\.\d+)?)\s*%", line):
+                    sign = nearest_sign(line, pct.start(), pct.end())
+                    if not sign:
+                        continue
+                    value = abs(float(pct.group(1)))
+                    snippet = line[max(0, pct.start() - 70):pct.end() + 70]
+                    if value <= 60 and not bad.search(snippet):
+                        evidence.append((sign * value, 0.25, snippet))
+            for benefit, weight, snippet in evidence:
+                lever_id, vector, confidence = choose_action(snippet, note)
+                if not lever_id:
+                    continue
+                if vector is None:
+                    vector = action_vector(levers, lever_id)
+                if sum(vector) < 0.1:
+                    continue
+                low = (title + " " + area + " " + snippet).lower()
+                domain = legacy_domain(
+                    low, "", "", "")
+                features = legacy_feature_vector(
+                    snapshot_rows(low), domain)
+                rows.append({
+                    "id": "fb:%s:%d" % (note, len(rows)),
+                    "wave": "feedback",
+                    "feedback_id": note,
+                    "query": "*",
+                    "scope": "feedback_note",
+                    "target": "total_exec",
+                    "action": lever_id,
+                    "action_vector": vector,
+                    "benefit_pct": benefit,
+                    "weight": weight * confidence,
+                    "split": "train",
+                    "features": features,
+                    "source": "feedback/" + path.name,
+                })
+    # Keep at most four strongest records per feedback note and lever.
+    grouped = {}
+    for row in rows:
+        grouped.setdefault((row["feedback_id"], row["action"]), []).append(row)
+    capped = []
+    for items in grouped.values():
+        seen = set()
+        kept = 0
+        for row in sorted(items, key=lambda r: -abs(r["benefit_pct"])):
+            key = round(row["benefit_pct"], 1)
+            if key in seen:
+                continue
+            seen.add(key)
+            capped.append(row)
+            kept += 1
+            if kept >= 4:
+                break
+    return capped
+
+
+def snapshot_rows(text):
+    match = re.search(r"(\d[\d,]*)\s*(?:rows|documents|docs|postings)\b", text)
+    if not match:
+        return 0
+    try:
+        return int(match.group(1).replace(",", ""))
+    except ValueError:
+        return 0
+
+
+def extract_domain_trials(levers_doc):
+    path = MODEL_DIR / "domain_trials.json"
+    if not path.exists():
+        return []
+    levers = levers_doc["levers"]
+    rows = []
+    doc = _load_json(path)
+    for trial in doc.get("trials", []):
+        lever_id = trial["lever"]
+        if lever_id not in levers:
+            raise ValueError("unknown domain trial lever " + lever_id)
+        features = {name: 0.0 for name in FEATURES}
+        for key, value in trial.get("features", {}).items():
+            if key in features:
+                features[key] = float(value)
+        rows.append({
+            "id": trial["id"],
+            "wave": "domain",
+            "query": "*",
+            "scope": "domain_trial",
+            "domain": trial.get("domain", ""),
+            "target": "total_exec",
+            "action": lever_id,
+            "action_vector": action_vector(levers, lever_id),
+            "benefit_pct": float(trial["benefit_pct"]),
+            "weight": float(trial.get("weight", 0.5)),
+            "split": "train",
+            "features": features,
+            "source": trial.get("source", "docs/models/optimization-advisor/domain_trials.json"),
+        })
+    return rows
+
+
 def native_suite_dir(suite_name):
     if suite_name.startswith("fullchain-opt-"):
         return "native-fullchain-" + suite_name[len("fullchain-opt-"):]
@@ -811,7 +1160,7 @@ def design_prior(features, action):
 def fit_action_prior(rows, lam=PRIOR_LAMBDA, clip=PRIOR_CLIP):
     import numpy as np
     prior_rows = [row for row in rows
-                  if row["scope"] == "legacy_grid"
+                  if row["scope"] in ("legacy_grid", "feedback_note", "domain_trial")
                   and row["split"] == "train"]
     if not prior_rows:
         return None
@@ -854,7 +1203,9 @@ def fit_model(rows, levers_doc, excluded_waves, lam, clip=TRAIN_CLIP,
     levers = levers_doc["levers"]
     train_rows = [row for row in rows
                   if row["split"] == "train" and row["wave"] not in excluded_waves]
-    profile_rows = [row for row in train_rows if row["scope"] != "legacy_grid"]
+    profile_rows = [row for row in train_rows
+                    if row["scope"] not in ("legacy_grid", "feedback_note",
+                                            "domain_trial")]
     feature_stats = {}
     profile_feature_rows = [row for row in profile_rows
                             if float(row["features"].get("profile_available", 1.0)) >= 0.5]
@@ -961,8 +1312,15 @@ def recommend(model, levers_doc, features, top_k=5, rank_by="balanced",
     exercises = []
     levers = levers_doc["levers"]
     exclude = set(exclude or [])
+    domain_filter = None
+    if float(features.get("domain_fidx", 0.0)) >= 0.5:
+        domain_filter = "fidx"
+    elif float(features.get("domain_pidx", 0.0)) >= 0.5:
+        domain_filter = "pidx"
     for lever_id, lever in levers.items():
         if lever_id in exclude or not lever.get("recommend", True):
+            continue
+        if domain_filter and lever.get("family") != domain_filter:
             continue
         action = action_vector(levers, lever_id)
         total = predict_head(model, "total_exec", features, action)
@@ -1117,6 +1475,45 @@ def evaluate_groups(rows, levers_doc, excluded_waves, lam):
     }
 
 
+def evaluate_feedback(rows, levers_doc):
+    """Leave-one-note-out sign/MAE evaluation of feedback action prior."""
+    feedback = [row for row in rows if row["scope"] == "feedback_note"]
+    notes = sorted({row.get("feedback_id", "") for row in feedback})
+    preds = []
+    truths = []
+    for held in notes:
+        train = [row for row in rows
+                 if not (row["scope"] == "feedback_note"
+                         and row.get("feedback_id", "") == held)]
+        prior = fit_action_prior(train)
+        for row in feedback:
+            if row.get("feedback_id", "") != held:
+                continue
+            pred = predict_prior(prior, row["features"], row["action_vector"])
+            truth = max(-PRIOR_CLIP, min(PRIOR_CLIP, float(row["benefit_pct"])))
+            preds.append(pred)
+            truths.append(truth)
+    if preds:
+        hits = sum(1 for p, t in zip(preds, truths) if (p >= 0) == (t >= 0))
+        sign = hits / len(preds)
+        mae = sum(abs(p - t) for p, t in zip(preds, truths)) / len(preds)
+        mean_t = sum(truths) / len(truths)
+        ss = sum((t - mean_t) ** 2 for t in truths)
+        r2 = (1.0 - sum((p - t) ** 2 for p, t in zip(preds, truths)) / ss
+              if ss > 1e-9 else 0.0)
+    else:
+        sign = mae = r2 = 0.0
+    return {
+        "rows": len(feedback),
+        "notes": len(notes),
+        "sign_accuracy": sign,
+        "mae_pp": mae,
+        "r2": r2,
+        "evaluation": "leave_one_note_out",
+        "target_clip_pp": PRIOR_CLIP,
+    }
+
+
 def evaluate_legacy(rows, levers_doc, lam):
     """Leave-one-domain-out evaluation of the historical action prior."""
     legacy = [row for row in rows if row["scope"] == "legacy_grid"]
@@ -1208,6 +1605,7 @@ def cmd_train(args):
         "scope_counts": {scope: sum(1 for row in rows if row["scope"] == scope)
                          for scope in sorted({row["scope"] for row in rows})},
         "legacy_cv": evaluate_legacy(rows, _load_json(MODEL_DIR / "levers.json"), lam),
+        "feedback_cv": evaluate_feedback(rows, _load_json(MODEL_DIR / "levers.json")),
         "real_trial_eval": [
             {
                 "id": row["id"],
@@ -1232,7 +1630,10 @@ def cmd_train(args):
                       "lowo_top1": cv["top1_rate"], "lowo_top3": cv["top3_rate"],
                       "lowo_mae_pp": cv["wave_benefit_mae_pp"],
                       "legacy_sign": metrics["legacy_cv"]["sign_accuracy"],
-                      "legacy_mae_pp": metrics["legacy_cv"]["mae_pp"]}, indent=2))
+                      "legacy_mae_pp": metrics["legacy_cv"]["mae_pp"],
+                      "feedback_rows": metrics["feedback_cv"]["rows"],
+                      "feedback_notes": metrics["feedback_cv"]["notes"],
+                      "feedback_sign": metrics["feedback_cv"]["sign_accuracy"]}, indent=2))
     return 0
 
 
