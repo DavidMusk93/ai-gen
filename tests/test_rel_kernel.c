@@ -1057,6 +1057,16 @@ static void scan_operator_fusion_fixture(void) {
          "run join operator fusion profile");
   expect(actual.table != NULL && actual.table->rows == 10,
          "join operator fusion rows");
+  aigen_rel_scan_pool_stats pool_stats;
+  aigen_rel_lane_scan_pool_stats(lane, &pool_stats);
+  expect(pool_stats.reserved_bytes >= (4u << 20) &&
+             pool_stats.acquisitions >= 1 &&
+             pool_stats.releases == pool_stats.acquisitions &&
+             pool_stats.live_blocks == 0 &&
+             pool_stats.peak_live_bytes > 0 &&
+             pool_stats.buddy_reused_allocations >= 1 &&
+             pool_stats.buddy_backing_allocations == 1,
+         "scan pool reuses flow buddy single buffer lifecycle");
   expect(profile.node[0].mode == 2 && profile.node[0].fused == 1 &&
              profile.node[1].fused == 0,
          "join operator fusion scan profile");

@@ -103,10 +103,24 @@ void aigen_raw_close(aigen_raw_table *table);
 /* Streaming tile reader for scan/filter fusion. One call fills reusable
  * column buffers with up to tile_rows rows; base stays mapped until close or
  * until the mapping is taken with aigen_raw_tile_take_table. */
+typedef struct {
+  void *context;
+  void *(*acquire)(void *context, size_t bytes, char *error, size_t cap);
+  void (*release)(void *context, void *block);
+} aigen_raw_buffer_provider;
+
 int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
                         size_t column_count, uint32_t field_count,
                         uint32_t tile_rows, aigen_raw_tile_reader **out,
                         char *error, size_t error_capacity);
+/* Same as tile_open, but the single scan buffer comes from the caller-owned
+ * provider (for example a reusable buddy pool) and is released through the
+ * provider at close. */
+int aigen_raw_tile_open_provider(
+    const char *path, const aigen_raw_column *columns, size_t column_count,
+    uint32_t field_count, uint32_t tile_rows,
+    const aigen_raw_buffer_provider *provider,
+    aigen_raw_tile_reader **out, char *error, size_t error_capacity);
 /* Returns 1 for a tile, 0 at end of file, -1 on a parse error. */
 int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
                         char *error, size_t error_capacity);

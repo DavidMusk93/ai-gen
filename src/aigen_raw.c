@@ -1426,13 +1426,18 @@ struct aigen_raw_tile_reader {
   uint32_t *row_offsets_storage;
   uint32_t *row_offsets;
   uint8_t column_field[AIGEN_RAW_MAX_COLUMNS];
+  aigen_raw_buffer_provider provider;
+  int has_provider;
   int compact_lazy;
 };
 
-int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
-                        size_t column_count, uint32_t field_count,
-                        uint32_t tile_rows, aigen_raw_tile_reader **out,
-                        char *error, size_t error_capacity) {
+static int raw_tile_open_impl(const char *path,
+                              const aigen_raw_column *columns,
+                              size_t column_count, uint32_t field_count,
+                              uint32_t tile_rows,
+                              const aigen_raw_buffer_provider *provider,
+                              aigen_raw_tile_reader **out, char *error,
+                              size_t error_capacity) {
   if (out)
     *out = NULL;
   if (!path || !columns || column_count == 0 ||
@@ -1493,6 +1498,10 @@ int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
     return 0;
   }
   reader->table = table;
+  if (provider && provider->acquire && provider->release) {
+    reader->provider = *provider;
+    reader->has_provider = 1;
+  }
   reader->data = data;
   reader->length = (size_t)bytes;
   reader->tile_rows = tile_rows;
@@ -1529,10 +1538,15 @@ int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
     return 0;
   }
   total += (row_offset_bytes + 63u) & ~(size_t)63u;
-  void *block = malloc(total + 64u);
+  void *block = reader->has_provider
+                    ? reader->provider.acquire(reader->provider.context,
+                                               total + 64u, error,
+                                               error_capacity)
+                    : malloc(total + 64u);
   if (!block) {
     aigen_raw_tile_close(reader);
-    set_error(error, error_capacity, "raw source: allocation failed");
+    if (!error || !error_capacity || !error[0])
+      set_error(error, error_capacity, "raw source: allocation failed");
     return 0;
   }
   reader->value_block = block;
@@ -1561,6 +1575,23 @@ int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
   }
   *out = reader;
   return 1;
+}
+
+int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
+                        size_t column_count, uint32_t field_count,
+                        uint32_t tile_rows, aigen_raw_tile_reader **out,
+                        char *error, size_t error_capacity) {
+  return raw_tile_open_impl(path, columns, column_count, field_count, tile_rows,
+                            NULL, out, error, error_capacity);
+}
+
+int aigen_raw_tile_open_provider(
+    const char *path, const aigen_raw_column *columns, size_t column_count,
+    uint32_t field_count, uint32_t tile_rows,
+    const aigen_raw_buffer_provider *provider,
+    aigen_raw_tile_reader **out, char *error, size_t error_capacity) {
+  return raw_tile_open_impl(path, columns, column_count, field_count, tile_rows,
+                            provider, out, error, error_capacity);
 }
 
 static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
@@ -2397,7 +2428,12 @@ aigen_raw_table *aigen_raw_tile_take_table(aigen_raw_tile_reader *reader) {
 void aigen_raw_tile_close(aigen_raw_tile_reader *reader) {
   if (!reader)
     return;
-  free(reader->value_block);
+  if (reader->has_provider) {
+    if (reader->value_block)
+      reader->provider.release(reader->provider.context, reader->value_block);
+  } else {
+    free(reader->value_block);
+  }
   if (reader->table)
     aigen_raw_close(reader->table);
   free(reader->path);

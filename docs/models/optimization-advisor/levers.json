@@ -33,7 +33,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Use one bounded 8-byte SWAR conversion for short integers and DEC2 fields while keeping exact scalar fallbacks.",
       "evidence": [
@@ -71,7 +72,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Route dense, sorted and hash single numeric-key groups to typed host loops with inlined hashing and aggregates.",
       "evidence": [
@@ -109,7 +111,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Store row offsets instead of per-field slices for low-selectivity lazy scans and decode selected rows in one pass.",
       "evidence": [
@@ -147,7 +150,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Sample probe matches; route sparse single fixed-width inner joins to a host hash loop with width-grouped copies.",
       "evidence": [
@@ -185,7 +189,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Compile same-column numeric/date bound pairs to host mask loops and skip generated filter kernels.",
       "evidence": [
@@ -223,7 +228,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Run constant or column single-leaf int32 comparisons as host compare masks.",
       "evidence": [
@@ -261,7 +267,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Validate and convert short numeric/date fields in SIMD passes and keep scan hot state in locals.",
       "evidence": [
@@ -299,7 +306,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Use byte-mask tables and compact field type metadata for raw decode.",
       "evidence": [
@@ -337,7 +345,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Replace jump-table field dispatch with ordered branches and keep loop state in SSA with mem2reg.",
       "evidence": [
@@ -375,7 +384,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Keep hot group/join state cache-local and inline small string key operations.",
       "evidence": [
@@ -413,7 +423,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Reject unmatched sparse probe rows with one compact word load before random hash buckets.",
       "evidence": [
@@ -451,7 +462,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Unroll hot raw tile loops and route sparse semi/anti probes to bitmap-filtered host kernels.",
       "evidence": [
@@ -489,7 +501,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Replace per-row and per-lane match branches with unconditional slot stores and index advances.",
       "evidence": [
@@ -527,7 +540,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Compare constant string literals without length branches over padded mappings and reuse same-block expressions.",
       "evidence": [
@@ -565,7 +579,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Pre-resolve host conjunction leaves over eight rows and compare short string literals with one masked word load.",
       "evidence": [
@@ -603,7 +618,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Evaluate predicates on cache-hot scan tiles and compact selected rows before materializing columns.",
       "evidence": [
@@ -642,7 +658,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Filter flat predicates on raw fields before typed decoding and validate kept rows.",
       "evidence": [
@@ -680,7 +697,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Defer non-predicate numeric payload decoding until after a selective filter selects rows.",
       "evidence": [
@@ -718,7 +736,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Use a bounded heap for small-limit full top-N sorts instead of sorting the full input.",
       "evidence": [
@@ -756,7 +775,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Memoize raw field values keyed by bytes; rejected because cache-latency-bound.",
       "evidence": [
@@ -794,7 +814,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Allocate direct domain heads/counts arrays for probe-heavy joins; rejected for memory power and regressions.",
       "evidence": [
@@ -833,7 +854,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Move expression-aggregate groups onto the generic host group path; rejected against generated kernels.",
       "evidence": [
@@ -871,7 +893,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Prefault raw file mappings before scan; rejected because q12 total regressed.",
       "evidence": [
@@ -909,7 +932,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Pack type bits into target pointers for raw field dispatch; rejected by q1 all-column microbench.",
       "evidence": [
@@ -947,7 +971,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Evaluate predicates on cache-hot scan tiles and compact selected rows before materializing columns.",
       "evidence": [
@@ -985,7 +1010,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Stream scan tiles directly into downstream filter, add, join and group states without full table materialization.",
       "evidence": [
@@ -1023,7 +1049,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Share one tiled scan across branches, prune dead columns and route LIKE through a sampled anchor kernel.",
       "evidence": [
@@ -1061,7 +1088,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Inline host group key/aggregate loops and fill join build hash from host kernels.",
       "evidence": [
@@ -1099,7 +1127,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Route scalar filters to typed host kernels and rank top-N with radix selection.",
       "evidence": [
@@ -1137,7 +1166,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Project simple expressions on host and compile single-column string comparisons without generated kernels.",
       "evidence": [
@@ -1180,7 +1210,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "historical": false,
       "status": "below_floor"
@@ -1220,7 +1251,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "historical": false
     },
@@ -1259,7 +1291,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "historical": false
     },
@@ -1298,7 +1331,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "historical": false
     },
@@ -1338,7 +1372,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "historical": false,
       "status": "rejected"
@@ -1378,7 +1413,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "historical": false
     },
@@ -1414,7 +1450,8 @@
         "target_index_query": 1.0,
         "index_block_skip": 0.8,
         "index_encoding": 0.0,
-        "index_layout": 0.8
+        "index_layout": 0.8,
+        "capability_reuse": 0.0
       },
       "summary": "Align fidx block directories and per-column hash/range metadata so candidate ranges and exact verification touch fewer cache lines.",
       "evidence": "docs/fidx-test.md"
@@ -1451,7 +1488,8 @@
         "target_index_query": 1.0,
         "index_block_skip": 0.6,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Drive EQ/PREFIX AND lookups from the smallest candidate block range and intersect masks before exact row verification.",
       "evidence": "docs/fidx-test.md"
@@ -1488,7 +1526,8 @@
         "target_index_query": 0.8,
         "index_block_skip": 0.0,
         "index_encoding": 0.6,
-        "index_layout": 0.4
+        "index_layout": 0.4,
+        "capability_reuse": 0.0
       },
       "summary": "Cache prefix dictionary lookups and repeated block-range probes while preserving exact sidecar semantics.",
       "evidence": "docs/fidx-test.md"
@@ -1525,7 +1564,8 @@
         "target_index_query": 1.0,
         "index_block_skip": 1.0,
         "index_encoding": 0.0,
-        "index_layout": 0.4
+        "index_layout": 0.4,
+        "capability_reuse": 0.0
       },
       "summary": "Exploit per-block bounds and rarest-term driver pivots to skip posting blocks without decoding; gate with exact reference oracle.",
       "evidence": "pidx docs/cost-model.md; pidx README.md"
@@ -1562,7 +1602,8 @@
         "target_index_query": 0.8,
         "index_block_skip": 0.0,
         "index_encoding": 1.0,
-        "index_layout": 0.5
+        "index_layout": 0.5,
+        "capability_reuse": 0.0
       },
       "summary": "Separate docid/tf streams and choose widths per block to reduce FOR quantization overhead.",
       "evidence": "pidx docs/cost-model.md"
@@ -1599,7 +1640,8 @@
         "target_index_query": 0.6,
         "index_block_skip": 0.0,
         "index_encoding": 0.8,
-        "index_layout": 0.6
+        "index_layout": 0.6,
+        "capability_reuse": 0.0
       },
       "summary": "Tune front-coded dictionary blocks and restart density for real-code term distributions without hurting lookup.",
       "evidence": "pidx docs/cost-model.md"
@@ -1636,7 +1678,8 @@
         "target_index_query": 1.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.3
+        "index_layout": 0.3,
+        "capability_reuse": 0.0
       },
       "summary": "Vectorize FOR/exception unpack in posting block decode while keeping exact scores and top-k.",
       "evidence": "pidx docs/cost-model.md"
@@ -1673,7 +1716,8 @@
         "target_index_query": 1.0,
         "index_block_skip": 0.4,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Partition driver posting ranges across threads with exact top-k merge while keeping reader scratch thread-local.",
       "evidence": "pidx README.md"
@@ -1710,7 +1754,8 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.6
+        "index_layout": 0.6,
+        "capability_reuse": 0.0
       },
       "summary": "Stream per-term posting accumulators and reuse blocks to cut builder peak memory on real code corpora.",
       "evidence": "pidx docs/cost-model.md"
@@ -1748,12 +1793,157 @@
         "target_index_query": 0.0,
         "index_block_skip": 0.0,
         "index_encoding": 0.0,
-        "index_layout": 0.0
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
       },
       "summary": "Scan 32 bytes per AVX2 compare in raw delimiter search while falling back to SSE2.",
       "evidence": [
         "docs/models/optimization-advisor/real_trials.json"
       ]
+    },
+    "flow_buddy_scan_buffer": {
+      "title": "Reuse flow buddy allocator as one full-chain scan buffer lifetime",
+      "family": "capability_reuse",
+      "recommend": true,
+      "historical": false,
+      "action": {
+        "target_scan": 0.4,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.8,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.9,
+        "target_index_build": 0.0,
+        "target_index_query": 0.0,
+        "index_block_skip": 0.0,
+        "index_encoding": 0.0,
+        "index_layout": 0.0,
+        "capability_reuse": 1.0
+      }
+    },
+    "join_sorted_merge_bridge": {
+      "title": "Bridge legacy join sorted-merge kernels into full-chain lane",
+      "family": "capability_reuse",
+      "recommend": true,
+      "historical": false,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 1.0,
+        "target_group": 0.0,
+        "host_kernel": 0.6,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.6,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.6,
+        "target_index_build": 0.0,
+        "target_index_query": 0.0,
+        "index_block_skip": 0.0,
+        "index_encoding": 0.0,
+        "index_layout": 0.0,
+        "capability_reuse": 1.0
+      }
+    },
+    "flow_vector_plan_bridge": {
+      "title": "Bridge legacy flow vector/DAG aggregate kernels into full-chain lane",
+      "family": "capability_reuse",
+      "recommend": true,
+      "historical": false,
+      "action": {
+        "target_scan": 0.5,
+        "target_filter": 0.4,
+        "target_join": 0.0,
+        "target_group": 0.5,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.4,
+        "simd": 0.5,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.0,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0,
+        "target_index_build": 0.0,
+        "target_index_query": 0.0,
+        "index_block_skip": 0.0,
+        "index_encoding": 0.0,
+        "index_layout": 0.0,
+        "capability_reuse": 1.0
+      }
+    },
+    "parquet_columnar_source_bridge": {
+      "title": "Expose legacy parquet fused scan as full-chain columnar source",
+      "family": "capability_reuse",
+      "recommend": true,
+      "historical": false,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.0,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0,
+        "target_io": 1.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.0,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.6,
+        "reuse_cache": 0.5,
+        "target_index_build": 0.0,
+        "target_index_query": 0.0,
+        "index_block_skip": 0.0,
+        "index_encoding": 0.0,
+        "index_layout": 0.0,
+        "capability_reuse": 1.0
+      }
     }
   },
   "objective_proxy": {
