@@ -65,6 +65,8 @@ typedef struct {
   uint32_t group_domain;
   /* Group: 1 when host column-key kernels replace the generated group kernel. */
   uint32_t group_host;
+  /* Group: 1 when the flow vector/DAG aggregate bridge handled the node. */
+  uint32_t group_flow_bridge;
   /* Filter: 1 when boolean AND/OR short-circuits string-bearing operands. */
   uint32_t string_short_circuit;
 } aigen_rel_node_profile;

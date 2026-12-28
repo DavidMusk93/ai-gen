@@ -42,18 +42,28 @@ static int expression_range(const aigen_flow_node *n, unsigned index,
   }
 }
 
-int aigen_flow_admit(const aigen_flow_plan *p, const aigen_flow_data *d,
-                     char *error, size_t cap) {
+static int flow_admit_impl(const aigen_flow_plan *p,
+                           const aigen_flow_data *d,
+                           const aigen_flow_layout *layout, char *error,
+                           size_t cap) {
   if (!p || !d || !p->nodes || p->nodes > AIGEN_FLOW_NODES || !p->sums ||
       p->sums > AIGEN_FLOW_SUMS || p->predicates > 8 || p->group_columns > 2 ||
       p->means > AIGEN_FLOW_MEANS)
     return bad(error, cap, "invalid plan shape");
+  if (layout) {
+    for (unsigned c = 0; c < AIGEN_FLOW_COLUMNS; ++c)
+      if (layout->width[c] != 1 && layout->width[c] != 2 &&
+          layout->width[c] != 4 && layout->width[c] != 8)
+        return bad(error, cap, "invalid column layout width");
+  }
   aigen_flow_range r[AIGEN_FLOW_NODES];
-  for (unsigned c = 0; c < AIGEN_FLOW_COLUMNS; ++c)
+  for (unsigned c = 0; c < AIGEN_FLOW_COLUMNS; ++c) {
+    uint64_t domain =
+        layout ? layout->domain_max[c] : aigen_flow_domain_max[c];
     if (d->range[c].min > d->range[c].max ||
-        d->range[c].max > aigen_flow_domain_max[c] ||
-        (d->rows && !d->column[c]))
+        d->range[c].max > domain || (d->rows && !d->column[c]))
       return bad(error, cap, "invalid column bounds or missing storage");
+  }
   for (unsigned i = 0; i < p->nodes; ++i)
     if (!expression_range(&p->node[i], i, d, r))
       return bad(error, cap,
@@ -86,6 +96,18 @@ int aigen_flow_admit(const aigen_flow_plan *p, const aigen_flow_data *d,
   if (cap)
     error[0] = 0;
   return 1;
+}
+
+int aigen_flow_admit(const aigen_flow_plan *p, const aigen_flow_data *d,
+                     char *error, size_t cap) {
+  return flow_admit_impl(p, d, NULL, error, cap);
+}
+
+int aigen_flow_admit_layout(const aigen_flow_plan *p,
+                            const aigen_flow_data *d,
+                            const aigen_flow_layout *layout, char *error,
+                            size_t cap) {
+  return flow_admit_impl(p, d, layout, error, cap);
 }
 
 /* Only examples declare query formulas. The generator consumes generic nodes.
@@ -217,18 +239,27 @@ aigen_flow_result aigen_flow_reference(const aigen_flow_data *d,
   return result;
 }
 
-aigen_flow_result aigen_flow_run(const aigen_flow_data *d,
-                                 aigen_flow_fn aggregate,
-                                 aigen_flow_fn finalize) {
+aigen_flow_result aigen_flow_run_layout(const aigen_flow_data *d,
+                                        const aigen_flow_layout *layout,
+                                        aigen_flow_fn aggregate,
+                                        aigen_flow_fn finalize) {
   aigen_flow_io io = {0};
   for (uint64_t base = 0; base < d->rows; base += io.rows) {
     io.rows =
         d->rows - base < AIGEN_FLOW_BATCH ? d->rows - base : AIGEN_FLOW_BATCH;
-    for (unsigned c = 0; c < AIGEN_FLOW_COLUMNS; ++c)
-      io.input[c] =
-          (const unsigned char *)d->column[c] + base * aigen_flow_width[c];
+    for (unsigned c = 0; c < AIGEN_FLOW_COLUMNS; ++c) {
+      unsigned width =
+          layout ? layout->width[c] : aigen_flow_width[c];
+      io.input[c] = (const unsigned char *)d->column[c] + base * width;
+    }
     aggregate(&io);
   }
   finalize(&io);
   return io.result;
+}
+
+aigen_flow_result aigen_flow_run(const aigen_flow_data *d,
+                                 aigen_flow_fn aggregate,
+                                 aigen_flow_fn finalize) {
+  return aigen_flow_run_layout(d, NULL, aggregate, finalize);
 }

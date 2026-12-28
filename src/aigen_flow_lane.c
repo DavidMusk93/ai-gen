@@ -1,7 +1,64 @@
 #include "aigen_flow_lane.h"
 #include "aigen_flow_codegen.h"
 #include "jitkit_ir.h"
+#include <stdio.h>
 #include <string.h>
+
+static int flow_prepare_shared_impl(jitkit_engine *engine,
+                                    const aigen_flow_plan *p,
+                                    const aigen_flow_data *d,
+                                    const aigen_flow_layout *layout,
+                                    aigen_flow_strategy strategy,
+                                    aigen_flow_fn *aggregate,
+                                    aigen_flow_fn *finalize, char *error,
+                                    size_t cap) {
+  if (!engine || !p || !d || !aggregate || !finalize) {
+    if (error && cap)
+      snprintf(error, cap, "flow lane: invalid shared prepare arguments");
+    return 0;
+  }
+  LLVMContextRef context = LLVMContextCreate();
+  LLVMModuleRef module =
+      aigen_flow_codegen_layout(p, d, layout, strategy, context, error, cap);
+  if (!module) {
+    LLVMContextDispose(context);
+    return 0;
+  }
+  jitkit_status status = jitkit_add_module(engine, module, error, cap);
+  LLVMDisposeModule(module);
+  LLVMContextDispose(context);
+  if (status != JITKIT_OK)
+    return 0;
+  void *entry = NULL;
+  if (jitkit_lookup(engine, "flow_aggregate", &entry, error, cap) !=
+      JITKIT_OK)
+    return 0;
+  *aggregate = (aigen_flow_fn)entry;
+  if (jitkit_lookup(engine, "flow_finalize", &entry, error, cap) !=
+      JITKIT_OK)
+    return 0;
+  *finalize = (aigen_flow_fn)entry;
+  return 1;
+}
+
+int aigen_flow_prepare_shared(jitkit_engine *engine, const aigen_flow_plan *p,
+                              const aigen_flow_data *d,
+                              aigen_flow_strategy strategy,
+                              aigen_flow_fn *aggregate,
+                              aigen_flow_fn *finalize, char *error,
+                              size_t cap) {
+  return flow_prepare_shared_impl(engine, p, d, NULL, strategy, aggregate,
+                                  finalize, error, cap);
+}
+
+int aigen_flow_prepare_shared_layout(
+    jitkit_engine *engine, const aigen_flow_plan *p, const aigen_flow_data *d,
+    const aigen_flow_layout *layout, aigen_flow_strategy strategy,
+    aigen_flow_fn *aggregate, aigen_flow_fn *finalize, char *error,
+    size_t cap) {
+  return flow_prepare_shared_impl(engine, p, d, layout, strategy, aggregate,
+                                  finalize, error, cap);
+}
 
 int aigen_flow_release(aigen_flow_lane *lane, char *error, size_t cap) {
   if (!lane->engine)
@@ -35,27 +92,10 @@ int aigen_flow_prepare(aigen_flow_lane *lane, const aigen_flow_plan *p,
       jitkit_add_host_symbol(lane->engine, "memset", (void *)&memset, error,
                              cap) != JITKIT_OK)
     goto fail;
-  LLVMContextRef context = LLVMContextCreate();
-  LLVMModuleRef module =
-      aigen_flow_codegen(p, d, strategy, context, error, cap);
-  if (!module) {
-    LLVMContextDispose(context);
+  if (!flow_prepare_shared_impl(lane->engine, p, d, NULL, strategy,
+                                &lane->aggregate, &lane->finalize, error,
+                                cap))
     goto fail;
-  }
-  jitkit_status status = jitkit_add_module(lane->engine, module, error, cap);
-  LLVMDisposeModule(module);
-  LLVMContextDispose(context);
-  if (status != JITKIT_OK)
-    goto fail;
-  void *entry = NULL;
-  if (jitkit_lookup(lane->engine, "flow_aggregate", &entry, error, cap) !=
-      JITKIT_OK)
-    goto fail;
-  lane->aggregate = (aigen_flow_fn)entry;
-  if (jitkit_lookup(lane->engine, "flow_finalize", &entry, error, cap) !=
-      JITKIT_OK)
-    goto fail;
-  lane->finalize = (aigen_flow_fn)entry;
   jitkit_target_read(lane->engine, &lane->target);
   jitkit_ledger_read(lane->engine, &lane->ledger);
   return 1;

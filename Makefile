@@ -187,7 +187,9 @@ build/aigen_autobench: build/aigen_autobench.o build/aigen_codegen.o \
 
 RAW_CORE = src/aigen_raw.c src/aigen_tsv_sink.c
 REL_CORE = src/aigen_rel.c src/aigen_rel_tpch.c src/aigen_rel_policy.c src/aigen_rel_raw.c src/aigen_rel_host.c
-REL_LANE = src/aigen_rel_lane.c src/aigen_rel_codegen.c src/aigen_flow_alloc.c
+REL_LANE = src/aigen_rel_lane.c src/aigen_rel_codegen.c src/aigen_rel_flow_bridge.c \
+           src/aigen_flow_alloc.c src/aigen_flow_data.c src/aigen_flow_plan.c \
+           src/aigen_flow_codegen.c src/aigen_flow_lane.c
 REL_HEADERS = $(wildcard include/aigen_rel*.h) include/aigen_raw.h include/aigen_tsv_sink.h
 
 build/test_raw: tests/test_raw.c $(RAW_CORE) include/aigen_raw.h include/aigen_tsv_sink.h | build
@@ -652,6 +654,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        docs/models/join-count-phase/README.md \
        docs/models/optimization-advisor/README.md \
        feedback/0189-capability-layer-and-flow-scan-pool.md \
+       feedback/0190-w26-flow-vector-aggregate-bridge.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

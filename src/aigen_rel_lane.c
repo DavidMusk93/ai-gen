@@ -1,6 +1,7 @@
 #include "aigen_rel_lane.h"
 #include "aigen_rel_policy.h"
 #include "aigen_rel_exec.h"
+#include "aigen_rel_flow_bridge.h"
 #include "aigen_rel_host.h"
 #include "aigen_flow_alloc.h"
 #include "aigen_rel_raw.h"
@@ -232,6 +233,8 @@ int aigen_rel_lane_release(aigen_rel_lane *lane, char *error,
     free(lane->scan_pool);
     lane->scan_pool = NULL;
   }
+  aigen_rel_flow_group_release(lane->flow_group);
+  lane->flow_group = NULL;
   free(lane);
   return ok;
 }
@@ -252,6 +255,15 @@ void aigen_rel_lane_scan_pool_stats(const aigen_rel_lane *lane,
   out->releases = lane->scan_pool->releases;
   out->buddy_reused_allocations = stats.reused_allocations;
   out->buddy_backing_allocations = stats.backing_allocations;
+}
+
+void aigen_rel_lane_flow_bridge_stats(const aigen_rel_lane *lane,
+                                      aigen_rel_flow_bridge_stats *out) {
+  if (!out)
+    return;
+  memset(out, 0, sizeof(*out));
+  if (lane && lane->flow_group)
+    aigen_rel_flow_group_stats(lane->flow_group, out);
 }
 
 int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
@@ -439,6 +451,13 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
     case AIGEN_REL_NODE_TOPN:
       break;
     }
+  }
+  for (uint32_t node = 0; node < plan->node_count; ++node) {
+    if (plan->node[node].kind != AIGEN_REL_NODE_GROUP)
+      continue;
+    if (aigen_rel_flow_group_prepare(plan, node, lane->engine,
+                                     &lane->flow_group, NULL, 0))
+      break;
   }
   jitkit_target_read(lane->engine, &lane->target);
   jitkit_ledger_read(lane->engine, &lane->ledger);
@@ -2413,6 +2432,17 @@ static int lane_group(aigen_rel_lane *lane, const aigen_rel_plan *plan,
     profile->input_rows = input->rows;
     profile->mode = mode == AIGEN_REL_GROUP_MODE_SORTED ? 1u : 0u;
   }
+  if (lane->flow_group) {
+    int used = aigen_rel_flow_group_run(
+        lane->flow_group, plan, node_index, input, &state->table[node_index],
+        error, capacity);
+    if (used > 0) {
+      state->table_owned[node_index] = 1;
+      if (profile)
+        profile->group_flow_bridge = 1;
+      return 1;
+    }
+  }
   uint64_t hash_capacity = 1;
   size_t slots_bytes = 0;
   int slots_mapped = 0;
@@ -3513,6 +3543,8 @@ typedef struct {
   uint64_t last_group;
   uint64_t elapsed_ns;
   uint32_t node_index;
+  struct lane_flow_group_bridge *flow_bridge;
+  aigen_flow_io flow_io;
 } lane_chain_group_state;
 
 typedef struct {
@@ -3606,14 +3638,19 @@ static int lane_chain_group_prepare(
     const aigen_rel_node *scan_spec, const aigen_rel_node *terminal,
     uint32_t terminal_index, const aigen_raw_tile *first_tile,
     uint64_t first_rows, const uint64_t *first_sel, uint64_t row_bound,
-    uint64_t estimated_rows, int profiling,
+    uint64_t estimated_rows, int profiling, int allow_flow_bridge,
     lane_chain_group_state *state_out, char *error, size_t capacity) {
-  (void)lane;
   memset(state_out, 0, sizeof(*state_out));
   state_out->output = &state->table[terminal_index];
   state_out->node_index = terminal_index;
-  state_out->host_only = aigen_rel_group_host_only(plan, terminal_index);
   state_out->last_group = UINT64_MAX;
+  if (allow_flow_bridge && lane->flow_group &&
+      aigen_rel_flow_group_stream_init(lane->flow_group, terminal_index)) {
+    state_out->flow_bridge = lane->flow_group;
+    memset(&state_out->flow_io, 0, sizeof(state_out->flow_io));
+    return 1;
+  }
+  state_out->host_only = aigen_rel_group_host_only(plan, terminal_index);
   uint64_t started = profiling ? lane_now_ns() : 0;
   state_out->cache_eligible = lane_group_cache_column(
       plan, terminal, scan_spec, &state_out->key_column, &state_out->key_type);
@@ -3677,6 +3714,19 @@ static int lane_chain_group_apply(aigen_rel_lane *lane,
                                   char *error, size_t capacity) {
   if (rows == 0)
     return 1;
+  if (state_out->flow_bridge) {
+    const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
+    for (uint32_t column = 0; column < scan_spec->out_count; ++column)
+      bases[column] = tile->base;
+    uint64_t started = profiling ? lane_now_ns() : 0;
+    int status = aigen_rel_flow_group_stream_apply(
+        state_out->flow_bridge, plan, state_out->node_index,
+        scan_spec->out_types, tile->data, bases, sel, rows,
+        &state_out->flow_io, error, capacity);
+    if (profiling)
+      state_out->elapsed_ns += lane_now_ns() - started;
+    return status;
+  }
   if (state_out->sorted &&
       !lane_chain_sorted_tile(tile->data[state_out->key_column],
                               state_out->key_type, sel, rows,
@@ -4487,7 +4537,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     if (lane_chain_group_prepare(lane, plan, state, scan_spec, terminal,
                                  chain->terminal, &tile, first_rows, first_sel,
                                  row_bound, estimated_terminal_rows, profiling,
-                                 &group_state, error, capacity) < 0) {
+                                 1, &group_state, error, capacity) < 0) {
       free(raw_arena);
       free(raw_programs);
       free(lazy_storage);
@@ -4611,6 +4661,22 @@ static int lane_chain_execute(aigen_rel_lane *lane,
         return 0;
       }
     }
+    if (group_state.flow_bridge) {
+      int finished = aigen_rel_flow_group_stream_finish(
+          group_state.flow_bridge, plan, chain->terminal, &group_state.flow_io,
+          &state->table[chain->terminal], error, capacity);
+      if (finished <= 0) {
+        lane_chain_group_release(&group_state, terminal, state,
+                                 chain->terminal);
+        free(raw_arena);
+        free(raw_programs);
+        free(lazy_storage);
+        aigen_raw_tile_close(reader);
+        return finished < 0 ? -1 : 0;
+      }
+      state->table_owned[chain->terminal] = 1;
+      group_state.groups = state->table[chain->terminal].rows;
+    }
     aigen_raw_table *kept = aigen_raw_tile_take_table(reader);
     aigen_raw_tile_close(reader);
     if (kept)
@@ -4644,6 +4710,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
           group_state.sorted ? 0 : group_state.hash_capacity;
       node_profile->mode = group_state.sorted ? 1u : 0u;
       node_profile->group_host = group_state.host_only ? 1u : 0u;
+      node_profile->group_flow_bridge = group_state.flow_bridge ? 1u : 0u;
       node_profile->fused = 1;
       node_profile->elapsed_ns = group_state.elapsed_ns;
     }
@@ -5062,7 +5129,7 @@ static int lane_fanout_execute(aigen_rel_lane *lane,
     const aigen_rel_node *terminal = &plan->node[terminal_index];
     if (lane_chain_group_prepare(
             lane, plan, state, scan_spec, terminal, terminal_index, &tile, rows,
-            sel, row_bound, estimated_terminal_rows, profiling,
+            sel, row_bound, estimated_terminal_rows, profiling, 0,
             &branch_state->group, error, capacity) < 0) {
       lane_fanout_cleanup(states, branch_count, plan, state);
       aigen_raw_tile_close(reader);

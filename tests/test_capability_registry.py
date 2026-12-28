@@ -45,6 +45,12 @@ def main() -> int:
             ctext = consumer_path.read_text()
             for entry in entries:
                 assert entry in ctext, f"{cid}: consumer {consumer} does not call {entry}"
+            for entry in cap.get("additional_entrypoints", []):
+                assert entry in ctext, f"{cid}: consumer {consumer} does not call {entry}"
+                assert any(
+                    entry in source.read_text()
+                    for source in (ROOT / "src").glob("aigen_flow*.c")
+                ), f"{cid}: {entry} not implemented in flow sources"
         if cap["status"] == "legacy_only":
             legacy += 1
             assert cap.get("fullchain_consumer") is None, f"{cid}: legacy_only cannot claim fullchain consumer"
