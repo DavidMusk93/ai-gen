@@ -53,6 +53,7 @@ typedef struct {
   uint32_t literal_count;
   const char *text[AIGEN_REL_HOST_CONJ_MAX_LITERALS];
   uint32_t length[AIGEN_REL_HOST_CONJ_MAX_LITERALS];
+  uint32_t head4[AIGEN_REL_HOST_CONJ_MAX_LITERALS];
 } aigen_rel_host_conj_string;
 
 typedef enum {

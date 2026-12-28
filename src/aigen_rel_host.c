@@ -340,6 +340,9 @@ static int host_conj_collect_string(const aigen_rel_plan *plan,
   uint32_t slot = out->literal_count++;
   out->text[slot] = literal->text ? literal->text : "";
   out->length[slot] = literal->text_length;
+  out->head4[slot] = 0;
+  if (literal->text_length == 4)
+    memcpy(&out->head4[slot], out->text[slot], 4);
   return 1;
 }
 
@@ -917,11 +920,22 @@ static inline int host_conj_strings_match(const aigen_rel_host_filter *filter,
     const char *base = bases[leaf->column];
     const char *text = base + slice.offset;
     int matched = 0;
-    for (uint32_t literal = 0; literal < leaf->literal_count; ++literal) {
-      if (host_key_equal_inline(text, slice.length, leaf->text[literal],
-                                leaf->length[literal])) {
-        matched = 1;
-        break;
+    if (slice.length == 4) {
+      uint32_t word = 0;
+      memcpy(&word, text, sizeof(word));
+      for (uint32_t literal = 0; literal < leaf->literal_count; ++literal) {
+        if (leaf->length[literal] == 4 && leaf->head4[literal] == word) {
+          matched = 1;
+          break;
+        }
+      }
+    } else {
+      for (uint32_t literal = 0; literal < leaf->literal_count; ++literal) {
+        if (host_key_equal_inline(text, slice.length, leaf->text[literal],
+                                  leaf->length[literal])) {
+          matched = 1;
+          break;
+        }
       }
     }
     if (!matched)

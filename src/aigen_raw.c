@@ -1109,19 +1109,38 @@ static int raw_map_file(const char *path, const unsigned char **data,
   unsigned char *copy_data = NULL;
   int is_mapped = 0;
   if (total > 0) {
-    void *mapping = mmap(NULL, (size_t)total, PROT_READ, MAP_PRIVATE,
-                         descriptor, 0);
-    if (mapping != MAP_FAILED) {
-      mapping_data = mapping;
-      is_mapped = 1;
-      (void)posix_madvise(mapping, (size_t)total, POSIX_MADV_SEQUENTIAL);
-    } else {
-      copy_data = malloc((size_t)total);
+    size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    if (page == 0 || (page & (page - 1u)) != 0)
+      page = 4096u;
+    if (total <= (uint64_t)(SIZE_MAX - page * 2u)) {
+      size_t file_span = ((size_t)total + page - 1u) & ~(page - 1u);
+      void *reserve = mmap(NULL, file_span + page, PROT_READ,
+                           MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+      if (reserve != MAP_FAILED) {
+        void *mapping = mmap(reserve, file_span, PROT_READ,
+                             MAP_PRIVATE | MAP_FIXED, descriptor, 0);
+        if (mapping != MAP_FAILED) {
+          mapping_data = mapping;
+          is_mapped = 1;
+          (void)posix_madvise(mapping, file_span, POSIX_MADV_SEQUENTIAL);
+        } else {
+          (void)munmap(reserve, file_span + page);
+        }
+      }
+    }
+    if (!is_mapped) {
+      if (total > (uint64_t)(SIZE_MAX - 64u)) {
+        close(descriptor);
+        set_error(error, error_capacity, "raw source: allocation failed");
+        return 0;
+      }
+      copy_data = malloc((size_t)total + 64u);
       if (!copy_data) {
         close(descriptor);
         set_error(error, error_capacity, "raw source: allocation failed");
         return 0;
       }
+      memset(copy_data + (size_t)total, 0, 64u);
       size_t offset = 0;
       while (offset < (size_t)total) {
         ssize_t got = read(descriptor, copy_data + offset,
@@ -1147,10 +1166,20 @@ static int raw_map_file(const char *path, const unsigned char **data,
   return 1;
 }
 
+static size_t raw_mapped_span(uint64_t bytes) {
+  size_t page = (size_t)sysconf(_SC_PAGESIZE);
+  if (page == 0 || (page & (page - 1u)) != 0)
+    page = 4096u;
+  if (bytes > (uint64_t)(SIZE_MAX - page * 2u))
+    return (size_t)bytes;
+  size_t file_span = ((size_t)bytes + page - 1u) & ~(page - 1u);
+  return file_span + page;
+}
+
 static void raw_unmap_file(const unsigned char *data, unsigned char *owned,
                            uint64_t bytes, int mapped) {
   if (mapped && data)
-    (void)munmap((void *)data, (size_t)bytes);
+    (void)munmap((void *)data, raw_mapped_span(bytes));
   free(owned);
 }
 
@@ -2327,7 +2356,7 @@ void aigen_raw_close(aigen_raw_table *table) {
   free(table->column_mapped);
   free(table->columns);
   if (table->mapped && table->base && table->bytes > 0)
-    munmap((void *)table->base, (size_t)table->bytes);
+    munmap((void *)table->base, raw_mapped_span(table->bytes));
   free(table->owned);
   free(table);
 }

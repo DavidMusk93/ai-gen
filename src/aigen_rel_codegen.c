@@ -27,19 +27,6 @@ typedef struct {
 
 typedef enum { REL_SIDE_IN = 0, REL_SIDE_BUILD = 1 } rel_column_side;
 
-typedef struct {
-  RelGen *g;
-  LLVMValueRef io;
-  LLVMValueRef in_col[AIGEN_REL_IO_COLUMNS];
-  LLVMValueRef in_base[AIGEN_REL_IO_COLUMNS];
-  LLVMValueRef out_col[AIGEN_REL_IO_COLUMNS];
-  LLVMValueRef build_col[AIGEN_REL_IO_COLUMNS];
-  LLVMValueRef build_base[AIGEN_REL_IO_COLUMNS];
-  LLVMValueRef in_sel;
-  LLVMValueRef build_sel;
-  LLVMValueRef out_sel;
-} FnGen;
-
 typedef enum {
   EV_I64 = 0,
   EV_F64 = 1,
@@ -54,6 +41,32 @@ typedef struct {
   LLVMValueRef ptr;
   LLVMValueRef len;
 } EmitValue;
+
+#define REL_EXPR_CACHE_SIZE 64u
+
+typedef struct {
+  uint32_t valid;
+  uint32_t index;
+  uint8_t side;
+  LLVMValueRef row;
+  LLVMBasicBlockRef block;
+  EmitValue value;
+} RelExprCacheEntry;
+
+typedef struct {
+  RelGen *g;
+  LLVMValueRef io;
+  LLVMValueRef in_col[AIGEN_REL_IO_COLUMNS];
+  LLVMValueRef in_base[AIGEN_REL_IO_COLUMNS];
+  LLVMValueRef out_col[AIGEN_REL_IO_COLUMNS];
+  LLVMValueRef build_col[AIGEN_REL_IO_COLUMNS];
+  LLVMValueRef build_base[AIGEN_REL_IO_COLUMNS];
+  LLVMValueRef in_sel;
+  LLVMValueRef build_sel;
+  LLVMValueRef out_sel;
+  uint32_t branchless_and_index;
+  RelExprCacheEntry cache[REL_EXPR_CACHE_SIZE];
+} FnGen;
 
 static LLVMValueRef c_i1(RelGen *g, int value) {
   return LLVMConstInt(g->t_i1, (uint64_t)(value != 0), 0);
@@ -319,8 +332,8 @@ static LLVMValueRef emit_unaligned_load(RelGen *g, LLVMValueRef pointer,
                                         uint32_t offset, unsigned bytes) {
   LLVMTypeRef type = int_type_for_bytes(g, bytes);
   LLVMValueRef index = c_i64(g, offset);
-  LLVMValueRef address = LLVMBuildInBoundsGEP2(g->builder, g->t_i8, pointer,
-                                                &index, 1, "");
+  LLVMValueRef address =
+      LLVMBuildGEP2(g->builder, g->t_i8, pointer, &index, 1, "");
   LLVMValueRef typed = cast_ptr(g, address, type);
   LLVMValueRef value = LLVMBuildLoad2(g->builder, type, typed, "");
   LLVMSetAlignment(value, 1);
@@ -400,6 +413,14 @@ static LLVMValueRef emit_bytes_equal_loop(RelGen *g, LLVMValueRef left,
 static LLVMValueRef emit_branch_equal(RelGen *g, LLVMValueRef pointer,
                                       LLVMValueRef length_i32,
                                       const char *text, uint32_t text_length) {
+  if (text_length <= 64u) {
+    /* Raw mappings keep one readable zero page past EOF, so a masked overread
+     * of up to 64 bytes stays valid while the length predicate rejects it. */
+    LLVMValueRef same_length = LLVMBuildICmp(
+        g->builder, LLVMIntEQ, length_i32, c_i32(g, text_length), "");
+    LLVMValueRef equal = emit_const_bytes_equal(g, pointer, text, text_length);
+    return LLVMBuildAnd(g->builder, same_length, equal, "str.equal");
+  }
   LLVMBasicBlockRef start = LLVMGetInsertBlock(g->builder);
   LLVMValueRef function = LLVMGetBasicBlockParent(start);
   LLVMBasicBlockRef compare =
@@ -575,7 +596,11 @@ int aigen_rel_filter_short_circuit(const aigen_rel_plan *plan,
 
 static EmitValue emit_expr(FnGen *f, uint32_t index,
                            const aigen_rel_node *schema,
-                           rel_column_side side, LLVMValueRef row) {
+                           rel_column_side side, LLVMValueRef row);
+
+static EmitValue emit_expr_impl(FnGen *f, uint32_t index,
+                                const aigen_rel_node *schema,
+                                rel_column_side side, LLVMValueRef row) {
   RelGen *g = f->g;
   const aigen_rel_expr *expr = &g->plan->expr[index];
   EmitValue result;
@@ -669,7 +694,8 @@ static EmitValue emit_expr(FnGen *f, uint32_t index,
                   (plan_expr_is_string_leaf(g->plan, expr->left, schema) &&
                    plan_expr_is_string_leaf(g->plan, expr->right, schema));
     if (!plan_expr_has_string(g->plan, expr->left, schema) ||
-        !plan_expr_has_string(g->plan, expr->right, schema) || leaf_or) {
+        !plan_expr_has_string(g->plan, expr->right, schema) || leaf_or ||
+        index == f->branchless_and_index) {
       EmitValue right = emit_expr(f, expr->right, schema, side, row);
       result.kind = EV_BOOL;
       result.typed = AIGEN_REL_TYPE_I64;
@@ -912,6 +938,28 @@ static EmitValue emit_expr(FnGen *f, uint32_t index,
   }
 }
 
+static EmitValue emit_expr(FnGen *f, uint32_t index,
+                           const aigen_rel_node *schema,
+                           rel_column_side side, LLVMValueRef row) {
+  RelGen *g = f->g;
+  LLVMBasicBlockRef block = LLVMGetInsertBlock(g->builder);
+  RelExprCacheEntry *entry = &f->cache[index & (REL_EXPR_CACHE_SIZE - 1u)];
+  if (entry->valid && entry->index == index &&
+      entry->side == (uint8_t)side && entry->row == row &&
+      entry->block == block)
+    return entry->value;
+  EmitValue result = emit_expr_impl(f, index, schema, side, row);
+  if (LLVMGetInsertBlock(g->builder) == block) {
+    entry->valid = 1;
+    entry->index = index;
+    entry->side = (uint8_t)side;
+    entry->row = row;
+    entry->block = block;
+    entry->value = result;
+  }
+  return result;
+}
+
 static LLVMValueRef emit_hash_keys(RelGen *g, LLVMValueRef *keys,
                                    uint32_t count) {
   LLVMValueRef hash = c_i64(g, (int64_t)0xcbf29ce484222325ull);
@@ -1048,6 +1096,7 @@ static void function_entry(RelGen *g, FnGen *f, const char *name,
                            LLVMValueRef *function_out) {
   memset(f, 0, sizeof(*f));
   f->g = g;
+  f->branchless_and_index = UINT32_MAX;
   LLVMTypeRef parameter = g->p_i8;
   LLVMTypeRef signature = LLVMFunctionType(g->t_void, &parameter, 1, 0);
   LLVMValueRef function = LLVMAddFunction(g->module, name, signature);
@@ -1120,10 +1169,6 @@ static void emit_filter_function(RelGen *g, const aigen_rel_plan *plan,
       LLVMAppendBasicBlockInContext(g->context, function, "cond");
   LLVMBasicBlockRef body =
       LLVMAppendBasicBlockInContext(g->context, function, "body");
-  LLVMBasicBlockRef write_block =
-      LLVMAppendBasicBlockInContext(g->context, function, "write");
-  LLVMBasicBlockRef cont =
-      LLVMAppendBasicBlockInContext(g->context, function, "cont");
   LLVMBasicBlockRef done =
       LLVMAppendBasicBlockInContext(g->context, function, "done");
   LLVMBuildBr(g->builder, cond);
@@ -1135,22 +1180,22 @@ static void emit_filter_function(RelGen *g, const aigen_rel_plan *plan,
   LLVMPositionBuilderAtEnd(g->builder, body);
   LLVMValueRef physical =
       f.in_sel ? selected_row(&f, f.in_sel, row) : row;
+  if (plan->expr[node->u.filter.predicate].kind == AIGEN_REL_EXPR_AND)
+    f.branchless_and_index = node->u.filter.predicate;
   EmitValue predicate = emit_expr(&f, node->u.filter.predicate, input,
                                   REL_SIDE_IN, physical);
+  f.branchless_and_index = UINT32_MAX;
   LLVMValueRef keep =
       LLVMBuildICmp(g->builder, LLVMIntNE, predicate.value, c_i64(g, 0), "");
-  LLVMBuildCondBr(g->builder, keep, write_block, cont);
-  LLVMPositionBuilderAtEnd(g->builder, write_block);
+  LLVMValueRef keep_i64 = LLVMBuildZExt(g->builder, keep, g->t_i64, "");
   LLVMValueRef out_row = load_alloca(&f, out_slot, g->t_i64, 8);
   LLVMValueRef selected_store =
       LLVMBuildStore(g->builder, physical,
                      element_pointer(g, f.out_sel, g->t_i64, out_row));
   LLVMSetAlignment(selected_store, 8);
-  LLVMValueRef out_next = LLVMBuildAdd(g->builder, out_row, c_i64(g, 1), "");
+  LLVMValueRef out_next = LLVMBuildAdd(g->builder, out_row, keep_i64, "");
   LLVMValueRef out_store = LLVMBuildStore(g->builder, out_next, out_slot);
   LLVMSetAlignment(out_store, 8);
-  LLVMBuildBr(g->builder, cont);
-  LLVMPositionBuilderAtEnd(g->builder, cont);
   LLVMValueRef row_next = LLVMBuildAdd(g->builder, row, c_i64(g, 1), "");
   LLVMValueRef row_store = LLVMBuildStore(g->builder, row_next, row_slot);
   LLVMSetAlignment(row_store, 8);
