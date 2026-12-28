@@ -535,18 +535,14 @@ static uint64_t host_compare_sse2_int32(const int32_t *left,
       rv = vright;                                                           \
     __m128i mask = (MASK_EXPR);                                              \
     uint32_t bits = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(mask));       \
-    if (bits == 0xFu) {                                                      \
-      output_sel[selected++] = row;                                          \
-      output_sel[selected++] = row + 1u;                                     \
-      output_sel[selected++] = row + 2u;                                     \
-      output_sel[selected++] = row + 3u;                                     \
-    } else {                                                                 \
-      while (bits) {                                                         \
-        unsigned lane = (unsigned)__builtin_ctz(bits);                       \
-        output_sel[selected++] = row + lane;                                 \
-        bits &= bits - 1u;                                                   \
-      }                                                                      \
-    }                                                                        \
+    output_sel[selected] = row;                                              \
+    selected += (uint64_t)(bits & 1u);                                       \
+    output_sel[selected] = row + 1u;                                         \
+    selected += (uint64_t)((bits >> 1) & 1u);                                \
+    output_sel[selected] = row + 2u;                                         \
+    selected += (uint64_t)((bits >> 2) & 1u);                                \
+    output_sel[selected] = row + 3u;                                         \
+    selected += (uint64_t)((bits >> 3) & 1u);                                \
   }
   switch (cmp) {
   case AIGEN_REL_HOST_CMP_EQ:
@@ -619,11 +615,14 @@ static uint64_t host_compare_sse2_int32(const int32_t *left,
       __m128i hi_mask = (HI_MASK);                                           \
       __m128i mask = _mm_and_si128(lo_mask, hi_mask);                        \
       uint32_t bits = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(mask));     \
-      while (bits) {                                                         \
-        unsigned lane = (unsigned)__builtin_ctz(bits);                       \
-        output_sel[selected++] = row + lane;                                 \
-        bits &= bits - 1u;                                                   \
-      }                                                                      \
+      output_sel[selected] = row;                                            \
+      selected += (uint64_t)(bits & 1u);                                     \
+      output_sel[selected] = row + 1u;                                       \
+      selected += (uint64_t)((bits >> 1) & 1u);                              \
+      output_sel[selected] = row + 2u;                                       \
+      selected += (uint64_t)((bits >> 2) & 1u);                              \
+      output_sel[selected] = row + 3u;                                       \
+      selected += (uint64_t)((bits >> 3) & 1u);                              \
     }                                                                        \
     for (; row < rows; ++row) {                                              \
       int64_t value = (int64_t)values32[row];                                \
