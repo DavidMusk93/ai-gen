@@ -172,5 +172,6 @@ core note; this index is a map of the decision records.
 | [0178](0178-w17-joinfilter.md)                               | Wave 17: compact word-bitmap prefilter for sparse host join probes                                         | done     |
 | [0179](0179-w18-hotraw-hostprobe.md)                         | Wave 18: unrolled raw hot loops and sparse semi/anti host probes                                           | done     |
 | [0180](0180-w19-hostbranchless.md)                           | Wave 19: branchless host filter compaction                                                                 | done     |
-| [0181](0182-w21-hostword-strin.md)                           | Wave 21: vectorized host conjunctions and narrower string filters                                          | done     |
+| [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
+| [0182](0182-w21-hostword-strin.md)                           | Wave 21: vectorized host conjunctions and narrower string filters                                          | done     |
 | [0181](0181-w20-strbranchless.md)                            | Wave 20: branchless string filters, padded raw mappings and cached expressions                             | done     |

@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "training_waves": [
+    "w0148",
+    "w0149",
+    "w0150",
+    "w0151",
+    "w4",
+    "w5",
+    "w6",
+    "w7",
+    "w8",
+    "w9",
+    "w10",
+    "w11",
+    "w12",
+    "w13",
+    "w14",
+    "w15",
+    "w16",
+    "w17",
+    "w18",
+    "w19",
+    "w20"
+  ],
+  "holdout_wave": "w21",
+  "waves": [
+    {
+      "id": "w0148",
+      "feedback": "feedback/0148-fullchain-scan-filter-fusion.md",
+      "before_suite": "fullchain-opt-framework-2026-12-24",
+      "after_suite": "fullchain-opt-scanfilter-2026-12-24",
+      "lever": "scan_filter_fusion",
+      "split": "train"
+    },
+    {
+      "id": "w0149",
+      "feedback": "feedback/0149-fullchain-tiled-operator-fusion.md",
+      "before_suite": "fullchain-opt-scanfilter-2026-12-24",
+      "after_suite": "fullchain-opt-opfusion-2026-12-24",
+      "lever": "tiled_operator_fusion",
+      "split": "train"
+    },
+    {
+      "id": "w0150",
+      "feedback": "feedback/0150-fullchain-lazy-payload-materialization.md",
+      "before_suite": "fullchain-opt-opfusion-2026-12-24",
+      "after_suite": "fullchain-opt-lazy-2026-12-24",
+      "lever": "lazy_payload_decode",
+      "split": "train"
+    },
+    {
+      "id": "w0151",
+      "feedback": "feedback/0151-fullchain-fanout-liveness-like-domain.md",
+      "before_suite": "fullchain-opt-lazy-2026-12-24",
+      "after_suite": "fullchain-opt-multi-2026-12-24",
+      "lever": "fanout_liveness_like",
+      "split": "train"
+    },
+    {
+      "id": "w4",
+      "feedback": "feedback/0165-w4-host-group-and-join-build.md",
+      "before_suite": "fullchain-opt-joinstream-2026-12-25",
+      "after_suite": "fullchain-opt-hostkernels-2026-12-26",
+      "lever": "host_group_join_build",
+      "split": "train"
+    },
+    {
+      "id": "w5",
+      "feedback": "feedback/0166-w5-host-scalar-filters-and-rank.md",
+      "before_suite": "fullchain-opt-hostkernels-2026-12-26",
+      "after_suite": "fullchain-opt-hostscalar-2026-12-26",
+      "lever": "host_scalar_filters_rank",
+      "split": "train"
+    },
+    {
+      "id": "w6",
+      "feedback": "feedback/0167-w6-host-project-and-string-filters.md",
+      "before_suite": "fullchain-opt-hostscalar-2026-12-26",
+      "after_suite": "fullchain-opt-hostproject-2026-12-26",
+      "lever": "host_project_string_filters",
+      "split": "train"
+    },
+    {
+      "id": "w7",
+      "feedback": "feedback/0168-w7-short-digit-scan.md",
+      "before_suite": "fullchain-opt-hostproject-2026-12-26",
+      "after_suite": "fullchain-opt-swarscan-2026-12-26",
+      "lever": "raw_short_digit_swar",
+      "split": "train"
+    },
+    {
+      "id": "w8",
+      "feedback": "feedback/0169-w8-host-single-key-group.md",
+      "before_suite": "fullchain-opt-swarscan-2026-12-26",
+      "after_suite": "fullchain-opt-singlekeygroup-2026-12-26",
+      "lever": "host_group_single_key",
+      "split": "train"
+    },
+    {
+      "id": "w9",
+      "feedback": "feedback/0170-w9-compact-lazy-offsets.md",
+      "before_suite": "fullchain-opt-singlekeygroup-2026-12-26",
+      "after_suite": "fullchain-opt-compactlazy-2026-12-26",
+      "lever": "compact_lazy_offsets",
+      "split": "train"
+    },
+    {
+      "id": "w10",
+      "feedback": "feedback/0171-w10-host-join-probe.md",
+      "before_suite": "fullchain-opt-compactlazy-2026-12-26",
+      "after_suite": "fullchain-opt-hostjoinprobe-2026-12-26",
+      "lever": "host_join_probe",
+      "split": "train"
+    },
+    {
+      "id": "w11",
+      "feedback": "feedback/0172-w11-host-range-filter.md",
+      "before_suite": "fullchain-opt-hostjoinprobe-2026-12-26",
+      "after_suite": "fullchain-opt-hostrangefilter-2026-12-27",
+      "lever": "host_range_filter",
+      "split": "train"
+    },
+    {
+      "id": "w12",
+      "feedback": "feedback/0173-w12-host-vector-compare.md",
+      "before_suite": "fullchain-opt-hostrangefilter-2026-12-27",
+      "after_suite": "fullchain-opt-hostvectorcompare-2026-12-27",
+      "lever": "host_vector_compare",
+      "split": "train"
+    },
+    {
+      "id": "w13",
+      "feedback": "feedback/0174-w13-raw-simd-scan.md",
+      "before_suite": "fullchain-opt-hostvectorcompare-2026-12-27",
+      "after_suite": "fullchain-opt-rawsimdscan-2026-12-27",
+      "lever": "raw_simd_parse",
+      "split": "train"
+    },
+    {
+      "id": "w14",
+      "feedback": "feedback/0175-w14-raw-tables.md",
+      "before_suite": "fullchain-opt-rawsimdscan-2026-12-27",
+      "after_suite": "fullchain-opt-rawtables-2026-12-27",
+      "lever": "raw_table_decode",
+      "split": "train"
+    },
+    {
+      "id": "w15",
+      "feedback": "feedback/0176-w15-raw-dispatch-mem2reg.md",
+      "before_suite": "fullchain-opt-rawtables-2026-12-27",
+      "after_suite": "fullchain-opt-rawdispatch-2026-12-27",
+      "lever": "raw_dispatch_mem2reg",
+      "split": "train"
+    },
+    {
+      "id": "w16",
+      "feedback": "feedback/0177-w16-cachekernel.md",
+      "before_suite": "fullchain-opt-rawdispatch-2026-12-27",
+      "after_suite": "fullchain-opt-cachekernel-2026-12-27",
+      "lever": "cache_kernel",
+      "split": "train"
+    },
+    {
+      "id": "w17",
+      "feedback": "feedback/0178-w17-joinfilter.md",
+      "before_suite": "fullchain-opt-cachekernel-2026-12-27",
+      "after_suite": "fullchain-opt-joinfilter-2026-12-27",
+      "lever": "join_word_bitmap",
+      "split": "train"
+    },
+    {
+      "id": "w18",
+      "feedback": "feedback/0179-w18-hotraw-hostprobe.md",
+      "before_suite": "fullchain-opt-joinfilter-2026-12-27",
+      "after_suite": "fullchain-opt-hostprobe-2026-12-27",
+      "lever": "hot_raw_semi_probe",
+      "split": "train"
+    },
+    {
+      "id": "w19",
+      "feedback": "feedback/0180-w19-hostbranchless.md",
+      "before_suite": "fullchain-opt-hostprobe-2026-12-27",
+      "after_suite": "fullchain-opt-hostbranchless-2026-12-28",
+      "lever": "branchless_host_filters",
+      "split": "train"
+    },
+    {
+      "id": "w20",
+      "feedback": "feedback/0181-w20-strbranchless.md",
+      "before_suite": "fullchain-opt-hostbranchless-2026-12-28",
+      "after_suite": "fullchain-opt-strbranchless-2026-12-28",
+      "lever": "string_branchless_cache",
+      "split": "train"
+    },
+    {
+      "id": "w21",
+      "feedback": "feedback/0182-w21-hostword-strin.md",
+      "before_suite": "fullchain-opt-strbranchless-2026-12-28",
+      "after_suite": "fullchain-opt-hostword-strin-2026-12-28",
+      "lever": "host_conj_vector_narrow_str",
+      "split": "holdout",
+      "paired_ab": {
+        "source": "feedback/0182-w21-hostword-strin.md",
+        "exec_old_ms": 7992.5,
+        "exec_new_ms": 7974.7,
+        "compile_old_ms": 321.2,
+        "compile_new_ms": 318.4
+      }
+    }
+  ],
+  "training_wave_range": "w0148..w20"
+}

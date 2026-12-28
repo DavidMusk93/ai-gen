@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "trials": [
+    {
+      "id": "neg-memoize-q1",
+      "lever": "value_memoization_cache",
+      "before_suite": "fullchain-opt-hostbranchless-2026-12-28",
+      "query": "q1",
+      "target": "total_exec",
+      "benefit_pct": -28.0,
+      "weight": 1.5,
+      "evidence": "feedback/0181-w20-strbranchless.md"
+    },
+    {
+      "id": "neg-probe-direct-q7",
+      "lever": "probe_heavy_direct_join",
+      "before_suite": "fullchain-opt-hostprobe-2026-12-27",
+      "query": "q7",
+      "target": "join",
+      "benefit_pct": -29.9,
+      "weight": 1.5,
+      "evidence": "feedback/0180-w19-hostbranchless.md"
+    },
+    {
+      "id": "neg-host-group-q1",
+      "lever": "host_group_expression",
+      "before_suite": "fullchain-opt-strbranchless-2026-12-28",
+      "query": "q1",
+      "target": "group",
+      "benefit_pct": -194.0,
+      "weight": 1.5,
+      "evidence": "feedback/0182-w21-hostword-strin.md"
+    },
+    {
+      "id": "neg-prefault-q12",
+      "lever": "mmap_prefault",
+      "before_suite": "fullchain-opt-strbranchless-2026-12-28",
+      "query": "q12",
+      "target": "total_exec",
+      "benefit_pct": -5.7,
+      "weight": 1.2,
+      "evidence": "feedback/0181-w20-strbranchless.md"
+    },
+    {
+      "id": "neg-packed-dispatch-q1",
+      "lever": "packed_field_dispatch",
+      "before_suite": "fullchain-opt-strbranchless-2026-12-28",
+      "query": "q1",
+      "target": "scan",
+      "benefit_pct": -6.0,
+      "weight": 1.2,
+      "evidence": "feedback/0182-w21-hostword-strin.md"
+    },
+    {
+      "id": "neg-rawpush-q12",
+      "lever": "raw_predicate_pushdown",
+      "before_suite": "fullchain-opt-strbranchless-2026-12-28",
+      "query": "q12",
+      "target": "total_exec",
+      "benefit_pct": -14.8,
+      "weight": 1.2,
+      "evidence": "feedback/0180-w19-hostbranchless.md"
+    }
+  ]
+}

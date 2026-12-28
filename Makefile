@@ -286,6 +286,7 @@ test-flow-tools:
 	$(PYTHON) tests/test_flow_tools.py
 	$(PYTHON) tests/test_auto_plan.py
 	$(PYTHON) tests/test_fullchain_opt.py
+	$(PYTHON) tests/test_optimization_advisor.py
 
 test-opt-framework:
 	$(PYTHON) tests/test_fullchain_opt.py

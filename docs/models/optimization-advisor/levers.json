@@ -1,0 +1,815 @@
+{
+  "schema_version": 1,
+  "description": "Generic optimization lever catalog. Action attributes are structural capability vectors; objective proxies map them to the hardware goals (pipeline utilization, cache utilization, memory power).",
+  "levers": {
+    "raw_short_digit_swar": {
+      "title": "Bounded short-digit SWAR parsing for raw scans and lazy decode",
+      "family": "raw_scan",
+      "recommend": true,
+      "action": {
+        "target_scan": 1.0,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.4,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.3,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.1,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Use one bounded 8-byte SWAR conversion for short integers and DEC2 fields while keeping exact scalar fallbacks.",
+      "evidence": [
+        "feedback/0168-w7-short-digit-scan.md"
+      ]
+    },
+    "host_group_single_key": {
+      "title": "Typed host single-key group kernels",
+      "family": "group",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 1.0,
+        "host_kernel": 1.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.6,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.4,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Route dense, sorted and hash single numeric-key groups to typed host loops with inlined hashing and aggregates.",
+      "evidence": [
+        "feedback/0169-w8-host-single-key-group.md"
+      ]
+    },
+    "compact_lazy_offsets": {
+      "title": "Compact lazy row-offset materialization",
+      "family": "scan",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.8,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.9,
+        "state_locality": 0.5,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.1,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Store row offsets instead of per-field slices for low-selectivity lazy scans and decode selected rows in one pass.",
+      "evidence": [
+        "feedback/0170-w9-compact-lazy-offsets.md"
+      ]
+    },
+    "host_join_probe": {
+      "title": "Sampled host join probe for sparse fixed-width inner joins",
+      "family": "join",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 1.0,
+        "target_group": 0.0,
+        "host_kernel": 0.9,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.5,
+        "lazy_defer": 0.0,
+        "state_locality": 0.4,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.3,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Sample probe matches; route sparse single fixed-width inner joins to a host hash loop with width-grouped copies.",
+      "evidence": [
+        "feedback/0171-w10-host-join-probe.md"
+      ]
+    },
+    "host_range_filter": {
+      "title": "Host same-column numeric range filters with SSE2 masks",
+      "family": "filter",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 1.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 1.0,
+        "generated_codegen": 0.0,
+        "simd": 0.9,
+        "branchless": 0.4,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.0,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Compile same-column numeric/date bound pairs to host mask loops and skip generated filter kernels.",
+      "evidence": [
+        "feedback/0172-w11-host-range-filter.md"
+      ]
+    },
+    "host_vector_compare": {
+      "title": "Host SSE2 mask loops for single-leaf int32 comparisons",
+      "family": "filter",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 1.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 1.0,
+        "generated_codegen": 0.0,
+        "simd": 1.0,
+        "branchless": 0.3,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.0,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Run constant or column single-leaf int32 comparisons as host compare masks.",
+      "evidence": [
+        "feedback/0173-w12-host-vector-compare.md"
+      ]
+    },
+    "raw_simd_parse": {
+      "title": "SSE2 digit/date parsing and localized raw scan state",
+      "family": "raw_scan",
+      "recommend": true,
+      "action": {
+        "target_scan": 1.0,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.2,
+        "generated_codegen": 0.0,
+        "simd": 1.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.6,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 1.0
+      },
+      "summary": "Validate and convert short numeric/date fields in SIMD passes and keep scan hot state in locals.",
+      "evidence": [
+        "feedback/0174-w13-raw-simd-scan.md"
+      ]
+    },
+    "raw_table_decode": {
+      "title": "DEC2 mask tables, compact field types and SSE2 date extraction",
+      "family": "raw_scan",
+      "recommend": true,
+      "action": {
+        "target_scan": 1.0,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.8,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.4,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 1.0
+      },
+      "summary": "Use byte-mask tables and compact field type metadata for raw decode.",
+      "evidence": [
+        "feedback/0175-w14-raw-tables.md"
+      ]
+    },
+    "raw_dispatch_mem2reg": {
+      "title": "Ordered raw field dispatch and mem2reg relational kernels",
+      "family": "raw_scan",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.8,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.6,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.6,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.4,
+        "string_specialized": 0.0,
+        "raw_domain": 0.8
+      },
+      "summary": "Replace jump-table field dispatch with ordered branches and keep loop state in SSA with mem2reg.",
+      "evidence": [
+        "feedback/0176-w15-raw-dispatch-mem2reg.md"
+      ]
+    },
+    "cache_kernel": {
+      "title": "Interleaved direct groups, probe-aware join buckets and inline string keys",
+      "family": "cache",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.2,
+        "target_filter": 0.4,
+        "target_join": 0.5,
+        "target_group": 0.7,
+        "host_kernel": 0.6,
+        "generated_codegen": 0.0,
+        "simd": 0.5,
+        "branchless": 0.3,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.8,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.1,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Keep hot group/join state cache-local and inline small string key operations.",
+      "evidence": [
+        "feedback/0177-w16-cachekernel.md"
+      ]
+    },
+    "join_word_bitmap": {
+      "title": "Compact word-bitmap prefilter for sparse host join probes",
+      "family": "join",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 1.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.6,
+        "sparse_bitmap": 1.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.5,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Reject unmatched sparse probe rows with one compact word load before random hash buckets.",
+      "evidence": [
+        "feedback/0178-w17-joinfilter.md"
+      ]
+    },
+    "hot_raw_semi_probe": {
+      "title": "Unrolled raw hot loops and sparse semi/anti host probes",
+      "family": "raw_scan+join",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.6,
+        "target_filter": 0.0,
+        "target_join": 0.5,
+        "target_group": 0.0,
+        "host_kernel": 0.4,
+        "generated_codegen": 0.5,
+        "simd": 0.0,
+        "branchless": 0.2,
+        "sparse_bitmap": 0.4,
+        "lazy_defer": 0.0,
+        "state_locality": 0.0,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.6
+      },
+      "summary": "Unroll hot raw tile loops and route sparse semi/anti probes to bitmap-filtered host kernels.",
+      "evidence": [
+        "feedback/0179-w18-hotraw-hostprobe.md"
+      ]
+    },
+    "branchless_host_filters": {
+      "title": "Branchless compaction in host filter kernels",
+      "family": "filter",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 1.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.9,
+        "generated_codegen": 0.0,
+        "simd": 0.6,
+        "branchless": 1.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.0,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Replace per-row and per-lane match branches with unconditional slot stores and index advances.",
+      "evidence": [
+        "feedback/0180-w19-hostbranchless.md"
+      ]
+    },
+    "string_branchless_cache": {
+      "title": "Branchless string filters, padded raw mappings and cached expressions",
+      "family": "filter+codegen",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.9,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.7,
+        "simd": 0.4,
+        "branchless": 0.8,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.7,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 1.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Compare constant string literals without length branches over padded mappings and reuse same-block expressions.",
+      "evidence": [
+        "feedback/0181-w20-strbranchless.md"
+      ]
+    },
+    "host_conj_vector_narrow_str": {
+      "title": "Vectorized host conjunctions and narrower string literal compares",
+      "family": "filter",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 1.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.8,
+        "generated_codegen": 0.0,
+        "simd": 0.8,
+        "branchless": 0.5,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.4,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.7,
+        "raw_domain": 0.0
+      },
+      "summary": "Pre-resolve host conjunction leaves over eight rows and compare short string literals with one masked word load.",
+      "evidence": [
+        "feedback/0182-w21-hostword-strin.md"
+      ]
+    },
+    "tiled_scan_filter_fusion": {
+      "title": "Tiled source scan/filter fusion",
+      "family": "scan",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.8,
+        "target_filter": 0.6,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.2,
+        "state_locality": 0.4,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Evaluate predicates on cache-hot scan tiles and compact selected rows before materializing columns.",
+      "evidence": [
+        "feedback/0150-fullchain-lazy-payload-materialization.md",
+        "docs/optimization-patterns.md"
+      ]
+    },
+    "raw_predicate_pushdown": {
+      "title": "Raw-domain predicate pushdown",
+      "family": "scan",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.8,
+        "target_filter": 0.7,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.2,
+        "state_locality": 0.0,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 1.0
+      },
+      "summary": "Filter flat predicates on raw fields before typed decoding and validate kept rows.",
+      "evidence": [
+        "feedback/0154-raw-domain-predicate-pushdown.md"
+      ]
+    },
+    "lazy_payload_decode": {
+      "title": "Lazy payload column decoding",
+      "family": "scan",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.7,
+        "target_filter": 0.5,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 1.0,
+        "state_locality": 0.2,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Defer non-predicate numeric payload decoding until after a selective filter selects rows.",
+      "evidence": [
+        "feedback/0150-fullchain-lazy-payload-materialization.md"
+      ]
+    },
+    "bounded_topk_heap": {
+      "title": "Bounded top-k heap selection",
+      "family": "topn",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.5,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.2,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Use a bounded heap for small-limit full top-N sorts instead of sorting the full input.",
+      "evidence": [
+        "scripts/fullchain_opt.py"
+      ]
+    },
+    "value_memoization_cache": {
+      "title": "Per-field value memoization caches for DEC2/date parsing",
+      "family": "raw_scan",
+      "recommend": false,
+      "action": {
+        "target_scan": 1.0,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.8,
+        "memory_increase": 0.9,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Memoize raw field values keyed by bytes; rejected because cache-latency-bound.",
+      "evidence": [
+        "feedback/0181-w20-strbranchless.md"
+      ]
+    },
+    "probe_heavy_direct_join": {
+      "title": "Wide direct join domains for probe-heavy joins",
+      "family": "join",
+      "recommend": false,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 1.0,
+        "target_group": 0.0,
+        "host_kernel": 0.8,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.2,
+        "memory_increase": 1.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Allocate direct domain heads/counts arrays for probe-heavy joins; rejected for memory power and regressions.",
+      "evidence": [
+        "feedback/0180-w19-hostbranchless.md",
+        "feedback/0160-dense-domain-direct-join.md"
+      ]
+    },
+    "host_group_expression": {
+      "title": "Generic host group expression evaluation",
+      "family": "group",
+      "recommend": false,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 1.0,
+        "host_kernel": 0.9,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.0,
+        "memory_increase": 0.7,
+        "compile_reduction": 0.5,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Move expression-aggregate groups onto the generic host group path; rejected against generated kernels.",
+      "evidence": [
+        "feedback/0182-w21-hostword-strin.md"
+      ]
+    },
+    "mmap_prefault": {
+      "title": "MAP_POPULATE prefaulting of raw mappings",
+      "family": "scan",
+      "recommend": false,
+      "action": {
+        "target_scan": 0.8,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.0,
+        "memory_increase": 0.8,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Prefault raw file mappings before scan; rejected because q12 total regressed.",
+      "evidence": [
+        "feedback/0181-w20-strbranchless.md"
+      ]
+    },
+    "packed_field_dispatch": {
+      "title": "Packed raw field type and target dispatch",
+      "family": "raw_scan",
+      "recommend": false,
+      "action": {
+        "target_scan": 1.0,
+        "target_filter": 0.0,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.8,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.6
+      },
+      "summary": "Pack type bits into target pointers for raw field dispatch; rejected by q1 all-column microbench.",
+      "evidence": [
+        "feedback/0182-w21-hostword-strin.md"
+      ]
+    },
+    "scan_filter_fusion": {
+      "title": "Tiled source scan/filter fusion",
+      "family": "scan",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.8,
+        "target_filter": 0.7,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.3,
+        "state_locality": 0.5,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Evaluate predicates on cache-hot scan tiles and compact selected rows before materializing columns.",
+      "evidence": [
+        "feedback/0148-fullchain-scan-filter-fusion.md"
+      ]
+    },
+    "tiled_operator_fusion": {
+      "title": "Tiled scan to downstream operator streaming",
+      "family": "scan",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.8,
+        "target_filter": 0.3,
+        "target_join": 0.3,
+        "target_group": 0.4,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.4,
+        "state_locality": 0.6,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Stream scan tiles directly into downstream filter, add, join and group states without full table materialization.",
+      "evidence": [
+        "feedback/0149-fullchain-tiled-operator-fusion.md"
+      ]
+    },
+    "fanout_liveness_like": {
+      "title": "Multi-consumer fan-out, dead-column liveness and sampled LIKE search",
+      "family": "scan+filter",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.8,
+        "target_filter": 0.4,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.4,
+        "state_locality": 0.4,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.5,
+        "raw_domain": 0.3
+      },
+      "summary": "Share one tiled scan across branches, prune dead columns and route LIKE through a sampled anchor kernel.",
+      "evidence": [
+        "feedback/0151-fullchain-fanout-liveness-like-domain.md"
+      ]
+    },
+    "host_group_join_build": {
+      "title": "Typed inline host group kernels and host normal-side join builds",
+      "family": "group+join",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.0,
+        "target_join": 0.8,
+        "target_group": 0.8,
+        "host_kernel": 0.9,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.6,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.4,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Inline host group key/aggregate loops and fill join build hash from host kernels.",
+      "evidence": [
+        "feedback/0165-w4-host-group-and-join-build.md"
+      ]
+    },
+    "host_scalar_filters_rank": {
+      "title": "Host scalar filter kernels and ranked radix top-N",
+      "family": "filter+topn",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.8,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.9,
+        "generated_codegen": 0.0,
+        "simd": 0.6,
+        "branchless": 0.5,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.3,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.3,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0
+      },
+      "summary": "Route scalar filters to typed host kernels and rank top-N with radix selection.",
+      "evidence": [
+        "feedback/0166-w5-host-scalar-filters-and-rank.md"
+      ]
+    },
+    "host_project_string_filters": {
+      "title": "Host project kernels and single-column string comparison filters",
+      "family": "filter+project",
+      "recommend": true,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.9,
+        "target_join": 0.0,
+        "target_group": 0.0,
+        "host_kernel": 0.8,
+        "generated_codegen": 0.0,
+        "simd": 0.3,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.0,
+        "state_locality": 0.0,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.5,
+        "string_specialized": 0.6,
+        "raw_domain": 0.0
+      },
+      "summary": "Project simple expressions on host and compile single-column string comparisons without generated kernels.",
+      "evidence": [
+        "feedback/0167-w6-host-project-and-string-filters.md"
+      ]
+    }
+  },
+  "objective_proxy": {
+    "cpu_pipeline": {
+      "host_kernel": 0.35,
+      "simd": 0.35,
+      "branchless": 0.45,
+      "generated_codegen": 0.2,
+      "state_locality": 0.15
+    },
+    "cache_utilization": {
+      "sparse_bitmap": 0.45,
+      "state_locality": 0.45,
+      "branchless": 0.25,
+      "lazy_defer": 0.2,
+      "memory_increase": -0.8
+    },
+    "mem_power": {
+      "state_locality": 0.4,
+      "lazy_defer": 0.35,
+      "sparse_bitmap": 0.3,
+      "memory_increase": -1.0
+    }
+  },
+  "objective_families": {
+    "cpu_pipeline": "Higher means the lever removes branch dispatch or raises width per instruction to keep the pipeline fuller.",
+    "cache_utilization": "Higher means hot state/traffic shrinks or becomes sequential; memory-increase levers penalize.",
+    "mem_power": "Higher means less transient memory footprint/traffic; memory-increase levers strongly penalize."
+  }
+}
