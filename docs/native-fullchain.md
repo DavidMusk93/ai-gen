@@ -328,6 +328,19 @@ separate JIT filter pass; other queries stay on the lazy/fusion path.
 See `feedback/0154` and profile facts `raw_predicate`, `raw_rows`,
 `raw_candidates`.
 
+### Cross-side OR predicate pushdown
+
+`aigen_rel_finalize` normalizes filters above inner joins. An OR-of-conjunction
+predicate with pure literals from both join inputs derives necessary per-side
+predicates, inserts side filters and revalidates the plan.
+
+Missing pure side literals stop that side, DNF is capped at 8 terms and 8
+literals per term, and scan nodes stay untouched so raw parsing is unchanged.
+
+TPC-H Q7 shrinks intermediate join outputs by two to three orders of magnitude;
+see `feedback/0191` and
+`docs/receipts/sf1-q7-predicate-pushdown-2026-12-28/paired-ab.json`.
+
 ### Scan fan-out, liveness projection and bounded group domains
 
 A scan with multiple consumer branches can run one tiled parse and

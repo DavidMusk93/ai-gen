@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "wave": "W27",
+  "title": "Generic cross-side OR necessary-condition predicate pushdown across inner joins",
+  "date": "2026-12-28",
+  "base_commit": "f58978f",
+  "host": "Intel Xeon Platinum 8336C core 31 shared host; alternating paired medians",
+  "protocol": "alternating paired runs with exact oracle every run; 11 rounds per SF1/SF2 q7",
+  "binary_hashes": {
+    "w26_baseline": "5d610ade01eb1f65e97b58b50b5d6fa101068c69ccbe522aab6beb5745c3721e",
+    "w27_candidate": "dc97cd45ae9cf13331f41e6f95a25d988909ffe77ac83c344c8316706bdba6ca"
+  },
+  "results": {
+    "q7-sf1": {
+      "rounds": 11,
+      "old_compile_ms": 31.124,
+      "new_compile_ms": 35.153,
+      "old_execute_ms": 428.578,
+      "new_execute_ms": 352.916,
+      "paired_exec_ratio_median": 0.797227,
+      "exec_benefit_pct": 20.277,
+      "paired_compile_ratio_median": 1.176427,
+      "compile_benefit_pct": -17.643,
+      "old_total_elapsed_ms": 460.146,
+      "new_total_elapsed_ms": 385.674,
+      "total_benefit_pct": 16.184,
+      "old_nodes": 14,
+      "new_nodes": 17,
+      "oracle_verified_runs": 22
+    },
+    "q7-sf2": {
+      "rounds": 11,
+      "old_compile_ms": 30.955,
+      "new_compile_ms": 37.699,
+      "old_execute_ms": 975.805,
+      "new_execute_ms": 717.274,
+      "paired_exec_ratio_median": 0.729019,
+      "exec_benefit_pct": 27.098,
+      "paired_compile_ratio_median": 1.191236,
+      "compile_benefit_pct": -19.124,
+      "old_total_elapsed_ms": 1003.776,
+      "new_total_elapsed_ms": 756.168,
+      "total_benefit_pct": 24.668,
+      "old_nodes": 14,
+      "new_nodes": 17,
+      "oracle_verified_runs": 22
+    }
+  }
+}

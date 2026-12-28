@@ -82,6 +82,25 @@ static void join_map(aigen_rel_plan *plan, uint32_t node, uint8_t side,
   plan->node[node].u.join.out_column[index] = column;
 }
 
+static void optimizer_join_base(aigen_rel_plan *plan, const char *left_path,
+                                const char *right_path) {
+  memset(plan, 0, sizeof(*plan));
+  scan_table(plan, 0, left_path, "left", 4, 4);
+  scan_col(plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(plan, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(plan, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  scan_table(plan, 1, right_path, "right", 3, 3);
+  scan_col(plan, 1, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(plan, 1, 1, "tag", AIGEN_REL_TYPE_STR, 1);
+  scan_col(plan, 1, 2, "cost", AIGEN_REL_TYPE_DEC2, 2);
+  join_node(plan, 2, AIGEN_REL_JOIN_INNER, 0, 1,
+            aigen_rel_expr_column(plan, 0),
+            aigen_rel_expr_column(plan, 0));
+  join_map(plan, 2, 0, 3);
+  join_map(plan, 2, 1, 1);
+}
+
 int main(void) {
   char left_path[128], right_path[128], out_path[128];
   snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_left_%ld.tsv",
@@ -1328,6 +1347,218 @@ int main(void) {
   aigen_rel_result_free(&rank_result);
   unlink(rank_path);
   unlink(raw_path);
+
+  expect(plan.node_count == 6,
+         "no cross-side filter plan keeps node count");
+  static aigen_rel_plan push_plan;
+  memset(&push_plan, 0, sizeof push_plan);
+  scan_table(&push_plan, 0, left_path, "left", 4, 4);
+  scan_col(&push_plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&push_plan, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&push_plan, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&push_plan, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  scan_table(&push_plan, 1, right_path, "right", 3, 3);
+  scan_col(&push_plan, 1, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&push_plan, 1, 1, "tag", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&push_plan, 1, 2, "cost", AIGEN_REL_TYPE_DEC2, 2);
+  aigen_rel_node *left_project = &push_plan.node[2];
+  memset(left_project, 0, sizeof(*left_project));
+  left_project->kind = AIGEN_REL_NODE_PROJECT;
+  left_project->u.project.input = 0;
+  left_project->u.project.count = 4;
+  for (uint32_t column = 0; column < 4; ++column)
+    left_project->u.project.expr[column] =
+        aigen_rel_expr_column(&push_plan, column);
+  aigen_rel_node *right_project = &push_plan.node[3];
+  memset(right_project, 0, sizeof(*right_project));
+  right_project->kind = AIGEN_REL_NODE_PROJECT;
+  right_project->u.project.input = 1;
+  right_project->u.project.count = 3;
+  for (uint32_t column = 0; column < 3; ++column)
+    right_project->u.project.expr[column] =
+        aigen_rel_expr_column(&push_plan, column);
+  join_node(&push_plan, 4, AIGEN_REL_JOIN_INNER, 2, 3,
+            aigen_rel_expr_column(&push_plan, 0),
+            aigen_rel_expr_column(&push_plan, 0));
+  for (uint8_t column = 0; column < 4; ++column)
+    join_map(&push_plan, 4, 0, column);
+  join_map(&push_plan, 4, 1, 1);
+  join_map(&push_plan, 4, 1, 2);
+  uint32_t name_eq_a = aigen_rel_expr_binary(
+      &push_plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_column(&push_plan, 3),
+      aigen_rel_expr_const_str(&push_plan, "a", 1));
+  uint32_t grp_eq_10 = aigen_rel_expr_binary(
+      &push_plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_column(&push_plan, 1),
+      aigen_rel_expr_const_i64(&push_plan, 10));
+  uint32_t tag_eq_x = aigen_rel_expr_binary(
+      &push_plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_column(&push_plan, 4),
+      aigen_rel_expr_const_str(&push_plan, "x", 1));
+  uint32_t term_left =
+      aigen_rel_expr_binary(&push_plan, AIGEN_REL_EXPR_AND, name_eq_a,
+                            grp_eq_10);
+  uint32_t term_a = aigen_rel_expr_binary(
+      &push_plan, AIGEN_REL_EXPR_AND, term_left, tag_eq_x);
+  uint32_t name_eq_c = aigen_rel_expr_binary(
+      &push_plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_column(&push_plan, 3),
+      aigen_rel_expr_const_str(&push_plan, "c", 1));
+  uint32_t grp_eq_20 = aigen_rel_expr_binary(
+      &push_plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_column(&push_plan, 1),
+      aigen_rel_expr_const_i64(&push_plan, 20));
+  uint32_t tag_eq_z = aigen_rel_expr_binary(
+      &push_plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_column(&push_plan, 4),
+      aigen_rel_expr_const_str(&push_plan, "z", 1));
+  uint32_t term_right =
+      aigen_rel_expr_binary(&push_plan, AIGEN_REL_EXPR_AND, name_eq_c,
+                            grp_eq_20);
+  uint32_t term_b = aigen_rel_expr_binary(
+      &push_plan, AIGEN_REL_EXPR_AND, term_right, tag_eq_z);
+  uint32_t push_predicate = aigen_rel_expr_binary(
+      &push_plan, AIGEN_REL_EXPR_OR, term_a, term_b);
+  filter_node(&push_plan, 5, 4, push_predicate);
+  push_plan.node_count = 6;
+  push_plan.root = 5;
+  expect(aigen_rel_finalize(&push_plan, error, sizeof error),
+         "finalize cross-side OR pushdown plan");
+  expect(push_plan.node_count == 8,
+         "cross-side OR pushdown inserts side filters");
+  aigen_rel_result push_result;
+  expect(aigen_rel_run_reference(&push_plan, &push_result, error,
+                                 sizeof error),
+         "run cross-side OR pushdown reference");
+  if (push_result.table) {
+    expect(push_result.table->rows == 1,
+           "pushdown preserves filtered row count");
+    if (push_result.table->rows == 1) {
+      expect(((const int32_t *)push_result.table->data[0])[0] == 1,
+             "pushdown preserves id");
+      const aigen_raw_slice *name_slice =
+          &((const aigen_raw_slice *)push_result.table->data[3])[0];
+      expect(name_slice->length == 1 &&
+                 push_result.table->base[3][name_slice->offset] == 'a',
+             "pushdown preserves string predicate");
+      const aigen_raw_slice *tag_slice =
+          &((const aigen_raw_slice *)push_result.table->data[4])[0];
+      expect(tag_slice->length == 1 &&
+                 push_result.table->base[4][tag_slice->offset] == 'x',
+             "pushdown preserves right string predicate");
+    }
+  }
+  aigen_rel_result_free(&push_result);
+
+  static aigen_rel_plan limit_plan;
+  optimizer_join_base(&limit_plan, left_path, right_path);
+  uint32_t right_tag = aigen_rel_expr_column(&limit_plan, 1);
+  uint32_t tag_x = aigen_rel_expr_binary(
+      &limit_plan, AIGEN_REL_EXPR_EQ, right_tag,
+      aigen_rel_expr_const_str(&limit_plan, "x", 1));
+  filter_node(&limit_plan, 3, 2, tag_x);
+  limit_plan.node_count = 4;
+  limit_plan.root = 3;
+  expect(aigen_rel_finalize(&limit_plan, error, sizeof error) &&
+             limit_plan.node_count == 4,
+         "single-side filter above scan join stays unoptimized");
+
+  optimizer_join_base(&limit_plan, left_path, right_path);
+  uint32_t terms[9];
+  for (uint32_t i = 0; i < 9; ++i)
+    terms[i] = aigen_rel_expr_binary(
+        &limit_plan, AIGEN_REL_EXPR_EQ,
+        aigen_rel_expr_column(&limit_plan, i & 1),
+        aigen_rel_expr_const_str(&limit_plan, i & 1 ? "x" : "a", 1));
+  uint32_t or_pred = terms[0];
+  for (uint32_t i = 1; i < 9; ++i)
+    or_pred = aigen_rel_expr_binary(&limit_plan, AIGEN_REL_EXPR_OR, or_pred,
+                                    terms[i]);
+  filter_node(&limit_plan, 3, 2, or_pred);
+  limit_plan.node_count = 4;
+  limit_plan.root = 3;
+  expect(aigen_rel_finalize(&limit_plan, error, sizeof error) &&
+             limit_plan.node_count == 4,
+         "OR terms beyond DNF budget skip pushdown");
+
+  optimizer_join_base(&limit_plan, left_path, right_path);
+  uint32_t left_group = AIGEN_REL_INVALID;
+  for (uint32_t i = 0; i < 3; ++i)
+    left_group = left_group == AIGEN_REL_INVALID
+                     ? aigen_rel_expr_binary(
+                           &limit_plan, AIGEN_REL_EXPR_EQ,
+                           aigen_rel_expr_column(&limit_plan, 0),
+                           aigen_rel_expr_const_str(&limit_plan, "a", 1))
+                     : aigen_rel_expr_binary(
+                           &limit_plan, AIGEN_REL_EXPR_OR, left_group,
+                           aigen_rel_expr_binary(
+                               &limit_plan, AIGEN_REL_EXPR_EQ,
+                               aigen_rel_expr_column(&limit_plan, 0),
+                               aigen_rel_expr_const_str(&limit_plan, "a", 1)));
+  uint32_t right_group = AIGEN_REL_INVALID;
+  for (uint32_t i = 0; i < 3; ++i)
+    right_group = right_group == AIGEN_REL_INVALID
+                      ? aigen_rel_expr_binary(
+                            &limit_plan, AIGEN_REL_EXPR_EQ,
+                            aigen_rel_expr_column(&limit_plan, 1),
+                            aigen_rel_expr_const_str(&limit_plan, "x", 1))
+                      : aigen_rel_expr_binary(
+                            &limit_plan, AIGEN_REL_EXPR_OR, right_group,
+                            aigen_rel_expr_binary(
+                                &limit_plan, AIGEN_REL_EXPR_EQ,
+                                aigen_rel_expr_column(&limit_plan, 1),
+                                aigen_rel_expr_const_str(&limit_plan, "x", 1)));
+  uint32_t split_pred = aigen_rel_expr_binary(
+      &limit_plan, AIGEN_REL_EXPR_AND, left_group, right_group);
+  filter_node(&limit_plan, 3, 2, split_pred);
+  limit_plan.node_count = 4;
+  limit_plan.root = 3;
+  expect(aigen_rel_finalize(&limit_plan, error, sizeof error) &&
+             limit_plan.node_count == 4,
+         "AND cross-product beyond DNF budget skips pushdown");
+
+  optimizer_join_base(&limit_plan, left_path, right_path);
+  uint32_t wide_term = AIGEN_REL_INVALID;
+  for (uint32_t i = 0; i < 9; ++i) {
+    uint32_t literal = aigen_rel_expr_binary(
+        &limit_plan, AIGEN_REL_EXPR_EQ,
+        aigen_rel_expr_column(&limit_plan, 1),
+        aigen_rel_expr_const_str(&limit_plan, "x", 1));
+    wide_term = i == 0 ? literal
+                       : aigen_rel_expr_binary(&limit_plan, AIGEN_REL_EXPR_AND,
+                                               wide_term, literal);
+  }
+  filter_node(&limit_plan, 3, 2, wide_term);
+  limit_plan.node_count = 4;
+  limit_plan.root = 3;
+  expect(aigen_rel_finalize(&limit_plan, error, sizeof error) &&
+             limit_plan.node_count == 4,
+         "term beyond DNF literal budget skips pushdown");
+
+  optimizer_join_base(&limit_plan, left_path, right_path);
+  uint32_t pair_term = aigen_rel_expr_binary(
+      &limit_plan, AIGEN_REL_EXPR_AND,
+      aigen_rel_expr_binary(
+          &limit_plan, AIGEN_REL_EXPR_EQ,
+          aigen_rel_expr_column(&limit_plan, 0),
+          aigen_rel_expr_const_str(&limit_plan, "a", 1)),
+      aigen_rel_expr_binary(
+          &limit_plan, AIGEN_REL_EXPR_EQ,
+          aigen_rel_expr_column(&limit_plan, 1),
+          aigen_rel_expr_const_str(&limit_plan, "x", 1)));
+  uint32_t partial_term = aigen_rel_expr_binary(
+      &limit_plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_column(&limit_plan, 0),
+      aigen_rel_expr_const_str(&limit_plan, "c", 1));
+  filter_node(&limit_plan, 3, 2,
+              aigen_rel_expr_binary(&limit_plan, AIGEN_REL_EXPR_OR, pair_term,
+                                    partial_term));
+  limit_plan.node_count = 4;
+  limit_plan.root = 3;
+  expect(aigen_rel_finalize(&limit_plan, error, sizeof error) &&
+             limit_plan.node_count == 4,
+         "term without both sides skips scan pushdown");
 
   unlink(left_path);
   unlink(right_path);
