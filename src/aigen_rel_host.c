@@ -991,22 +991,71 @@ static void host_conj_apply(const aigen_rel_host_filter *filter, uint64_t rows,
 #if defined(__SSE2__)
   if (!input_sel && filter->conj_numeric_count > 0) {
     __m128i ones = _mm_set1_epi32(-1);
+    const int32_t *left_cols[AIGEN_REL_MAX_COLUMNS];
+    const int32_t *right_cols[AIGEN_REL_MAX_COLUMNS];
+    __m128i constants[AIGEN_REL_MAX_COLUMNS];
+    uint8_t cmps[AIGEN_REL_MAX_COLUMNS];
+    for (uint32_t index = 0; index < filter->conj_numeric_count; ++index) {
+      const aigen_rel_host_conj_leaf *leaf = &filter->conj_numeric[index];
+      left_cols[index] = (const int32_t *)columns[leaf->column];
+      right_cols[index] = leaf->right_is_column
+                              ? (const int32_t *)columns[leaf->other_column]
+                              : NULL;
+      constants[index] = _mm_set1_epi32(leaf->constant);
+      cmps[index] = (uint8_t)leaf->cmp;
+    }
     uint64_t row = 0;
+    for (; row + 8u <= rows; row += 8u) {
+      __m128i mask0 = ones;
+      __m128i mask1 = ones;
+      for (uint32_t index = 0; index < filter->conj_numeric_count; ++index) {
+        const int32_t *left = left_cols[index];
+        const int32_t *right = right_cols[index];
+        __m128i left0 =
+            _mm_loadu_si128((const __m128i *)(left + row));
+        __m128i left1 =
+            _mm_loadu_si128((const __m128i *)(left + row + 4));
+        __m128i right0 =
+            right ? _mm_loadu_si128((const __m128i *)(right + row))
+                  : constants[index];
+        __m128i right1 =
+            right ? _mm_loadu_si128((const __m128i *)(right + row + 4))
+                  : constants[index];
+        aigen_rel_host_cmp cmp = (aigen_rel_host_cmp)cmps[index];
+        mask0 = _mm_and_si128(
+            mask0, host_conj_cmp_vector(cmp, left0, right0, ones));
+        mask1 = _mm_and_si128(
+            mask1, host_conj_cmp_vector(cmp, left1, right1, ones));
+      }
+      uint32_t bits0 = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(mask0));
+      uint32_t bits1 = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(mask1));
+      while (bits0 != 0) {
+        unsigned lane = (unsigned)__builtin_ctz(bits0);
+        bits0 &= bits0 - 1u;
+        uint64_t candidate = row + lane;
+        if (host_conj_strings_match(filter, candidate, columns, bases))
+          output_sel[selected++] = candidate;
+      }
+      while (bits1 != 0) {
+        unsigned lane = (unsigned)__builtin_ctz(bits1);
+        bits1 &= bits1 - 1u;
+        uint64_t candidate = row + 4u + lane;
+        if (host_conj_strings_match(filter, candidate, columns, bases))
+          output_sel[selected++] = candidate;
+      }
+    }
     for (; row + 4u <= rows; row += 4u) {
       __m128i mask = ones;
       for (uint32_t index = 0; index < filter->conj_numeric_count; ++index) {
-        const aigen_rel_host_conj_leaf *leaf = &filter->conj_numeric[index];
-        __m128i left = _mm_loadu_si128(
-            (const __m128i *)((const int32_t *)columns[leaf->column] + row));
-        __m128i right =
-            leaf->right_is_column
-                ? _mm_loadu_si128(
-                      (const __m128i *)((const int32_t *)
-                                            columns[leaf->other_column] +
-                                        row))
-                : _mm_set1_epi32(leaf->constant);
-        mask = _mm_and_si128(mask,
-                             host_conj_cmp_vector(leaf->cmp, left, right, ones));
+        const int32_t *left = left_cols[index];
+        const int32_t *right = right_cols[index];
+        __m128i left_vec = _mm_loadu_si128((const __m128i *)(left + row));
+        __m128i right_vec =
+            right ? _mm_loadu_si128((const __m128i *)(right + row))
+                  : constants[index];
+        mask = _mm_and_si128(
+            mask, host_conj_cmp_vector((aigen_rel_host_cmp)cmps[index],
+                                       left_vec, right_vec, ones));
       }
       uint32_t bits = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(mask));
       while (bits != 0) {

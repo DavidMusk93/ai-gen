@@ -342,6 +342,20 @@ static LLVMValueRef emit_unaligned_load(RelGen *g, LLVMValueRef pointer,
 
 static LLVMValueRef emit_const_bytes_equal(RelGen *g, LLVMValueRef pointer,
                                            const char *text, uint32_t length) {
+  if (length == 0)
+    return c_i1(g, 1);
+  if (length < 8u) {
+    uint64_t packed = 0;
+    for (unsigned byte_index = 0; byte_index < length; ++byte_index)
+      packed |= (uint64_t)(unsigned char)text[byte_index]
+                << (8u * byte_index);
+    LLVMValueRef loaded = emit_unaligned_load(g, pointer, 0, 8);
+    uint64_t mask = (UINT64_C(1) << (length * 8u)) - 1u;
+    LLVMValueRef masked =
+        LLVMBuildAnd(g->builder, loaded, c_i64(g, (int64_t)mask), "");
+    return LLVMBuildICmp(g->builder, LLVMIntEQ, masked,
+                         c_i64(g, (int64_t)packed), "");
+  }
   LLVMValueRef equal = c_i1(g, 1);
   static const unsigned chunk_sizes[4] = {8, 4, 2, 1};
   uint32_t offset = 0;
@@ -598,6 +612,47 @@ static EmitValue emit_expr(FnGen *f, uint32_t index,
                            const aigen_rel_node *schema,
                            rel_column_side side, LLVMValueRef row);
 
+static int emit_collect_string_in(const aigen_rel_plan *plan, uint32_t index,
+                                  uint32_t depth, uint32_t *column_expr,
+                                  uint32_t *same_column, uint32_t *literal_expr,
+                                  uint32_t *count) {
+  if (depth > 8u || index >= plan->expr_count || *count >= 4u)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind == AIGEN_REL_EXPR_OR) {
+    return emit_collect_string_in(plan, expr->left, depth + 1u, column_expr,
+                                  same_column, literal_expr, count) &&
+           emit_collect_string_in(plan, expr->right, depth + 1u, column_expr,
+                                  same_column, literal_expr, count);
+  }
+  if (expr->kind != AIGEN_REL_EXPR_EQ)
+    return 0;
+  uint32_t col = 0;
+  uint32_t lit = 0;
+  if (plan->expr[expr->left].kind == AIGEN_REL_EXPR_COLUMN &&
+      plan->expr[expr->right].kind == AIGEN_REL_EXPR_CONST_STR) {
+    col = expr->left;
+    lit = expr->right;
+  } else if (plan->expr[expr->right].kind == AIGEN_REL_EXPR_COLUMN &&
+             plan->expr[expr->left].kind == AIGEN_REL_EXPR_CONST_STR) {
+    col = expr->right;
+    lit = expr->left;
+  } else {
+    return 0;
+  }
+  uint32_t column = plan->expr[col].column;
+  if (plan->expr[lit].text_length > 8u)
+    return 0;
+  if (*count == 0) {
+    *column_expr = col;
+    *same_column = column;
+  } else if (column != *same_column || plan->expr[col].column != *same_column) {
+    return 0;
+  }
+  literal_expr[(*count)++] = lit;
+  return 1;
+}
+
 static EmitValue emit_expr_impl(FnGen *f, uint32_t index,
                                 const aigen_rel_node *schema,
                                 rel_column_side side, LLVMValueRef row) {
@@ -605,6 +660,44 @@ static EmitValue emit_expr_impl(FnGen *f, uint32_t index,
   const aigen_rel_expr *expr = &g->plan->expr[index];
   EmitValue result;
   memset(&result, 0, sizeof(result));
+  if (expr->kind == AIGEN_REL_EXPR_OR) {
+    uint32_t column_expr = 0;
+    uint32_t same_column = 0;
+    uint32_t literals[4];
+    uint32_t count = 0;
+    if (emit_collect_string_in(g->plan, index, 0, &column_expr, &same_column,
+                               literals, &count) && count >= 2u) {
+      EmitValue column = emit_expr(f, column_expr, schema, side, row);
+      LLVMValueRef word = emit_unaligned_load(g, column.ptr, 0, 8);
+      LLVMValueRef combined = c_i1(g, 0);
+      for (uint32_t i = 0; i < count; ++i) {
+        const aigen_rel_expr *lit = &g->plan->expr[literals[i]];
+        uint32_t length = lit->text_length;
+        uint64_t packed = 0;
+        for (uint32_t b = 0; b < length; ++b)
+          packed |= (uint64_t)(unsigned char)lit->text[b] << (8u * b);
+        LLVMValueRef compared_word = word;
+        if (length < 8u) {
+          uint64_t mask = (UINT64_C(1) << (length * 8u)) - 1u;
+          compared_word =
+              LLVMBuildAnd(g->builder, word, c_i64(g, (int64_t)mask), "");
+        }
+        LLVMValueRef same_bytes = LLVMBuildICmp(
+            g->builder, LLVMIntEQ, compared_word,
+            c_i64(g, (int64_t)packed), "");
+        LLVMValueRef same_length = LLVMBuildICmp(
+            g->builder, LLVMIntEQ, column.len,
+            c_i32(g, (int32_t)length), "");
+        LLVMValueRef equal =
+            LLVMBuildAnd(g->builder, same_bytes, same_length, "");
+        combined = LLVMBuildOr(g->builder, combined, equal, "");
+      }
+      result.kind = EV_BOOL;
+      result.typed = AIGEN_REL_TYPE_I64;
+      result.value = LLVMBuildZExt(g->builder, combined, g->t_i64, "");
+      return result;
+    }
+  }
   switch (expr->kind) {
   case AIGEN_REL_EXPR_COLUMN: {
     uint32_t column = expr->column;
