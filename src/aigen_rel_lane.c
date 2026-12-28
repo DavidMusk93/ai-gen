@@ -707,29 +707,46 @@ static int lane_host_join_compile(const aigen_rel_plan *plan,
   out->wide = wide;
   out->left_key_column = left_key->column;
   out->right_key_column = right_key->column;
-  out->out_count = node->out_count;
-  if (node->out_count > AIGEN_REL_MAX_COLUMNS)
-    return 0;
-  if (node->u.join.kind != AIGEN_REL_JOIN_INNER)
-    return 0;
-  for (uint32_t c = 0; c < node->out_count; ++c) {
-    uint8_t side = node->u.join.out_side[c];
-    uint32_t source = node->u.join.out_column[c];
-    const aigen_rel_node *schema = side == 0 ? left : right;
-    if (source >= schema->out_count)
+  if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
+    out->out_count = node->out_count;
+    if (node->out_count > AIGEN_REL_MAX_COLUMNS)
       return 0;
-    lane_host_copy_group *group;
-    if (side == 0)
-      group = aigen_rel_type_width(schema->out_types[source]) == 4
-                  ? &out->left4
-                  : &out->left8;
-    else
-      group = aigen_rel_type_width(schema->out_types[source]) == 4
-                  ? &out->right4
-                  : &out->right8;
+    for (uint32_t c = 0; c < node->out_count; ++c) {
+      uint8_t side = node->u.join.out_side[c];
+      uint32_t source = node->u.join.out_column[c];
+      const aigen_rel_node *schema = side == 0 ? left : right;
+      if (source >= schema->out_count)
+        return 0;
+      lane_host_copy_group *group;
+      if (side == 0)
+        group = aigen_rel_type_width(schema->out_types[source]) == 4
+                    ? &out->left4
+                    : &out->left8;
+      else
+        group = aigen_rel_type_width(schema->out_types[source]) == 4
+                    ? &out->right4
+                    : &out->right8;
+      if (group->count >= AIGEN_REL_MAX_COLUMNS)
+        return 0;
+      group->source[group->count] = source;
+      group->out_index[group->count] = c;
+      group->count++;
+    }
+    return 1;
+  }
+  if (node->u.join.kind != AIGEN_REL_JOIN_SEMI &&
+      node->u.join.kind != AIGEN_REL_JOIN_ANTI)
+    return 0;
+  out->out_count = left->out_count;
+  if (left->out_count == 0 || left->out_count > AIGEN_REL_MAX_COLUMNS)
+    return 0;
+  for (uint32_t c = 0; c < left->out_count; ++c) {
+    lane_host_copy_group *group =
+        aigen_rel_type_width(left->out_types[c]) == 4 ? &out->left4
+                                                      : &out->left8;
     if (group->count >= AIGEN_REL_MAX_COLUMNS)
       return 0;
-    group->source[group->count] = source;
+    group->source[group->count] = c;
     group->out_index[group->count] = c;
     group->count++;
   }
@@ -851,6 +868,183 @@ static void lane_host_join_apply(const lane_host_join *join, aigen_rel_io *io) {
 #undef LANE_HOST_JOIN_PROBE_ALL
 #undef LANE_HOST_JOIN_PROBE_LOOP
   io->out_rows = out_row;
+}
+
+static void lane_host_join_apply_semi(const lane_host_join *join,
+                                      aigen_rel_io *io) {
+  if (join->out_count == 0 || io->in_rows == 0)
+    return;
+  const uint64_t *in_sel = io->in_sel;
+  const uint64_t *build_sel = io->build_sel;
+  const uint32_t *slots = io->hash_slots;
+  const uint32_t *next = io->build_next;
+  const uint64_t mask = io->hash_mask;
+  const uint64_t *join_filter = io->join_filter;
+  const uint64_t join_filter_word_mask = io->join_filter_word_mask;
+  const int keep_matched = join->kind == AIGEN_REL_JOIN_SEMI;
+  const void *left4_src[AIGEN_REL_MAX_COLUMNS];
+  const void *left8_src[AIGEN_REL_MAX_COLUMNS];
+  void *outputs[AIGEN_REL_MAX_COLUMNS];
+  for (uint32_t i = 0; i < join->left4.count; ++i)
+    left4_src[i] = io->in_col[join->left4.source[i]];
+  for (uint32_t i = 0; i < join->left8.count; ++i)
+    left8_src[i] = io->in_col[join->left8.source[i]];
+  for (uint32_t i = 0; i < join->out_count; ++i)
+    outputs[i] = io->out_col[i];
+  uint64_t out_row = io->out_rows;
+
+#define LANE_HOST_JOIN_EMIT_LEFT()                                             \
+  do {                                                                         \
+    for (uint32_t i = 0; i < join->left4.count; ++i)                           \
+      ((int32_t *)outputs[join->left4.out_index[i]])[out_row] =                \
+          ((const int32_t *)left4_src[i])[probe];                              \
+    for (uint32_t i = 0; i < join->left8.count; ++i) {                         \
+      uint64_t value;                                                          \
+      memcpy(&value, (const char *)left8_src[i] + probe * 8u, 8u);             \
+      memcpy((char *)outputs[join->left8.out_index[i]] + out_row * 8u, &value, \
+             8u);                                                             \
+    }                                                                          \
+    out_row++;                                                                 \
+  } while (0)
+
+#define LANE_HOST_JOIN_SEMI_LOOP(KEY_TYPE, LOAD_PROBE, FILTERED)               \
+  do {                                                                         \
+    const KEY_TYPE *left =                                                     \
+        (const KEY_TYPE *)io->in_col[join->left_key_column];                  \
+    const KEY_TYPE *right =                                                    \
+        (const KEY_TYPE *)io->build_col[join->right_key_column];              \
+    while (row < io->in_rows) {                                                \
+      uint64_t probe = (LOAD_PROBE);                                           \
+      int64_t key = (int64_t)left[probe];                                      \
+      uint64_t hash = 0xcbf29ce484222325ull ^ (uint64_t)key;                   \
+      hash *= 0x100000001b3ull;                                                \
+      hash ^= hash >> 29;                                                      \
+      if (FILTERED) {                                                          \
+        uint64_t mixed = hash * 0x9e3779b97f4a7c15ull;                         \
+        uint64_t w = join_filter[(mixed >> 32) & join_filter_word_mask];       \
+        uint64_t need = (1ull << (mixed & 63u)) |                              \
+                        (1ull << ((mixed >> 6) & 63u));                        \
+        if ((w & need) != need) {                                              \
+          if (!keep_matched)                                                   \
+            LANE_HOST_JOIN_EMIT_LEFT();                                        \
+          row++;                                                               \
+          continue;                                                            \
+        }                                                                      \
+      }                                                                        \
+      uint32_t entry = slots[hash & mask];                                     \
+      int matched = 0;                                                         \
+      while (entry != 0) {                                                     \
+        uint64_t build_row = (uint64_t)entry - 1u;                             \
+        uint64_t build = build_sel ? build_sel[build_row] : build_row;         \
+        if ((int64_t)right[build] == key) {                                    \
+          matched = 1;                                                         \
+          break;                                                               \
+        }                                                                      \
+        entry = next[build_row];                                               \
+      }                                                                        \
+      if ((matched != 0) == keep_matched)                                      \
+        LANE_HOST_JOIN_EMIT_LEFT();                                            \
+      row++;                                                                   \
+    }                                                                          \
+  } while (0)
+
+#define LANE_HOST_JOIN_SEMI_ALL(FILTERED)                                      \
+  do {                                                                         \
+    if (!join->wide) {                                                         \
+      uint64_t row = 0;                                                        \
+      if (in_sel)                                                              \
+        LANE_HOST_JOIN_SEMI_LOOP(int32_t, in_sel[row], FILTERED);             \
+      else                                                                     \
+        LANE_HOST_JOIN_SEMI_LOOP(int32_t, row, FILTERED);                     \
+    } else {                                                                   \
+      uint64_t row = 0;                                                        \
+      if (in_sel)                                                              \
+        LANE_HOST_JOIN_SEMI_LOOP(int64_t, in_sel[row], FILTERED);             \
+      else                                                                     \
+        LANE_HOST_JOIN_SEMI_LOOP(int64_t, row, FILTERED);                     \
+    }                                                                          \
+  } while (0)
+
+  if (join_filter)
+    LANE_HOST_JOIN_SEMI_ALL(1);
+  else
+    LANE_HOST_JOIN_SEMI_ALL(0);
+#undef LANE_HOST_JOIN_SEMI_ALL
+#undef LANE_HOST_JOIN_SEMI_LOOP
+#undef LANE_HOST_JOIN_EMIT_LEFT
+  io->out_rows = out_row;
+}
+
+static void lane_host_join_apply_swap(const lane_host_join *join,
+                                      aigen_rel_io *io) {
+  if (io->in_rows == 0 || !io->match_flags)
+    return;
+  const uint64_t *in_sel = io->in_sel;
+  const uint64_t *build_sel = io->build_sel;
+  const uint32_t *slots = io->hash_slots;
+  const uint32_t *next = io->build_next;
+  const uint64_t mask = io->hash_mask;
+  const uint64_t *join_filter = io->join_filter;
+  const uint64_t join_filter_word_mask = io->join_filter_word_mask;
+  uint8_t *flags = io->match_flags;
+
+#define LANE_HOST_JOIN_SWAP_LOOP(KEY_TYPE, LOAD_PROBE, FILTERED)               \
+  do {                                                                         \
+    const KEY_TYPE *probe_keys =                                               \
+        (const KEY_TYPE *)io->in_col[join->right_key_column];                  \
+    const KEY_TYPE *build_keys =                                               \
+        (const KEY_TYPE *)io->build_col[join->left_key_column];                \
+    while (row < io->in_rows) {                                                \
+      uint64_t probe = (LOAD_PROBE);                                           \
+      int64_t key = (int64_t)probe_keys[probe];                                \
+      uint64_t hash = 0xcbf29ce484222325ull ^ (uint64_t)key;                   \
+      hash *= 0x100000001b3ull;                                                \
+      hash ^= hash >> 29;                                                      \
+      if (FILTERED) {                                                          \
+        uint64_t mixed = hash * 0x9e3779b97f4a7c15ull;                         \
+        uint64_t w = join_filter[(mixed >> 32) & join_filter_word_mask];       \
+        uint64_t need = (1ull << (mixed & 63u)) |                              \
+                        (1ull << ((mixed >> 6) & 63u));                        \
+        if ((w & need) != need) {                                              \
+          row++;                                                               \
+          continue;                                                            \
+        }                                                                      \
+      }                                                                        \
+      uint32_t entry = slots[hash & mask];                                     \
+      while (entry != 0) {                                                     \
+        uint64_t build_row = (uint64_t)entry - 1u;                             \
+        uint64_t build = build_sel ? build_sel[build_row] : build_row;         \
+        if ((int64_t)build_keys[build] == key)                                 \
+          flags[build_row] = 1;                                                \
+        entry = next[build_row];                                               \
+      }                                                                        \
+      row++;                                                                   \
+    }                                                                          \
+  } while (0)
+
+#define LANE_HOST_JOIN_SWAP_ALL(FILTERED)                                      \
+  do {                                                                         \
+    if (!join->wide) {                                                         \
+      uint64_t row = 0;                                                        \
+      if (in_sel)                                                              \
+        LANE_HOST_JOIN_SWAP_LOOP(int32_t, in_sel[row], FILTERED);             \
+      else                                                                     \
+        LANE_HOST_JOIN_SWAP_LOOP(int32_t, row, FILTERED);                     \
+    } else {                                                                   \
+      uint64_t row = 0;                                                        \
+      if (in_sel)                                                              \
+        LANE_HOST_JOIN_SWAP_LOOP(int64_t, in_sel[row], FILTERED);             \
+      else                                                                     \
+        LANE_HOST_JOIN_SWAP_LOOP(int64_t, row, FILTERED);                     \
+    }                                                                          \
+  } while (0)
+
+  if (join_filter)
+    LANE_HOST_JOIN_SWAP_ALL(1);
+  else
+    LANE_HOST_JOIN_SWAP_ALL(0);
+#undef LANE_HOST_JOIN_SWAP_ALL
+#undef LANE_HOST_JOIN_SWAP_LOOP
 }
 
 static int lane_host_join_admit_sample(const lane_host_join *join,
@@ -1276,8 +1470,12 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   if (lane->host_probe[node_index] &&
       lane_host_join_admit_sample(
           (const lane_host_join *)lane->host_probe[node_index], &io)) {
-    lane_host_join_apply((const lane_host_join *)lane->host_probe[node_index],
-                         &io);
+    const lane_host_join *host_join =
+        (const lane_host_join *)lane->host_probe[node_index];
+    if (host_join->kind == AIGEN_REL_JOIN_INNER)
+      lane_host_join_apply(host_join, &io);
+    else
+      lane_host_join_apply_semi(host_join, &io);
     host_probe = 1;
   } else {
     lane->join_probe[node_index](&io);
@@ -3556,11 +3754,16 @@ static int lane_chain_join_apply(aigen_rel_lane *lane,
       else
         state_out->host_probe = 2;
     }
-    if (state_out->host_probe == 1)
-      lane_host_join_apply(
-          (const lane_host_join *)lane->host_probe[state_out->node_index], &io);
-    else
+    if (state_out->host_probe == 1) {
+      const lane_host_join *host_join =
+          (const lane_host_join *)lane->host_probe[state_out->node_index];
+      if (host_join->kind == AIGEN_REL_JOIN_INNER)
+        lane_host_join_apply(host_join, &io);
+      else
+        lane_host_join_apply_semi(host_join, &io);
+    } else {
       lane->join_probe[state_out->node_index](&io);
+    }
   } else {
     lane->join_probe[state_out->node_index](&io);
   }
@@ -3597,9 +3800,10 @@ static int lane_chain_join_swap_prepare(
       aigen_rel_join_host_build(plan, terminal_index, 1)
           ? NULL
           : lane->join_build_swap[terminal_index];
-  if (!lane_join_hash_build_plan(build_kernel, plan, terminal_index, 1, left,
-                                 estimated_probe_rows, 0, &state_out->hash,
-                                 error, capacity)) {
+  if (!lane_join_hash_build_plan(
+          build_kernel, plan, terminal_index, 1, left, estimated_probe_rows,
+          lane->host_probe[terminal_index] != NULL, &state_out->hash, error,
+          capacity)) {
     free(flags);
     return -1;
   }
@@ -3648,10 +3852,17 @@ static int lane_chain_join_swap_apply(
   io.hash_slots = state_out->hash.slots;
   io.build_next = state_out->hash.next;
   io.hash_mask = state_out->hash.capacity - 1u;
+  io.join_filter = state_out->hash.filter;
+  io.join_filter_word_mask = state_out->hash.filter_word_mask;
   io.match_flags = flags;
   (void)terminal;
   uint64_t started = profiling ? lane_now_ns() : 0;
-  lane->join_probe_swap[state_out->node_index](&io);
+  if (lane->host_probe[state_out->node_index]) {
+    lane_host_join_apply_swap(
+        (const lane_host_join *)lane->host_probe[state_out->node_index], &io);
+  } else {
+    lane->join_probe_swap[state_out->node_index](&io);
+  }
   if (profiling)
     state_out->elapsed_ns += lane_now_ns() - started;
   return 1;
@@ -4147,6 +4358,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       node_profile->build_rows = build_rows;
       node_profile->probe_rows = total_terminal_rows;
       node_profile->buckets = buckets;
+      node_profile->join_host_probe = lane->host_probe[chain->terminal] ? 1u : 0u;
       node_profile->mode = 2;
       node_profile->fused = 1;
       node_profile->elapsed_ns = join_state.elapsed_ns;

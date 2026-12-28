@@ -26,6 +26,13 @@
 #else
 #define RAW_ALWAYS_INLINE inline
 #endif
+/* GCC hot-loop tuning: raw tile parsing and deferred column decoding benefit
+ * from unrolling; Clang/Fil-C keep their own pipeline and ignore this. */
+#if defined(__GNUC__) && !defined(__clang__)
+#define RAW_HOT_OPT __attribute__((optimize("O3", "unroll-loops")))
+#else
+#define RAW_HOT_OPT
+#endif
 
 struct aigen_raw_table {
   aigen_raw_column *columns;
@@ -1494,8 +1501,8 @@ int aigen_raw_tile_open(const char *path, const aigen_raw_column *columns,
   return 1;
 }
 
-static int aigen_raw_tile_next_filtered(aigen_raw_tile_reader *reader,
-                                        aigen_raw_tile *tile, char *error,
+static int aigen_raw_tile_next_filtered(
+    aigen_raw_tile_reader *reader, aigen_raw_tile *tile, char *error,
                                         size_t error_capacity) {
   RawParser *parser = &reader->parser;
   parser->error = error;
@@ -1661,8 +1668,9 @@ filtered_field_count_error:
   return -1;
 }
 
-int aigen_raw_tile_next(aigen_raw_tile_reader *reader, aigen_raw_tile *tile,
-                        char *error, size_t error_capacity) {
+int RAW_HOT_OPT aigen_raw_tile_next(aigen_raw_tile_reader *reader,
+                                    aigen_raw_tile *tile, char *error,
+                                    size_t error_capacity) {
   if (!reader || !tile) {
     set_error(error, error_capacity, "raw source: invalid arguments");
     return -1;
@@ -2051,8 +2059,8 @@ static RAW_ALWAYS_INLINE int raw_decode_value(
   return 0;
 }
 
-int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
-                                   uint32_t column, aigen_raw_type type,
+int RAW_HOT_OPT aigen_raw_tile_decode_selected(
+    const aigen_raw_tile *tile, uint32_t column, aigen_raw_type type,
                                    const uint64_t *selected, uint64_t count,
                                    void *target, int sparse, char *error,
                                    size_t error_capacity) {
@@ -2186,7 +2194,7 @@ int aigen_raw_tile_decode_selected(const aigen_raw_tile *tile,
   return 1;
 }
 
-int aigen_raw_tile_decode_selected_multi(
+int RAW_HOT_OPT aigen_raw_tile_decode_selected_multi(
     const aigen_raw_tile *tile, const uint64_t *selected, uint64_t count,
     const aigen_raw_decode_target *targets, uint32_t target_count, int sparse,
     char *error, size_t error_capacity) {
