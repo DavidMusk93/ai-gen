@@ -1,0 +1,81 @@
+{
+  "schema": "aigen-native-raw-v1",
+  "query": "q3",
+  "scale": 1,
+  "alignment": "Both engines read the exact same headerless TSV files exported from full-cardinality dbgen raw tables (query-referenced columns only). No filters, flags, ranks or derived keys are exported.",
+  "tables": [
+    {
+      "table": "customer",
+      "file": "customer.tsv",
+      "rows": 150000,
+      "bytes": 2438505,
+      "sha256": "790b77e8c5f17bd9326ff2e4680deb9eb197df7bd3c74daa89e8c5037c5d7a6e",
+      "columns": [
+        {
+          "name": "c_custkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c_mktsegment",
+          "type": "VARCHAR"
+        }
+      ],
+      "source_mirror": "customer_sf1.parquet",
+      "source_sha256": "03c0b6476ca1232e961b1447c7f89144bc3f125b39012ab665389b55526517a4"
+    },
+    {
+      "table": "orders",
+      "file": "orders.tsv",
+      "rows": 1500000,
+      "bytes": 40612077,
+      "sha256": "70ee860b70de41bb56ede50a4af7f87d0c97b8350f0359664cacf6b241987291",
+      "columns": [
+        {
+          "name": "o_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "o_custkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "o_orderdate",
+          "type": "DATE"
+        },
+        {
+          "name": "o_shippriority",
+          "type": "INTEGER"
+        }
+      ],
+      "source_mirror": "orders_sf1.parquet",
+      "source_sha256": "ca3edfa835368b70fe83072e2b4cd686ac179825445fb31e261d2073705806cb"
+    },
+    {
+      "table": "lineitem",
+      "file": "lineitem.tsv",
+      "rows": 6001215,
+      "bytes": 196156070,
+      "sha256": "ed948b2ba7acde26e094f6648514eed42109a0b321a55b5f1d4a4680d5e39491",
+      "columns": [
+        {
+          "name": "l_orderkey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "l_extendedprice",
+          "type": "DECIMAL(15,2)"
+        },
+        {
+          "name": "l_discount",
+          "type": "DECIMAL(15,2)"
+        },
+        {
+          "name": "l_shipdate",
+          "type": "DATE"
+        }
+      ],
+      "source_mirror": "lineitem_sf1.parquet",
+      "source_sha256": "6de75e69c6deeed62ab61599cc4bb63db3181515ad1ef24266398077f8cfe6ca"
+    }
+  ]
+}
