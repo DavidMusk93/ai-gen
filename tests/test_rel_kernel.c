@@ -1302,6 +1302,7 @@ static void semi_join_stream_fixture(void) {
          "swapped semi filter profile");
   expect(profile.node[3].kind == AIGEN_REL_NODE_JOIN &&
              profile.node[3].mode == 2 && profile.node[3].fused == 1 &&
+             profile.node[3].join_host_probe == 1 &&
              profile.node[3].build_rows == 90 &&
              profile.node[3].probe_rows == 2400 &&
              profile.node[3].output_rows == 75,
