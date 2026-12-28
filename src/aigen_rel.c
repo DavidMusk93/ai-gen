@@ -428,8 +428,8 @@ static int like_buffer_route(const char *base,
     int is_match = (matched[row >> 6] >> (row & 63u)) & 1u;
     if (negate)
       is_match = !is_match;
-    if (is_match)
-      output_sel[count++] = row;
+    output_sel[count] = row;
+    count += (uint64_t)(is_match != 0);
   }
   free(matched);
   *selected_out = count;
@@ -457,8 +457,8 @@ uint64_t aigen_rel_filter_like_rows(const char *base,
                                           pattern, pattern_length, program);
     if (negate)
       matched = !matched;
-    if (matched)
-      output_sel[count++] = physical;
+    output_sel[count] = physical;
+    count += (uint64_t)(matched != 0);
   }
   return count;
 }
