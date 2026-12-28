@@ -893,7 +893,303 @@ static int check_fixed_key(const aigen_rel_plan *plan, uint32_t index,
   return 1;
 }
 
-int aigen_rel_finalize(aigen_rel_plan *plan, char *error, size_t capacity) {
+#define REL_OPT_MAX_TERMS 8u
+#define REL_OPT_MAX_LITS 8u
+
+typedef struct {
+  uint32_t lits[REL_OPT_MAX_LITS];
+  uint32_t count;
+} rel_opt_term;
+
+typedef struct {
+  rel_opt_term terms[REL_OPT_MAX_TERMS];
+  uint32_t count;
+} rel_opt_dnf;
+
+static int rel_opt_build_dnf(const aigen_rel_plan *plan, uint32_t expr_index,
+                             rel_opt_dnf *out) {
+  memset(out, 0, sizeof(*out));
+  const aigen_rel_expr *expr = &plan->expr[expr_index];
+  if (expr->kind != AIGEN_REL_EXPR_AND && expr->kind != AIGEN_REL_EXPR_OR) {
+    out->count = 1;
+    out->terms[0].count = 1;
+    out->terms[0].lits[0] = expr_index;
+    return 1;
+  }
+  rel_opt_dnf left, right;
+  if (!rel_opt_build_dnf(plan, expr->left, &left) ||
+      !rel_opt_build_dnf(plan, expr->right, &right))
+    return 0;
+  if (expr->kind == AIGEN_REL_EXPR_OR) {
+    if (left.count + right.count > REL_OPT_MAX_TERMS)
+      return 0;
+    for (uint32_t i = 0; i < left.count; ++i)
+      out->terms[out->count++] = left.terms[i];
+    for (uint32_t i = 0; i < right.count; ++i)
+      out->terms[out->count++] = right.terms[i];
+    return 1;
+  }
+  if (left.count * right.count > REL_OPT_MAX_TERMS)
+    return 0;
+  for (uint32_t a = 0; a < left.count; ++a) {
+    for (uint32_t b = 0; b < right.count; ++b) {
+      rel_opt_term *term = &out->terms[out->count++];
+      uint32_t left_count = left.terms[a].count;
+      uint32_t right_count = right.terms[b].count;
+      if (left_count + right_count > REL_OPT_MAX_LITS)
+        return 0;
+      term->count = left_count + right_count;
+      for (uint32_t i = 0; i < left_count; ++i)
+        term->lits[i] = left.terms[a].lits[i];
+      for (uint32_t i = 0; i < right_count; ++i)
+        term->lits[left_count + i] = right.terms[b].lits[i];
+    }
+  }
+  return 1;
+}
+
+static uint32_t rel_opt_expr_sides(const aigen_rel_plan *plan,
+                                   uint32_t expr_index,
+                                   const aigen_rel_node *join) {
+  const aigen_rel_expr *expr = &plan->expr[expr_index];
+  if (expr->kind == AIGEN_REL_EXPR_COLUMN)
+    return 1u << join->u.join.out_side[expr->column];
+  uint32_t sides = 0;
+  if (expr->left != AIGEN_REL_INVALID)
+    sides |= rel_opt_expr_sides(plan, expr->left, join);
+  if (expr->right != AIGEN_REL_INVALID)
+    sides |= rel_opt_expr_sides(plan, expr->right, join);
+  return sides;
+}
+
+static uint32_t rel_opt_clone_expr(aigen_rel_plan *plan, uint32_t expr_index,
+                                   const aigen_rel_node *join, uint32_t side) {
+  if (plan->expr_count >= AIGEN_REL_MAX_EXPRS)
+    return AIGEN_REL_INVALID;
+  aigen_rel_expr copy = plan->expr[expr_index];
+  if (copy.kind == AIGEN_REL_EXPR_COLUMN) {
+    copy.column = join->u.join.out_column[copy.column];
+  } else {
+    if (copy.left != AIGEN_REL_INVALID) {
+      copy.left = rel_opt_clone_expr(plan, copy.left, join, side);
+      if (copy.left == AIGEN_REL_INVALID)
+        return AIGEN_REL_INVALID;
+    }
+    if (copy.right != AIGEN_REL_INVALID) {
+      copy.right = rel_opt_clone_expr(plan, copy.right, join, side);
+      if (copy.right == AIGEN_REL_INVALID)
+        return AIGEN_REL_INVALID;
+    }
+  }
+  if (plan->expr_count >= AIGEN_REL_MAX_EXPRS)
+    return AIGEN_REL_INVALID;
+  uint32_t index = plan->expr_count++;
+  plan->expr[index] = copy;
+  return index;
+}
+
+static int rel_opt_term_has_side(const aigen_rel_plan *plan,
+                                 const rel_opt_term *term,
+                                 const aigen_rel_node *join, uint32_t side) {
+  for (uint32_t i = 0; i < term->count; ++i)
+    if (rel_opt_expr_sides(plan, term->lits[i], join) == (1u << side))
+      return 1;
+  return 0;
+}
+
+static uint32_t rel_opt_build_side(aigen_rel_plan *plan,
+                                   const rel_opt_dnf *dnf,
+                                   const aigen_rel_node *join, uint32_t side) {
+  uint32_t result = AIGEN_REL_INVALID;
+  for (uint32_t t = 0; t < dnf->count; ++t) {
+    const rel_opt_term *term = &dnf->terms[t];
+    uint32_t term_pred = AIGEN_REL_INVALID;
+    for (uint32_t i = 0; i < term->count; ++i) {
+      if (rel_opt_expr_sides(plan, term->lits[i], join) != (1u << side))
+        continue;
+      uint32_t cloned = rel_opt_clone_expr(plan, term->lits[i], join, side);
+      if (cloned == AIGEN_REL_INVALID)
+        return AIGEN_REL_INVALID;
+      if (term_pred == AIGEN_REL_INVALID) {
+        term_pred = cloned;
+      } else {
+        term_pred = aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_AND,
+                                          term_pred, cloned);
+        if (term_pred == AIGEN_REL_INVALID)
+          return AIGEN_REL_INVALID;
+      }
+    }
+    if (term_pred == AIGEN_REL_INVALID)
+      return AIGEN_REL_INVALID;
+    if (result == AIGEN_REL_INVALID) {
+      result = term_pred;
+    } else {
+      result = aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_OR, result,
+                                     term_pred);
+      if (result == AIGEN_REL_INVALID)
+        return AIGEN_REL_INVALID;
+    }
+  }
+  return result;
+}
+
+static int rel_opt_has_cross_side_filter(const aigen_rel_plan *plan) {
+  for (uint32_t index = 0; index < plan->node_count; ++index) {
+    const aigen_rel_node *node = &plan->node[index];
+    if (node->kind != AIGEN_REL_NODE_FILTER)
+      continue;
+    uint32_t input = node->u.filter.input;
+    if (input >= plan->node_count ||
+        plan->node[input].kind != AIGEN_REL_NODE_JOIN ||
+        plan->node[input].u.join.kind != AIGEN_REL_JOIN_INNER)
+      continue;
+    const aigen_rel_node *join = &plan->node[input];
+    rel_opt_dnf dnf;
+    if (!rel_opt_build_dnf(plan, node->u.filter.predicate, &dnf))
+      continue;
+    for (uint32_t t = 0; t < dnf.count; ++t)
+      if (rel_opt_term_has_side(plan, &dnf.terms[t], join, 0) &&
+          rel_opt_term_has_side(plan, &dnf.terms[t], join, 1))
+        return 1;
+  }
+  return 0;
+}
+
+static uint32_t rel_opt_insert_filter(aigen_rel_plan *plan, uint32_t source,
+                                      uint32_t predicate, uint8_t *done) {
+  uint32_t old_count = plan->node_count;
+  uint32_t position = source + 1u;
+  memmove(&plan->node[position + 1u], &plan->node[position],
+          (size_t)(old_count - position) * sizeof(plan->node[0]));
+  if (done)
+    memmove(&done[position + 1u], &done[position],
+            (size_t)(old_count - position));
+  if (plan->root >= position)
+    plan->root++;
+  for (uint32_t index = 0; index <= old_count; ++index) {
+    aigen_rel_node *node = &plan->node[index];
+    switch (node->kind) {
+    case AIGEN_REL_NODE_FILTER:
+      if (node->u.filter.input >= position)
+        node->u.filter.input++;
+      break;
+    case AIGEN_REL_NODE_PROJECT:
+      if (node->u.project.input >= position)
+        node->u.project.input++;
+      break;
+    case AIGEN_REL_NODE_JOIN:
+      if (node->u.join.left >= position)
+        node->u.join.left++;
+      if (node->u.join.right >= position)
+        node->u.join.right++;
+      break;
+    case AIGEN_REL_NODE_GROUP:
+      if (node->u.group.input >= position)
+        node->u.group.input++;
+      break;
+    case AIGEN_REL_NODE_TOPN:
+      if (node->u.topn.input >= position)
+        node->u.topn.input++;
+      break;
+    default:
+      break;
+    }
+  }
+  const aigen_rel_node *schema = &plan->node[source];
+  aigen_rel_node *filter = &plan->node[position];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = source;
+  filter->u.filter.predicate = predicate;
+  filter->out_count = schema->out_count;
+  for (uint32_t c = 0; c < schema->out_count; ++c) {
+    filter->out_types[c] = schema->out_types[c];
+    filter->out_names[c] = schema->out_names[c];
+  }
+  plan->node_count = old_count + 1u;
+  if (done)
+    done[position] = 0;
+  return position;
+}
+
+static int rel_opt_push_filter(aigen_rel_plan *plan, uint32_t filter_index,
+                               uint8_t *done) {
+  aigen_rel_node *filter = &plan->node[filter_index];
+  uint32_t join_index = filter->u.filter.input;
+  if (join_index >= plan->node_count ||
+      plan->node[join_index].kind != AIGEN_REL_NODE_JOIN ||
+      plan->node[join_index].u.join.kind != AIGEN_REL_JOIN_INNER)
+    return 0;
+  rel_opt_dnf dnf;
+  if (!rel_opt_build_dnf(plan, filter->u.filter.predicate, &dnf))
+    return 0;
+  const aigen_rel_node *join = &plan->node[join_index];
+  uint32_t left_pred = rel_opt_build_side(plan, &dnf, join, 0);
+  uint32_t right_pred = rel_opt_build_side(plan, &dnf, join, 1);
+  uint32_t left_source = plan->node[join_index].u.join.left;
+  uint32_t right_source = plan->node[join_index].u.join.right;
+  if (left_pred != AIGEN_REL_INVALID &&
+      plan->node[left_source].kind == AIGEN_REL_NODE_SCAN)
+    left_pred = AIGEN_REL_INVALID;
+  if (right_pred != AIGEN_REL_INVALID &&
+      plan->node[right_source].kind == AIGEN_REL_NODE_SCAN)
+    right_pred = AIGEN_REL_INVALID;
+  if (left_pred == AIGEN_REL_INVALID && right_pred == AIGEN_REL_INVALID)
+    return 0;
+  uint32_t added = (left_pred != AIGEN_REL_INVALID ? 1u : 0u) +
+                   (right_pred != AIGEN_REL_INVALID ? 1u : 0u);
+  if (plan->node_count + added > AIGEN_REL_MAX_NODES)
+    return 0;
+  uint32_t new_left = AIGEN_REL_INVALID;
+  uint32_t new_right = AIGEN_REL_INVALID;
+  if (left_pred != AIGEN_REL_INVALID) {
+    uint32_t position = left_source + 1u;
+    new_left = rel_opt_insert_filter(plan, left_source, left_pred, done);
+    if (right_source >= position)
+      right_source++;
+    if (join_index >= position)
+      join_index++;
+  }
+  if (right_pred != AIGEN_REL_INVALID) {
+    uint32_t position = right_source + 1u;
+    new_right = rel_opt_insert_filter(plan, right_source, right_pred, done);
+    if (new_left != AIGEN_REL_INVALID && new_left >= position)
+      new_left++;
+    if (join_index >= position)
+      join_index++;
+  }
+  if (new_left != AIGEN_REL_INVALID)
+    plan->node[join_index].u.join.left = new_left;
+  if (new_right != AIGEN_REL_INVALID)
+    plan->node[join_index].u.join.right = new_right;
+  return 1;
+}
+
+static int rel_opt_pushdown(aigen_rel_plan *plan) {
+  if (!rel_opt_has_cross_side_filter(plan))
+    return 0;
+  uint8_t done[AIGEN_REL_MAX_NODES] = {0};
+  int changed_any = 0;
+  for (;;) {
+    int changed = 0;
+    for (uint32_t index = 0; index < plan->node_count; ++index) {
+      if (plan->node[index].kind != AIGEN_REL_NODE_FILTER || done[index])
+        continue;
+      done[index] = 1;
+      if (rel_opt_push_filter(plan, index, done)) {
+        changed = 1;
+        changed_any = 1;
+        break;
+      }
+    }
+    if (!changed)
+      break;
+  }
+  return changed_any;
+}
+
+static int rel_validate_plan(aigen_rel_plan *plan, char *error,
+                             size_t capacity) {
   if (!plan || plan->node_count == 0 ||
       plan->node_count > AIGEN_REL_MAX_NODES ||
       plan->expr_count > AIGEN_REL_MAX_EXPRS || plan->root >= plan->node_count) {
@@ -1167,6 +1463,14 @@ int aigen_rel_finalize(aigen_rel_plan *plan, char *error, size_t capacity) {
     }
   }
   return 1;
+}
+
+int aigen_rel_finalize(aigen_rel_plan *plan, char *error, size_t capacity) {
+  if (!rel_validate_plan(plan, error, capacity))
+    return 0;
+  if (!rel_opt_pushdown(plan))
+    return 1;
+  return rel_validate_plan(plan, error, capacity);
 }
 
 /* ------------------------------------------------------------------------- */

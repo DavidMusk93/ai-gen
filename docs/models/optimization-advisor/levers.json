@@ -1944,6 +1944,46 @@
         "index_layout": 0.0,
         "capability_reuse": 1.0
       }
+    },
+    "join_predicate_pushdown": {
+      "title": "Cross-side OR necessary-condition predicate pushdown across inner joins",
+      "family": "join",
+      "recommend": true,
+      "historical": false,
+      "action": {
+        "target_scan": 0.0,
+        "target_filter": 0.4,
+        "target_join": 1.0,
+        "target_group": 0.0,
+        "host_kernel": 0.0,
+        "generated_codegen": 0.0,
+        "simd": 0.0,
+        "branchless": 0.0,
+        "sparse_bitmap": 0.0,
+        "lazy_defer": 0.3,
+        "state_locality": 0.8,
+        "memory_increase": 0.0,
+        "compile_reduction": 0.0,
+        "string_specialized": 0.0,
+        "raw_domain": 0.0,
+        "target_io": 0.0,
+        "parallelism": 0.0,
+        "prefetch": 0.0,
+        "projection_pruning": 0.8,
+        "domain_specialization": 0.0,
+        "encoding_policy": 0.0,
+        "reuse_cache": 0.0,
+        "target_index_build": 0.0,
+        "target_index_query": 0.0,
+        "index_block_skip": 0.0,
+        "index_encoding": 0.0,
+        "index_layout": 0.0,
+        "capability_reuse": 0.0
+      },
+      "summary": "Factor OR-of-conjunction filters over inner joins into necessary per-side predicates, insert side filters before joins, and reduce intermediate rows without changing raw input.",
+      "evidence": [
+        "feedback/0191-w27-join-predicate-pushdown.md"
+      ]
     }
   },
   "objective_proxy": {

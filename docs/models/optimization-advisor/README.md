@@ -13,15 +13,16 @@ of the measured engine or the paired receipt path.
   scan, filter, join and group component benefits.
 - A gated historical action prior applies when a scenario has no full-chain
   profile (`profile_available=0`). It trains on 1032 legacy candidate-grid
-  arms, 174 feedback-note rows from 64 notes and 16 fidx/pidx domain trials.
+  arms, 176 feedback-note rows from 65 notes and 16 fidx/pidx domain trials.
 - Scenario features (30) cover component shares, compile share, routed
   host/lazy/raw/string fractions, row scale, ns/row efficiency, profile
   availability, input-domain flags and normalized index facts.
 - Lever inputs are 28 capability attributes: targets and host/SIMD/branchless/
   bitmap/lazy/locality/compile/string/raw/IO/parallel/prefetch/projection/
   domain/encoding/reuse/capability-reuse plus index build/query, block-skip,
-  index-encoding and layout dimensions. The catalog has 50 levers, including
-  9 fidx/pidx levers and 4 capability-reuse bridge levers.
+  index-encoding and layout dimensions. The catalog has 51 levers, including
+  9 fidx/pidx levers, 4 capability-reuse bridge levers and the W27
+  cross-side predicate-pushdown lever.
 - `capabilities.json` records legacy join/flow/parquet capabilities alongside
   full-chain capabilities; `tests/test_capability_registry.py` requires every
   `reused_in_fullchain` claim to name a real consumer call and keeps
@@ -37,18 +38,18 @@ of the measured engine or the paired receipt path.
 
 - 22 wave definitions in `waves.json`: 21 training waves (`w0148`..`w20`),
   with `w21` held out for the post-commit regression check.
-- 4915 rows in `dataset.jsonl` cover eight evidence sources: full-chain
+- 4917 rows in `dataset.jsonl` cover eight evidence sources: full-chain
   profile cases/components/suites, 968 `native-fullchain` receipt ratios,
   28 paired A/B totals, 1032 legacy candidate-grid arms from 225 receipt
-  files, 174 feedback-note rows, 16 fidx/pidx domain trials, curated negative
+  files, 176 feedback-note rows, 16 fidx/pidx domain trials, curated negative
   trials and 5 real post-model paired trials in `real_trials.json`.
 - `metrics.json` records head RMSE, LOWO CV, legacy leave-one-domain-out,
   feedback leave-one-note-out and real-trial prediction errors.
 - LOWO CV: top-1 4/21 (19.0%), top-3 5/21 (23.8%), wave MAE 1.594 pp,
   correlation 0.497, component R² 0.186.
-- Legacy prior: sign accuracy 0.808, clipped MAE 17.59 pp; feedback prior:
-  leave-one-note-out sign accuracy 0.667, MAE 13.99 pp (legacy-only prior on
-  feedback: 0.626 / 14.58 pp).
+- Legacy prior: sign accuracy 0.811, clipped MAE 17.40 pp; feedback prior:
+  leave-one-note-out sign accuracy 0.659, MAE 14.07 pp (legacy-only prior on
+  feedback: 0.631 / 14.60 pp).
 
 ## Real iteration loop
 
@@ -65,6 +66,9 @@ exact-oracle verified, alternating rounds on an idle core:
 - W26 flow vector/DAG aggregate bridge (feedback `0190`): q1 SF1 21-round
   paired execute `+14.79%`, group node `+41.24%`, compile `-35.64%`; net q1
   elapsed still `-14.47%` (`427.1 -> 365.3 ms`).
+- W27 cross-side predicate pushdown (feedback `0191`): q7 SF1/SF2 11-round
+  paired execute `+20.28% / +27.10%`, compile `-17.64% / -19.12%`, net elapsed
+  `+16.18% / +24.67%`.
 
 ## fidx/pidx next round
 
