@@ -669,6 +669,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0202-w38-group-having-fusion.md \
        feedback/0203-w40-raw-wide-slices.md \
        feedback/0204-w41-flow-bridge-packed-slice.md \
+       feedback/0205-w42-runtime-swar-i32.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

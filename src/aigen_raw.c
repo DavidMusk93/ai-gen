@@ -866,15 +866,27 @@ int aigen_raw_parse_scalar(aigen_raw_type type, const char *text,
 static RAW_ALWAYS_INLINE int raw_runtime_i32(const char *text,
                                              uint32_t length,
                                              int64_t *out) {
-  if (length == 0 || length > 9)
+  if (length == 0 || length > 8)
     return aigen_raw_parse_scalar(AIGEN_RAW_I32, text, length, out);
-  uint64_t value = 0;
-  for (uint32_t index = 0; index < length; ++index) {
-    unsigned digit = (unsigned char)text[index] - '0';
-    if (digit > 9u)
-      return aigen_raw_parse_scalar(AIGEN_RAW_I32, text, length, out);
-    value = value * 10u + digit;
-  }
+  uint64_t word = 0;
+  memcpy(&word, text, sizeof(word));
+  uint32_t bits = length * 8u;
+  uint64_t mask = (bits == 64u) ? ~UINT64_C(0) : ((UINT64_C(1) << bits) - 1u);
+  uint64_t ascii = (word & mask) |
+                   (UINT64_C(0x3030303030303030) & ~mask);
+  uint64_t digits = ascii - UINT64_C(0x3030303030303030);
+  if ((((digits + UINT64_C(0x7676767676767676)) | digits) &
+       UINT64_C(0x8080808080808080)) != 0)
+    return aigen_raw_parse_scalar(AIGEN_RAW_I32, text, length, out);
+  uint64_t aligned = digits << ((8u - length) * 8u);
+  uint64_t value = (aligned & 0xFFu) * UINT64_C(10000000) +
+                   ((aligned >> 8) & 0xFFu) * UINT64_C(1000000) +
+                   ((aligned >> 16) & 0xFFu) * UINT64_C(100000) +
+                   ((aligned >> 24) & 0xFFu) * UINT64_C(10000) +
+                   ((aligned >> 32) & 0xFFu) * UINT64_C(1000) +
+                   ((aligned >> 40) & 0xFFu) * UINT64_C(100) +
+                   ((aligned >> 48) & 0xFFu) * UINT64_C(10) +
+                   ((aligned >> 56) & 0xFFu);
   *out = (int64_t)value;
   return 1;
 }
@@ -883,9 +895,11 @@ static RAW_ALWAYS_INLINE int raw_filter_keep(const aigen_raw_filter *filter,
                                              const char *base,
                                              const aigen_raw_slice *row_slices) {
   if (filter->runtime_active) {
-    const aigen_raw_slice slice = row_slices[filter->runtime_column];
+    uint64_t packed = 0;
+    memcpy(&packed, &row_slices[filter->runtime_column], sizeof(packed));
     int64_t key = 0;
-    if (raw_runtime_i32(base + slice.offset, slice.length, &key)) {
+    if (raw_runtime_i32(base + (packed & AIGEN_RAW_SLICE_MAX_OFFSET),
+                        (uint32_t)(packed >> 40), &key)) {
       if (key < filter->runtime_min || key > filter->runtime_max)
         return 0;
       uint64_t offset = (uint64_t)(key - filter->runtime_min);

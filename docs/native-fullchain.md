@@ -413,6 +413,10 @@ Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
 q21 now joins the filtered F-status order keys into lineitem before both late
 and min/max groups, halving group input rows with the sorted merge join.
 
+The runtime join-key bitmap scan parses decimal I32 keys with a fixed-width
+SWAR digit path (up to 8 digits) and unpacks the packed runtime slice once per
+row, cutting q17 scan time while keeping malformed keys on the scalar fallback.
+
 Raw slices now pack a 40-bit byte offset and 24-bit field length into the
 same 8-byte cell, raising the raw file ceiling from 4 GiB to 1 TiB.
 
