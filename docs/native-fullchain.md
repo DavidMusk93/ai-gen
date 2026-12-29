@@ -411,8 +411,8 @@ Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
 ### Runtime join-key scan bitmaps
 
 Inner and semi/anti chain joins whose sorted or unsorted probe stream is at
-least 16x larger than a bounded I32 build key domain now attach a dense
-membership bitmap to the raw filtered scan.
+least 16x larger than a bounded I32 build key domain (at least 32 build rows)
+now attach a dense membership bitmap to the raw filtered scan.
 
 The bitmap is allocated inside the existing raw scan arena (at most 2 MB for
 16M key spans), rejects non-member rows before payload decode, and keeps exact

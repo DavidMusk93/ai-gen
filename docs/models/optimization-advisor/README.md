@@ -13,7 +13,7 @@ of the measured engine or the paired receipt path.
   scan, filter, join and group component benefits.
 - A gated historical action prior applies when a scenario has no full-chain
   profile (`profile_available=0`). It trains on 1032 legacy candidate-grid
-  arms, 203 feedback-note rows from 72 notes and 16 fidx/pidx domain trials.
+  arms, 206 feedback-note rows from 73 notes and 16 fidx/pidx domain trials.
 - Scenario features (30) cover component shares, compile share, routed
   host/lazy/raw/string fractions, row scale, ns/row efficiency, profile
   availability, input-domain flags and normalized index facts.
@@ -38,17 +38,17 @@ of the measured engine or the paired receipt path.
 
 - 22 wave definitions in `waves.json`: 21 training waves (`w0148`..`w20`),
   with `w21` held out for the post-commit regression check.
-- 4944 rows in `dataset.jsonl` cover eight evidence sources: full-chain
+- 4947 rows in `dataset.jsonl` cover eight evidence sources: full-chain
   profile cases/components/suites, 968 `native-fullchain` receipt ratios,
   28 paired A/B totals, 1032 legacy candidate-grid arms from 225 receipt
-  files, 203 feedback-note rows, 16 fidx/pidx domain trials, curated negative
+  files, 206 feedback-note rows, 16 fidx/pidx domain trials, curated negative
   trials and 5 real post-model paired trials in `real_trials.json`.
 - `metrics.json` records head RMSE, LOWO CV, legacy leave-one-domain-out,
   feedback leave-one-note-out and real-trial prediction errors.
 - LOWO CV: top-1 4/21 (19.0%), top-3 5/21 (23.8%), wave MAE 1.594 pp,
   correlation 0.497, component R² 0.186.
-- Legacy prior: sign accuracy 0.811, clipped MAE 17.06 pp; feedback prior:
-  leave-one-note-out sign accuracy 0.700, MAE 13.32 pp.
+- Legacy prior: sign accuracy 0.811, clipped MAE 17.04 pp; feedback prior:
+  leave-one-note-out sign accuracy 0.699, MAE 13.28 pp.
 
 ## Real iteration loop
 
@@ -93,6 +93,9 @@ exact-oracle verified, alternating rounds on an idle core:
 - W34 runtime bitmap skew guard (feedback `0198`): q7 SF1/SF2 11-round
   paired execute `+25.42% / +23.96%`, total `+23.72% / +21.89%`; q3 SF1
   guard execute `+3.40%`, total `+4.48%`.
+- W35 runtime bitmap build floor (feedback `0199`): q18 SF1/SF2 11-round
+  paired execute `+12.86% / +11.64%`, total `+21.26% / +12.33%`; tiny
+  57-row filtered build now prefilters 1.5M orders scan.
 
 ## fidx/pidx next round
 

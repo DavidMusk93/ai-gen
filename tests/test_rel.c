@@ -690,8 +690,12 @@ int main(void) {
          "policy runtime join filter admits 16x skew boundary and span");
   expect(!aigen_rel_policy_join_runtime_filter_admit(4096, 32768, 1024),
          "policy runtime join filter declines 8x skew");
-  expect(!aigen_rel_policy_join_runtime_filter_admit(255, 1000000, 1024),
+  expect(!aigen_rel_policy_join_runtime_filter_admit(31, 1000000, 1024),
          "policy runtime join filter declines tiny build");
+  expect(aigen_rel_policy_join_runtime_filter_admit(32, 512, 64),
+         "policy runtime join filter admits 32-row minimum build");
+  expect(aigen_rel_policy_join_runtime_filter_admit(57, 1500000, 6000000),
+         "policy runtime join filter admits q18 tiny selective build");
   expect(!aigen_rel_policy_join_runtime_filter_admit(4096, 16000, 1024),
          "policy runtime join filter declines low probe skew");
   expect(!aigen_rel_policy_join_runtime_filter_admit(1500000, 6000000, 6000000),
