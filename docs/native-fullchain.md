@@ -413,6 +413,10 @@ Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
 q21 now joins the filtered F-status order keys into lineitem before both late
 and min/max groups, halving group input rows with the sorted merge join.
 
+q18 now fuses its single-key sorted sum group having filter into the group
+stream, carrying the active group across tiles and emitting only passing
+groups instead of materializing every group before filtering.
+
 q17 now joins the filtered part key set into lineitem before grouping, so
 its chain raw scan attaches the runtime join-key bitmap over 204 build keys.
 

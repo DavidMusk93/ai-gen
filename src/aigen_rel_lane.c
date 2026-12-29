@@ -4090,6 +4090,11 @@ typedef struct {
   uint64_t last_group;
   uint64_t elapsed_ns;
   uint32_t node_index;
+  int having_active;
+  int64_t having_constant;
+  int having_pending;
+  int32_t having_key;
+  int64_t having_sum;
   struct lane_flow_group_bridge *flow_bridge;
   aigen_flow_io flow_io;
 } lane_chain_group_state;
@@ -4184,6 +4189,120 @@ static void lane_chain_apply_filters(
   *out_sel = sel;
 }
 
+static int lane_group_having_emit(lane_chain_group_state *state_out) {
+  if (state_out->having_sum > state_out->having_constant) {
+    if (state_out->groups >= state_out->output->capacity) return -1;
+    ((int32_t *)state_out->output->data[0])[state_out->groups] =
+        state_out->having_key;
+    ((int64_t *)state_out->output->data[1])[state_out->groups] =
+        state_out->having_sum;
+    state_out->groups++;
+  }
+  state_out->output->rows = state_out->groups;
+  return 1;
+}
+
+static void lane_group_having_prepare(const aigen_rel_plan *plan,
+                                      const aigen_rel_node *scan_spec,
+                                      const aigen_rel_node *terminal,
+                                      uint32_t terminal_index,
+                                      lane_chain_group_state *state_out) {
+  state_out->having_active = 0;
+  if (!state_out->sorted || !state_out->host_only ||
+      terminal->u.group.group_count != 1 ||
+      terminal->u.group.aggregate_count != 1 ||
+      terminal->u.group.aggregate[0].kind != AIGEN_REL_AGG_SUM) return;
+  uint32_t key_expr = terminal->u.group.group_key[0];
+  uint32_t agg_expr = terminal->u.group.aggregate[0].expr;
+  if (key_expr >= plan->expr_count || agg_expr >= plan->expr_count) return;
+  const aigen_rel_expr *key = &plan->expr[key_expr];
+  const aigen_rel_expr *agg = &plan->expr[agg_expr];
+  if (key->kind != AIGEN_REL_EXPR_COLUMN || agg->kind != AIGEN_REL_EXPR_COLUMN ||
+      key->column >= scan_spec->out_count ||
+      agg->column >= scan_spec->out_count) return;
+  aigen_rel_type key_type = scan_spec->out_types[key->column];
+  aigen_rel_type agg_type = scan_spec->out_types[agg->column];
+  if ((key_type != AIGEN_REL_TYPE_I32 && key_type != AIGEN_REL_TYPE_DATE) ||
+      agg_type == AIGEN_REL_TYPE_I32 || agg_type == AIGEN_REL_TYPE_DATE) return;
+  uint32_t consumers = 0;
+  uint32_t filter_node = AIGEN_REL_INVALID;
+  for (uint32_t index = 0; index < plan->node_count; ++index) {
+    const aigen_rel_node *node = &plan->node[index];
+    uint32_t first = AIGEN_REL_INVALID;
+    uint32_t second = AIGEN_REL_INVALID;
+    if (node->kind == AIGEN_REL_NODE_FILTER) first = node->u.filter.input;
+    else if (node->kind == AIGEN_REL_NODE_PROJECT) first = node->u.project.input;
+    else if (node->kind == AIGEN_REL_NODE_GROUP) first = node->u.group.input;
+    else if (node->kind == AIGEN_REL_NODE_TOPN) first = node->u.topn.input;
+    else if (node->kind == AIGEN_REL_NODE_JOIN) {
+      first = node->u.join.left;
+      second = node->u.join.right;
+    }
+    if (first == terminal_index || second == terminal_index) {
+      consumers++;
+      if (node->kind == AIGEN_REL_NODE_FILTER) filter_node = index;
+    }
+  }
+  if (consumers != 1u || filter_node == AIGEN_REL_INVALID) return;
+  const aigen_rel_node *filter = &plan->node[filter_node];
+  if (filter->u.filter.predicate >= plan->expr_count) return;
+  const aigen_rel_expr *pred = &plan->expr[filter->u.filter.predicate];
+  if (pred->kind != AIGEN_REL_EXPR_GT ||
+      pred->left >= plan->expr_count || pred->right >= plan->expr_count) return;
+  const aigen_rel_expr *left = &plan->expr[pred->left];
+  const aigen_rel_expr *right = &plan->expr[pred->right];
+  if (left->kind != AIGEN_REL_EXPR_COLUMN || left->column != 1u ||
+      right->kind != AIGEN_REL_EXPR_CONST_I64) return;
+  state_out->having_active = 1;
+  state_out->having_constant = right->value;
+}
+
+static int lane_chain_group_having_apply(
+    const aigen_rel_plan *plan, const aigen_rel_node *terminal,
+    lane_chain_group_state *state_out, const aigen_raw_tile *tile,
+    uint64_t rows, const uint64_t *sel) {
+  uint32_t key_column = plan->expr[terminal->u.group.group_key[0]].column;
+  uint32_t value_column =
+      plan->expr[terminal->u.group.aggregate[0].expr].column;
+  const int32_t *keys = (const int32_t *)tile->data[key_column];
+  const int64_t *values = (const int64_t *)tile->data[value_column];
+  int have = state_out->having_pending;
+  int32_t pending_key = state_out->having_key;
+  int64_t pending_sum = state_out->having_sum;
+  for (uint64_t row = 0; row < rows; ++row) {
+    uint64_t physical = sel ? sel[row] : row;
+    int32_t key = keys[physical];
+    int64_t value = values[physical];
+    if (!have) {
+      have = 1;
+      pending_key = key;
+      pending_sum = value;
+      continue;
+    }
+    if (key != pending_key) {
+      state_out->having_key = pending_key;
+      state_out->having_sum = pending_sum;
+      if (!lane_group_having_emit(state_out)) return -1;
+      pending_key = key;
+      pending_sum = value;
+    } else {
+      pending_sum = (int64_t)((uint64_t)pending_sum + (uint64_t)value);
+    }
+  }
+  state_out->having_pending = have;
+  state_out->having_key = pending_key;
+  state_out->having_sum = pending_sum;
+  return 1;
+}
+
+static int lane_chain_group_having_finish(lane_chain_group_state *state_out) {
+  if (state_out->having_pending) {
+    if (!lane_group_having_emit(state_out)) return -1;
+    state_out->having_pending = 0;
+  }
+  return 1;
+}
+
 static int lane_chain_group_prepare(
     aigen_rel_lane *lane, const aigen_rel_plan *plan, aigen_rel_state *state,
     const aigen_rel_node *scan_spec, const aigen_rel_node *terminal,
@@ -4250,6 +4369,8 @@ static int lane_chain_group_prepare(
   } else {
     state_out->hash_capacity = 1;
   }
+  lane_group_having_prepare(plan, scan_spec, terminal, terminal_index,
+                            state_out);
   if (profiling)
     state_out->elapsed_ns += lane_now_ns() - started;
   return 1;
@@ -4283,6 +4404,17 @@ static int lane_chain_group_apply(aigen_rel_lane *lane,
                               state_out->key_type, sel, rows,
                               &state_out->has_prev, &state_out->prev))
     return 0;
+  if (state_out->having_active) {
+    uint64_t started = profiling ? lane_now_ns() : 0;
+    int ok = lane_chain_group_having_apply(plan, terminal, state_out, tile,
+                                           rows, sel);
+    if (profiling) state_out->elapsed_ns += lane_now_ns() - started;
+    if (!ok) {
+      lane_error(error, capacity, "rel lane: host group output overflow");
+      return -1;
+    }
+    return 1;
+  }
   if (state_out->host_only) {
     const char *bases[AIGEN_REL_MAX_COLUMNS] = {0};
     for (uint32_t column = 0; column < scan_spec->out_count; ++column)
@@ -5605,6 +5737,16 @@ static int lane_chain_execute(aigen_rel_lane *lane,
         aigen_raw_tile_close(reader);
         return 0;
       }
+    }
+    if (group_state.having_active &&
+        !lane_chain_group_having_finish(&group_state)) {
+      lane_chain_group_release(&group_state, terminal, state,
+                               chain->terminal);
+      free(raw_arena);
+      free(raw_programs);
+      free(lazy_storage);
+      aigen_raw_tile_close(reader);
+      return 0;
     }
     if (group_state.flow_bridge) {
       int finished = aigen_rel_flow_group_stream_finish(
