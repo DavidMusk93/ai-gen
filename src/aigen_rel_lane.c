@@ -3490,8 +3490,10 @@ static int lane_scan_filter_execute(
       lane_row_mask(scan_spec->out_count) & ~scan_live_mask;
   uint64_t dead_output_mask =
       lane_row_mask(filter_spec->out_count) & ~output_live_mask;
+  /* Only the fused first filter consumes eager columns; later chain filters
+   * run after selected-row lazy decode in lane_chain_fallback. */
   uint64_t lazy_mask =
-      lane_filter_lazy_mask(plan, scan_node, filter_nodes, filter_count) &
+      lane_filter_lazy_mask(plan, scan_node, &filter_node, 1) &
       ~dead_scan_mask;
   uint32_t lazy_columns = lane_mask_count(lazy_mask);
   aigen_raw_tile_reader *reader = NULL;

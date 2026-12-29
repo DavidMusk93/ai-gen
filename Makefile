@@ -672,6 +672,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0205-w42-runtime-swar-i32.md \
        feedback/0206-w44-runtime-early-reject.md \
        feedback/0207-w46-runtime-skip-rejected-macro.md \
+       feedback/0208-w48-lazy-first-filter.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

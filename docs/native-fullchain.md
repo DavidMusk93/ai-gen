@@ -413,6 +413,10 @@ Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
 q21 now joins the filtered F-status order keys into lineitem before both late
 and min/max groups, halving group input rows with the sorted merge join.
 
+A fused scan-filter keeps columns used only by downstream chain filters lazy:
+those columns decode after the fused filter selection, so q19 defers
+`l_quantity` for the 97.9% string-filter rejects.
+
 Rejected runtime rows now bypass the payload slice macro entirely in the
 delimiter loop, retaining only tab/newline validation and row counters until
 the newline resets the row.
