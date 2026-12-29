@@ -485,16 +485,32 @@ int aigen_rel_q21_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
   define_filter(plan, 6, 2,
                 aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_EQ, status, f));
 
+  /* Filter lineitem by the F-order key set before grouping so both late and
+   * min/max groups only see rows that can join the F orders. */
+  aigen_rel_node *semi = &plan->node[7];
+  memset(semi, 0, sizeof(*semi));
+  semi->kind = AIGEN_REL_NODE_JOIN;
+  semi->u.join.kind = AIGEN_REL_JOIN_INNER;
+  semi->u.join.left = 3;
+  semi->u.join.right = 6;
+  semi->u.join.key_count = 1;
+  semi->u.join.left_key[0] = aigen_rel_expr_column(plan, 0);
+  semi->u.join.right_key[0] = aigen_rel_expr_column(plan, 0);
+  join_map(plan, 7, 0, 0);
+  join_map(plan, 7, 0, 1);
+  join_map(plan, 7, 0, 2);
+  join_map(plan, 7, 0, 3);
+
   uint32_t receipt = aigen_rel_expr_column(plan, 3);
   uint32_t commit = aigen_rel_expr_column(plan, 2);
-  define_filter(plan, 7, 3,
+  define_filter(plan, 8, 7,
                 aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_GT, receipt,
                                       commit));
 
-  aigen_rel_node *late_group = &plan->node[8];
+  aigen_rel_node *late_group = &plan->node[9];
   memset(late_group, 0, sizeof(*late_group));
   late_group->kind = AIGEN_REL_NODE_GROUP;
-  late_group->u.group.input = 7;
+  late_group->u.group.input = 8;
   late_group->u.group.group_count = 1;
   late_group->u.group.group_key[0] = aigen_rel_expr_column(plan, 0);
   late_group->u.group.aggregate_count = 3;
@@ -510,14 +526,14 @@ int aigen_rel_q21_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
 
   uint32_t late_min = aigen_rel_expr_column(plan, 2);
   uint32_t late_max = aigen_rel_expr_column(plan, 3);
-  define_filter(plan, 9, 8,
+  define_filter(plan, 10, 9,
                 aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_EQ, late_min,
                                       late_max));
 
-  aigen_rel_node *order_group = &plan->node[10];
+  aigen_rel_node *order_group = &plan->node[11];
   memset(order_group, 0, sizeof(*order_group));
   order_group->kind = AIGEN_REL_NODE_GROUP;
-  order_group->u.group.input = 3;
+  order_group->u.group.input = 7;
   order_group->u.group.group_count = 1;
   order_group->u.group.group_key[0] = aigen_rel_expr_column(plan, 0);
   order_group->u.group.aggregate_count = 2;
@@ -530,29 +546,23 @@ int aigen_rel_q21_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
 
   uint32_t order_min = aigen_rel_expr_column(plan, 1);
   uint32_t order_max = aigen_rel_expr_column(plan, 2);
-  define_filter(plan, 11, 10,
+  define_filter(plan, 12, 11,
                 aigen_rel_expr_binary(plan, AIGEN_REL_EXPR_NE, order_min,
                                       order_max));
 
-  define_join(plan, 12, AIGEN_REL_JOIN_INNER, 9, 11);
-  join_key(plan, 12, aigen_rel_expr_column(plan, 0),
-           aigen_rel_expr_column(plan, 0));
-  join_map(plan, 12, 0, 0);
-  join_map(plan, 12, 0, 1);
-  join_map(plan, 12, 0, 2);
-
-  define_join(plan, 13, AIGEN_REL_JOIN_INNER, 12, 6);
+  define_join(plan, 13, AIGEN_REL_JOIN_INNER, 10, 12);
   join_key(plan, 13, aigen_rel_expr_column(plan, 0),
            aigen_rel_expr_column(plan, 0));
+  join_map(plan, 13, 0, 0);
   join_map(plan, 13, 0, 1);
   join_map(plan, 13, 0, 2);
 
   define_join(plan, 14, AIGEN_REL_JOIN_INNER, 13, 5);
-  join_key(plan, 14, aigen_rel_expr_column(plan, 1),
+  join_key(plan, 14, aigen_rel_expr_column(plan, 2),
            aigen_rel_expr_column(plan, 0));
-  join_map(plan, 14, 0, 1);
+  join_map(plan, 14, 0, 2);
   join_map(plan, 14, 1, 1);
-  join_map(plan, 14, 0, 0);
+  join_map(plan, 14, 0, 1);
 
   aigen_rel_node *wait_group = &plan->node[15];
   memset(wait_group, 0, sizeof(*wait_group));
