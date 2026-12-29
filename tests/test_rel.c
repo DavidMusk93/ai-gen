@@ -4,6 +4,7 @@
 #include "aigen_rel_host.h"
 #include "aigen_rel_policy.h"
 #include "aigen_rel_raw.h"
+#include "aigen_rel_tpch.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1602,6 +1603,20 @@ int main(void) {
   expect(aigen_rel_finalize(&limit_plan, error, sizeof error) &&
              limit_plan.node_count == 4,
          "term without both sides skips scan pushdown");
+
+  aigen_rel_plan q17_plan;
+  expect(aigen_rel_q17_plan(&q17_plan, "/tmp", error, sizeof error),
+         "q17 plan builds");
+  expect(q17_plan.node_count == 9 && q17_plan.root == 8 &&
+             q17_plan.node[3].kind == AIGEN_REL_NODE_JOIN &&
+             q17_plan.node[3].u.join.left == 0 &&
+             q17_plan.node[3].u.join.right == 2 &&
+             q17_plan.node[4].kind == AIGEN_REL_NODE_GROUP &&
+             q17_plan.node[4].u.group.input == 3 &&
+             q17_plan.node[5].kind == AIGEN_REL_NODE_JOIN &&
+             q17_plan.node[5].u.join.left == 3 &&
+             q17_plan.node[5].u.join.right == 4,
+         "q17 plan joins filtered parts before grouping");
 
   unlink(left_path);
   unlink(right_path);

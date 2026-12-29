@@ -2100,10 +2100,30 @@ int aigen_rel_q17_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
   scan_column(plan, 0, 0, "l_partkey", AIGEN_REL_TYPE_I32, 0);
   scan_column(plan, 0, 1, "l_quantity", AIGEN_REL_TYPE_DEC2, 1);
   scan_column(plan, 0, 2, "l_extendedprice", AIGEN_REL_TYPE_DEC2, 2);
-  aigen_rel_node *avg = &plan->node[1];
+  define_scan(plan, 1, paths[1], "part", 3, 3);
+  scan_column(plan, 1, 0, "p_partkey", AIGEN_REL_TYPE_I32, 0);
+  scan_column(plan, 1, 1, "p_brand", AIGEN_REL_TYPE_STR, 1);
+  scan_column(plan, 1, 2, "p_container", AIGEN_REL_TYPE_STR, 2);
+  uint32_t brand = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_EQ, aigen_rel_expr_column(plan, 1),
+      aigen_rel_expr_const_str(plan, "Brand#23", 8));
+  uint32_t container = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_EQ, aigen_rel_expr_column(plan, 2),
+      aigen_rel_expr_const_str(plan, "MED BOX", 7));
+  define_filter(plan, 2, 1, expr_both(plan, brand, container));
+  /* Join the filtered part key set into lineitem before grouping so the
+   * chain raw scan can attach the runtime join-key bitmap and the grouped
+   * average only covers the 204 selected parts. */
+  define_join(plan, 3, AIGEN_REL_JOIN_INNER, 0, 2);
+  join_key(plan, 3, aigen_rel_expr_column(plan, 0),
+           aigen_rel_expr_column(plan, 0));
+  join_map(plan, 3, 0, 0);
+  join_map(plan, 3, 0, 1);
+  join_map(plan, 3, 0, 2);
+  aigen_rel_node *avg = &plan->node[4];
   memset(avg, 0, sizeof(*avg));
   avg->kind = AIGEN_REL_NODE_GROUP;
-  avg->u.group.input = 0;
+  avg->u.group.input = 3;
   avg->u.group.group_count = 1;
   avg->u.group.group_key[0] = aigen_rel_expr_column(plan, 0);
   avg->u.group.aggregate_count = 2;
@@ -2114,24 +2134,7 @@ int aigen_rel_q17_plan(aigen_rel_plan *plan, const char *raw_dir, char *error,
   avg->u.group.aggregate[1].kind = AIGEN_REL_AGG_COUNT;
   avg->u.group.aggregate[1].expr = AIGEN_REL_INVALID;
   avg->u.group.aggregate[1].name = "line_count";
-  define_scan(plan, 2, paths[1], "part", 3, 3);
-  scan_column(plan, 2, 0, "p_partkey", AIGEN_REL_TYPE_I32, 0);
-  scan_column(plan, 2, 1, "p_brand", AIGEN_REL_TYPE_STR, 1);
-  scan_column(plan, 2, 2, "p_container", AIGEN_REL_TYPE_STR, 2);
-  uint32_t brand = aigen_rel_expr_binary(
-      plan, AIGEN_REL_EXPR_EQ, aigen_rel_expr_column(plan, 1),
-      aigen_rel_expr_const_str(plan, "Brand#23", 8));
-  uint32_t container = aigen_rel_expr_binary(
-      plan, AIGEN_REL_EXPR_EQ, aigen_rel_expr_column(plan, 2),
-      aigen_rel_expr_const_str(plan, "MED BOX", 7));
-  define_filter(plan, 3, 2, expr_both(plan, brand, container));
-  define_join(plan, 4, AIGEN_REL_JOIN_INNER, 3, 1);
-  join_key(plan, 4, aigen_rel_expr_column(plan, 0),
-           aigen_rel_expr_column(plan, 0));
-  join_map(plan, 4, 0, 0);
-  join_map(plan, 4, 1, 1);
-  join_map(plan, 4, 1, 2);
-  define_join(plan, 5, AIGEN_REL_JOIN_INNER, 0, 4);
+  define_join(plan, 5, AIGEN_REL_JOIN_INNER, 3, 4);
   join_key(plan, 5, aigen_rel_expr_column(plan, 0),
            aigen_rel_expr_column(plan, 0));
   join_map(plan, 5, 0, 1);
