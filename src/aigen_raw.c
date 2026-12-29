@@ -1730,18 +1730,20 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
         if (field + 1u < field_count) {
           if (delimiter != '\t')
             goto filtered_field_count_error;
-          FILTER_STORE_SLICE(field, field_start, field_end, 0);
-          if (runtime_active && !early_reject &&
-              field == (uint32_t)runtime_field)
-            early_reject = !raw_runtime_slice_keep(
-                &reader->filter, (const char *)data,
-                &row_slices[reader->filter.runtime_column]);
+          if (!early_reject) {
+            FILTER_STORE_SLICE(field, field_start, field_end, 0);
+            if (runtime_active && field == (uint32_t)runtime_field)
+              early_reject = !raw_runtime_slice_keep(
+                  &reader->filter, (const char *)data,
+                  &row_slices[reader->filter.runtime_column]);
+          }
           field++;
           field_start = field_end + 1;
         } else {
           if (delimiter != '\n')
             goto filtered_field_count_error;
-          FILTER_STORE_SLICE(field, field_start, field_end, 1);
+          if (!early_reject)
+            FILTER_STORE_SLICE(field, field_start, field_end, 1);
           field = 0;
           field_start = field_end + 1;
           FILTER_FINISH_ROW();
