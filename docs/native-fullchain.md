@@ -227,6 +227,13 @@ Sorted inputs use a hash-free sequential group kernel: equal keys
 update the last group, and a changed key starts a new group without
 probing a slot table.
 
+Host single-key sorted SUM, MIN/MAX and COUNT+MIN/MAX kernels keep the active
+group's aggregates in registers and flush once per key change, avoiding a
+dependent load/store to the output row for every input row.
+
+Dense direct SUM+COUNT and COUNT accumulators prefetch future domain cells with
+non-temporal hints to reduce L2/L3 pollution.
+
 Group hash buckets use the pure policy multiplier, and join build
 buckets shrink only when the build side dominates probe so probe-
 heavy joins keep low chain lengths.

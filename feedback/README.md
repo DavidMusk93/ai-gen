@@ -178,6 +178,7 @@ core note; this index is a map of the decision records.
 | [0190](0190-w26-flow-vector-aggregate-bridge.md)             | W26: flow vector/DAG aggregate bridge for full-chain string-key groups                                     | done     |
 | [0191](0191-w27-join-predicate-pushdown.md)                  | W27: cross-side OR necessary-condition predicate pushdown across inner joins                               | done     |
 | [0192](0192-w28-join-build-prefilter.md)                     | W28: probe-key build-side prefilter for skewed inner joins                                                 | done     |
+| [0193](0193-w29-group-state-locality.md)                     | W29: run-local sorted group state and non-temporal dense domain prefetch                                   | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
