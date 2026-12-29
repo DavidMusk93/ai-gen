@@ -1618,6 +1618,20 @@ int main(void) {
              q17_plan.node[5].u.join.right == 4,
          "q17 plan joins filtered parts before grouping");
 
+  aigen_rel_plan q21_plan;
+  expect(aigen_rel_q21_plan(&q21_plan, "/tmp", error, sizeof error),
+         "q21 plan builds");
+  expect(q21_plan.node_count == 18 && q21_plan.root == 17 &&
+             q21_plan.node[7].kind == AIGEN_REL_NODE_JOIN &&
+             q21_plan.node[7].u.join.kind == AIGEN_REL_JOIN_INNER &&
+             q21_plan.node[7].u.join.left == 3 &&
+             q21_plan.node[7].u.join.right == 6 &&
+             q21_plan.node[7].u.join.map_count == 4 &&
+             q21_plan.node[8].u.filter.input == 7 &&
+             q21_plan.node[9].u.group.input == 8 &&
+             q21_plan.node[11].u.group.input == 7,
+         "q21 plan joins F orders into lineitem before both groups");
+
   unlink(left_path);
   unlink(right_path);
   unlink(out_path);

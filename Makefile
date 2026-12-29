@@ -665,6 +665,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0198-w34-runtime-filter-skew-guard.md \
        feedback/0199-w35-runtime-filter-min-build.md \
        feedback/0200-w36-q17-join-before-group.md \
+       feedback/0201-w37-q21-early-f-order-filter.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

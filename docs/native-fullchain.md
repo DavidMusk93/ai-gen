@@ -410,6 +410,9 @@ Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
 
 ### Runtime join-key scan bitmaps
 
+q21 now joins the filtered F-status order keys into lineitem before both late
+and min/max groups, halving group input rows with the sorted merge join.
+
 q17 now joins the filtered part key set into lineitem before grouping, so
 its chain raw scan attaches the runtime join-key bitmap over 204 build keys.
 

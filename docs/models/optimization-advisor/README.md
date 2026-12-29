@@ -13,7 +13,7 @@ of the measured engine or the paired receipt path.
   scan, filter, join and group component benefits.
 - A gated historical action prior applies when a scenario has no full-chain
   profile (`profile_available=0`). It trains on 1032 legacy candidate-grid
-  arms, 207 feedback-note rows from 74 notes and 16 fidx/pidx domain trials.
+  arms, 209 feedback-note rows from 75 notes and 16 fidx/pidx domain trials.
 - Scenario features (30) cover component shares, compile share, routed
   host/lazy/raw/string fractions, row scale, ns/row efficiency, profile
   availability, input-domain flags and normalized index facts.
@@ -38,17 +38,17 @@ of the measured engine or the paired receipt path.
 
 - 22 wave definitions in `waves.json`: 21 training waves (`w0148`..`w20`),
   with `w21` held out for the post-commit regression check.
-- 4948 rows in `dataset.jsonl` cover eight evidence sources: full-chain
+- 4950 rows in `dataset.jsonl` cover eight evidence sources: full-chain
   profile cases/components/suites, 968 `native-fullchain` receipt ratios,
   28 paired A/B totals, 1032 legacy candidate-grid arms from 225 receipt
-  files, 207 feedback-note rows, 16 fidx/pidx domain trials, curated negative
+  files, 209 feedback-note rows, 16 fidx/pidx domain trials, curated negative
   trials and 5 real post-model paired trials in `real_trials.json`.
 - `metrics.json` records head RMSE, LOWO CV, legacy leave-one-domain-out,
   feedback leave-one-note-out and real-trial prediction errors.
 - LOWO CV: top-1 4/21 (19.0%), top-3 5/21 (23.8%), wave MAE 1.594 pp,
   correlation 0.497, component R² 0.186.
 - Legacy prior: sign accuracy 0.811, clipped MAE 17.06 pp; feedback prior:
-  leave-one-note-out sign accuracy 0.696, MAE 13.28 pp.
+  leave-one-note-out sign accuracy 0.699, MAE 13.16 pp.
 
 ## Real iteration loop
 
@@ -99,6 +99,9 @@ exact-oracle verified, alternating rounds on an idle core:
 - W36 q17 join-before-group (feedback `0200`): q17 SF1/SF2 11-round
   paired execute `+50.76% / +53.73%`, total `+45.43% / +52.18%`; single-
   consumer chain scan now attaches the runtime bitmap before grouping.
+- W37 q21 early F-order join (feedback `0201`): q21 SF1/SF2 11-round
+  paired execute `+2.18% / +6.08%`, total `+4.73% / +6.72%`; sorted merge
+  join filters lineitem before both groups.
 
 ## fidx/pidx next round
 
