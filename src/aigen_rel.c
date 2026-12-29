@@ -1665,9 +1665,8 @@ static void store_str_slice_relative(aigen_rel_table *table, uint32_t column,
                                      uint64_t row, const char *base,
                                      const char *ptr, uint32_t length) {
   aigen_raw_slice *slices = (aigen_raw_slice *)table->data[column];
-  slices[row].offset =
-      base && ptr ? (uint32_t)(ptr - base) : 0;
-  slices[row].length = length;
+  slices[row] = aigen_raw_slice_make(
+      base && ptr ? (uint64_t)(ptr - base) : 0, length);
 }
 
 static void store_zero_cell(aigen_rel_type type, aigen_rel_table *table,
@@ -2780,8 +2779,9 @@ uint64_t aigen_rel_digest(const aigen_rel_table *table) {
       case AIGEN_REL_TYPE_STR: {
         const aigen_raw_slice *slice =
             &((const aigen_raw_slice *)table->data[c])[physical];
-        hash = mix_bytes(hash, &slice->length, sizeof(slice->length));
-        hash = mix_bytes(hash, table->base[c] + slice->offset, slice->length);
+        uint32_t slice_length = slice->length;
+        hash = mix_bytes(hash, &slice_length, sizeof(slice_length));
+        hash = mix_bytes(hash, table->base[c] + slice->offset, slice_length);
         break;
       }
       }

@@ -1357,8 +1357,8 @@ void aigen_rel_host_project_apply(const aigen_rel_plan *plan,
         uint32_t remaining = slice.length - clamped;
         uint32_t take = length < remaining ? length : remaining;
         const char *pointer = source_base + slice.offset + clamped;
-        out_slices[row].offset = (uint32_t)(pointer - target_base);
-        out_slices[row].length = take;
+        out_slices[row] = aigen_raw_slice_make(
+            (uint64_t)(pointer - target_base), take);
       }
       break;
     }

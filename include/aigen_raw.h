@@ -29,10 +29,24 @@ typedef struct {
 
 #define AIGEN_RAW_MAX_COLUMNS 64u
 
+#define AIGEN_RAW_SLICE_MAX_OFFSET ((UINT64_C(1) << 40) - 1u)
+#define AIGEN_RAW_SLICE_MAX_LENGTH ((UINT32_C(1) << 24) - 1u)
+
 typedef struct {
-  uint32_t offset;
-  uint32_t length;
+  uint64_t offset : 40;
+  uint64_t length : 24;
 } aigen_raw_slice;
+
+static inline aigen_raw_slice aigen_raw_slice_make(uint64_t offset,
+                                                   uint32_t length) {
+  union {
+    uint64_t packed;
+    aigen_raw_slice slice;
+  } value;
+  value.packed = (offset & AIGEN_RAW_SLICE_MAX_OFFSET) |
+                 ((uint64_t)(length & AIGEN_RAW_SLICE_MAX_LENGTH) << 40);
+  return value.slice;
+}
 
 typedef struct aigen_raw_table aigen_raw_table;
 typedef struct aigen_raw_tile_reader aigen_raw_tile_reader;
@@ -47,7 +61,7 @@ typedef struct {
    * per-row slices for deferred columns; data[] for those columns is unused. */
   uint32_t compact_lazy;
   uint32_t field_count;
-  const uint32_t *row_offsets;
+  const uint64_t *row_offsets;
   const uint8_t *column_field;
 } aigen_raw_tile;
 

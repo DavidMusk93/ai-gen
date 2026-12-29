@@ -413,6 +413,12 @@ Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
 q21 now joins the filtered F-status order keys into lineitem before both late
 and min/max groups, halving group input rows with the sorted merge join.
 
+Raw slices now pack a 40-bit byte offset and 24-bit field length into the
+same 8-byte cell, raising the raw file ceiling from 4 GiB to 1 TiB.
+
+Compact lazy row offsets are 64-bit so large SF100 tables stream without
+truncation, and the JIT string-slice layout matches the packed representation.
+
 q18 now fuses its single-key sorted sum group having filter into the group
 stream, carrying the active group across tiles and emitting only passing
 groups instead of materializing every group before filtering.

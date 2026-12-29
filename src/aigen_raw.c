@@ -1035,8 +1035,8 @@ static RAW_ALWAYS_INLINE int raw_store_field(RawParser *parser,
   }
   if (raw_type == AIGEN_RAW_STR) {
     aigen_raw_slice *slices = target;
-    slices[row].offset = (uint32_t)(start - base);
-    slices[row].length = (uint32_t)(end - start);
+    slices[row] = aigen_raw_slice_make(
+        (uint64_t)(start - base), (uint32_t)(end - start));
     return 1;
   }
   if (raw_type == AIGEN_RAW_DATE) {
@@ -1127,7 +1127,7 @@ static int raw_map_file(const char *path, const unsigned char **data,
     return 0;
   }
   uint64_t total = (uint64_t)status.st_size;
-  if (total > UINT32_MAX) {
+  if (total > AIGEN_RAW_SLICE_MAX_OFFSET) {
     close(descriptor);
     set_error(error, error_capacity, "raw source: file exceeds slice range");
     return 0;
@@ -1450,8 +1450,8 @@ struct aigen_raw_tile_reader {
   void *values[AIGEN_RAW_MAX_COLUMNS];
   void *value_block;
   unsigned char *value_storage;
-  uint32_t *row_offsets_storage;
-  uint32_t *row_offsets;
+  uint64_t *row_offsets_storage;
+  uint64_t *row_offsets;
   uint8_t column_field[AIGEN_RAW_MAX_COLUMNS];
   aigen_raw_buffer_provider provider;
   int has_provider;
@@ -1557,7 +1557,7 @@ static int raw_tile_open_impl(const char *path,
     total += (needed + 63u) & ~(size_t)63u;
     total += 64u * (column + 1u);
   }
-  size_t row_offset_bytes = (size_t)tile_rows * sizeof(uint32_t);
+  size_t row_offset_bytes = (size_t)tile_rows * sizeof(uint64_t);
   size_t row_offset_start = total;
   if (row_offset_bytes > SIZE_MAX - total - 128u) {
     aigen_raw_tile_close(reader);
@@ -1582,7 +1582,7 @@ static int raw_tile_open_impl(const char *path,
   for (size_t column = 0; column < column_count; ++column)
     reader->values[column] = reader->value_storage + offsets[column];
   reader->row_offsets_storage =
-      (uint32_t *)(reader->value_storage + row_offset_start);
+      (uint64_t *)(reader->value_storage + row_offset_start);
   reader->field_start = (const char *)data;
   RawParser *parser = &reader->parser;
   parser->table = table;
@@ -1657,8 +1657,9 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
       slice_end--;                                                             \
     int32_t mapped = parser->field_column[(field_index)];                      \
     if (mapped >= 0) {                                                         \
-      row_slices[mapped].offset = (uint32_t)(slice_start - (const char *)data);\
-      row_slices[mapped].length = (uint32_t)(slice_end - slice_start);         \
+      row_slices[mapped] = aigen_raw_slice_make(                             \
+          (uint64_t)(slice_start - (const char *)data),                      \
+          (uint32_t)(slice_end - slice_start));                              \
     }                                                                          \
   } while (0)
 
@@ -1828,7 +1829,7 @@ int RAW_HOT_OPT RAW_HOT_ALIGN aigen_raw_tile_next(aigen_raw_tile_reader *reader,
   size_t chunk_start = reader->chunk_start;
   size_t cursor = reader->cursor;
   uint64_t total_rows = reader->total_rows;
-  uint32_t *row_offsets = reader->row_offsets;
+  uint64_t *row_offsets = reader->row_offsets;
   const uint64_t tile_rows = reader->tile_rows;
   const char *base = (const char *)data;
   const uint64_t bytes = (uint64_t)length;
@@ -1853,7 +1854,7 @@ int RAW_HOT_OPT RAW_HOT_ALIGN aigen_raw_tile_next(aigen_raw_tile_reader *reader,
         goto fail;                                                            \
       if (row_offsets)                                                        \
         row_offsets[rows] =                                                   \
-            (uint32_t)(row_start - (const char *)data);                       \
+            (uint64_t)(row_start - (const char *)data);                       \
       field = 0;                                                              \
       rows++;                                                                 \
       total_rows++;                                                           \
@@ -1914,7 +1915,7 @@ int RAW_HOT_OPT RAW_HOT_ALIGN aigen_raw_tile_next(aigen_raw_tile_reader *reader,
                            limit, 1))
         goto fail;
       if (row_offsets)
-        row_offsets[rows] = (uint32_t)(row_start - (const char *)data);
+        row_offsets[rows] = (uint64_t)(row_start - (const char *)data);
       rows++;
       total_rows++;
     }
@@ -2107,8 +2108,8 @@ static RAW_ALWAYS_INLINE int raw_decode_value(
   switch (type) {
   case AIGEN_RAW_STR: {
     aigen_raw_slice *slices = (aigen_raw_slice *)target;
-    slices[target_index].offset = (uint32_t)(start - tile->base);
-    slices[target_index].length = (uint32_t)(limit - start);
+    slices[target_index] = aigen_raw_slice_make(
+        (uint64_t)(start - tile->base), (uint32_t)(limit - start));
     return 1;
   }
   case AIGEN_RAW_DEC2: {
