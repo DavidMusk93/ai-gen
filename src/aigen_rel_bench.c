@@ -42,7 +42,7 @@ static int write_profile_json(const char *path, const char *query,
             ",\"consumers\":%u,\"branches\":%u,\"skipped_columns\":%u"
             ",\"raw_predicate\":%u,\"raw_rows\":%" PRIu64
             ",\"raw_candidates\":%" PRIu64 ",\"raw_eligible\":%u,\"raw_columns\":%u"
-            ",\"join_domain\":%u,\"join_host_probe\":%u,\"join_prefilter\":%u,\"join_prefilter_saved_rows\":%" PRIu64 ",\"filter_host_range\":%u,\"filter_host_compare_simd\":%u,\"group_domain\":%u,\"group_host\":%u,\"group_flow_bridge\":%u,\"string_short_circuit\":%u}",
+            ",\"join_domain\":%u,\"join_sorted_merge\":%u,\"join_host_probe\":%u,\"join_prefilter\":%u,\"join_prefilter_saved_rows\":%" PRIu64 ",\"filter_host_range\":%u,\"filter_host_compare_simd\":%u,\"group_domain\":%u,\"group_host\":%u,\"group_flow_bridge\":%u,\"string_short_circuit\":%u}",
             index ? "," : "", node->node_index, node->kind, node->input_rows,
             node->output_rows, node->build_rows, node->probe_rows,
             node->buckets, node->elapsed_ns, node->limit, node->mode,
@@ -50,7 +50,8 @@ static int write_profile_json(const char *path, const char *query,
             node->lazy_rows, node->lazy_compact, node->consumers, node->branches,
             node->skipped_columns, node->raw_predicate, node->raw_rows,
             node->raw_candidates, node->raw_eligible, node->raw_columns,
-            node->join_domain, node->join_host_probe, node->join_prefilter,
+            node->join_domain, node->join_sorted_merge, node->join_host_probe,
+            node->join_prefilter,
             node->join_prefilter_saved_rows, node->filter_host_range,
             node->filter_host_compare_simd, node->group_domain, node->group_host,
             node->group_flow_bridge, node->string_short_circuit);

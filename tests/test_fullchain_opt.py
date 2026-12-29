@@ -248,6 +248,19 @@ class FullchainOptFramework(unittest.TestCase):
         regimes, _ = fullchain_opt.match_rules(facts)
         self.assertIn("join_host_probe_routed", regimes)
 
+    def test_join_sorted_merge_regime(self):
+        value = profile([
+            node(3, 900, input_rows=12_000_000, output_rows=1_800_000,
+                 build_rows=455_620, probe_rows=12_000_000,
+                 join_sorted_merge=1),
+        ], compile_ns=10, execute_ns=1000)
+        facts = fullchain_opt.node_facts(value)
+        self.assertEqual(facts["join_sorted_merge_nodes"], 1)
+        self.assertEqual(facts["join_sorted_merge_rows"], 12_000_000)
+        self.assertTrue(facts["join_sorted_merge_present"])
+        regimes, _ = fullchain_opt.match_rules(facts)
+        self.assertIn("join_sorted_merge_routed", regimes)
+
     def test_join_probe_prefilter_regime(self):
         value = profile([
             node(3, 900, input_rows=2_570_970, output_rows=404_288,

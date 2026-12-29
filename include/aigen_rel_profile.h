@@ -55,6 +55,8 @@ typedef struct {
   uint32_t raw_columns;
   /* Join: 1 when build side uses dense-domain direct arrays instead of hash. */
   uint32_t join_domain;
+  /* Join: 1 when sorted unique build and probe keys stream through merge join. */
+  uint32_t join_sorted_merge;
   /* Join probe ran on the sampled host hash-probe kernel. */
   uint32_t join_host_probe;
   /* Join built a compact view of the right input filtered by probe keys. */
