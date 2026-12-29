@@ -413,6 +413,10 @@ Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
 q21 now joins the filtered F-status order keys into lineitem before both late
 and min/max groups, halving group input rows with the sorted merge join.
 
+Rejected runtime rows now bypass the payload slice macro entirely in the
+delimiter loop, retaining only tab/newline validation and row counters until
+the newline resets the row.
+
 Runtime-filtered raw scans check bitmap membership as soon as the runtime
 key field is delimited and skip storing remaining payload slices for rejected
 rows, while kept rows still run the exact final filter.
