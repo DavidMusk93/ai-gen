@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "wave": "W31-receipt",
+  "base_binary_sha256": "608c3588053c6339d37e110c86025737d11915132d954978e96428de3526fd8c",
+  "candidate_binary_sha256": "6b800261db49cef955e3ebdfdbae84079fc856631d787d58b3048dfe43f9eb09",
+  "results": {
+    "q5-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 650.27,
+      "new_execute_ms": 619.158,
+      "exec_benefit_pct": 12.975,
+      "old_compile_ms": 26.818,
+      "new_compile_ms": 28.812,
+      "compile_benefit_pct": -3.973,
+      "old_total_ms": 680.87,
+      "new_total_ms": 645.468,
+      "total_benefit_pct": 5.2,
+      "runs": 22
+    },
+    "q3-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 639.174,
+      "new_execute_ms": 579.837,
+      "exec_benefit_pct": 2.589,
+      "old_compile_ms": 18.035,
+      "new_compile_ms": 18.198,
+      "compile_benefit_pct": -1.898,
+      "old_total_ms": 660.507,
+      "new_total_ms": 601.474,
+      "total_benefit_pct": 8.938,
+      "runs": 22
+    },
+    "q7-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 861.845,
+      "new_execute_ms": 839.971,
+      "exec_benefit_pct": 24.905,
+      "old_compile_ms": 39.397,
+      "new_compile_ms": 40.012,
+      "compile_benefit_pct": -3.854,
+      "old_total_ms": 901.29,
+      "new_total_ms": 875.808,
+      "total_benefit_pct": 2.827,
+      "runs": 22
+    },
+    "q12-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 511.897,
+      "new_execute_ms": 502.726,
+      "exec_benefit_pct": 4.654,
+      "old_compile_ms": 16.616,
+      "new_compile_ms": 16.615,
+      "compile_benefit_pct": -1.602,
+      "old_total_ms": 528.583,
+      "new_total_ms": 518.35,
+      "total_benefit_pct": 1.936,
+      "runs": 22
+    },
+    "q10-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 395.866,
+      "new_execute_ms": 340.347,
+      "exec_benefit_pct": 16.706,
+      "old_compile_ms": 23.817,
+      "new_compile_ms": 23.223,
+      "compile_benefit_pct": -8.064,
+      "old_total_ms": 417.551,
+      "new_total_ms": 365.445,
+      "total_benefit_pct": 12.479,
+      "runs": 22
+    }
+  }
+}

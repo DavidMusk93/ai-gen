@@ -383,6 +383,25 @@ preserving selections and right output columns.
 Profiles record `join_domain=1`, `buckets=span` and `join_host_probe=0`; see
 `feedback/0194`.
 
+### Ordered streaming merge joins
+
+Single fixed-width inner joins now merge single-pass when the materialized
+right build keys are strictly increasing and unique and left probe keys stay
+non-decreasing.
+
+Tiled chain joins keep one cursor across decoded tiles; normal lane joins
+validate both materialized streams first.
+
+Matched rows stream straight into width-grouped host copy lists with no hash
+slots, bucket clearing or probe key arrays, keeping sequential scans cache
+resident and allocating no dense domain memory.
+
+Any duplicate or unordered build key declines in prepare; unsorted probes abort
+mid-stream and re-run the existing lane path exactly.
+
+Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
+`feedback/0195`.
+
 ### Scan fan-out, liveness projection and bounded group domains
 
 A scan with multiple consumer branches can run one tiled parse and

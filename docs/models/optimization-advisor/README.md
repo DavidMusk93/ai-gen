@@ -13,7 +13,7 @@ of the measured engine or the paired receipt path.
   scan, filter, join and group component benefits.
 - A gated historical action prior applies when a scenario has no full-chain
   profile (`profile_available=0`). It trains on 1032 legacy candidate-grid
-  arms, 189 feedback-note rows from 68 notes and 16 fidx/pidx domain trials.
+  arms, 193 feedback-note rows from 69 notes and 16 fidx/pidx domain trials.
 - Scenario features (30) cover component shares, compile share, routed
   host/lazy/raw/string fractions, row scale, ns/row efficiency, profile
   availability, input-domain flags and normalized index facts.
@@ -38,18 +38,17 @@ of the measured engine or the paired receipt path.
 
 - 22 wave definitions in `waves.json`: 21 training waves (`w0148`..`w20`),
   with `w21` held out for the post-commit regression check.
-- 4930 rows in `dataset.jsonl` cover eight evidence sources: full-chain
+- 4934 rows in `dataset.jsonl` cover eight evidence sources: full-chain
   profile cases/components/suites, 968 `native-fullchain` receipt ratios,
   28 paired A/B totals, 1032 legacy candidate-grid arms from 225 receipt
-  files, 189 feedback-note rows, 16 fidx/pidx domain trials, curated negative
+  files, 193 feedback-note rows, 16 fidx/pidx domain trials, curated negative
   trials and 5 real post-model paired trials in `real_trials.json`.
 - `metrics.json` records head RMSE, LOWO CV, legacy leave-one-domain-out,
   feedback leave-one-note-out and real-trial prediction errors.
 - LOWO CV: top-1 4/21 (19.0%), top-3 5/21 (23.8%), wave MAE 1.594 pp,
   correlation 0.497, component R² 0.186.
-- Legacy prior: sign accuracy 0.813, clipped MAE 17.27 pp; feedback prior:
-  leave-one-note-out sign accuracy 0.683, MAE 13.59 pp (legacy-only prior on
-  feedback: 0.640 / 14.08 pp).
+- Legacy prior: sign accuracy 0.811, clipped MAE 17.25 pp; feedback prior:
+  leave-one-note-out sign accuracy 0.689, MAE 13.40 pp.
 
 ## Real iteration loop
 
@@ -81,6 +80,10 @@ exact-oracle verified, alternating rounds on an idle core:
   SF1/SF2 execute `+3.92% / +5.17%`, total elapsed `+6.92% / +6.70%`; q8 SF2
   execute `+1.92%`, total `+3.21%`, with q8 SF1 noisy (`-6.01%`) while the
   SF2 join8 node dropped `17.9 -> 9.4 ms`.
+- W31 ordered streaming merge joins (feedback `0195`): q5 SF2 11-round paired
+  execute `+12.98%`, total elapsed `+5.20%`; q10 SF2 execute `+16.71%`, total
+  `+12.48%`; q7 SF2 execute `+24.91%`, total `+2.83%`; q12 SF2 execute
+  `+4.65%`, total `+1.94%`; q3 SF2 execute `+2.59%`, total `+8.94%`.
 
 ## fidx/pidx next round
 

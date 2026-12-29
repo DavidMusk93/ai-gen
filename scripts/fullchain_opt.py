@@ -49,6 +49,8 @@ def node_facts(profile: dict) -> dict:
     join_host_probe_rows = 0
     join_prefilter_nodes = 0
     join_prefilter_saved_rows = 0
+    join_sorted_merge_nodes = 0
+    join_sorted_merge_rows = 0
     join_swap_probe_rows = 0
     max_probe_over_build = 0.0
     max_probe_rows = 0
@@ -188,6 +190,9 @@ def node_facts(profile: dict) -> dict:
                 join_prefilter_nodes += 1
                 join_prefilter_saved_rows += int(
                     node.get("join_prefilter_saved_rows", 0))
+            if int(node.get("join_sorted_merge", 0)):
+                join_sorted_merge_nodes += 1
+                join_sorted_merge_rows += probe_rows
             if mode == 2:
                 join_swap_probe_rows += probe_rows
             max_probe_rows = max(max_probe_rows, probe_rows)
@@ -244,6 +249,9 @@ def node_facts(profile: dict) -> dict:
         "join_prefilter_nodes": join_prefilter_nodes,
         "join_prefilter_saved_rows": join_prefilter_saved_rows,
         "join_prefilter_present": join_prefilter_nodes > 0,
+        "join_sorted_merge_nodes": join_sorted_merge_nodes,
+        "join_sorted_merge_rows": join_sorted_merge_rows,
+        "join_sorted_merge_present": join_sorted_merge_nodes > 0,
         "join_swap_probe_rows": join_swap_probe_rows,
         "join_swap_present": join_swap_probe_rows > 0,
         "join_domain_nodes": join_domain_nodes,
@@ -481,6 +489,16 @@ RULES = [
         "score": _join_score,
     },
     {
+        "id": "join_sorted_stream_merge",
+        "kind": "candidate",
+        "description": "Hot single-key inner joins stream large ordered inputs; consider a sort-merge kernel when build keys are strictly increasing and unique.",
+        "lever": "ordered streaming join merge",
+        "when": lambda f: (f["join_share"] >= 0.05 and
+                           f["max_join_probe_rows"] >= 1000000 and
+                           not f["join_sorted_merge_present"]),
+        "score": _join_score,
+    },
+    {
         "id": "join_build_probe_layout",
         "kind": "candidate",
         "description": "Balanced or build-heavy joins remain hot; consider columnar build/probe kernels and selected-row compaction.",
@@ -635,6 +653,14 @@ RULES = [
         "score": lambda f: 0.0,
     },
     {
+        "id": "join_sorted_merge_routed",
+        "kind": "regime",
+        "description": "Inner single-key joins with strictly increasing unique build keys and non-decreasing probe keys stream through sort-merge without hash build or probe arrays.",
+        "lever": "ordered streaming join merge",
+        "when": lambda f: f["join_sorted_merge_present"],
+        "score": lambda f: 0.0,
+    },
+    {
         "id": "join_host_probe_routed",
         "kind": "regime",
         "description": "Single fixed-width inner joins sample probe matches and run a host hash-probe kernel with grouped-width copies when matches are sparse, keeping generated probes otherwise.",
@@ -717,6 +743,11 @@ RULE_DISPOSITIONS = {
         "status": "implemented_partial",
         "decision": "Build-dominant dense join keys use direct arrays; probe-heavy sparse single fixed-width inner joins with bounded domains (build >= 4096, probe >= 4x build, span <= 1M, leading sample matches <= 1/3) use direct heads/next probes in both normal and chain joins with grouped-width copies; dense or wide probes keep host hash or generated kernels.",
         "evidence": "join_dense_domain_probed and join_host_probe_routed regimes; W30 paired evidence routes q3/q8/q9 bounded-domain joins through direct probes with sample rejection and exact oracle.",
+    },
+    "join_sorted_stream_merge": {
+        "status": "implemented",
+        "decision": "Single fixed-width inner joins whose right build keys are strictly increasing and unique and whose left probe keys stay non-decreasing stream through a merge cursor without hash build or probe arrays; unsorted probes abort to the existing lane path.",
+        "evidence": "join_sorted_merge_routed regime; W31 paired evidence routes q5/q3/q7/q12/q10 ordered joins through direct cursor merges with exact oracle.",
     },
     "join_build_probe_layout": {
         "status": "implemented_partial",
@@ -809,6 +840,10 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                         facts["join_prefilter_nodes"]),
                     "join_prefilter_saved_rows": int(
                         facts["join_prefilter_saved_rows"]),
+                    "join_sorted_merge_nodes": int(
+                        facts["join_sorted_merge_nodes"]),
+                    "join_sorted_merge_rows": int(
+                        facts["join_sorted_merge_rows"]),
                     "fanout_scan_rows": int(facts["fanout_scan_rows"]),
                     "max_fanout_branches": int(
                         facts["max_fanout_branches"]),
