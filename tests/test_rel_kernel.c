@@ -743,6 +743,209 @@ static void sorted_group_fixture(void) {
   unlink(path);
 }
 
+static void probe_direct_join_fixture(void) {
+  char right_path[128], left_path[128], high_path[128];
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_dj_right_%ld.tsv",
+           (long)getpid());
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_dj_left_%ld.tsv",
+           (long)getpid());
+  snprintf(high_path, sizeof high_path, "/tmp/aigen_rel_dj_high_%ld.tsv",
+           (long)getpid());
+  FILE *right_file = fopen(right_path, "wb");
+  expect(right_file != NULL, "open direct join right fixture");
+  if (right_file != NULL) {
+    for (uint32_t row = 0; row < 4096; ++row)
+      fprintf(right_file, "%u\t%u\t%u\n", row, row * 3u, row % 7u);
+    expect(fclose(right_file) == 0, "close direct join right fixture");
+  }
+  FILE *left_file = fopen(left_path, "wb");
+  expect(left_file != NULL, "open direct join left fixture");
+  if (left_file != NULL) {
+    for (uint32_t row = 0; row < 16384; ++row) {
+      uint32_t key = row < 2048 ? 8192u + row : (row - 2048u) % 4096u;
+      fprintf(left_file, "%u\t%u\t%u\n", key, row, row % 5u);
+    }
+    expect(fclose(left_file) == 0, "close direct join left fixture");
+  }
+  FILE *high_file = fopen(high_path, "wb");
+  expect(high_file != NULL, "open direct join high-match fixture");
+  if (high_file != NULL) {
+    for (uint32_t row = 0; row < 16384; ++row)
+      fprintf(high_file, "%u\t%u\t%u\n", row % 4096u, row, row % 5u);
+    expect(fclose(high_file) == 0, "close direct join high-match fixture");
+  }
+
+  char error[512] = "";
+  char release_error[256] = "";
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  aigen_rel_lane *lane = NULL;
+
+  static aigen_rel_plan chain;
+  memset(&chain, 0, sizeof chain);
+  scan_table(&chain, 0, right_path, 3, 3);
+  scan_col(&chain, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&chain, 0, 1, "cost", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&chain, 0, 2, "extra", AIGEN_REL_TYPE_I32, 2);
+  scan_table(&chain, 1, left_path, 3, 3);
+  scan_col(&chain, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&chain, 1, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&chain, 1, 2, "extra", AIGEN_REL_TYPE_I32, 2);
+  aigen_rel_node *chain_filter = &chain.node[2];
+  memset(chain_filter, 0, sizeof(*chain_filter));
+  chain_filter->kind = AIGEN_REL_NODE_FILTER;
+  chain_filter->u.filter.input = 1;
+  chain_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &chain, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&chain, 1),
+      aigen_rel_expr_const_i64(&chain, 0));
+  aigen_rel_node *chain_join = &chain.node[3];
+  memset(chain_join, 0, sizeof(*chain_join));
+  chain_join->kind = AIGEN_REL_NODE_JOIN;
+  chain_join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  chain_join->u.join.left = 2;
+  chain_join->u.join.right = 0;
+  chain_join->u.join.key_count = 1;
+  chain_join->u.join.left_key[0] = aigen_rel_expr_column(&chain, 0);
+  chain_join->u.join.right_key[0] = aigen_rel_expr_column(&chain, 0);
+  chain_join->u.join.map_count = 2;
+  chain_join->u.join.out_side[0] = 0;
+  chain_join->u.join.out_column[0] = 1;
+  chain_join->u.join.out_side[1] = 1;
+  chain_join->u.join.out_column[1] = 1;
+  chain.node_count = 4;
+  chain.root = 3;
+  expect(aigen_rel_finalize(&chain, error, sizeof error),
+         "finalize chain direct probe join plan");
+  check_plan_against_reference(&chain, "/tmp/aigen_rel_dj_chain", NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&chain, 1, &lane, error, sizeof error),
+         "prepare chain direct probe join lane");
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &chain, &actual, &profile, error,
+                                    sizeof error),
+         "run chain direct probe join profile");
+  expect(actual.table != NULL && actual.table->rows == 14336 &&
+             profile.node[3].join_domain == 1 &&
+             profile.node[3].join_host_probe == 0 &&
+             profile.node[3].fused == 1,
+         "chain direct probe join uses bounded domain");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release chain direct probe join lane");
+
+  static aigen_rel_plan high;
+  memset(&high, 0, sizeof high);
+  scan_table(&high, 0, right_path, 3, 3);
+  scan_col(&high, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&high, 0, 1, "cost", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&high, 0, 2, "extra", AIGEN_REL_TYPE_I32, 2);
+  scan_table(&high, 1, high_path, 3, 3);
+  scan_col(&high, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&high, 1, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&high, 1, 2, "extra", AIGEN_REL_TYPE_I32, 2);
+  aigen_rel_node *high_filter = &high.node[2];
+  memset(high_filter, 0, sizeof(*high_filter));
+  high_filter->kind = AIGEN_REL_NODE_FILTER;
+  high_filter->u.filter.input = 1;
+  high_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &high, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&high, 1),
+      aigen_rel_expr_const_i64(&high, 0));
+  aigen_rel_node *high_join = &high.node[3];
+  memset(high_join, 0, sizeof(*high_join));
+  high_join->kind = AIGEN_REL_NODE_JOIN;
+  high_join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  high_join->u.join.left = 2;
+  high_join->u.join.right = 0;
+  high_join->u.join.key_count = 1;
+  high_join->u.join.left_key[0] = aigen_rel_expr_column(&high, 0);
+  high_join->u.join.right_key[0] = aigen_rel_expr_column(&high, 0);
+  high_join->u.join.map_count = 2;
+  high_join->u.join.out_side[0] = 0;
+  high_join->u.join.out_column[0] = 1;
+  high_join->u.join.out_side[1] = 1;
+  high_join->u.join.out_column[1] = 1;
+  high.node_count = 4;
+  high.root = 3;
+  expect(aigen_rel_finalize(&high, error, sizeof error),
+         "finalize high-match direct probe fallback plan");
+  check_plan_against_reference(&high, "/tmp/aigen_rel_dj_high", NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&high, 1, &lane, error, sizeof error),
+         "prepare high-match direct probe fallback lane");
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &high, &actual, &profile, error,
+                                    sizeof error),
+         "run high-match direct probe fallback profile");
+  expect(actual.table != NULL && actual.table->rows == 16384 &&
+             profile.node[3].join_domain == 0,
+         "dense probe sample stays on the hash join path");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release high-match direct probe fallback lane");
+
+  static aigen_rel_plan normal;
+  memset(&normal, 0, sizeof normal);
+  scan_table(&normal, 0, right_path, 3, 3);
+  scan_col(&normal, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&normal, 0, 1, "cost", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&normal, 0, 2, "extra", AIGEN_REL_TYPE_I32, 2);
+  scan_table(&normal, 1, left_path, 3, 3);
+  scan_col(&normal, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&normal, 1, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&normal, 1, 2, "extra", AIGEN_REL_TYPE_I32, 2);
+  aigen_rel_node *normal_extra = &normal.node[2];
+  memset(normal_extra, 0, sizeof(*normal_extra));
+  normal_extra->kind = AIGEN_REL_NODE_FILTER;
+  normal_extra->u.filter.input = 1;
+  normal_extra->u.filter.predicate = aigen_rel_expr_binary(
+      &normal, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&normal, 1),
+      aigen_rel_expr_const_i64(&normal, 0));
+  aigen_rel_node *normal_filter = &normal.node[3];
+  memset(normal_filter, 0, sizeof(*normal_filter));
+  normal_filter->kind = AIGEN_REL_NODE_FILTER;
+  normal_filter->u.filter.input = 1;
+  normal_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &normal, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&normal, 1),
+      aigen_rel_expr_const_i64(&normal, 0));
+  aigen_rel_node *normal_join = &normal.node[4];
+  memset(normal_join, 0, sizeof(*normal_join));
+  normal_join->kind = AIGEN_REL_NODE_JOIN;
+  normal_join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  normal_join->u.join.left = 3;
+  normal_join->u.join.right = 0;
+  normal_join->u.join.key_count = 1;
+  normal_join->u.join.left_key[0] = aigen_rel_expr_column(&normal, 0);
+  normal_join->u.join.right_key[0] = aigen_rel_expr_column(&normal, 0);
+  normal_join->u.join.map_count = 2;
+  normal_join->u.join.out_side[0] = 0;
+  normal_join->u.join.out_column[0] = 1;
+  normal_join->u.join.out_side[1] = 1;
+  normal_join->u.join.out_column[1] = 1;
+  normal.node_count = 5;
+  normal.root = 4;
+  expect(aigen_rel_finalize(&normal, error, sizeof error),
+         "finalize normal direct probe join plan");
+  check_plan_against_reference(&normal, "/tmp/aigen_rel_dj_normal", NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&normal, 1, &lane, error, sizeof error),
+         "prepare normal direct probe join lane");
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &normal, &actual, &profile, error,
+                                    sizeof error),
+         "run normal direct probe join profile");
+  expect(actual.table != NULL && actual.table->rows == 14336 &&
+             profile.node[4].join_domain == 1 &&
+             profile.node[4].join_host_probe == 0 &&
+             profile.node[4].fused == 0,
+         "normal direct probe join uses bounded domain");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release normal direct probe join lane");
+  unlink(right_path);
+  unlink(left_path);
+  unlink(high_path);
+}
+
 static void scan_filter_fusion_fixture(void) {
   char path[128];
   snprintf(path, sizeof path, "/tmp/aigen_rel_fusion_%ld.tsv",
@@ -2718,6 +2921,7 @@ int main(void) {
   host_join_filter_fixture();
   host_group_fixture();
   host_single_group_fixture();
+  probe_direct_join_fixture();
   scan_filter_fusion_fixture();
   scan_operator_fusion_fixture();
   scan_fanout_fixture();

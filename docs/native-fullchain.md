@@ -362,6 +362,27 @@ The pass records `join_prefilter` and `join_prefilter_saved_rows`; see
 `feedback/0192` and
 `docs/receipts/sf1-probe-key-join-prefilter-2026-12-28/paired-ab.json`.
 
+### Probe-heavy bounded-domain direct probes
+
+Sparse single-column inner joins whose small right build has 4096..65535 rows,
+a bounded integer/date key domain of at most 1M values, and at least 4x more
+probe rows now map `key - min` directly to 16-bit head/next arrays.
+
+This replaces hash slots and filter bitmaps with at most 2 MB heads plus 2 MB
+temporary counts.
+
+Admission samples the leading probe rows and declines when more than one third
+match, keeping dense or high-fanout shapes on host hash or generated kernels.
+
+Both normal lane joins and tiled chain joins build direct heads/next from the
+materialized right table.
+
+Chain joins probe each decoded tile with width-grouped host copies while
+preserving selections and right output columns.
+
+Profiles record `join_domain=1`, `buckets=span` and `join_host_probe=0`; see
+`feedback/0194`.
+
 ### Scan fan-out, liveness projection and bounded group domains
 
 A scan with multiple consumer branches can run one tiled parse and
