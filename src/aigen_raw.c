@@ -863,9 +863,36 @@ int aigen_raw_parse_scalar(aigen_raw_type type, const char *text,
   return 0;
 }
 
+static RAW_ALWAYS_INLINE int raw_runtime_i32(const char *text,
+                                             uint32_t length,
+                                             int64_t *out) {
+  if (length == 0 || length > 9)
+    return aigen_raw_parse_scalar(AIGEN_RAW_I32, text, length, out);
+  uint64_t value = 0;
+  for (uint32_t index = 0; index < length; ++index) {
+    unsigned digit = (unsigned char)text[index] - '0';
+    if (digit > 9u)
+      return aigen_raw_parse_scalar(AIGEN_RAW_I32, text, length, out);
+    value = value * 10u + digit;
+  }
+  *out = (int64_t)value;
+  return 1;
+}
+
 static RAW_ALWAYS_INLINE int raw_filter_keep(const aigen_raw_filter *filter,
                                              const char *base,
                                              const aigen_raw_slice *row_slices) {
+  if (filter->runtime_active) {
+    const aigen_raw_slice slice = row_slices[filter->runtime_column];
+    int64_t key = 0;
+    if (raw_runtime_i32(base + slice.offset, slice.length, &key)) {
+      if (key < filter->runtime_min || key > filter->runtime_max)
+        return 0;
+      uint64_t offset = (uint64_t)(key - filter->runtime_min);
+      if (!((filter->runtime_bits[offset >> 6] >> (offset & 63u)) & 1ull))
+        return 0;
+    }
+  }
   int32_t cached_column = -1;
   int64_t cached_value = 0;
   int cached_valid = 0;

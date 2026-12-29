@@ -87,6 +87,12 @@ typedef struct {
 typedef struct {
   uint32_t leaf_count;
   aigen_raw_filter_leaf leaf[AIGEN_RAW_FILTER_MAX_LEAVES];
+  /* Optional join-key runtime membership bitmap for streaming chain scans. */
+  const uint64_t *runtime_bits;
+  int64_t runtime_min;
+  int64_t runtime_max;
+  uint8_t runtime_active;
+  uint8_t runtime_column;
 } aigen_raw_filter;
 
 int aigen_raw_open(const char *path, const aigen_raw_column *columns,

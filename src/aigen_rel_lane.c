@@ -4932,13 +4932,98 @@ static aigen_rel_raw_program *lane_raw_chain_compile(
   return programs;
 }
 
+typedef struct {
+  int active;
+  uint32_t column;
+  uint32_t build_node;
+  uint32_t build_column;
+  int64_t min_value;
+  int64_t max_value;
+  uint64_t words;
+} lane_runtime_filter;
+
+static int lane_runtime_filter_prepare(
+    const aigen_rel_plan *plan, const aigen_rel_state *state,
+    const aigen_rel_node *terminal, const lane_chain *chain,
+    const aigen_rel_node *scan_spec, uint64_t probe_rows,
+    lane_runtime_filter *filter) {
+  memset(filter, 0, sizeof(*filter));
+  if (!plan || !state || !terminal || !chain || !scan_spec ||
+      terminal->kind != AIGEN_REL_NODE_JOIN || terminal->u.join.key_count != 1 ||
+      (terminal->u.join.kind != AIGEN_REL_JOIN_INNER &&
+       terminal->u.join.kind != AIGEN_REL_JOIN_SEMI &&
+       terminal->u.join.kind != AIGEN_REL_JOIN_ANTI))
+    return 0;
+  int swap = chain->join_stream_right;
+  uint32_t build_node = swap ? terminal->u.join.left : terminal->u.join.right;
+  uint32_t scan_expr = swap ? terminal->u.join.right_key[0]
+                            : terminal->u.join.left_key[0];
+  uint32_t build_expr = swap ? terminal->u.join.left_key[0]
+                             : terminal->u.join.right_key[0];
+  if (build_node >= plan->node_count || scan_expr >= plan->expr_count ||
+      build_expr >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *scan_key = &plan->expr[scan_expr];
+  const aigen_rel_expr *build_key = &plan->expr[build_expr];
+  if (scan_key->kind != AIGEN_REL_EXPR_COLUMN ||
+      build_key->kind != AIGEN_REL_EXPR_COLUMN ||
+      scan_key->column >= scan_spec->out_count ||
+      scan_spec->out_types[scan_key->column] != AIGEN_REL_TYPE_I32)
+    return 0;
+  uint32_t side_node = swap ? terminal->u.join.right : terminal->u.join.left;
+  if (side_node >= plan->node_count ||
+      build_key->column >= plan->node[side_node].out_count ||
+      plan->node[side_node].out_types[build_key->column] !=
+          AIGEN_REL_TYPE_I32)
+    return 0;
+  const aigen_rel_table *build = &state->table[build_node];
+  if (build->rows == 0 || build_key->column >= build->column_count ||
+      !build->data[build_key->column] || build->rows > probe_rows / 4u)
+    return 0;
+  int64_t min_value = lane_join_key_value(build, build_key->column, 0);
+  int64_t max_value = min_value;
+  for (uint64_t row = 1; row < build->rows; ++row) {
+    int64_t value = lane_join_key_value(build, build_key->column, row);
+    if (value < min_value)
+      min_value = value;
+    if (value > max_value)
+      max_value = value;
+  }
+  uint64_t span = (uint64_t)(max_value - min_value) + 1u;
+  if (!aigen_rel_policy_join_runtime_filter_admit(
+          build->rows, probe_rows, span))
+    return 0;
+  filter->active = 1;
+  filter->column = scan_key->column;
+  filter->build_node = build_node;
+  filter->build_column = build_key->column;
+  filter->min_value = min_value;
+  filter->max_value = max_value;
+  filter->words = (span + 63u) / 64u;
+  return 1;
+}
+
+static void lane_runtime_filter_fill(const lane_runtime_filter *filter,
+                                     const aigen_rel_table *build,
+                                     uint64_t *bits) {
+  memset(bits, 0, (size_t)filter->words * sizeof(uint64_t));
+  for (uint64_t row = 0; row < build->rows; ++row) {
+    int64_t key = lane_join_key_value(build, filter->build_column, row);
+    uint64_t offset = (uint64_t)(key - filter->min_value);
+    bits[offset >> 6] |= UINT64_C(1) << (offset & 63u);
+  }
+}
+
 static int lane_raw_chain_alloc(const aigen_rel_node *scan_spec,
                                 uint64_t live_mask,
                                 void *buffers[AIGEN_REL_MAX_COLUMNS],
-                                void **arena_out, char *error,
+                                void **arena_out, uint64_t runtime_words,
+                                uint64_t **runtime_bits_out, char *error,
                                 size_t capacity) {
   size_t offsets[AIGEN_REL_MAX_COLUMNS] = {0};
   size_t total = 0;
+  if (runtime_bits_out)
+    *runtime_bits_out = NULL;
   for (uint32_t column = 0; column < scan_spec->out_count; ++column) {
     if ((live_mask & (1ull << column)) == 0)
       continue;
@@ -4951,11 +5036,22 @@ static int lane_raw_chain_alloc(const aigen_rel_node *scan_spec,
     total += (size_t)AIGEN_REL_SCAN_FILTER_TILE_ROWS * width;
     total = (total + 7u) & ~(size_t)7u;
   }
-  if (total == 0) {
+  size_t runtime_bytes = 0;
+  if (runtime_words > SIZE_MAX / sizeof(uint64_t)) {
+    lane_error(error, capacity, "rel lane: runtime filter overflow");
+    return 0;
+  }
+  runtime_bytes = (size_t)runtime_words * sizeof(uint64_t);
+  if (runtime_bytes > SIZE_MAX - total - 64u) {
+    lane_error(error, capacity, "rel lane: runtime filter overflow");
+    return 0;
+  }
+  size_t total_bytes = total + runtime_bytes;
+  if (total_bytes == 0) {
     *arena_out = NULL;
     return 1;
   }
-  void *arena = malloc(total);
+  void *arena = malloc(total_bytes);
   if (!arena) {
     lane_error(error, capacity, "rel lane: raw buffer allocation failed");
     return 0;
@@ -4965,6 +5061,8 @@ static int lane_raw_chain_alloc(const aigen_rel_node *scan_spec,
     if ((live_mask & (1ull << column)) != 0)
       buffers[column] = (unsigned char *)arena + offsets[column];
   }
+  if (runtime_bits_out && runtime_bytes > 0)
+    *runtime_bits_out = (uint64_t *)((unsigned char *)arena + total);
   return 1;
 }
 
@@ -5093,6 +5191,10 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     aigen_raw_tile_close(reader);
     return 0;
   }
+  lane_runtime_filter runtime_filter;
+  int runtime_active = lane_runtime_filter_prepare(
+      plan, state, terminal, chain, scan_spec, estimated_rows,
+      &runtime_filter);
   aigen_rel_raw_program *raw_programs =
       lane_raw_chain_compile(plan, scan_spec, chain);
   aigen_raw_filter raw_combined;
@@ -5113,6 +5215,8 @@ static int lane_chain_execute(aigen_rel_lane *lane,
             raw_programs[index].fast_filter.leaf[leaf];
     }
   }
+  if (!raw_supported)
+    memset(&raw_combined, 0, sizeof(raw_combined));
   uint64_t raw_predicate_mask = 0;
   for (uint32_t index = 0; index < chain->filter_count; ++index) {
     uint32_t filter_node = chain->filters[index];
@@ -5123,9 +5227,10 @@ static int lane_chain_execute(aigen_rel_lane *lane,
   }
   uint32_t raw_predicate_columns = lane_mask_count(raw_predicate_mask);
   int raw_eligible = raw_supported;
-  int raw_mode = raw_eligible && aigen_rel_policy_scan_raw_admit(
-                                     raw_supported, raw_predicate_columns,
-                                     tile.rows, first_rows);
+  int raw_mode = runtime_active ||
+                 (raw_eligible && aigen_rel_policy_scan_raw_admit(
+                                      raw_supported, raw_predicate_columns,
+                                      tile.rows, first_rows));
   if (!raw_mode) {
     free(raw_programs);
     raw_programs = NULL;
@@ -5180,9 +5285,27 @@ static int lane_chain_execute(aigen_rel_lane *lane,
   uint64_t lazy_rows = 0;
   if (raw_mode) {
     raw_live_mask = lane_row_mask(scan_spec->out_count) & scan_live_mask;
-    if (!lane_raw_chain_alloc(scan_spec, raw_live_mask, raw_buffers,
-                              &raw_arena, error, capacity) ||
-        !aigen_raw_tile_set_filter(reader, &raw_combined, error, capacity)) {
+    uint64_t *runtime_bits = NULL;
+    if (!lane_raw_chain_alloc(
+            scan_spec, raw_live_mask, raw_buffers, &raw_arena,
+            runtime_active ? runtime_filter.words : 0, &runtime_bits, error,
+            capacity)) {
+      free(raw_arena);
+      free(raw_programs);
+      aigen_raw_tile_close(reader);
+      return -1;
+    }
+    if (runtime_active && runtime_bits) {
+      lane_runtime_filter_fill(
+          &runtime_filter, &state->table[runtime_filter.build_node],
+          runtime_bits);
+      raw_combined.runtime_bits = runtime_bits;
+      raw_combined.runtime_min = runtime_filter.min_value;
+      raw_combined.runtime_max = runtime_filter.max_value;
+      raw_combined.runtime_column = (uint8_t)runtime_filter.column;
+      raw_combined.runtime_active = 1;
+    }
+    if (!aigen_raw_tile_set_filter(reader, &raw_combined, error, capacity)) {
       free(raw_arena);
       free(raw_programs);
       aigen_raw_tile_close(reader);
@@ -5327,7 +5450,10 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       profile->node[chain->scan].consumers = 1;
       profile->node[chain->scan].skipped_columns =
           lane_mask_count(dead_scan_mask);
-      profile->node[chain->scan].raw_predicate = raw_mode ? 1u : 0u;
+      profile->node[chain->scan].raw_predicate =
+          (raw_mode && !runtime_active) ? 1u : 0u;
+      profile->node[chain->scan].scan_runtime_filter =
+          runtime_active ? 1u : 0u;
       profile->node[chain->scan].raw_rows = raw_rows;
       profile->node[chain->scan].raw_candidates = raw_candidate_rows;
       profile->node[chain->scan].raw_eligible = raw_eligible ? 1u : 0u;
@@ -5515,7 +5641,10 @@ static int lane_chain_execute(aigen_rel_lane *lane,
       profile->node[chain->scan].consumers = 1;
       profile->node[chain->scan].skipped_columns =
           lane_mask_count(dead_scan_mask);
-      profile->node[chain->scan].raw_predicate = raw_mode ? 1u : 0u;
+      profile->node[chain->scan].raw_predicate =
+          (raw_mode && !runtime_active) ? 1u : 0u;
+      profile->node[chain->scan].scan_runtime_filter =
+          runtime_active ? 1u : 0u;
       profile->node[chain->scan].raw_rows = raw_rows;
       profile->node[chain->scan].raw_candidates = raw_candidate_rows;
       profile->node[chain->scan].raw_eligible = raw_eligible ? 1u : 0u;
@@ -5659,7 +5788,10 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     profile->node[chain->scan].consumers = 1;
     profile->node[chain->scan].skipped_columns =
         lane_mask_count(dead_scan_mask);
-    profile->node[chain->scan].raw_predicate = raw_mode ? 1u : 0u;
+    profile->node[chain->scan].raw_predicate =
+        (raw_mode && !runtime_active) ? 1u : 0u;
+    profile->node[chain->scan].scan_runtime_filter =
+        runtime_active ? 1u : 0u;
     profile->node[chain->scan].raw_rows = raw_rows;
     profile->node[chain->scan].raw_candidates = raw_candidate_rows;
     profile->node[chain->scan].raw_eligible = raw_eligible ? 1u : 0u;

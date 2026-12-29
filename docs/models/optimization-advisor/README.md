@@ -13,7 +13,7 @@ of the measured engine or the paired receipt path.
   scan, filter, join and group component benefits.
 - A gated historical action prior applies when a scenario has no full-chain
   profile (`profile_available=0`). It trains on 1032 legacy candidate-grid
-  arms, 195 feedback-note rows from 70 notes and 16 fidx/pidx domain trials.
+  arms, 199 feedback-note rows from 71 notes and 16 fidx/pidx domain trials.
 - Scenario features (30) cover component shares, compile share, routed
   host/lazy/raw/string fractions, row scale, ns/row efficiency, profile
   availability, input-domain flags and normalized index facts.
@@ -38,17 +38,17 @@ of the measured engine or the paired receipt path.
 
 - 22 wave definitions in `waves.json`: 21 training waves (`w0148`..`w20`),
   with `w21` held out for the post-commit regression check.
-- 4936 rows in `dataset.jsonl` cover eight evidence sources: full-chain
+- 4940 rows in `dataset.jsonl` cover eight evidence sources: full-chain
   profile cases/components/suites, 968 `native-fullchain` receipt ratios,
   28 paired A/B totals, 1032 legacy candidate-grid arms from 225 receipt
-  files, 195 feedback-note rows, 16 fidx/pidx domain trials, curated negative
+  files, 199 feedback-note rows, 16 fidx/pidx domain trials, curated negative
   trials and 5 real post-model paired trials in `real_trials.json`.
 - `metrics.json` records head RMSE, LOWO CV, legacy leave-one-domain-out,
   feedback leave-one-note-out and real-trial prediction errors.
 - LOWO CV: top-1 4/21 (19.0%), top-3 5/21 (23.8%), wave MAE 1.594 pp,
   correlation 0.497, component R² 0.186.
-- Legacy prior: sign accuracy 0.810, clipped MAE 17.24 pp; feedback prior:
-  leave-one-note-out sign accuracy 0.692, MAE 13.32 pp.
+- Legacy prior: sign accuracy 0.811, clipped MAE 17.12 pp; feedback prior:
+  leave-one-note-out sign accuracy 0.698, MAE 13.37 pp.
 
 ## Real iteration loop
 
@@ -87,6 +87,9 @@ exact-oracle verified, alternating rounds on an idle core:
 - W32 ordered semi/anti merge (feedback `0196`): q4 SF1/SF2 11-round paired
   execute `+3.07% / +15.63%`, total elapsed `+5.11% / +14.48%`; join4 node
   samples `22.5 -> 8.0 ms` SF1 and `56.8 -> 16.5 ms` SF2.
+- W33 runtime join-key scan filter (feedback `0197`): q4 SF1/SF2 11-round
+  paired execute `+29.62% / +28.02%`, total `+28.84% / +27.08%`; q8 SF2
+  execute `+12.68%`, total `+8.91%`; q9 SF2 execute `+4.96%`, total `+6.04%`.
 
 ## fidx/pidx next round
 

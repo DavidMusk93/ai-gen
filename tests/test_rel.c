@@ -684,6 +684,19 @@ int main(void) {
          "policy join domain declines below build row minimum");
   expect(!aigen_rel_policy_join_domain_admit(6000000, 1000000, 4194305),
          "policy join domain declines oversized span");
+  expect(aigen_rel_policy_join_runtime_filter_admit(4096, 1000000, 200000),
+         "policy runtime join filter admits selective bounded build");
+  expect(aigen_rel_policy_join_runtime_filter_admit(4096, 16384, 1u << 24),
+         "policy runtime join filter admits boundary skew and span");
+  expect(!aigen_rel_policy_join_runtime_filter_admit(255, 1000000, 1024),
+         "policy runtime join filter declines tiny build");
+  expect(!aigen_rel_policy_join_runtime_filter_admit(4096, 16000, 1024),
+         "policy runtime join filter declines low probe skew");
+  expect(!aigen_rel_policy_join_runtime_filter_admit(1024, 1023, 1024),
+         "policy runtime join filter declines tiny probe");
+  expect(!aigen_rel_policy_join_runtime_filter_admit(4096, 1000000,
+                                                     (1u << 24) + 1),
+         "policy runtime join filter declines oversized span");
 
   char raw_path[128];
   snprintf(raw_path, sizeof raw_path, "/tmp/aigen_rel_raw_%ld.tsv",

@@ -736,6 +736,46 @@ int main(void) {
            "raw filter reaches end of file");
   }
   aigen_raw_tile_close(filter_reader);
+  expect(write_file(input_path,
+                    "10\ta\t0.04\n20\tb\t23619.12\n"
+                    "30\tc\t7.50\n40\td\t12.00\n"),
+         "write runtime raw filter fixture");
+  filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema7, 3, 3, 2, &filter_reader,
+                             error, sizeof error),
+         "open runtime raw filter reader");
+  if (filter_reader != NULL) {
+    uint64_t runtime_bits = (1ull << 10u) | (1ull << 20u);
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.runtime_bits = &runtime_bits;
+    filter.runtime_min = 20;
+    filter.runtime_max = 40;
+    filter.runtime_column = 0;
+    filter.runtime_active = 1;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set runtime raw filter");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 1,
+           "runtime raw filter yields compact tile");
+    expect(filtered_tile.rows == 2 &&
+               aigen_raw_tile_input_rows(filter_reader) == 4,
+           "runtime raw filter keeps bitmap members");
+    if (filtered_tile.rows == 2) {
+      const aigen_raw_slice *ids = filtered_tile.data[0];
+      expect(ids[0].length == 2 &&
+                 memcmp(filtered_tile.base + ids[0].offset, "30", 2) == 0 &&
+                 ids[1].length == 2 &&
+                 memcmp(filtered_tile.base + ids[1].offset, "40", 2) == 0,
+             "runtime raw filter keeps exact row slices");
+    }
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 0,
+           "runtime raw filter reaches end of file");
+  }
+  aigen_raw_tile_close(filter_reader);
   expect(write_file(input_path, "30\tc\t7.50\n1\tbad\n"),
          "write raw filter error fixture");
   filter_reader = NULL;

@@ -408,6 +408,20 @@ Mid-stream disorder aborts to the existing lane path exactly.
 Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
 `feedback/0195` and `feedback/0196`.
 
+### Runtime join-key scan bitmaps
+
+Inner and semi/anti chain joins whose sorted or unsorted probe stream is at
+least 4x larger than a bounded I32 build key domain now attach a dense
+membership bitmap to the raw filtered scan.
+
+The bitmap is allocated inside the existing raw scan arena (at most 2 MB for
+16M key spans), rejects non-member rows before payload decode, and keeps exact
+typed filters and joins for kept rows.
+
+First tiles stay on the typed path; later tiles reuse raw filtered slicing and
+width-grouped chain join probes. Profiles record `scan_runtime_filter=1` and
+keep `raw_predicate=0`; see `feedback/0197`.
+
 ### Scan fan-out, liveness projection and bounded group domains
 
 A scan with multiple consumer branches can run one tiled parse and
