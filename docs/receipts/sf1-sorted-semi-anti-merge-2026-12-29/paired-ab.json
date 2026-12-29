@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "wave": "W32-receipt",
+  "base_binary_sha256": "d6172ea1030ec153ce107975251d274c242f40877af895c6f0c56316eba194e8",
+  "candidate_binary_sha256": "71012ed0894f0f0fa7222c198b47fb16f9150ba7fdb19ac39696c4c4b64d2bc7",
+  "results": {
+    "q4-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 195.659,
+      "new_execute_ms": 183.25,
+      "exec_benefit_pct": 3.072,
+      "old_compile_ms": 19.775,
+      "new_compile_ms": 19.69,
+      "compile_benefit_pct": -0.358,
+      "old_total_ms": 213.893,
+      "new_total_ms": 202.956,
+      "total_benefit_pct": 5.113,
+      "runs": 22
+    },
+    "q4-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 429.582,
+      "new_execute_ms": 364.726,
+      "exec_benefit_pct": 15.633,
+      "old_compile_ms": 16.582,
+      "new_compile_ms": 16.505,
+      "compile_benefit_pct": 0.465,
+      "old_total_ms": 445.971,
+      "new_total_ms": 381.412,
+      "total_benefit_pct": 14.476,
+      "runs": 22
+    }
+  }
+}
