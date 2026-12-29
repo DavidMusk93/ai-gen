@@ -710,8 +710,8 @@ RULE_DISPOSITIONS = {
     },
     "group_compact_state_layout": {
         "status": "implemented_partial",
-        "decision": "Dense single integer/date domains map directly to group ids, and column-key groups with direct column/count aggregates run on host kernels.",
-        "evidence": "group_dense_domain_routed and group_host_kernel_routed regimes; expression-aggregate string-key group layout keeps its measured residual.",
+        "decision": "Dense single integer/date domains map directly to group ids, column-key groups with direct column/count aggregates run on host kernels, sorted single-key runs keep active aggregates in registers and flush once per key change, and dense direct accumulators prefetch future cells with non-temporal hints.",
+        "evidence": "group_dense_domain_routed, sorted_group_sequential and group_host_kernel_routed regimes; W29 paired evidence: q17/q21 dense and sorted host group nodes reduce dependent output traffic and cache pollution while all 44 raw mirrors stay exact.",
     },
     "small_build_domain_probe": {
         "status": "implemented_partial",

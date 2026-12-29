@@ -2183,7 +2183,7 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
             uint64_t future_index =
                 (uint64_t)(int64_t)keys[future] - tail;
             if (future_index < hash_capacity)
-              __builtin_prefetch(&acc[future_index], 1, 1);
+              __builtin_prefetch(&acc[future_index], 1, 0);
           }
 #endif
           uint64_t physical = selection ? selection[row] : row;
@@ -2279,6 +2279,15 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
         uint32_t *seen = (uint32_t *)slots;
         uint64_t seen_count = 0;
         for (uint64_t row = 0; row < rows; ++row) {
+#if defined(__GNUC__) || defined(__clang__)
+          if (row + 16u < rows) {
+            uint64_t future = selection ? selection[row + 16u] : row + 16u;
+            uint64_t future_index =
+                (uint64_t)(int64_t)keys[future] - tail;
+            if (future_index < hash_capacity)
+              __builtin_prefetch(&acc[future_index], 1, 0);
+          }
+#endif
           uint64_t physical = selection ? selection[row] : row;
           int32_t key = keys[physical];
           uint64_t index = (uint64_t)(int64_t)key - tail;
@@ -2328,31 +2337,35 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
     const int32_t *keys = (const int32_t *)key_data;
     int32_t *okey = (int32_t *)out_key;
     uint64_t g = groups;
+    /* Sorted runs keep the active group's aggregates in registers and flush
+     * once per key change, avoiding a dependent load/store to the output row
+     * for every input row. */
     if (agg_count == 1 && agg_kinds[0] == AIGEN_REL_AGG_SUM &&
         !agg_input_i32[0] && !agg_output_i32[0]) {
       const int64_t *sum_in = (const int64_t *)agg_input[0];
       int64_t *sum_out = (int64_t *)agg_output[0];
       int have_last = g > 0;
       int32_t last_key = have_last ? okey[g - 1u] : 0;
+      uint64_t current_sum =
+          have_last ? (uint64_t)sum_out[g - 1u] : 0;
       for (uint64_t row = 0; row < rows; ++row) {
         uint64_t physical = selection ? selection[row] : row;
         int32_t key = keys[physical];
-        uint32_t group_id;
         if (!have_last || key != last_key) {
+          if (have_last)
+            sum_out[g - 1u] = (int64_t)current_sum;
           if (g >= output->capacity)
             return -1;
-          group_id = (uint32_t)g++;
+          uint64_t group_id = g++;
           okey[group_id] = key;
-          sum_out[group_id] = 0;
+          current_sum = 0;
           last_key = key;
           have_last = 1;
-        } else {
-          group_id = (uint32_t)(g - 1u);
         }
-        sum_out[group_id] =
-            (int64_t)((uint64_t)sum_out[group_id] +
-                      (uint64_t)sum_in[physical]);
+        current_sum += (uint64_t)sum_in[physical];
       }
+      if (have_last)
+        sum_out[g - 1u] = (int64_t)current_sum;
       groups = g;
       *groups_io = groups;
       output->rows = groups;
@@ -2367,27 +2380,32 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
       int32_t *out_max = (int32_t *)agg_output[1];
       int have_last = g > 0;
       int32_t last_key = have_last ? okey[g - 1u] : 0;
+      int32_t current_min = have_last ? out_min[g - 1u] : INT32_MAX;
+      int32_t current_max = have_last ? out_max[g - 1u] : INT32_MIN;
       for (uint64_t row = 0; row < rows; ++row) {
         uint64_t physical = selection ? selection[row] : row;
         int32_t key = keys[physical];
-        uint32_t group_id;
         if (!have_last || key != last_key) {
+          if (have_last) {
+            out_min[g - 1u] = current_min;
+            out_max[g - 1u] = current_max;
+          }
           if (g >= output->capacity)
             return -1;
-          group_id = (uint32_t)g++;
+          uint64_t group_id = g++;
           okey[group_id] = key;
-          out_min[group_id] = INT32_MAX;
-          out_max[group_id] = INT32_MIN;
+          current_min = INT32_MAX;
+          current_max = INT32_MIN;
           last_key = key;
           have_last = 1;
-        } else {
-          group_id = (uint32_t)(g - 1u);
         }
         int32_t value = arg[physical];
-        int32_t current_min = out_min[group_id];
-        int32_t current_max = out_max[group_id];
-        out_min[group_id] = value < current_min ? value : current_min;
-        out_max[group_id] = value > current_max ? value : current_max;
+        current_min = value < current_min ? value : current_min;
+        current_max = value > current_max ? value : current_max;
+      }
+      if (have_last) {
+        out_min[g - 1u] = current_min;
+        out_max[g - 1u] = current_max;
       }
       groups = g;
       *groups_io = groups;
@@ -2405,30 +2423,38 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
       int64_t *out_count = (int64_t *)agg_output[0];
       int have_last = g > 0;
       int32_t last_key = have_last ? okey[g - 1u] : 0;
+      uint64_t current_count =
+          have_last ? (uint64_t)out_count[g - 1u] : 0;
+      int32_t current_min = have_last ? out_min[g - 1u] : INT32_MAX;
+      int32_t current_max = have_last ? out_max[g - 1u] : INT32_MIN;
       for (uint64_t row = 0; row < rows; ++row) {
         uint64_t physical = selection ? selection[row] : row;
         int32_t key = keys[physical];
-        uint32_t group_id;
         if (!have_last || key != last_key) {
+          if (have_last) {
+            out_count[g - 1u] = (int64_t)current_count;
+            out_min[g - 1u] = current_min;
+            out_max[g - 1u] = current_max;
+          }
           if (g >= output->capacity)
             return -1;
-          group_id = (uint32_t)g++;
+          uint64_t group_id = g++;
           okey[group_id] = key;
-          out_count[group_id] = 0;
-          out_min[group_id] = INT32_MAX;
-          out_max[group_id] = INT32_MIN;
+          current_count = 0;
+          current_min = INT32_MAX;
+          current_max = INT32_MIN;
           last_key = key;
           have_last = 1;
-        } else {
-          group_id = (uint32_t)(g - 1u);
         }
-        out_count[group_id] =
-            (int64_t)((uint64_t)out_count[group_id] + 1u);
+        current_count++;
         int32_t value = arg[physical];
-        int32_t current_min = out_min[group_id];
-        int32_t current_max = out_max[group_id];
-        out_min[group_id] = value < current_min ? value : current_min;
-        out_max[group_id] = value > current_max ? value : current_max;
+        current_min = value < current_min ? value : current_min;
+        current_max = value > current_max ? value : current_max;
+      }
+      if (have_last) {
+        out_count[g - 1u] = (int64_t)current_count;
+        out_min[g - 1u] = current_min;
+        out_max[g - 1u] = current_max;
       }
       groups = g;
       *groups_io = groups;

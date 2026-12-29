@@ -2083,6 +2083,124 @@ static void host_single_group_fixture(void) {
                                "10\t7.50\n"
                                "20\t18.50\n"
                                "30\t8.50\n");
+
+  static aigen_rel_plan filtered_minmax;
+  memset(&filtered_minmax, 0, sizeof filtered_minmax);
+  scan_table(&filtered_minmax, 0, sorted_path, 3, 3);
+  scan_col(&filtered_minmax, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&filtered_minmax, 0, 1, "arg", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&filtered_minmax, 0, 2, "amount", AIGEN_REL_TYPE_DEC2, 2);
+  aigen_rel_node *filtered_minmax_filter = &filtered_minmax.node[1];
+  memset(filtered_minmax_filter, 0, sizeof(*filtered_minmax_filter));
+  filtered_minmax_filter->kind = AIGEN_REL_NODE_FILTER;
+  filtered_minmax_filter->u.filter.input = 0;
+  filtered_minmax_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &filtered_minmax, AIGEN_REL_EXPR_GE,
+      aigen_rel_expr_column(&filtered_minmax, 1),
+      aigen_rel_expr_const_i64(&filtered_minmax, 4));
+  aigen_rel_node *filtered_minmax_group = &filtered_minmax.node[2];
+  memset(filtered_minmax_group, 0, sizeof(*filtered_minmax_group));
+  filtered_minmax_group->kind = AIGEN_REL_NODE_GROUP;
+  filtered_minmax_group->u.group.input = 1;
+  filtered_minmax_group->u.group.group_count = 1;
+  filtered_minmax_group->u.group.group_key[0] =
+      aigen_rel_expr_column(&filtered_minmax, 0);
+  filtered_minmax_group->u.group.aggregate_count = 2;
+  filtered_minmax_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_MIN;
+  filtered_minmax_group->u.group.aggregate[0].expr =
+      aigen_rel_expr_column(&filtered_minmax, 1);
+  filtered_minmax_group->u.group.aggregate[1].kind = AIGEN_REL_AGG_MAX;
+  filtered_minmax_group->u.group.aggregate[1].expr =
+      aigen_rel_expr_column(&filtered_minmax, 1);
+  filtered_minmax.node_count = 3;
+  filtered_minmax.root = 2;
+  expect(aigen_rel_finalize(&filtered_minmax, error, sizeof error),
+         "finalize filtered sorted minmax group plan");
+  check_plan_against_reference(&filtered_minmax,
+                               "/tmp/aigen_rel_hsg_minmax_filter",
+                               "10\t5\t8\n"
+                               "20\t4\t7\n"
+                               "30\t9\t9\n");
+
+  static aigen_rel_plan filtered_sum;
+  memset(&filtered_sum, 0, sizeof filtered_sum);
+  scan_table(&filtered_sum, 0, sorted_path, 3, 3);
+  scan_col(&filtered_sum, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&filtered_sum, 0, 1, "arg", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&filtered_sum, 0, 2, "amount", AIGEN_REL_TYPE_DEC2, 2);
+  aigen_rel_node *filtered_sum_filter = &filtered_sum.node[1];
+  memset(filtered_sum_filter, 0, sizeof(*filtered_sum_filter));
+  filtered_sum_filter->kind = AIGEN_REL_NODE_FILTER;
+  filtered_sum_filter->u.filter.input = 0;
+  filtered_sum_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &filtered_sum, AIGEN_REL_EXPR_GE,
+      aigen_rel_expr_column(&filtered_sum, 1),
+      aigen_rel_expr_const_i64(&filtered_sum, 4));
+  aigen_rel_node *filtered_sum_group = &filtered_sum.node[2];
+  memset(filtered_sum_group, 0, sizeof(*filtered_sum_group));
+  filtered_sum_group->kind = AIGEN_REL_NODE_GROUP;
+  filtered_sum_group->u.group.input = 1;
+  filtered_sum_group->u.group.group_count = 1;
+  filtered_sum_group->u.group.group_key[0] =
+      aigen_rel_expr_column(&filtered_sum, 0);
+  filtered_sum_group->u.group.aggregate_count = 1;
+  filtered_sum_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  filtered_sum_group->u.group.aggregate[0].expr =
+      aigen_rel_expr_column(&filtered_sum, 2);
+  filtered_sum_group->u.group.aggregate[0].result_type =
+      AIGEN_REL_TYPE_DEC2;
+  filtered_sum.node_count = 3;
+  filtered_sum.root = 2;
+  expect(aigen_rel_finalize(&filtered_sum, error, sizeof error),
+         "finalize filtered sorted sum group plan");
+  check_plan_against_reference(&filtered_sum,
+                               "/tmp/aigen_rel_hsg_sum_filter",
+                               "10\t5.00\n"
+                               "20\t18.50\n"
+                               "30\t8.50\n");
+
+  static aigen_rel_plan dense_count;
+  memset(&dense_count, 0, sizeof dense_count);
+  scan_table(&dense_count, 0, dense_path, 2, 2);
+  scan_col(&dense_count, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&dense_count, 0, 1, "val", AIGEN_REL_TYPE_I64, 1);
+  aigen_rel_node *dense_count_filter = &dense_count.node[1];
+  memset(dense_count_filter, 0, sizeof(*dense_count_filter));
+  dense_count_filter->kind = AIGEN_REL_NODE_FILTER;
+  dense_count_filter->u.filter.input = 0;
+  dense_count_filter->u.filter.predicate = aigen_rel_expr_binary(
+      &dense_count, AIGEN_REL_EXPR_GE,
+      aigen_rel_expr_column(&dense_count, 1),
+      aigen_rel_expr_const_i64(&dense_count, 100));
+  aigen_rel_node *dense_count_group = &dense_count.node[2];
+  memset(dense_count_group, 0, sizeof(*dense_count_group));
+  dense_count_group->kind = AIGEN_REL_NODE_GROUP;
+  dense_count_group->u.group.input = 1;
+  dense_count_group->u.group.group_count = 1;
+  dense_count_group->u.group.group_key[0] =
+      aigen_rel_expr_column(&dense_count, 0);
+  dense_count_group->u.group.aggregate_count = 1;
+  dense_count_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  dense_count_group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  dense_count.node_count = 3;
+  dense_count.root = 2;
+  expect(aigen_rel_finalize(&dense_count, error, sizeof error),
+         "finalize dense count group plan");
+  check_plan_against_reference(&dense_count, "/tmp/aigen_rel_hsg_dense_count",
+                               NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&dense_count, 1, &lane, error, sizeof error),
+         "prepare dense count group lane");
+  expect(aigen_rel_lane_run_profile(lane, &dense_count, &actual, &profile,
+                                    error, sizeof error),
+         "run dense count group profile");
+  expect(actual.table != NULL && actual.table->rows == 16 &&
+             profile.node[2].group_host == 1 &&
+             profile.node[2].group_domain == 1,
+         "dense count group profile uses direct domain host kernel");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release dense count group lane");
   unlink(dense_path);
   unlink(sorted_path);
 }

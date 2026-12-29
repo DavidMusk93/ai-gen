@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "wave": "W29",
+  "title": "Run-local sorted group state and non-temporal dense domain prefetch",
+  "date": "2026-12-29",
+  "base_commit": "ea2aca7",
+  "host": "Intel Xeon Platinum 8336C core 31 shared host; alternating paired medians",
+  "protocol": "11 alternating paired rounds per scenario; exact oracle verified every timed run",
+  "binary_hashes": {
+    "w28_baseline": "a88331c1f99faa325f2c3f5fd12f125db9279fb1a702bc961519642ceab434a0",
+    "w29_candidate": "2b24704d5252d91fbcbdca41e8a423e968fbb5e5d55df4e8803e2b3a0ed8b745"
+  },
+  "results": {
+    "q17-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 176.062,
+      "new_execute_ms": 174.183,
+      "exec_benefit_pct": 0.4,
+      "old_compile_ms": 16.618,
+      "new_compile_ms": 16.449,
+      "compile_benefit_pct": 0.407,
+      "old_total_ms": 191.637,
+      "new_total_ms": 193.622,
+      "total_benefit_pct": -1.036,
+      "runs": 22
+    },
+    "q17-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 393.922,
+      "new_execute_ms": 396.355,
+      "exec_benefit_pct": -0.618,
+      "old_compile_ms": 16.841,
+      "new_compile_ms": 19.252,
+      "compile_benefit_pct": -5.626,
+      "old_total_ms": 412.25,
+      "new_total_ms": 416.285,
+      "total_benefit_pct": -0.979,
+      "runs": 22
+    },
+    "q21-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 299.643,
+      "new_execute_ms": 287.589,
+      "exec_benefit_pct": 2.745,
+      "old_compile_ms": 18.687,
+      "new_compile_ms": 19.436,
+      "compile_benefit_pct": -5.784,
+      "old_total_ms": 319.602,
+      "new_total_ms": 306.51,
+      "total_benefit_pct": 4.096,
+      "runs": 22
+    },
+    "q21-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 660.372,
+      "new_execute_ms": 612.141,
+      "exec_benefit_pct": 6.63,
+      "old_compile_ms": 21.093,
+      "new_compile_ms": 19.708,
+      "compile_benefit_pct": 6.555,
+      "old_total_ms": 679.97,
+      "new_total_ms": 633.374,
+      "total_benefit_pct": 6.853,
+      "runs": 22
+    }
+  }
+}
