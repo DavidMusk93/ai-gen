@@ -191,6 +191,7 @@ core note; this index is a map of the decision records.
 | [0203](0203-w40-raw-wide-slices.md)                          | W40: lift 4 GiB raw slice ceiling with 40-bit packed offsets and 64-bit lazy offsets                       | done     |
 | [0204](0204-w41-flow-bridge-packed-slice.md)                 | W41: unpack packed raw slices once in flow string group-key bridge                                         | done     |
 | [0205](0205-w42-runtime-swar-i32.md)                         | W42: SWAR fixed-width fast path for runtime-filter I32 key parsing                                         | done     |
+| [0206](0206-w44-runtime-early-reject.md)                     | W44: early runtime join-key bitmap reject in raw scan with payload slice skip                              | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
