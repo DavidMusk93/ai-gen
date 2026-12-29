@@ -413,6 +413,10 @@ Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
 q21 now joins the filtered F-status order keys into lineitem before both late
 and min/max groups, halving group input rows with the sorted merge join.
 
+Runtime-filtered raw scans check bitmap membership as soon as the runtime
+key field is delimited and skip storing remaining payload slices for rejected
+rows, while kept rows still run the exact final filter.
+
 The runtime join-key bitmap scan parses decimal I32 keys with a fixed-width
 SWAR digit path (up to 8 digits) and unpacks the packed runtime slice once per
 row, cutting q17 scan time while keeping malformed keys on the scalar fallback.

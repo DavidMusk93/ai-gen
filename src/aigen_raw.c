@@ -891,22 +891,30 @@ static RAW_ALWAYS_INLINE int raw_runtime_i32(const char *text,
   return 1;
 }
 
+static RAW_ALWAYS_INLINE int raw_runtime_slice_keep(
+    const aigen_raw_filter *filter, const char *base,
+    const aigen_raw_slice *slice) {
+  uint64_t packed = 0;
+  memcpy(&packed, slice, sizeof(packed));
+  int64_t key = 0;
+  if (raw_runtime_i32(base + (packed & AIGEN_RAW_SLICE_MAX_OFFSET),
+                      (uint32_t)(packed >> 40), &key)) {
+    if (key < filter->runtime_min || key > filter->runtime_max)
+      return 0;
+    uint64_t offset = (uint64_t)(key - filter->runtime_min);
+    if (!((filter->runtime_bits[offset >> 6] >> (offset & 63u)) & 1ull))
+      return 0;
+  }
+  return 1;
+}
+
 static RAW_ALWAYS_INLINE int raw_filter_keep(const aigen_raw_filter *filter,
                                              const char *base,
                                              const aigen_raw_slice *row_slices) {
-  if (filter->runtime_active) {
-    uint64_t packed = 0;
-    memcpy(&packed, &row_slices[filter->runtime_column], sizeof(packed));
-    int64_t key = 0;
-    if (raw_runtime_i32(base + (packed & AIGEN_RAW_SLICE_MAX_OFFSET),
-                        (uint32_t)(packed >> 40), &key)) {
-      if (key < filter->runtime_min || key > filter->runtime_max)
-        return 0;
-      uint64_t offset = (uint64_t)(key - filter->runtime_min);
-      if (!((filter->runtime_bits[offset >> 6] >> (offset & 63u)) & 1ull))
-        return 0;
-    }
-  }
+  if (filter->runtime_active &&
+      !raw_runtime_slice_keep(filter, base,
+                              &row_slices[filter->runtime_column]))
+    return 0;
   int32_t cached_column = -1;
   int64_t cached_value = 0;
   int cached_valid = 0;
@@ -1660,6 +1668,11 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
   uint64_t total_rows = reader->total_rows;
   const uint64_t tile_rows = reader->tile_rows;
   const int has_filter = reader->has_filter;
+  const int runtime_active = has_filter && reader->filter.runtime_active;
+  const int runtime_field =
+      runtime_active ? (int)reader->column_field[reader->filter.runtime_column]
+                     : -1;
+  int early_reject = 0;
   aigen_raw_row_filter_fn row_filter = reader->row_filter;
   void *row_filter_context = reader->row_filter_context;
 
@@ -1670,7 +1683,7 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
     if ((strip_cr) && slice_end > slice_start && slice_end[-1] == '\r')        \
       slice_end--;                                                             \
     int32_t mapped = parser->field_column[(field_index)];                      \
-    if (mapped >= 0) {                                                         \
+    if (mapped >= 0 && !early_reject) {                                        \
       row_slices[mapped] = aigen_raw_slice_make(                             \
           (uint64_t)(slice_start - (const char *)data),                      \
           (uint32_t)(slice_end - slice_start));                              \
@@ -1679,11 +1692,13 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
 
 #define FILTER_FINISH_ROW()                                                    \
   do {                                                                         \
-    int kept = has_filter                                                       \
-                   ? raw_filter_keep(&reader->filter, (const char *)data,      \
-                                     row_slices)                               \
-                   : row_filter(row_filter_context, (const char *)data,        \
-                                row_slices);                                   \
+    int kept = early_reject                                                     \
+                   ? 0                                                         \
+                   : has_filter                                                \
+                         ? raw_filter_keep(&reader->filter, (const char *)data, \
+                                           row_slices)                         \
+                         : row_filter(row_filter_context, (const char *)data,  \
+                                      row_slices);                             \
     total_rows++;                                                              \
     if (kept) {                                                                \
       for (uint32_t copy = 0; copy < column_count; ++copy) {                   \
@@ -1692,6 +1707,7 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
       }                                                                        \
       rows++;                                                                  \
     }                                                                          \
+    early_reject = 0;                                                          \
   } while (0)
 
 #define FILTER_SYNC_STATE()                                                    \
@@ -1715,6 +1731,11 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
           if (delimiter != '\t')
             goto filtered_field_count_error;
           FILTER_STORE_SLICE(field, field_start, field_end, 0);
+          if (runtime_active && !early_reject &&
+              field == (uint32_t)runtime_field)
+            early_reject = !raw_runtime_slice_keep(
+                &reader->filter, (const char *)data,
+                &row_slices[reader->filter.runtime_column]);
           field++;
           field_start = field_end + 1;
         } else {
