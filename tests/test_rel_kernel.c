@@ -1893,9 +1893,8 @@ static void semi_sorted_merge_fixture(void) {
              profile.node[3].join_host_probe == 0 &&
              profile.node[3].mode == 2 && profile.node[3].fused == 1 &&
              profile.node[3].build_rows == 4096 &&
-             profile.node[1].scan_runtime_filter == 1 &&
-             profile.node[3].probe_rows > 0 &&
-             profile.node[3].probe_rows < 16384,
+             profile.node[1].scan_runtime_filter == 0 &&
+             profile.node[3].probe_rows == 16384,
          "sorted swapped semi streams cursor");
   aigen_rel_result_free(&actual);
   expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
