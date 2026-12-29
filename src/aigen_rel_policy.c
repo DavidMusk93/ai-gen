@@ -134,6 +134,16 @@ int aigen_rel_policy_group_domain_admit(uint64_t input_rows,
   return span <= input_rows;
 }
 
+int aigen_rel_policy_join_runtime_filter_admit(uint64_t build_rows,
+                                               uint64_t probe_rows,
+                                               uint64_t span) {
+  if (build_rows < AIGEN_REL_JOIN_RUNTIME_FILTER_MIN_BUILD ||
+      probe_rows < AIGEN_REL_JOIN_RUNTIME_FILTER_MIN_BUILD * 4u ||
+      span == 0 || span > AIGEN_REL_JOIN_RUNTIME_FILTER_MAX_SPAN)
+    return 0;
+  return build_rows <= probe_rows / 4u;
+}
+
 int aigen_rel_policy_join_domain_admit(uint64_t build_rows,
                                        uint64_t probe_rows,
                                        uint64_t span) {

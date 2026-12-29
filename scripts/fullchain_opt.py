@@ -78,6 +78,8 @@ def node_facts(profile: dict) -> dict:
     raw_eligible_rows = 0
     raw_eligible_multi_column_nodes = 0
     raw_columns_max = 0
+    runtime_filter_nodes = 0
+    runtime_filter_rows = 0
     string_kernel_nodes = 0
     string_kernel_rows = 0
     filter_host_range_nodes = 0
@@ -129,6 +131,9 @@ def node_facts(profile: dict) -> dict:
                 raw_predicate_nodes += 1
                 raw_predicate_rows += int(node.get("raw_rows", 0))
                 raw_candidate_rows += int(node.get("raw_candidates", 0))
+            if int(node.get("scan_runtime_filter", 0)):
+                runtime_filter_nodes += 1
+                runtime_filter_rows += output_rows
             if int(node.get("raw_eligible", 0)):
                 raw_eligible_nodes += 1
                 raw_eligible_rows += output_rows
@@ -287,6 +292,9 @@ def node_facts(profile: dict) -> dict:
         "raw_eligible_rows": raw_eligible_rows,
         "raw_eligible_multi_column_nodes": raw_eligible_multi_column_nodes,
         "raw_columns_max": raw_columns_max,
+        "runtime_filter_nodes": runtime_filter_nodes,
+        "runtime_filter_rows": runtime_filter_rows,
+        "runtime_filter_present": runtime_filter_nodes > 0,
         "string_kernel_nodes": string_kernel_nodes,
         "string_kernel_rows": string_kernel_rows,
         "filter_host_range_nodes": filter_host_range_nodes,
@@ -419,6 +427,16 @@ RULES = [
                            f["max_scan_rows"] >= 1000000 and
                            f["multi_consumer_scan_rows"] > 0 and
                            f["fanout_scan_rows"] == 0),
+        "score": lambda f: f["scan_share"] * 0.5,
+    },
+    {
+        "id": "scan_runtime_join_filter",
+        "kind": "candidate",
+        "description": "Selective chain joins decode every probe row; consider a join-key membership bitmap pushed into the raw scan.",
+        "lever": "runtime join-key scan filter",
+        "when": lambda f: (f["scan_share"] >= 0.45 and
+                           f["max_scan_rows"] >= 1000000 and
+                           not f["runtime_filter_present"]),
         "score": lambda f: f["scan_share"] * 0.5,
     },
     {
@@ -562,6 +580,14 @@ RULES = [
         "description": "Low-selectivity lazy scans record row start offsets instead of per-row slices and decode selected fields from mapped text in one pass.",
         "lever": "compact lazy row-offset materialization",
         "when": lambda f: f["lazy_compact_present"],
+        "score": lambda f: 0.0,
+    },
+    {
+        "id": "runtime_join_filter_routed",
+        "kind": "regime",
+        "description": "Selective chain join scans attach a bounded join-key membership bitmap to raw row filtering before payload decode.",
+        "lever": "runtime join-key scan filter",
+        "when": lambda f: f["runtime_filter_present"],
         "score": lambda f: 0.0,
     },
     {
@@ -719,6 +745,11 @@ RULE_DISPOSITIONS = {
         "decision": "Existing scan fan-out covers multi-branch group chains; remaining multi-consumer shapes are independent operator chains.",
         "evidence": "scan_fanout_fused regime; no paired positive evidence for sharing parse across unrelated chains.",
     },
+    "scan_runtime_join_filter": {
+        "status": "implemented",
+        "decision": "Inner and semi/anti chain joins with a much larger probe stream than a bounded I32 build key domain attach a join-key membership bitmap to the raw filtered scan, skipping payload decode for rejected rows while keeping exact typed filters and joins for kept rows.",
+        "evidence": "runtime_join_filter_routed regime; W33 paired evidence routes q4/q8/q9 chain scans through bitmap prefiltering with exact oracle.",
+    },
     "scan_raw_predicate_pushdown": {
         "status": "implemented",
         "decision": "Raw-domain flat numeric/date conjunctions are admitted before typed decode whenever the profile shape is eligible with >=2 predicate columns and <=50% sample; non-eligible string/OR shapes and rejected single-column date shapes stay on typed paths.",
@@ -860,6 +891,10 @@ def match_rules(facts: dict) -> tuple[list[str], list[dict]]:
                     "raw_eligible_multi_column_nodes": int(
                         facts["raw_eligible_multi_column_nodes"]),
                     "raw_columns_max": int(facts["raw_columns_max"]),
+                    "runtime_filter_nodes": int(
+                        facts["runtime_filter_nodes"]),
+                    "runtime_filter_rows": int(
+                        facts["runtime_filter_rows"]),
                     "string_kernel_nodes": int(facts["string_kernel_nodes"]),
                     "string_kernel_rows": int(facts["string_kernel_rows"]),
                     "join_domain_nodes": int(facts["join_domain_nodes"]),

@@ -28,7 +28,7 @@
     "w21"
   ],
   "lambda": 100.0,
-  "rows": 4936,
+  "rows": 4940,
   "heads": {
     "total_exec": {
       "rows": 1428,
@@ -71,7 +71,7 @@
   "scope_counts": {
     "component": 1576,
     "domain_trial": 16,
-    "feedback_note": 195,
+    "feedback_note": 199,
     "legacy_grid": 1032,
     "native_receipt": 968,
     "negative_trial": 6,
@@ -89,9 +89,9 @@
       "parquet"
     ],
     "rows": 1032,
-    "sign_accuracy": 0.810077519379845,
-    "mae_pp": 17.23653308608377,
-    "r2": -0.1999557138533392,
+    "sign_accuracy": 0.811046511627907,
+    "mae_pp": 17.118848121517747,
+    "r2": -0.18431385397896838,
     "details": [
       {
         "domain": "codegen",
@@ -114,11 +114,11 @@
     "target_clip_pp": 30.0
   },
   "feedback_cv": {
-    "rows": 195,
-    "notes": 70,
-    "sign_accuracy": 0.6923076923076923,
-    "mae_pp": 13.319991046826306,
-    "r2": -0.06524597298910573,
+    "rows": 199,
+    "notes": 71,
+    "sign_accuracy": 0.6984924623115578,
+    "mae_pp": 13.374326651578876,
+    "r2": -0.06819928487055504,
     "evaluation": "leave_one_note_out",
     "target_clip_pp": 30.0
   },

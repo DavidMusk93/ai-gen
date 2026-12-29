@@ -39,6 +39,8 @@ typedef enum {
 #define AIGEN_REL_JOIN_DOMAIN_MAX_SPAN (4u << 20)
 #define AIGEN_REL_JOIN_DOMAIN_PROBE_MIN_BUILD 4096u
 #define AIGEN_REL_JOIN_DOMAIN_PROBE_MAX_SPAN (1u << 20)
+#define AIGEN_REL_JOIN_RUNTIME_FILTER_MIN_BUILD 256u
+#define AIGEN_REL_JOIN_RUNTIME_FILTER_MAX_SPAN (1u << 24)
 #define AIGEN_REL_JOIN_PREFILTER_MIN_PROBE 64u
 #define AIGEN_REL_JOIN_PREFILTER_MIN_BUILD 131072u
 #define AIGEN_REL_JOIN_PREFILTER_MAX_WORDS (1u << 17)
@@ -76,6 +78,9 @@ int aigen_rel_policy_scan_lazy_compact_admit(uint32_t lazy_columns,
                                              uint64_t sampled_passed);
 int aigen_rel_policy_join_host_probe_admit(uint64_t sampled_rows,
                                            uint64_t sampled_matched);
+int aigen_rel_policy_join_runtime_filter_admit(uint64_t build_rows,
+                                               uint64_t probe_rows,
+                                               uint64_t span);
 int aigen_rel_policy_join_domain_admit(uint64_t build_rows,
                                        uint64_t probe_rows,
                                        uint64_t span);

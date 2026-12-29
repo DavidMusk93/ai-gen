@@ -40,7 +40,7 @@ static int write_profile_json(const char *path, const char *query,
             ",\"lazy\":%u,\"lazy_columns\":%u,\"lazy_rows\":%" PRIu64
             ",\"lazy_compact\":%u"
             ",\"consumers\":%u,\"branches\":%u,\"skipped_columns\":%u"
-            ",\"raw_predicate\":%u,\"raw_rows\":%" PRIu64
+            ",\"raw_predicate\":%u,\"scan_runtime_filter\":%u,\"raw_rows\":%" PRIu64
             ",\"raw_candidates\":%" PRIu64 ",\"raw_eligible\":%u,\"raw_columns\":%u"
             ",\"join_domain\":%u,\"join_sorted_merge\":%u,\"join_host_probe\":%u,\"join_prefilter\":%u,\"join_prefilter_saved_rows\":%" PRIu64 ",\"filter_host_range\":%u,\"filter_host_compare_simd\":%u,\"group_domain\":%u,\"group_host\":%u,\"group_flow_bridge\":%u,\"string_short_circuit\":%u}",
             index ? "," : "", node->node_index, node->kind, node->input_rows,
@@ -48,7 +48,8 @@ static int write_profile_json(const char *path, const char *query,
             node->buckets, node->elapsed_ns, node->limit, node->mode,
             node->selected_output, node->fused, node->lazy, node->lazy_columns,
             node->lazy_rows, node->lazy_compact, node->consumers, node->branches,
-            node->skipped_columns, node->raw_predicate, node->raw_rows,
+            node->skipped_columns, node->raw_predicate, node->scan_runtime_filter,
+            node->raw_rows,
             node->raw_candidates, node->raw_eligible, node->raw_columns,
             node->join_domain, node->join_sorted_merge, node->join_host_probe,
             node->join_prefilter,

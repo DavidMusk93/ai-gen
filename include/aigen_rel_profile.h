@@ -49,6 +49,7 @@ typedef struct {
    * a filter shape compiled to a fast raw filter regardless of admission;
    * raw_columns counts distinct columns referenced by its predicates. */
   uint32_t raw_predicate;
+  uint32_t scan_runtime_filter;
   uint64_t raw_rows;
   uint64_t raw_candidates;
   uint32_t raw_eligible;

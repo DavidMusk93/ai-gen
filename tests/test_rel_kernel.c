@@ -1893,7 +1893,9 @@ static void semi_sorted_merge_fixture(void) {
              profile.node[3].join_host_probe == 0 &&
              profile.node[3].mode == 2 && profile.node[3].fused == 1 &&
              profile.node[3].build_rows == 4096 &&
-             profile.node[3].probe_rows == 16384,
+             profile.node[1].scan_runtime_filter == 1 &&
+             profile.node[3].probe_rows > 0 &&
+             profile.node[3].probe_rows < 16384,
          "sorted swapped semi streams cursor");
   aigen_rel_result_free(&actual);
   expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
@@ -1992,6 +1994,76 @@ static void semi_sorted_merge_fixture(void) {
   unlink(unsorted_path);
   unlink(normal_left_path);
   unlink(normal_right_path);
+}
+
+static void runtime_filter_join_fixture(void) {
+  char right_path[128], probe_path[128];
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_rt_right_%ld.tsv",
+           (long)getpid());
+  snprintf(probe_path, sizeof probe_path, "/tmp/aigen_rel_rt_probe_%ld.tsv",
+           (long)getpid());
+  FILE *right = fopen(right_path, "wb");
+  expect(right != NULL, "open runtime filter right fixture");
+  if (right != NULL) {
+    for (uint32_t row = 0; row < 1024; ++row)
+      fprintf(right, "%u\t%u\tR%04u\n", row, row * 3u, row);
+    expect(fclose(right) == 0, "close runtime filter right fixture");
+  }
+  FILE *probe = fopen(probe_path, "wb");
+  expect(probe != NULL, "open runtime filter probe fixture");
+  if (probe != NULL) {
+    for (uint32_t row = 0; row < 16384; ++row)
+      fprintf(probe, "%u\t%u\tP%04u\n", (row * 73u) % 2048u, row, row);
+    expect(fclose(probe) == 0, "close runtime filter probe fixture");
+  }
+  char error[512] = "";
+  char release_error[256] = "";
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, right_path, 3, 3);
+  scan_col(&plan, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "cost", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 0, 2, "extra", AIGEN_REL_TYPE_STR, 2);
+  scan_table(&plan, 1, probe_path, 3, 3);
+  scan_col(&plan, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 1, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 1, 2, "extra", AIGEN_REL_TYPE_STR, 2);
+  aigen_rel_node *join = &plan.node[2];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  join->u.join.left = 1;
+  join->u.join.right = 0;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.map_count = 2;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 1;
+  join->u.join.out_side[1] = 1;
+  join->u.join.out_column[1] = 1;
+  plan.node_count = 3;
+  plan.root = 2;
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize runtime filter join plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_runtime_join", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare runtime filter join lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run runtime filter join profile");
+  expect(actual.table != NULL && actual.table->rows == 8192 &&
+             profile.node[1].scan_runtime_filter == 1,
+         "runtime join bitmap filters chain scan");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release runtime filter join lane");
+  unlink(right_path);
+  unlink(probe_path);
 }
 
 static void dense_group_fixture(void) {
@@ -3344,6 +3416,7 @@ int main(void) {
   scan_fanout_fixture();
   semi_join_stream_fixture();
   semi_sorted_merge_fixture();
+  runtime_filter_join_fixture();
   flow_group_bridge_fixture();
   flow_bridge_edges_fixture();
   if (failures != 0) {
