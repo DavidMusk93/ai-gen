@@ -445,9 +445,11 @@ static int bridge_encode_group_column(const aigen_raw_slice *slices,
   for (uint64_t row = 0; row < rows; ++row) {
     uint64_t physical = selection ? selection[row] : row;
     aigen_raw_slice slice = slices[physical];
-    const char *text = base + slice.offset;
+    uint64_t packed = 0;
+    memcpy(&packed, &slice, sizeof(packed));
+    const char *text = base + (packed & AIGEN_RAW_SLICE_MAX_OFFSET);
     int code = -1;
-    if (slice.length == 1) {
+    if ((uint32_t)(packed >> 40) == 1u) {
       unsigned char character = (unsigned char)text[0];
       if (map->single[character] >= 0) {
         code = map->single[character];

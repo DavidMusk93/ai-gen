@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "wave": "W41-receipt",
+  "base_binary_sha256": "38c594afc7f2153295733300406cd42ac0a3156a3266271b0f96fd314a90ee25",
+  "candidate_binary_sha256": "e019479a748277f2f44852681ac6eeb402d147cf4871fa7b3c889a872b092005",
+  "results": {
+    "q1-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 295.967,
+      "new_execute_ms": 291.33,
+      "exec_benefit_pct": 6.392,
+      "old_compile_ms": 19.617,
+      "new_compile_ms": 20.121,
+      "compile_benefit_pct": -0.443,
+      "old_total_ms": 314.709,
+      "new_total_ms": 311.675,
+      "total_benefit_pct": 0.964,
+      "runs": 22
+    },
+    "q6-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 198.214,
+      "new_execute_ms": 193.861,
+      "exec_benefit_pct": 3.651,
+      "old_compile_ms": 10.954,
+      "new_compile_ms": 10.597,
+      "compile_benefit_pct": 3.598,
+      "old_total_ms": 208.565,
+      "new_total_ms": 204.755,
+      "total_benefit_pct": 1.827,
+      "runs": 22
+    }
+  }
+}
