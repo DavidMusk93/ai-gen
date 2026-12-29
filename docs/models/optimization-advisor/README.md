@@ -47,8 +47,8 @@ of the measured engine or the paired receipt path.
   feedback leave-one-note-out and real-trial prediction errors.
 - LOWO CV: top-1 4/21 (19.0%), top-3 5/21 (23.8%), wave MAE 1.594 pp,
   correlation 0.497, component R² 0.186.
-- Legacy prior: sign accuracy 0.811, clipped MAE 17.06 pp; feedback prior:
-  leave-one-note-out sign accuracy 0.699, MAE 13.16 pp.
+- Legacy prior: sign accuracy 0.811, clipped MAE 17.03 pp; feedback prior:
+  leave-one-note-out sign accuracy 0.701, MAE 13.07 pp.
 
 ## Real iteration loop
 
@@ -102,6 +102,9 @@ exact-oracle verified, alternating rounds on an idle core:
 - W37 q21 early F-order join (feedback `0201`): q21 SF1/SF2 11-round
   paired execute `+2.18% / +6.08%`, total `+4.73% / +6.72%`; sorted merge
   join filters lineitem before both groups.
+- W38 group having fusion (feedback `0202`): q18 11-round paired
+  execute SF1 `+5.68%` (SF2 noisy neutral); sorted sum group emits only 57
+  passing groups instead of 1.5M intermediate rows.
 
 ## fidx/pidx next round
 
