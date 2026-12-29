@@ -747,8 +747,8 @@ RULE_DISPOSITIONS = {
     },
     "scan_runtime_join_filter": {
         "status": "implemented",
-        "decision": "Inner and semi/anti chain joins with a much larger probe stream than a bounded I32 build key domain attach a join-key membership bitmap to the raw filtered scan, skipping payload decode for rejected rows while keeping exact typed filters and joins for kept rows.",
-        "evidence": "runtime_join_filter_routed regime; W33 paired evidence routes q4/q8/q9 chain scans through bitmap prefiltering with exact oracle.",
+        "decision": "Inner and semi/anti chain joins with at least 16x probe/build skew against a bounded I32 build key domain attach a join-key membership bitmap to the raw filtered scan, skipping payload decode for rejected rows while keeping exact typed filters and joins for kept rows.",
+        "evidence": "runtime_join_filter_routed regime; W33 paired evidence routes q4/q8/q9/q3/q10 chain scans through bitmap prefiltering, while W34 raises the skew guard to 16x so quarter-density q7 stays on the typed path.",
     },
     "scan_raw_predicate_pushdown": {
         "status": "implemented",
