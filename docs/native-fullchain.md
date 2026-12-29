@@ -399,8 +399,14 @@ resident and allocating no dense domain memory.
 Any duplicate or unordered build key declines in prepare; unsorted probes abort
 mid-stream and re-run the existing lane path exactly.
 
+Sorted semi and anti joins reuse the same cursor: swapped chain execution
+walks a sorted unique left table while streaming non-decreasing probe tiles
+into match flags, and normal lane joins stream sorted membership directly.
+
+Mid-stream disorder aborts to the existing lane path exactly.
+
 Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
-`feedback/0195`.
+`feedback/0195` and `feedback/0196`.
 
 ### Scan fan-out, liveness projection and bounded group domains
 

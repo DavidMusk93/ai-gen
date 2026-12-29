@@ -660,6 +660,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0193-w29-group-state-locality.md \
        feedback/0194-w30-probe-heavy-direct-join.md \
        feedback/0195-w31-sorted-stream-merge-join.md \
+       feedback/0196-w32-sorted-semi-anti-merge.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

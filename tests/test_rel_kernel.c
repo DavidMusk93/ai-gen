@@ -1782,6 +1782,218 @@ static void semi_join_stream_fixture(void) {
   unlink(right_path);
 }
 
+static void build_normal_semi_plan(aigen_rel_plan *plan, const char *left_path,
+                                   const char *right_path,
+                                   aigen_rel_join_kind kind) {
+  memset(plan, 0, sizeof(*plan));
+  scan_table(plan, 0, left_path, 2, 2);
+  scan_col(plan, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(plan, 0, 1, "label", AIGEN_REL_TYPE_STR, 1);
+  scan_table(plan, 1, right_path, 3, 3);
+  scan_col(plan, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(plan, 1, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  scan_col(plan, 1, 2, "tag", AIGEN_REL_TYPE_STR, 2);
+  aigen_rel_node *extra = &plan->node[2];
+  memset(extra, 0, sizeof(*extra));
+  extra->kind = AIGEN_REL_NODE_FILTER;
+  extra->u.filter.input = 1;
+  extra->u.filter.predicate = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(plan, 1),
+      aigen_rel_expr_const_i64(plan, 0));
+  aigen_rel_node *filter = &plan->node[3];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 1;
+  filter->u.filter.predicate = aigen_rel_expr_binary(
+      plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(plan, 1),
+      aigen_rel_expr_const_i64(plan, 0));
+  aigen_rel_node *join = &plan->node[4];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = kind;
+  join->u.join.left = 0;
+  join->u.join.right = 3;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(plan, 0);
+  plan->node_count = 5;
+  plan->root = 4;
+}
+
+static void semi_sorted_merge_fixture(void) {
+  char left_path[128], right_path[128], unsorted_path[128];
+  char normal_left_path[128], normal_right_path[128];
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_sm_sleft_%ld.tsv",
+           (long)getpid());
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_sm_sright_%ld.tsv",
+           (long)getpid());
+  snprintf(unsorted_path, sizeof unsorted_path,
+           "/tmp/aigen_rel_sm_sunsorted_%ld.tsv", (long)getpid());
+  snprintf(normal_left_path, sizeof normal_left_path,
+           "/tmp/aigen_rel_sm_nleft_%ld.tsv", (long)getpid());
+  snprintf(normal_right_path, sizeof normal_right_path,
+           "/tmp/aigen_rel_sm_nright_%ld.tsv", (long)getpid());
+  FILE *left = fopen(left_path, "wb");
+  expect(left != NULL, "open sorted semi left fixture");
+  if (left != NULL) {
+    for (uint32_t row = 0; row < 4096; ++row)
+      fprintf(left, "%u\tL%04u\n", row, row);
+    expect(fclose(left) == 0, "close sorted semi left fixture");
+  }
+  FILE *right = fopen(right_path, "wb");
+  expect(right != NULL, "open sorted semi right fixture");
+  if (right != NULL) {
+    for (uint32_t row = 0; row < 16384; ++row)
+      fprintf(right, "%u\t%u\tT%04u\n", (row / 2u) * 2u, row, row);
+    expect(fclose(right) == 0, "close sorted semi right fixture");
+  }
+  FILE *unsorted = fopen(unsorted_path, "wb");
+  expect(unsorted != NULL, "open unsorted semi right fixture");
+  if (unsorted != NULL) {
+    for (uint32_t row = 0; row < 16384; ++row) {
+      uint32_t key = row < 2048u ? row * 2u : 0u;
+      fprintf(unsorted, "%u\t%u\tU%04u\n", key, row, row);
+    }
+    expect(fclose(unsorted) == 0, "close unsorted semi right fixture");
+  }
+  FILE *normal_left = fopen(normal_left_path, "wb");
+  expect(normal_left != NULL, "open normal semi left fixture");
+  if (normal_left != NULL) {
+    for (uint32_t row = 0; row < 4096; ++row)
+      fprintf(normal_left, "%u\tN%04u\n", row * 16u, row);
+    expect(fclose(normal_left) == 0, "close normal semi left fixture");
+  }
+  FILE *normal_right = fopen(normal_right_path, "wb");
+  expect(normal_right != NULL, "open normal semi right fixture");
+  if (normal_right != NULL) {
+    for (uint32_t row = 0; row < 16384; ++row)
+      fprintf(normal_right, "%u\t%u\tM%04u\n", (row / 2u) * 16u, row,
+              row);
+    expect(fclose(normal_right) == 0, "close normal semi right fixture");
+  }
+  char error[512] = "";
+  char release_error[256] = "";
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  aigen_rel_lane *lane = NULL;
+  static aigen_rel_plan plan;
+
+  build_semi_swap_plan(&plan, left_path, right_path, AIGEN_REL_JOIN_SEMI, 0);
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize sorted swapped semi plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_sm_semi_chain", NULL);
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare sorted swapped semi lane");
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run sorted swapped semi profile");
+  expect(actual.table != NULL && actual.table->rows == 2048 &&
+             profile.node[3].join_sorted_merge == 1 &&
+             profile.node[3].join_host_probe == 0 &&
+             profile.node[3].mode == 2 && profile.node[3].fused == 1 &&
+             profile.node[3].build_rows == 4096 &&
+             profile.node[3].probe_rows == 16384,
+         "sorted swapped semi streams cursor");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release sorted swapped semi lane");
+
+  static aigen_rel_plan anti_plan;
+  build_semi_swap_plan(&anti_plan, left_path, right_path,
+                       AIGEN_REL_JOIN_ANTI, 0);
+  expect(aigen_rel_finalize(&anti_plan, error, sizeof error),
+         "finalize sorted swapped anti plan");
+  check_plan_against_reference(&anti_plan, "/tmp/aigen_rel_sm_anti_chain",
+                               NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&anti_plan, 1, &lane, error, sizeof error),
+         "prepare sorted swapped anti lane");
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &anti_plan, &actual, &profile, error,
+                                    sizeof error),
+         "run sorted swapped anti profile");
+  expect(actual.table != NULL && actual.table->rows == 2048 &&
+             profile.node[3].join_sorted_merge == 1 &&
+             profile.node[3].mode == 2,
+         "sorted swapped anti streams cursor");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release sorted swapped anti lane");
+
+  static aigen_rel_plan unsorted_plan;
+  build_semi_swap_plan(&unsorted_plan, left_path, unsorted_path,
+                       AIGEN_REL_JOIN_SEMI, 0);
+  expect(aigen_rel_finalize(&unsorted_plan, error, sizeof error),
+         "finalize unsorted swapped semi plan");
+  check_plan_against_reference(&unsorted_plan,
+                               "/tmp/aigen_rel_sm_semi_unsorted", NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&unsorted_plan, 1, &lane, error,
+                                sizeof error),
+         "prepare unsorted swapped semi lane");
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &unsorted_plan, &actual, &profile,
+                                    error, sizeof error),
+         "run unsorted swapped semi profile");
+  expect(actual.table != NULL && actual.table->rows == 2048 &&
+             profile.node[3].join_sorted_merge == 0,
+         "mid-stream semi probe disorder falls back exact");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release unsorted swapped semi lane");
+
+  static aigen_rel_plan normal_plan;
+  build_normal_semi_plan(&normal_plan, normal_left_path, normal_right_path,
+                         AIGEN_REL_JOIN_SEMI);
+  expect(aigen_rel_finalize(&normal_plan, error, sizeof error),
+         "finalize normal sorted semi plan");
+  check_plan_against_reference(&normal_plan, "/tmp/aigen_rel_sm_semi_normal",
+                               NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&normal_plan, 1, &lane, error, sizeof error),
+         "prepare normal sorted semi lane");
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &normal_plan, &actual, &profile,
+                                    error, sizeof error),
+         "run normal sorted semi profile");
+  expect(actual.table != NULL && actual.table->rows == 4096 &&
+             profile.node[4].join_sorted_merge == 1 &&
+             profile.node[4].fused == 0,
+         "normal sorted semi streams cursor");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release normal sorted semi lane");
+
+  static aigen_rel_plan normal_anti;
+  build_normal_semi_plan(&normal_anti, normal_left_path, normal_right_path,
+                         AIGEN_REL_JOIN_ANTI);
+  expect(aigen_rel_finalize(&normal_anti, error, sizeof error),
+         "finalize normal sorted anti plan");
+  check_plan_against_reference(&normal_anti, "/tmp/aigen_rel_sm_anti_normal",
+                               NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&normal_anti, 1, &lane, error, sizeof error),
+         "prepare normal sorted anti lane");
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &normal_anti, &actual, &profile,
+                                    error, sizeof error),
+         "run normal sorted anti profile");
+  expect(actual.table != NULL && actual.table->rows == 0 &&
+             profile.node[4].join_sorted_merge == 1 &&
+             profile.node[4].fused == 0,
+         "normal sorted anti streams cursor");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release normal sorted anti lane");
+
+  unlink(left_path);
+  unlink(right_path);
+  unlink(unsorted_path);
+  unlink(normal_left_path);
+  unlink(normal_right_path);
+}
+
 static void dense_group_fixture(void) {
   char path[128];
   snprintf(path, sizeof path, "/tmp/aigen_rel_dense_group_%ld.tsv",
@@ -3131,6 +3343,7 @@ int main(void) {
   scan_operator_fusion_fixture();
   scan_fanout_fixture();
   semi_join_stream_fixture();
+  semi_sorted_merge_fixture();
   flow_group_bridge_fixture();
   flow_bridge_edges_fixture();
   if (failures != 0) {

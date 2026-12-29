@@ -491,7 +491,7 @@ RULES = [
     {
         "id": "join_sorted_stream_merge",
         "kind": "candidate",
-        "description": "Hot single-key inner joins stream large ordered inputs; consider a sort-merge kernel when build keys are strictly increasing and unique.",
+        "description": "Hot single-key joins stream large ordered inputs; consider a sort-merge cursor for sorted unique builds and sorted semi/anti membership probes.",
         "lever": "ordered streaming join merge",
         "when": lambda f: (f["join_share"] >= 0.05 and
                            f["max_join_probe_rows"] >= 1000000 and
@@ -655,7 +655,7 @@ RULES = [
     {
         "id": "join_sorted_merge_routed",
         "kind": "regime",
-        "description": "Inner single-key joins with strictly increasing unique build keys and non-decreasing probe keys stream through sort-merge without hash build or probe arrays.",
+        "description": "Single-key inner and semi/anti joins with sorted unique build keys and non-decreasing probe keys stream through a merge cursor without hash build or probe arrays.",
         "lever": "ordered streaming join merge",
         "when": lambda f: f["join_sorted_merge_present"],
         "score": lambda f: 0.0,
@@ -746,8 +746,8 @@ RULE_DISPOSITIONS = {
     },
     "join_sorted_stream_merge": {
         "status": "implemented",
-        "decision": "Single fixed-width inner joins whose right build keys are strictly increasing and unique and whose left probe keys stay non-decreasing stream through a merge cursor without hash build or probe arrays; unsorted probes abort to the existing lane path.",
-        "evidence": "join_sorted_merge_routed regime; W31 paired evidence routes q5/q3/q7/q12/q10 ordered joins through direct cursor merges with exact oracle.",
+        "decision": "Single fixed-width inner joins with strictly increasing unique builds and non-decreasing probes, plus sorted semi/anti membership joins, stream through a merge cursor without hash build or probe arrays; unsorted probes abort to the existing lane path.",
+        "evidence": "join_sorted_merge_routed regime; W31 paired evidence routes q5/q3/q7/q12/q10 inner joins and W32 routes q4/q20 sorted semi swaps through cursor merges with exact oracle.",
     },
     "join_build_probe_layout": {
         "status": "implemented_partial",
