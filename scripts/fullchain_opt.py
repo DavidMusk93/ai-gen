@@ -715,8 +715,8 @@ RULE_DISPOSITIONS = {
     },
     "small_build_domain_probe": {
         "status": "implemented_partial",
-        "decision": "Build-dominant dense join keys use direct arrays; probe-heavy single fixed-width inner joins sample matches and use a host hash-probe kernel with grouped-width copies when matches are sparse, while high-match probes keep generated kernels.",
-        "evidence": "join_dense_domain_probed and join_host_probe_routed regimes; sampling admits matched fraction <= 1/3 and rejects probe-heavy direct host copy on high-match q7 joins.",
+        "decision": "Build-dominant dense join keys use direct arrays; probe-heavy sparse single fixed-width inner joins with bounded domains (build >= 4096, probe >= 4x build, span <= 1M, leading sample matches <= 1/3) use direct heads/next probes in both normal and chain joins with grouped-width copies; dense or wide probes keep host hash or generated kernels.",
+        "evidence": "join_dense_domain_probed and join_host_probe_routed regimes; W30 paired evidence routes q3/q8/q9 bounded-domain joins through direct probes with sample rejection and exact oracle.",
     },
     "join_build_probe_layout": {
         "status": "implemented_partial",

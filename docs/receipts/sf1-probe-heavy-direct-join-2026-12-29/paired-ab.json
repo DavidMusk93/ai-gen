@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "wave": "W30",
+  "title": "Bounded-domain direct probes for sparse probe-heavy chain and normal joins",
+  "date": "2026-12-29",
+  "base_commit": "14f098f",
+  "host": "Intel Xeon Platinum 8336C core 31 shared host; alternating paired medians",
+  "protocol": "11 alternating paired rounds per scenario; exact oracle verified every timed run",
+  "binary_hashes": {
+    "w29_baseline": "2b24704d5252d91fbcbdca41e8a423e968fbb5e5d55df4e8803e2b3a0ed8b745",
+    "w30_candidate": "608c3588053c6339d37e110c86025737d11915132d954978e96428de3526fd8c"
+  },
+  "results": {
+    "q3-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 243.329,
+      "new_execute_ms": 225.506,
+      "exec_benefit_pct": 3.923,
+      "old_compile_ms": 17.631,
+      "new_compile_ms": 16.533,
+      "compile_benefit_pct": 5.233,
+      "old_total_ms": 259.671,
+      "new_total_ms": 241.691,
+      "total_benefit_pct": 6.924,
+      "runs": 22
+    },
+    "q3-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 506.239,
+      "new_execute_ms": 471.098,
+      "exec_benefit_pct": 5.166,
+      "old_compile_ms": 16.839,
+      "new_compile_ms": 17.978,
+      "compile_benefit_pct": -5.084,
+      "old_total_ms": 522.477,
+      "new_total_ms": 487.464,
+      "total_benefit_pct": 6.701,
+      "runs": 22
+    },
+    "q8-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 226.482,
+      "new_execute_ms": 240.089,
+      "exec_benefit_pct": -6.008,
+      "old_compile_ms": 29.605,
+      "new_compile_ms": 31.049,
+      "compile_benefit_pct": -2.194,
+      "old_total_ms": 260.683,
+      "new_total_ms": 273.607,
+      "total_benefit_pct": -4.958,
+      "runs": 22
+    },
+    "q8-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 469.885,
+      "new_execute_ms": 455.602,
+      "exec_benefit_pct": 1.917,
+      "old_compile_ms": 29.316,
+      "new_compile_ms": 30.174,
+      "compile_benefit_pct": -2.841,
+      "old_total_ms": 499.164,
+      "new_total_ms": 483.157,
+      "total_benefit_pct": 3.207,
+      "runs": 22
+    },
+    "q9-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 381.601,
+      "new_execute_ms": 357.569,
+      "exec_benefit_pct": 6.685,
+      "old_compile_ms": 28.301,
+      "new_compile_ms": 30.945,
+      "compile_benefit_pct": -6.143,
+      "old_total_ms": 408.7,
+      "new_total_ms": 387.29,
+      "total_benefit_pct": 5.239,
+      "runs": 22
+    },
+    "q9-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 782.268,
+      "new_execute_ms": 730.143,
+      "exec_benefit_pct": 10.528,
+      "old_compile_ms": 30.289,
+      "new_compile_ms": 31.276,
+      "compile_benefit_pct": -1.79,
+      "old_total_ms": 815.625,
+      "new_total_ms": 763.672,
+      "total_benefit_pct": 6.37,
+      "runs": 22
+    }
+  }
+}

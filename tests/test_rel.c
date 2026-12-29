@@ -666,10 +666,20 @@ int main(void) {
          "policy join stream keeps tie order");
   expect(aigen_rel_policy_join_domain_admit(1599200, 59269, 400000),
          "policy join domain admits build-dominant dense keys");
+  expect(aigen_rel_policy_join_domain_admit(UINT64_MAX / 2u, 1024, 400000),
+         "policy join domain admits huge build-dominant dense keys");
   expect(!aigen_rel_policy_join_domain_admit(455620, 11997996, 400000),
-         "policy join domain declines probe-heavy join");
-  expect(!aigen_rel_policy_join_domain_admit(20000, 3000000, 400000),
-         "policy join domain declines sparse build domain");
+         "policy join domain declines probe-heavy large build");
+  expect(aigen_rel_policy_join_domain_admit(20000, 3000000, 400000),
+         "policy join domain admits sparse probe-heavy build");
+  expect(!aigen_rel_policy_join_domain_admit(4095, 100000, 4000),
+         "policy join domain declines probe-heavy tiny build");
+  expect(!aigen_rel_policy_join_domain_admit(65536, 3000000, 400000),
+         "policy join domain declines probe-heavy 16-bit overflow build");
+  expect(!aigen_rel_policy_join_domain_admit(20000, 79999, 4000),
+         "policy join domain declines mild probe bias");
+  expect(!aigen_rel_policy_join_domain_admit(20000, 3000000, 1048577),
+         "policy join domain declines probe-heavy oversized span");
   expect(!aigen_rel_policy_join_domain_admit(1023, 1024, 1024),
          "policy join domain declines below build row minimum");
   expect(!aigen_rel_policy_join_domain_admit(6000000, 1000000, 4194305),
