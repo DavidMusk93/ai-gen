@@ -410,6 +410,12 @@ Profiles record `join_sorted_merge=1` and `join_host_probe=0`; see
 
 ### Runtime join-key scan bitmaps
 
+q17 now joins the filtered part key set into lineitem before grouping, so
+its chain raw scan attaches the runtime join-key bitmap over 204 build keys.
+
+The grouped average then covers only those selected parts; SF1/SF2 execute
+drops by about half with the exact same aggregate answer.
+
 Inner and semi/anti chain joins whose sorted or unsorted probe stream is at
 least 16x larger than a bounded I32 build key domain (at least 32 build rows)
 now attach a dense membership bitmap to the raw filtered scan.
