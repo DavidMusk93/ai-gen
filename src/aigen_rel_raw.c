@@ -434,6 +434,14 @@ static int raw_compare_i64(int64_t left, int64_t right, uint8_t op) {
   return raw_compare_operation(comparison, op);
 }
 
+static inline void raw_unpack_slice(const aigen_raw_slice *slice,
+                                     uint64_t *offset, uint32_t *length) {
+  uint64_t packed = 0;
+  memcpy(&packed, slice, sizeof(packed));
+  *offset = packed & AIGEN_RAW_SLICE_MAX_OFFSET;
+  *length = (uint32_t)(packed >> 40);
+}
+
 static int raw_slice_value(uint8_t type, const char *base,
                            aigen_raw_slice slice, int64_t *out) {
   return aigen_raw_parse_scalar((aigen_raw_type)type,
@@ -582,9 +590,13 @@ static int raw_eval_row(const aigen_rel_raw_program *program,
         if (leaf->left != cached_col) {
           const aigen_raw_slice *slices = tile->data[leaf->left];
           cached_col = leaf->left;
+          uint64_t slice_offset = 0;
+          uint32_t slice_length = 0;
+          if (slices)
+            raw_unpack_slice(&slices[row], &slice_offset, &slice_length);
           cached_ok =
-              slices && raw_fast_date_key(tile->base + slices[row].offset,
-                                          slices[row].length, &cached_key);
+              slices && raw_fast_date_key(tile->base + slice_offset,
+                                          slice_length, &cached_key);
           if (!cached_ok) {
             int result = 0;
             if (!raw_field_compare(leaf, tile, row, &result)) {

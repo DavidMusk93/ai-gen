@@ -1,0 +1,31 @@
+{
+  "scale": "100",
+  "bench_sha256": "8a1131143e92b205ec22ebd051b97d0aa616a89f1c9f147ef6197c1d4e00e2cd",
+  "results": {
+    "q17": {
+      "query": "q17",
+      "engine": "aigen_rel",
+      "answer_rows": 1,
+      "elapsed_ns": 55322919729,
+      "compile_ns": 177757733,
+      "execute_ns": 55145101776,
+      "sink_ns": 60220,
+      "oracle_verified": true,
+      "wall_s": 173.74,
+      "ok": true
+    },
+    "q18": {
+      "query": "q18",
+      "engine": "aigen_rel",
+      "answer_rows": 100,
+      "elapsed_ns": 115360406657,
+      "compile_ns": 202506142,
+      "execute_ns": 115157781150,
+      "sink_ns": 119365,
+      "oracle_verified": true,
+      "wall_s": 307.02,
+      "ok": true
+    }
+  },
+  "scale_note": "SF100 q17/q18 exact oracle verified after lifting 4 GiB slice ceiling; q17 execute 25.6-55.1s cold/warm host disk, q18 115.2s; final SF1/SF2 44/44 exact binary 38c594afc7f2153295733300406cd42ac0a3156a3266271b0f96fd314a90ee25"
+}

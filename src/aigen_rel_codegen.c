@@ -220,7 +220,7 @@ static void copy_cell(RelGen *g, aigen_rel_type type, LLVMValueRef source,
     break;
   }
   case AIGEN_REL_TYPE_STR: {
-    /* Slices are two i32 words; an unaligned 64-bit copy keeps both together. */
+    /* Slices are one packed 64-bit word; a 64-bit copy keeps offset/length together. */
     LLVMValueRef value =
         LLVMBuildLoad2(g->builder, g->t_i64,
                        element_pointer(g, source, g->t_i64, source_row), "");
@@ -255,24 +255,17 @@ static LLVMValueRef emit_str_base(FnGen *f, uint32_t index,
 static void store_str_slice_ptr(RelGen *g, LLVMValueRef target_base,
                                 LLVMValueRef row, LLVMValueRef base_ptr,
                                 LLVMValueRef ptr, LLVMValueRef len) {
-  LLVMValueRef word_index =
-      LLVMBuildShl(g->builder, row, c_i64(g, 1), "");
-  LLVMValueRef words = cast_ptr(g, target_base, g->t_i32);
-  LLVMValueRef offset_address = LLVMBuildInBoundsGEP2(
-      g->builder, g->t_i32, words, &word_index, 1, "");
   LLVMValueRef base_int = LLVMBuildPtrToInt(g->builder, base_ptr, g->t_i64, "");
   LLVMValueRef ptr_int = LLVMBuildPtrToInt(g->builder, ptr, g->t_i64, "");
-  LLVMValueRef offset =
-      LLVMBuildTrunc(g->builder, LLVMBuildSub(g->builder, ptr_int, base_int, ""),
-                     g->t_i32, "");
-  LLVMValueRef offset_store = LLVMBuildStore(g->builder, offset, offset_address);
-  LLVMSetAlignment(offset_store, 4);
-  LLVMValueRef length_index =
-      LLVMBuildAdd(g->builder, word_index, c_i64(g, 1), "");
-  LLVMValueRef length_address = LLVMBuildInBoundsGEP2(
-      g->builder, g->t_i32, words, &length_index, 1, "");
-  LLVMValueRef length_store = LLVMBuildStore(g->builder, len, length_address);
-  LLVMSetAlignment(length_store, 4);
+  LLVMValueRef offset_raw = LLVMBuildSub(g->builder, ptr_int, base_int, "");
+  LLVMValueRef packed = LLVMBuildOr(g->builder,
+      LLVMBuildAnd(g->builder, offset_raw, c_i64(g, 0xFFFFFFFFFFll), ""),
+      LLVMBuildShl(g->builder, LLVMBuildAnd(g->builder,
+          LLVMBuildZExt(g->builder, len, g->t_i64, ""),
+          c_i64(g, 0xFFFFFFll), ""), c_i64(g, 40), ""), "");
+  LLVMValueRef word_store = LLVMBuildStore(
+      g->builder, packed, element_pointer(g, target_base, g->t_i64, row));
+  LLVMSetAlignment(word_store, 8);
 }
 
 static void store_zero_cell(RelGen *g, aigen_rel_type type,
@@ -705,28 +698,20 @@ static EmitValue emit_expr_impl(FnGen *f, uint32_t index,
     result.typed = type;
     LLVMValueRef data = column_data(f, side, column);
     if (type == AIGEN_REL_TYPE_STR) {
-      LLVMValueRef words = cast_ptr(g, data, g->t_i32);
-      LLVMValueRef offset_index =
-          LLVMBuildShl(g->builder, row, c_i64(g, 1), "");
-      LLVMValueRef offset_address =
-          LLVMBuildInBoundsGEP2(g->builder, g->t_i32, words, &offset_index, 1,
-                                "");
-      LLVMValueRef length_index =
-          LLVMBuildAdd(g->builder, offset_index, c_i64(g, 1), "");
-      LLVMValueRef length_address =
-          LLVMBuildInBoundsGEP2(g->builder, g->t_i32, words, &length_index, 1,
-                                "");
+      LLVMValueRef packed =
+          LLVMBuildLoad2(g->builder, g->t_i64,
+                         element_pointer(g, data, g->t_i64, row), "");
+      LLVMSetAlignment(packed, 8);
       LLVMValueRef offset =
-          LLVMBuildLoad2(g->builder, g->t_i32, offset_address, "");
-      LLVMSetAlignment(offset, 4);
+          LLVMBuildAnd(g->builder, packed, c_i64(g, 0xFFFFFFFFFFll), "");
+      LLVMValueRef length_wide = LLVMBuildLShr(
+          g->builder, packed, c_i64(g, 40), "");
       LLVMValueRef length =
-          LLVMBuildLoad2(g->builder, g->t_i32, length_address, "");
-      LLVMSetAlignment(length, 4);
-      LLVMValueRef wide = LLVMBuildZExt(g->builder, offset, g->t_i64, "");
+          LLVMBuildTrunc(g->builder, length_wide, g->t_i32, "");
       LLVMValueRef base = column_base(f, side, column);
       result.kind = EV_STR;
       result.ptr =
-          LLVMBuildInBoundsGEP2(g->builder, g->t_i8, base, &wide, 1, "");
+          LLVMBuildInBoundsGEP2(g->builder, g->t_i8, base, &offset, 1, "");
       result.len = length;
     } else if (type == AIGEN_REL_TYPE_F64) {
       result.kind = EV_F64;
@@ -1746,25 +1731,20 @@ static LLVMValueRef emit_group_keys_equal(FnGen *f,
     LLVMValueRef equal = NULL;
     if (keys[k].kind == EV_STR) {
       uint32_t key_expr = node->u.group.group_key[k];
-      LLVMValueRef words = cast_ptr(g, f->out_col[k], g->t_i32);
-      LLVMValueRef offset_index =
-          LLVMBuildShl(g->builder, group_id, c_i64(g, 1), "");
-      LLVMValueRef offset_address = LLVMBuildInBoundsGEP2(
-          g->builder, g->t_i32, words, &offset_index, 1, "");
-      LLVMValueRef length_index =
-          LLVMBuildAdd(g->builder, offset_index, c_i64(g, 1), "");
-      LLVMValueRef length_address = LLVMBuildInBoundsGEP2(
-          g->builder, g->t_i32, words, &length_index, 1, "");
+      LLVMValueRef packed =
+          LLVMBuildLoad2(g->builder, g->t_i64,
+                         element_pointer(g, f->out_col[k], g->t_i64, group_id),
+                         "");
+      LLVMSetAlignment(packed, 8);
       LLVMValueRef offset_value =
-          LLVMBuildLoad2(g->builder, g->t_i32, offset_address, "");
-      LLVMSetAlignment(offset_value, 4);
+          LLVMBuildAnd(g->builder, packed, c_i64(g, 0xFFFFFFFFFFll), "");
+      LLVMValueRef length_wide = LLVMBuildLShr(
+          g->builder, packed, c_i64(g, 40), "");
       LLVMValueRef length_value =
-          LLVMBuildLoad2(g->builder, g->t_i32, length_address, "");
-      LLVMSetAlignment(length_value, 4);
+          LLVMBuildTrunc(g->builder, length_wide, g->t_i32, "");
       LLVMValueRef base = emit_str_base(f, key_expr, REL_SIDE_IN);
-      LLVMValueRef wide = LLVMBuildZExt(g->builder, offset_value, g->t_i64, "");
-      LLVMValueRef stored_ptr =
-          LLVMBuildInBoundsGEP2(g->builder, g->t_i8, base, &wide, 1, "");
+      LLVMValueRef stored_ptr = LLVMBuildInBoundsGEP2(
+          g->builder, g->t_i8, base, &offset_value, 1, "");
       if (node->u.group.group_count <= 2u) {
         equal = emit_group_key_equal_string(g, keys[k].ptr, keys[k].len,
                                             stored_ptr, length_value);

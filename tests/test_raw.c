@@ -27,6 +27,15 @@ static int write_file(const char *path, const char *content) {
 }
 
 int main(void) {
+  aigen_raw_slice wide = aigen_raw_slice_make(UINT64_C(0x123456789a), 0xABCDEFu);
+  expect(sizeof(aigen_raw_slice) == 8 && wide.offset == UINT64_C(0x123456789a) &&
+             wide.length == 0xABCDEFu,
+         "wide raw slice packs 40-bit offset and 24-bit length");
+  aigen_raw_slice edge = aigen_raw_slice_make(AIGEN_RAW_SLICE_MAX_OFFSET,
+                                              AIGEN_RAW_SLICE_MAX_LENGTH);
+  expect(edge.offset == AIGEN_RAW_SLICE_MAX_OFFSET &&
+             edge.length == AIGEN_RAW_SLICE_MAX_LENGTH,
+         "raw slice edge bounds round trip");
   char input_path[128];
   char output_path[128];
   snprintf(input_path, sizeof input_path, "/tmp/aigen_root_raw_in_%ld.tsv",
@@ -48,6 +57,20 @@ int main(void) {
   expect(aigen_raw_open(input_path, schema, 4, 4, &table, error, sizeof error),
          "load projected fixture");
   expect(table != NULL && aigen_raw_rows(table) == 2, "fixture rows");
+  aigen_raw_tile_reader *eof_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, schema, 4, 4, 8, &eof_reader, error,
+                             sizeof error),
+         "open no-newline compact lazy reader");
+  if (eof_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(eof_reader, 0xFull, error,
+                                           sizeof error),
+           "set no-newline compact lazy mask");
+    aigen_raw_tile eof_tile;
+    expect(aigen_raw_tile_next(eof_reader, &eof_tile, error, sizeof error) == 1 &&
+               eof_tile.rows == 2 && eof_tile.row_offsets != NULL,
+           "no-newline compact lazy row offsets");
+  }
+  aigen_raw_tile_close(eof_reader);
   if (table != NULL && aigen_raw_rows(table) == 2) {
     const int32_t *ids = aigen_raw_i32(table, 1);
     const int64_t *amounts = aigen_raw_dec2(table, 2);

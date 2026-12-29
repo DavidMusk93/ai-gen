@@ -188,6 +188,7 @@ core note; this index is a map of the decision records.
 | [0200](0200-w36-q17-join-before-group.md)                    | W36: join filtered part keys before grouping to enable q17 runtime bitmap                                  | done     |
 | [0201](0201-w37-q21-early-f-order-filter.md)                 | W37: filter lineitem by F orders before both groups                                                        | done     |
 | [0202](0202-w38-group-having-fusion.md)                      | W38: fuse single-key sorted group having filter into emitted groups                                        | done     |
+| [0203](0203-w40-raw-wide-slices.md)                          | W40: lift 4 GiB raw slice ceiling with 40-bit packed offsets and 64-bit lazy offsets                       | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
