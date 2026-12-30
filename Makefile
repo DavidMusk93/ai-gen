@@ -679,6 +679,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0212-w52-static-early-skip.md \
        feedback/0213-w53-merge-left4-branchless.md \
        feedback/0214-w54-static-filter-range.md \
+       feedback/0215-w55-host-only-chain-fix.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

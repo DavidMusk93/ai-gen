@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "wave": "W55-host-only-chain-fix",
+  "base_commit": "d59e14382f0adbebe2f83e8e98c2b5d6f37d900a",
+  "base_binary_sha256": "6eec79029031e2bdfabe5a9df8e57fd13baffacb8b9d1da78d24bdce60fdca99",
+  "candidate_binary_sha256": "966132aa2c8332f5c7a75aa23947d0ab2a02341960739bfec5db51011c453747",
+  "crash_reproduction": {
+    "query": "q16",
+    "scale": "sf100",
+    "signal": "SIGSEGV",
+    "frame": "lane_chain_join_apply src/aigen_rel_lane.c:4861",
+    "node_index": 6,
+    "join_probe": null,
+    "host_probe": null,
+    "direct_mode": 0,
+    "hash_capacity": 134217728
+  },
+  "sf100_q16_after": {
+    "answer_rows": 27840,
+    "elapsed_ns": 36841574871,
+    "execute_ns": 36824006623,
+    "execute_cpu_ns": 12750803428,
+    "wall_s": 37.14,
+    "maxrss_kb": 4600584,
+    "oracle_verified": false
+  },
+  "sf10_q16_exact": {
+    "answer_rows": 27840,
+    "execute_ns": 869684870,
+    "oracle_verified": true
+  },
+  "q16_cpu_no_regression_min_ms": {
+    "sf1_base": 61.1,
+    "sf1_candidate": 61.9,
+    "sf2_base": 120.3,
+    "sf2_candidate": 121.1,
+    "rounds": 15
+  },
+  "changed_line_coverage": {
+    "covered": 3,
+    "total": 3,
+    "pct": 100
+  },
+  "sf1_q16_exact": {
+    "answer_rows": 18314,
+    "execute_ns": 45415340,
+    "oracle_verified": true
+  },
+  "sf2_q16_exact": {
+    "answer_rows": 24623,
+    "execute_ns": 113421717,
+    "oracle_verified": true
+  },
+  "plan_shape_audit": {
+    "queries_checked": 22,
+    "queries_with_host_only_join": [
+      "q16"
+    ]
+  }
+}
