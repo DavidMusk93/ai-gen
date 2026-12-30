@@ -1222,12 +1222,91 @@ static void lane_host_join_apply_direct(
   io->out_rows = out_row;
 }
 
+static int lane_host_join_apply_merge_left4(
+    const lane_host_join *join, aigen_rel_io *io, uint64_t *right_pos_io,
+    int *have_last_io, int64_t *last_key_io) {
+  if (!join || io->in_rows == 0)
+    return 1;
+  const void *build_key_data = io->build_col[join->right_key_column];
+  if (!build_key_data)
+    return 0;
+  const uint64_t *in_sel = io->in_sel;
+  const uint64_t *build_sel = io->build_sel;
+  const int32_t *source0 = io->in_col[join->left4.source[0]];
+  const int32_t *source1 = io->in_col[join->left4.source[1]];
+  const int32_t *source2 = io->in_col[join->left4.source[2]];
+  const int32_t *source3 = io->in_col[join->left4.source[3]];
+  int32_t *output0 = io->out_col[join->left4.out_index[0]];
+  int32_t *output1 = io->out_col[join->left4.out_index[1]];
+  int32_t *output2 = io->out_col[join->left4.out_index[2]];
+  int32_t *output3 = io->out_col[join->left4.out_index[3]];
+  uint64_t out_row = io->out_rows;
+  uint64_t right_pos = *right_pos_io;
+  int have_last = *have_last_io;
+  int64_t last_key = *last_key_io;
+  const uint64_t build_rows = io->build_rows;
+  const int32_t *left = (const int32_t *)io->in_col[join->left_key_column];
+  const int32_t *right_keys = (const int32_t *)build_key_data;
+  uint64_t cached_build = 0;
+  int64_t cached_rkey = 0;
+  int have_right = 0;
+  uint64_t row = 0;
+  while (row < io->in_rows) {
+    uint64_t probe = in_sel ? in_sel[row] : row;
+    int64_t key = (int64_t)left[probe];
+    if (have_last && key < last_key) {
+      *right_pos_io = right_pos;
+      *have_last_io = have_last;
+      *last_key_io = last_key;
+      io->out_rows = out_row;
+      return 0;
+    }
+    last_key = key;
+    have_last = 1;
+    while (right_pos < build_rows) {
+      if (!have_right) {
+        cached_build = build_sel ? build_sel[right_pos] : right_pos;
+        cached_rkey = (int64_t)right_keys[cached_build];
+        have_right = 1;
+      }
+      if (cached_rkey < key) {
+        right_pos++;
+        have_right = 0;
+        continue;
+      }
+      break;
+    }
+    if (right_pos < build_rows) {
+      int matched = cached_rkey == key;
+      int32_t value0 = source0[probe];
+      int32_t value1 = source1[probe];
+      int32_t value2 = source2[probe];
+      int32_t value3 = source3[probe];
+      output0[out_row] = value0;
+      output1[out_row] = value1;
+      output2[out_row] = value2;
+      output3[out_row] = value3;
+      out_row += (uint64_t)matched;
+    }
+    row++;
+  }
+  *right_pos_io = right_pos;
+  *have_last_io = have_last;
+  *last_key_io = last_key;
+  io->out_rows = out_row;
+  return 1;
+}
+
 static int lane_host_join_apply_merge(
     const lane_host_join *join, aigen_rel_io *io, uint64_t *right_pos_io,
     int *have_last_io, int64_t *last_key_io) {
   if (!join || join->kind != AIGEN_REL_JOIN_INNER || join->out_count == 0 ||
       io->in_rows == 0)
     return 1;
+  if (!join->wide && join->right4.count == 0 && join->right8.count == 0 &&
+      join->left4.count == 4 && join->left8.count == 0)
+    return lane_host_join_apply_merge_left4(
+        join, io, right_pos_io, have_last_io, last_key_io);
   const uint64_t *in_sel = io->in_sel;
   const uint64_t *build_sel = io->build_sel;
   const void *build_key_data = io->build_col[join->right_key_column];
