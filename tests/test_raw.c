@@ -951,6 +951,161 @@ int main(void) {
            "raw filter op reaches end of file");
   }
   aigen_raw_tile_close(filter_reader);
+  expect(write_file(input_path, "10\t20\t1994-01-01\t5.00\n"),
+         "write raw filter range fixture");
+  filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, op_schema, 4, 4, 4,
+                             &filter_reader, error, sizeof error),
+         "open raw filter range reader");
+  if (filter_reader != NULL) {
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.leaf_count = 8;
+    filter.leaf[0].column = 0;
+    filter.leaf[0].type = AIGEN_RAW_I64;
+    filter.leaf[0].op = AIGEN_RAW_FILTER_EQ;
+    filter.leaf[0].constant = 10;
+    filter.leaf[1].column = 0;
+    filter.leaf[1].type = AIGEN_RAW_I64;
+    filter.leaf[1].op = AIGEN_RAW_FILTER_GE;
+    filter.leaf[1].constant = 0;
+    filter.leaf[2].column = 1;
+    filter.leaf[2].type = AIGEN_RAW_I32;
+    filter.leaf[2].op = AIGEN_RAW_FILTER_GT;
+    filter.leaf[2].constant = 19;
+    filter.leaf[3].column = 1;
+    filter.leaf[3].type = AIGEN_RAW_I32;
+    filter.leaf[3].op = AIGEN_RAW_FILTER_LE;
+    filter.leaf[3].constant = 20;
+    filter.leaf[4].column = 2;
+    filter.leaf[4].type = AIGEN_RAW_DATE;
+    filter.leaf[4].op = AIGEN_RAW_FILTER_GE;
+    filter.leaf[4].constant = 8766;
+    filter.leaf[5].column = 2;
+    filter.leaf[5].type = AIGEN_RAW_DATE;
+    filter.leaf[5].op = AIGEN_RAW_FILTER_LT;
+    filter.leaf[5].constant = 9131;
+    filter.leaf[6].column = 3;
+    filter.leaf[6].type = AIGEN_RAW_DEC2;
+    filter.leaf[6].op = AIGEN_RAW_FILTER_NE;
+    filter.leaf[6].constant = 600;
+    filter.leaf[7].column = 3;
+    filter.leaf[7].type = AIGEN_RAW_DEC2;
+    filter.leaf[7].op = AIGEN_RAW_FILTER_LE;
+    filter.leaf[7].constant = 600;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set raw filter range pair");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 1 &&
+               filtered_tile.rows == 1,
+           "range pair keeps matching row");
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 0,
+           "range pair reaches end");
+  }
+  aigen_raw_tile_close(filter_reader);
+  filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, op_schema, 4, 4, 4,
+                             &filter_reader, error, sizeof error),
+         "open raw filter range guard reader");
+  if (filter_reader != NULL) {
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.leaf_count = 2;
+    filter.leaf[0].column = 0;
+    filter.leaf[0].type = AIGEN_RAW_I64;
+    filter.leaf[0].op = AIGEN_RAW_FILTER_GT;
+    filter.leaf[0].constant = INT64_MAX;
+    filter.leaf[1].column = 0;
+    filter.leaf[1].type = AIGEN_RAW_I64;
+    filter.leaf[1].op = AIGEN_RAW_FILTER_LE;
+    filter.leaf[1].constant = 10;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set raw filter gt max range");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 0 &&
+               aigen_raw_tile_input_rows(filter_reader) == 1,
+           "gt max range falls back and rejects row");
+  }
+  aigen_raw_tile_close(filter_reader);
+  filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, op_schema, 4, 4, 4,
+                             &filter_reader, error, sizeof error),
+         "open raw filter lt min reader");
+  if (filter_reader != NULL) {
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.leaf_count = 2;
+    filter.leaf[0].column = 0;
+    filter.leaf[0].type = AIGEN_RAW_I64;
+    filter.leaf[0].op = AIGEN_RAW_FILTER_LT;
+    filter.leaf[0].constant = INT64_MIN;
+    filter.leaf[1].column = 0;
+    filter.leaf[1].type = AIGEN_RAW_I64;
+    filter.leaf[1].op = AIGEN_RAW_FILTER_GE;
+    filter.leaf[1].constant = 0;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set raw filter lt min range");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 0 &&
+               aigen_raw_tile_input_rows(filter_reader) == 1,
+           "lt min range falls back and rejects row");
+  }
+  aigen_raw_tile_close(filter_reader);
+  filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, op_schema, 4, 4, 4,
+                             &filter_reader, error, sizeof error),
+         "open raw filter mixed type reader");
+  if (filter_reader != NULL) {
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.leaf_count = 2;
+    filter.leaf[0].column = 1;
+    filter.leaf[0].type = AIGEN_RAW_I32;
+    filter.leaf[0].op = AIGEN_RAW_FILTER_GE;
+    filter.leaf[0].constant = 0;
+    filter.leaf[1].column = 1;
+    filter.leaf[1].type = AIGEN_RAW_I64;
+    filter.leaf[1].op = AIGEN_RAW_FILTER_LE;
+    filter.leaf[1].constant = 30;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set raw filter mixed type pair");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 1 &&
+               filtered_tile.rows == 1,
+           "mixed type pair falls back to general check");
+  }
+  aigen_raw_tile_close(filter_reader);
+  filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, op_schema, 4, 4, 4,
+                             &filter_reader, error, sizeof error),
+         "open raw filter unknown type reader");
+  if (filter_reader != NULL) {
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.leaf_count = 1;
+    filter.leaf[0].column = 1;
+    filter.leaf[0].type = AIGEN_RAW_STR;
+    filter.leaf[0].op = AIGEN_RAW_FILTER_EQ;
+    filter.leaf[0].constant = 0;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set raw filter unknown type leaf");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 1 &&
+               filtered_tile.rows == 1,
+           "unknown filter type passes conservative check");
+  }
+  aigen_raw_tile_close(filter_reader);
   expect(write_file(input_path, "30\tc\t7.50\n1\tbad\n"),
          "write raw filter error fixture");
   filter_reader = NULL;

@@ -433,6 +433,10 @@ Static raw filter leaves are also evaluated as each field is delimited; a
 rejected leaf finishes the row through the same tight cross-chunk loop before
 slice storage.
 
+Static filter leaves are compiled once per tile into per-field descriptors:
+single comparisons and two-sided bound pairs parse each field once, and rows
+that survive all prechecks skip the redundant generic filter pass.
+
 A fused scan-filter keeps columns used only by downstream chain filters lazy:
 those columns decode after the fused filter selection, so q19 defers
 `l_quantity` for the 97.9% string-filter rejects.
