@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "wave": "W52-static-early-skip",
+  "base_binary_sha256": "cbf0f35061b0afaa8c8722466bff0094d077ac9aebdbdffb95a691169ae51331",
+  "candidate_binary_sha256": "30839406aedbeb41214a9075afcbb0fa4457aa3e6b7d343ede44f7163145cedc",
+  "results": {
+    "q6-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 189.647,
+      "new_execute_ms": 184.844,
+      "exec_benefit_pct": 4.3,
+      "old_compile_ms": 11.038,
+      "new_compile_ms": 11.061,
+      "compile_benefit_pct": -5.972,
+      "old_total_ms": 200.777,
+      "new_total_ms": 196.34,
+      "total_benefit_pct": 2.21,
+      "runs": 22
+    },
+    "q6-sf2": {
+      "rounds": 11,
+      "old_execute_ms": 396.912,
+      "new_execute_ms": 352.728,
+      "exec_benefit_pct": 8.482,
+      "old_compile_ms": 11.449,
+      "new_compile_ms": 11.046,
+      "compile_benefit_pct": 5.491,
+      "old_total_ms": 408.567,
+      "new_total_ms": 363.307,
+      "total_benefit_pct": 11.078,
+      "runs": 22
+    },
+    "q14-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 110.09,
+      "new_execute_ms": 108.973,
+      "exec_benefit_pct": -4.742,
+      "old_compile_ms": 13.553,
+      "new_compile_ms": 13.491,
+      "compile_benefit_pct": -3.844,
+      "old_total_ms": 123.902,
+      "new_total_ms": 122.582,
+      "total_benefit_pct": 1.066,
+      "runs": 22
+    },
+    "q15-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 102.136,
+      "new_execute_ms": 98.626,
+      "exec_benefit_pct": 1.242,
+      "old_compile_ms": 17.866,
+      "new_compile_ms": 17.365,
+      "compile_benefit_pct": 2.451,
+      "old_total_ms": 120.001,
+      "new_total_ms": 115.835,
+      "total_benefit_pct": 3.472,
+      "runs": 22
+    },
+    "q17-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 69.203,
+      "new_execute_ms": 70.101,
+      "exec_benefit_pct": 0.714,
+      "old_compile_ms": 15.762,
+      "new_compile_ms": 17.016,
+      "compile_benefit_pct": -10.44,
+      "old_total_ms": 84.677,
+      "new_total_ms": 87.191,
+      "total_benefit_pct": -2.969,
+      "runs": 22
+    },
+    "q19-sf1": {
+      "rounds": 11,
+      "old_execute_ms": 177.404,
+      "new_execute_ms": 179.718,
+      "exec_benefit_pct": -3.154,
+      "old_compile_ms": 29.84,
+      "new_compile_ms": 29.508,
+      "compile_benefit_pct": 1.544,
+      "old_total_ms": 207.298,
+      "new_total_ms": 211.922,
+      "total_benefit_pct": -2.23,
+      "runs": 22
+    }
+  }
+}

@@ -902,6 +902,86 @@ static RAW_ALWAYS_INLINE int raw_runtime_slice_keep(
                                (uint32_t)(packed >> 40));
 }
 
+static RAW_ALWAYS_INLINE int raw_filter_column_text_keep(
+    const aigen_raw_filter *filter, const char *start, uint32_t length,
+    uint32_t column) {
+  uint8_t type = 0;
+  int found = 0;
+  for (uint32_t index = 0; index < filter->leaf_count; ++index) {
+    if ((uint32_t)filter->leaf[index].column == column) {
+      type = filter->leaf[index].type;
+      found = 1;
+      break;
+    }
+  }
+  if (!found)
+    return 1;
+  const char *limit = start + length;
+  const char *cursor = start;
+  int64_t value = 0;
+  int valid = 0;
+  switch ((aigen_raw_type)type) {
+  case AIGEN_RAW_DATE: {
+    int32_t parsed = 0;
+    valid = raw_parse_date_fast(start, length, &parsed);
+    value = parsed;
+    break;
+  }
+  case AIGEN_RAW_I32: {
+    int32_t parsed = 0;
+    valid = parse_i32_field(&cursor, limit, &parsed) && cursor == limit;
+    value = parsed;
+    break;
+  }
+  case AIGEN_RAW_I64: {
+    int64_t parsed = 0;
+    valid = parse_i64_field(&cursor, limit, &parsed) && cursor == limit;
+    value = parsed;
+    break;
+  }
+  case AIGEN_RAW_DEC2: {
+    int64_t parsed = 0;
+    valid = parse_dec2_field(&cursor, limit, &parsed) && cursor == limit;
+    value = parsed;
+    break;
+  }
+  default:
+    valid = 0;
+    break;
+  }
+  if (!valid)
+    return 1;
+  for (uint32_t index = 0; index < filter->leaf_count; ++index) {
+    const aigen_raw_filter_leaf *leaf = &filter->leaf[index];
+    if ((uint32_t)leaf->column != column)
+      continue;
+    int keep = 0;
+    switch ((aigen_raw_filter_op)leaf->op) {
+    case AIGEN_RAW_FILTER_EQ:
+      keep = value == leaf->constant;
+      break;
+    case AIGEN_RAW_FILTER_NE:
+      keep = value != leaf->constant;
+      break;
+    case AIGEN_RAW_FILTER_LT:
+      keep = value < leaf->constant;
+      break;
+    case AIGEN_RAW_FILTER_LE:
+      keep = value <= leaf->constant;
+      break;
+    case AIGEN_RAW_FILTER_GT:
+      keep = value > leaf->constant;
+      break;
+    case AIGEN_RAW_FILTER_GE:
+      keep = value >= leaf->constant;
+      break;
+    }
+    if (!keep)
+      return 0;
+  }
+  return 1;
+}
+
 static RAW_ALWAYS_INLINE int raw_filter_keep(const aigen_raw_filter *filter,
                                              const char *base,
                                              const aigen_raw_slice *row_slices) {
@@ -1666,6 +1746,11 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
   const int runtime_field =
       runtime_active ? (int)reader->column_field[reader->filter.runtime_column]
                      : -1;
+  uint64_t leaf_column_mask = 0;
+  if (has_filter) {
+    for (uint32_t index = 0; index < reader->filter.leaf_count; ++index)
+      leaf_column_mask |= UINT64_C(1) << reader->filter.leaf[index].column;
+  }
   int early_reject = 0;
   aigen_raw_row_filter_fn row_filter = reader->row_filter;
   void *row_filter_context = reader->row_filter_context;
@@ -1704,6 +1789,50 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
     early_reject = 0;                                                          \
   } while (0)
 
+#define FILTER_REJECT_ROW()                                                    \
+  {                                                                            \
+    early_reject = 1;                                                          \
+    uint32_t next_field = field + 1u;                                          \
+    int finished = 0;                                                          \
+    for (;;) {                                                                 \
+      if (mask == 0) {                                                         \
+        if (cursor + 64u <= length) {                                          \
+          const unsigned char *block = data + cursor;                          \
+          chunk_start = cursor;                                                \
+          mask =                                                               \
+              (uint64_t)delimiter_mask16(block) |                              \
+              ((uint64_t)delimiter_mask16(block + 16u) << 16) |                \
+              ((uint64_t)delimiter_mask16(block + 32u) << 32) |                \
+              ((uint64_t)delimiter_mask16(block + 48u) << 48);                 \
+          cursor += 64u;                                                       \
+          continue;                                                            \
+        }                                                                      \
+        break;                                                                 \
+      }                                                                        \
+      unsigned next_bit = (unsigned)__builtin_ctzll(mask);                     \
+      mask &= mask - 1u;                                                       \
+      unsigned char next_delimiter = data[chunk_start + next_bit];             \
+      if (next_field + 1u < field_count) {                                     \
+        if (next_delimiter != '\t')                                            \
+          goto filtered_field_count_error;                                     \
+        next_field++;                                                          \
+        continue;                                                              \
+      }                                                                        \
+      if (next_delimiter != '\n')                                              \
+        goto filtered_field_count_error;                                       \
+      field = 0;                                                               \
+      field_start = (const char *)data + chunk_start + next_bit + 1;           \
+      FILTER_FINISH_ROW();                                                     \
+      finished = 1;                                                            \
+      break;                                                                   \
+    }                                                                          \
+    if (finished)                                                              \
+      continue;                                                                \
+    field = next_field;                                                        \
+    field_start = field_end + 1;                                               \
+    continue;                                                                  \
+  }
+
 #define FILTER_SYNC_STATE()                                                    \
   do {                                                                         \
     reader->mask = mask;                                                       \
@@ -1725,56 +1854,22 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
           if (delimiter != '\t')
             goto filtered_field_count_error;
           if (!early_reject) {
-            if (runtime_active && field == (uint32_t)runtime_field) {
-              if (!raw_runtime_text_keep(
+            if (runtime_active && field == (uint32_t)runtime_field &&
+                !raw_runtime_text_keep(
+                    &reader->filter, field_start,
+                    (uint32_t)(field_end - field_start)))
+              FILTER_REJECT_ROW();
+            if (leaf_column_mask != 0) {
+              int32_t mapped_column = parser->field_column[field];
+              if (mapped_column >= 0 &&
+                  ((leaf_column_mask >> (uint32_t)mapped_column) & 1ull) &&
+                  !raw_filter_column_text_keep(
                       &reader->filter, field_start,
-                      (uint32_t)(field_end - field_start))) {
-                early_reject = 1;
-                uint32_t next_field = field + 1u;
-                int finished = 0;
-                for (;;) {
-                  if (mask == 0) {
-                    if (cursor + 64u <= length) {
-                      const unsigned char *block = data + cursor;
-                      chunk_start = cursor;
-                      mask =
-                          (uint64_t)delimiter_mask16(block) |
-                          ((uint64_t)delimiter_mask16(block + 16u) << 16) |
-                          ((uint64_t)delimiter_mask16(block + 32u) << 32) |
-                          ((uint64_t)delimiter_mask16(block + 48u) << 48);
-                      cursor += 64u;
-                      continue;
-                    }
-                    break;
-                  }
-                  unsigned next_bit = (unsigned)__builtin_ctzll(mask);
-                  mask &= mask - 1u;
-                  unsigned char next_delimiter = data[chunk_start + next_bit];
-                  if (next_field + 1u < field_count) {
-                    if (next_delimiter != '\t')
-                      goto filtered_field_count_error;
-                    next_field++;
-                    continue;
-                  }
-                  if (next_delimiter != '\n')
-                    goto filtered_field_count_error;
-                  field = 0;
-                  field_start =
-                      (const char *)data + chunk_start + next_bit + 1;
-                  FILTER_FINISH_ROW();
-                  finished = 1;
-                  break;
-                }
-                if (finished)
-                  continue;
-                field = next_field;
-                field_start = field_end + 1;
-                continue;
-              }
-              FILTER_STORE_SLICE(field, field_start, field_end, 0);
-            } else {
-              FILTER_STORE_SLICE(field, field_start, field_end, 0);
+                      (uint32_t)(field_end - field_start),
+                      (uint32_t)mapped_column))
+                FILTER_REJECT_ROW();
             }
+            FILTER_STORE_SLICE(field, field_start, field_end, 0);
           }
           field++;
           field_start = field_end + 1;
@@ -1782,19 +1877,25 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
           if (delimiter != '\n')
             goto filtered_field_count_error;
           if (!early_reject) {
-            if (runtime_active && field == (uint32_t)runtime_field) {
-              const char *runtime_end = field_end;
-              if (runtime_end > field_start && runtime_end[-1] == '\r')
-                runtime_end--;
-              if (!raw_runtime_text_keep(
-                      &reader->filter, field_start,
-                      (uint32_t)(runtime_end - field_start)))
+            const char *value_end = field_end;
+            if (value_end > field_start && value_end[-1] == '\r')
+              value_end--;
+            uint32_t value_length = (uint32_t)(value_end - field_start);
+            if (runtime_active && field == (uint32_t)runtime_field &&
+                !raw_runtime_text_keep(&reader->filter, field_start,
+                                       value_length))
+              early_reject = 1;
+            if (!early_reject && leaf_column_mask != 0) {
+              int32_t mapped_column = parser->field_column[field];
+              if (mapped_column >= 0 &&
+                  ((leaf_column_mask >> (uint32_t)mapped_column) & 1ull) &&
+                  !raw_filter_column_text_keep(
+                      &reader->filter, field_start, value_length,
+                      (uint32_t)mapped_column))
                 early_reject = 1;
-              else
-                FILTER_STORE_SLICE(field, field_start, field_end, 1);
-            } else {
-              FILTER_STORE_SLICE(field, field_start, field_end, 1);
             }
+            if (!early_reject)
+              FILTER_STORE_SLICE(field, field_start, field_end, 1);
           }
           field = 0;
           field_start = field_end + 1;
@@ -1862,6 +1963,7 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
     return 0;
   }
 #undef FILTER_SYNC_STATE
+#undef FILTER_REJECT_ROW
 #undef FILTER_FINISH_ROW
 #undef FILTER_STORE_SLICE
 

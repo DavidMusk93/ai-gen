@@ -425,6 +425,10 @@ After a runtime key field rejects, the filtered raw scan finishes the row's
 remaining fields and newline in a tight delimiter loop that refills 64-byte
 chunks, falling back to the normal loop near EOF.
 
+Static raw filter leaves are also evaluated as each field is delimited; a
+rejected leaf finishes the row through the same tight cross-chunk loop before
+slice storage.
+
 A fused scan-filter keeps columns used only by downstream chain filters lazy:
 those columns decode after the fused filter selection, so q19 defers
 `l_quantity` for the 97.9% string-filter rejects.
