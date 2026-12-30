@@ -433,6 +433,10 @@ Scan-join chains whose terminal join is host-only fall back before admission:
 the normal chain fallback materializes the filtered scan and invokes the
 supported host-only direct join instead of a fused chain without probe code.
 
+Mixed five-column sorted merge joins with two 4-byte left columns, two 8-byte
+left columns and one 4-byte right column cache the current right key/row and
+use branchless slot stores with match-bit output advancement.
+
 Static raw filter leaves are also evaluated as each field is delimited; a
 rejected leaf finishes the row through the same tight cross-chunk loop before
 slice storage.

@@ -1031,6 +1031,92 @@ static void sorted_merge_left4_fixture(void) {
   unlink(left_path);
 }
 
+static void sorted_merge_mixed5_fixture(void) {
+  char right_path[128], left_path[128];
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_sm5_right_%ld.tsv",
+           (long)getpid());
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_sm5_left_%ld.tsv",
+           (long)getpid());
+  FILE *right_file = fopen(right_path, "wb");
+  expect(right_file != NULL, "open sorted merge mixed5 right fixture");
+  if (right_file != NULL) {
+    for (uint32_t row = 0; row < 4096; ++row)
+      fprintf(right_file, "%u\t%u\n", row, row + 7u);
+    expect(fclose(right_file) == 0, "close sorted merge mixed5 right fixture");
+  }
+  FILE *left_file = fopen(left_path, "wb");
+  expect(left_file != NULL, "open sorted merge mixed5 left fixture");
+  if (left_file != NULL) {
+    for (uint32_t row = 0; row < 16384; ++row)
+      fprintf(left_file, "%u\t%u\t%u.25\t%u.50\t1995-01-%02u\n", row / 4u,
+              row, row % 97u, row % 89u, 1u + row % 28u);
+    expect(fclose(left_file) == 0, "close sorted merge mixed5 left fixture");
+  }
+
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, right_path, 2, 2);
+  scan_col(&plan, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "r", AIGEN_REL_TYPE_I32, 1);
+  scan_table(&plan, 1, left_path, 5, 5);
+  scan_col(&plan, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 1, 1, "a", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan, 1, 2, "b", AIGEN_REL_TYPE_DEC2, 2);
+  scan_col(&plan, 1, 3, "c", AIGEN_REL_TYPE_DEC2, 3);
+  scan_col(&plan, 1, 4, "d", AIGEN_REL_TYPE_DATE, 4);
+  aigen_rel_node *filter = &plan.node[2];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 1;
+  filter->u.filter.predicate = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&plan, 0),
+      aigen_rel_expr_const_i64(&plan, 0));
+  aigen_rel_node *join = &plan.node[3];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  join->u.join.left = 2;
+  join->u.join.right = 0;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.map_count = 5;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 1;
+  join->u.join.out_side[1] = 0;
+  join->u.join.out_column[1] = 2;
+  join->u.join.out_side[2] = 0;
+  join->u.join.out_column[2] = 3;
+  join->u.join.out_side[3] = 0;
+  join->u.join.out_column[3] = 4;
+  join->u.join.out_side[4] = 1;
+  join->u.join.out_column[4] = 1;
+  plan.node_count = 4;
+  plan.root = 3;
+  char error[512] = "", release_error[256] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize sorted merge mixed5 plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_sm5", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare sorted merge mixed5 lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run sorted merge mixed5 profile");
+  expect(actual.table != NULL && actual.table->rows == 16384 &&
+             profile.node[3].join_sorted_merge == 1 &&
+             profile.node[3].fused == 1,
+         "sorted merge mixed5 streams matched rows");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release sorted merge mixed5 lane");
+  unlink(right_path);
+  unlink(left_path);
+}
+
 static void sorted_merge_join_fixture(void) {
   char right_path[128], left_path[128], unordered_path[128];
   snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_sm_right_%ld.tsv",
@@ -3540,6 +3626,7 @@ int main(void) {
   probe_direct_join_fixture();
   sorted_merge_join_fixture();
   sorted_merge_left4_fixture();
+  sorted_merge_mixed5_fixture();
   scan_filter_fusion_fixture();
   scan_operator_fusion_fixture();
   scan_fanout_fixture();
