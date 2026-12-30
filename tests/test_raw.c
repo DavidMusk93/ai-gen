@@ -799,6 +799,47 @@ int main(void) {
            "runtime raw filter reaches end of file");
   }
   aigen_raw_tile_close(filter_reader);
+  expect(write_file(input_path, "x\ty\t30\nx\ty\t20\r\nx\ty\t10\n"),
+         "write runtime last field fixture");
+  static const aigen_raw_column last_schema[] = {
+      {"id", AIGEN_RAW_I32, 2},
+  };
+  filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, last_schema, 1, 3, 2,
+                             &filter_reader, error, sizeof error),
+         "open runtime last field reader");
+  if (filter_reader != NULL) {
+    uint64_t runtime_bits = (1ull << 0u) | (1ull << 20u);
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.runtime_bits = &runtime_bits;
+    filter.runtime_min = 10;
+    filter.runtime_max = 30;
+    filter.runtime_column = 0;
+    filter.runtime_active = 1;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set runtime last field filter");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 1,
+           "runtime last field yields compact tile");
+    expect(filtered_tile.rows == 2 &&
+               aigen_raw_tile_input_rows(filter_reader) == 3,
+           "runtime last field filters and strips cr");
+    if (filtered_tile.rows == 2) {
+      int32_t ids[2] = {0, 0};
+      expect(aigen_raw_tile_decode_selected(&filtered_tile, 0, AIGEN_RAW_I32,
+                                            NULL, 2, ids, 0, error,
+                                            sizeof error) &&
+                 ids[0] == 30 && ids[1] == 10,
+             "runtime last field prepares kept slices");
+    }
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 0,
+           "runtime last field reaches end of file");
+  }
+  aigen_raw_tile_close(filter_reader);
   expect(write_file(input_path, "30\tc\t7.50\n1\tbad\n"),
          "write raw filter error fixture");
   filter_reader = NULL;

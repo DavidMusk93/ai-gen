@@ -891,14 +891,10 @@ static RAW_ALWAYS_INLINE int raw_runtime_i32(const char *text,
   return 1;
 }
 
-static RAW_ALWAYS_INLINE int raw_runtime_slice_keep(
-    const aigen_raw_filter *filter, const char *base,
-    const aigen_raw_slice *slice) {
-  uint64_t packed = 0;
-  memcpy(&packed, slice, sizeof(packed));
+static RAW_ALWAYS_INLINE int raw_runtime_text_keep(
+    const aigen_raw_filter *filter, const char *text, uint32_t length) {
   int64_t key = 0;
-  if (raw_runtime_i32(base + (packed & AIGEN_RAW_SLICE_MAX_OFFSET),
-                      (uint32_t)(packed >> 40), &key)) {
+  if (raw_runtime_i32(text, length, &key)) {
     if (key < filter->runtime_min || key > filter->runtime_max)
       return 0;
     uint64_t offset = (uint64_t)(key - filter->runtime_min);
@@ -906,6 +902,16 @@ static RAW_ALWAYS_INLINE int raw_runtime_slice_keep(
       return 0;
   }
   return 1;
+}
+
+static RAW_ALWAYS_INLINE int raw_runtime_slice_keep(
+    const aigen_raw_filter *filter, const char *base,
+    const aigen_raw_slice *slice) {
+  uint64_t packed = 0;
+  memcpy(&packed, slice, sizeof(packed));
+  return raw_runtime_text_keep(filter,
+                               base + (packed & AIGEN_RAW_SLICE_MAX_OFFSET),
+                               (uint32_t)(packed >> 40));
 }
 
 static RAW_ALWAYS_INLINE int raw_filter_keep(const aigen_raw_filter *filter,
@@ -1731,19 +1737,37 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
           if (delimiter != '\t')
             goto filtered_field_count_error;
           if (!early_reject) {
-            FILTER_STORE_SLICE(field, field_start, field_end, 0);
-            if (runtime_active && field == (uint32_t)runtime_field)
-              early_reject = !raw_runtime_slice_keep(
-                  &reader->filter, (const char *)data,
-                  &row_slices[reader->filter.runtime_column]);
+            if (runtime_active && field == (uint32_t)runtime_field) {
+              if (!raw_runtime_text_keep(
+                      &reader->filter, field_start,
+                      (uint32_t)(field_end - field_start)))
+                early_reject = 1;
+              else
+                FILTER_STORE_SLICE(field, field_start, field_end, 0);
+            } else {
+              FILTER_STORE_SLICE(field, field_start, field_end, 0);
+            }
           }
           field++;
           field_start = field_end + 1;
         } else {
           if (delimiter != '\n')
             goto filtered_field_count_error;
-          if (!early_reject)
-            FILTER_STORE_SLICE(field, field_start, field_end, 1);
+          if (!early_reject) {
+            if (runtime_active && field == (uint32_t)runtime_field) {
+              const char *runtime_end = field_end;
+              if (runtime_end > field_start && runtime_end[-1] == '\r')
+                runtime_end--;
+              if (!raw_runtime_text_keep(
+                      &reader->filter, field_start,
+                      (uint32_t)(runtime_end - field_start)))
+                early_reject = 1;
+              else
+                FILTER_STORE_SLICE(field, field_start, field_end, 1);
+            } else {
+              FILTER_STORE_SLICE(field, field_start, field_end, 1);
+            }
+          }
           field = 0;
           field_start = field_end + 1;
           FILTER_FINISH_ROW();

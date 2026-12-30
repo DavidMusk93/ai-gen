@@ -194,6 +194,7 @@ core note; this index is a map of the decision records.
 | [0206](0206-w44-runtime-early-reject.md)                     | W44: early runtime join-key bitmap reject in raw scan with payload slice skip                              | done     |
 | [0207](0207-w46-runtime-skip-rejected-macro.md)              | W46: skip payload slice macro work on rejected runtime rows in raw scan                                    | done     |
 | [0208](0208-w48-lazy-first-filter.md)                        | W48: keep downstream chain filters lazy in fused scan filter decode                                        | done     |
+| [0209](0209-w49-runtime-precheck.md)                         | W49: precheck runtime key field text before storing kept slice                                             | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
