@@ -2528,6 +2528,223 @@ static inline int lane_group_fast_two_strings_i32(
   return 1;
 }
 
+#define LANE_GROUP_COUNT_CACHE 131072u
+#define LANE_GROUP_COUNT_CACHE_BYTES 48u
+
+typedef struct {
+  uint64_t tag;
+  uint32_t group_plus1;
+  uint32_t reserved;
+} lane_group_count_cache_entry;
+
+typedef struct {
+  int32_t value;
+  uint8_t len0;
+  uint8_t len1;
+  uint8_t valid;
+  uint8_t reserved;
+  char bytes[LANE_GROUP_COUNT_CACHE_BYTES];
+} lane_group_count_key_copy;
+
+static int lane_group_fast_two_strings_i32_count(
+    const aigen_rel_plan *plan, const aigen_rel_node *node,
+    const aigen_rel_type *input_types, const void *const *in_data,
+    const char *const *in_base, const uint64_t *selection, uint64_t rows,
+    aigen_rel_table *output, uint32_t *slots, uint64_t hash_capacity,
+    uint64_t *groups_io, int *matched_out) {
+  uint32_t key_columns[3];
+  for (uint32_t k = 0; k < 3u; ++k) {
+    uint32_t key_expr = node->u.group.group_key[k];
+    if (key_expr >= plan->expr_count ||
+        plan->expr[key_expr].kind != AIGEN_REL_EXPR_COLUMN)
+      return 0;
+    key_columns[k] = plan->expr[key_expr].column;
+  }
+  uint32_t str0_column = key_columns[0];
+  uint32_t str1_column = key_columns[1];
+  uint32_t int_column = key_columns[2];
+  if (input_types[str0_column] != AIGEN_REL_TYPE_STR ||
+      input_types[str1_column] != AIGEN_REL_TYPE_STR ||
+      (input_types[int_column] != AIGEN_REL_TYPE_I32 &&
+       input_types[int_column] != AIGEN_REL_TYPE_DATE) ||
+      output->types[0] != AIGEN_REL_TYPE_STR ||
+      output->types[1] != AIGEN_REL_TYPE_STR ||
+      (output->types[2] != AIGEN_REL_TYPE_I32 &&
+       output->types[2] != AIGEN_REL_TYPE_DATE) ||
+      (output->types[3] != AIGEN_REL_TYPE_I64 &&
+       output->types[3] != AIGEN_REL_TYPE_I32))
+    return 0;
+  const aigen_raw_slice *str0 =
+      (const aigen_raw_slice *)in_data[str0_column];
+  const aigen_raw_slice *str1 =
+      (const aigen_raw_slice *)in_data[str1_column];
+  const int32_t *ints = (const int32_t *)in_data[int_column];
+  const char *base0 = in_base[str0_column];
+  const char *base1 = in_base[str1_column];
+  if (!str0 || !str1 || !ints || !base0 || !base1)
+    return 0;
+  uint32_t cache_entries = 4096u;
+  uint64_t cache_target = rows / 2u;
+  while (cache_entries < LANE_GROUP_COUNT_CACHE &&
+         cache_entries < cache_target)
+    cache_entries <<= 1;
+  lane_group_count_cache_entry *cache =
+      calloc(cache_entries, sizeof(*cache));
+  if (!cache)
+    return 0;
+  uint32_t copy_capacity = 1024u;
+  lane_group_count_key_copy *copies =
+      malloc((size_t)copy_capacity * sizeof(*copies));
+  if (!copies) {
+    free(cache);
+    return 0;
+  }
+  int cache_enabled = *groups_io == 0;
+  *matched_out = 1;
+  aigen_raw_slice *out0 = (aigen_raw_slice *)output->data[0];
+  aigen_raw_slice *out1 = (aigen_raw_slice *)output->data[1];
+  int32_t *out_int = (int32_t *)output->data[2];
+  int count_i32 = output->types[3] == AIGEN_REL_TYPE_I32;
+  int64_t *out_count64 = count_i32 ? NULL : (int64_t *)output->data[3];
+  int32_t *out_count32 = count_i32 ? (int32_t *)output->data[3] : NULL;
+  const char *out_base0 = output->base[0] ? output->base[0] : base0;
+  const char *out_base1 = output->base[1] ? output->base[1] : base1;
+  uint64_t groups = *groups_io;
+  uint64_t hash_mask = hash_capacity ? hash_capacity - 1u : 0;
+  for (uint64_t row = 0; row < rows; ++row) {
+    uint64_t physical = selection ? selection[row] : row;
+    aigen_raw_slice slice0 = str0[physical];
+    aigen_raw_slice slice1 = str1[physical];
+    const char *text0 = base0 + slice0.offset;
+    const char *text1 = base1 + slice1.offset;
+    int32_t value = ints[physical];
+    uint64_t hash = lane_group_fast_str_hash(text0, slice0.length);
+    hash ^= lane_group_fast_str_hash(text1, slice1.length) *
+            0x9e3779b97f4a7c15ull;
+    hash ^= (uint64_t)(uint32_t)value * 0xbf58476d1ce4e5b9ull;
+    hash ^= hash >> 30;
+    hash *= 0xbf58476d1ce4e5b9ull;
+    hash ^= hash >> 27;
+    hash *= 0x94d049bb133111ebull;
+    hash ^= hash >> 31;
+    lane_group_count_cache_entry *entry =
+        &cache[hash & (cache_entries - 1u)];
+    uint32_t group_id = 0;
+    if (cache_enabled && entry->group_plus1 != 0 && entry->tag == hash) {
+      group_id = entry->group_plus1 - 1u;
+      if (group_id < groups) {
+        const lane_group_count_key_copy *copy = &copies[group_id];
+        if (copy->valid && copy->value == value &&
+            copy->len0 == slice0.length && copy->len1 == slice1.length &&
+            lane_key_equal_inline(text0, slice0.length, copy->bytes,
+                                  copy->len0) &&
+            lane_key_equal_inline(text1, slice1.length,
+                                  copy->bytes + copy->len0, copy->len1)) {
+          if (count_i32)
+            out_count32[group_id] += 1;
+          else
+            out_count64[group_id] += 1;
+          continue;
+        }
+      }
+    }
+    uint64_t slot = hash & hash_mask;
+    uint32_t slot_entry = 0;
+    int created = 0;
+    for (;;) {
+      slot_entry = slots[slot];
+      if (slot_entry == 0)
+        break;
+      group_id = slot_entry - 1u;
+      if (out_int[group_id] == value &&
+          out0[group_id].length == slice0.length &&
+          out1[group_id].length == slice1.length &&
+          lane_key_equal_inline(text0, slice0.length,
+                                out_base0 + out0[group_id].offset,
+                                out0[group_id].length) &&
+          lane_key_equal_inline(text1, slice1.length,
+                                out_base1 + out1[group_id].offset,
+                                out1[group_id].length))
+        break;
+      slot = (slot + 1u) & hash_mask;
+    }
+    if (slot_entry != 0) {
+      if (count_i32)
+        out_count32[group_id] += 1;
+      else
+        out_count64[group_id] += 1;
+    } else {
+      if (groups >= output->capacity) {
+        free(copies);
+        free(cache);
+        return -1;
+      }
+      group_id = (uint32_t)groups++;
+      created = 1;
+      slots[slot] = group_id + 1u;
+      out0[group_id] = slice0;
+      out1[group_id] = slice1;
+      out_int[group_id] = value;
+      if (count_i32)
+        out_count32[group_id] = 1;
+      else
+        out_count64[group_id] = 1;
+      if (cache_enabled) {
+        if ((uint64_t)groups > copy_capacity) {
+          uint32_t next_capacity = copy_capacity;
+          while ((uint64_t)groups > next_capacity &&
+                 next_capacity <= UINT32_MAX / 2u)
+            next_capacity <<= 1;
+          if ((uint64_t)groups > next_capacity)
+            next_capacity = (uint32_t)groups;
+          lane_group_count_key_copy *grown =
+              realloc(copies, (size_t)next_capacity * sizeof(*copies));
+          if (!grown) {
+            cache_enabled = 0;
+          } else {
+            copies = grown;
+            copy_capacity = next_capacity;
+          }
+        }
+        if (cache_enabled) {
+          lane_group_count_key_copy *copy = &copies[group_id];
+          copy->valid = 0;
+          copy->value = value;
+          copy->len0 = 0;
+          copy->len1 = 0;
+          if (slice0.length <= 32u && slice1.length <= 32u &&
+              (uint32_t)slice0.length + (uint32_t)slice1.length <=
+                  LANE_GROUP_COUNT_CACHE_BYTES) {
+            copy->len0 = (uint8_t)slice0.length;
+            copy->len1 = (uint8_t)slice1.length;
+            memcpy(copy->bytes, text0, slice0.length);
+            memcpy(copy->bytes + slice0.length, text1, slice1.length);
+            copy->valid = 1;
+          }
+        }
+      }
+    }
+    if (cache_enabled && !created && group_id < groups) {
+      lane_group_count_key_copy *copy = &copies[group_id];
+      if (copy->valid) {
+        entry->tag = hash;
+        entry->group_plus1 = group_id + 1u;
+      }
+    } else if (cache_enabled && created) {
+      const lane_group_count_key_copy *copy = &copies[group_id];
+      if (copy->valid) {
+        entry->tag = hash;
+        entry->group_plus1 = group_id + 1u;
+      }
+    }
+  }
+  free(copies);
+  free(cache);
+  *groups_io = groups;
+  output->rows = groups;
+  return 1;
+}
+
 static int lane_host_group_rows(const aigen_rel_plan *plan,
                                 const aigen_rel_node *node,
                                 const aigen_rel_type *input_types,
@@ -2542,6 +2759,16 @@ static int lane_host_group_rows(const aigen_rel_plan *plan,
       node->u.group.aggregate_count == 0) {
     int matched = 0;
     int fast = lane_group_fast_two_strings_i32(
+        plan, node, input_types, in_data, in_base, selection, rows, output,
+        slots, hash_capacity, groups_io, &matched);
+    if (matched)
+      return fast;
+  }
+  if (!sorted && rows > 0 && slots && key_count == 3u &&
+      node->u.group.aggregate_count == 1 &&
+      node->u.group.aggregate[0].kind == AIGEN_REL_AGG_COUNT) {
+    int matched = 0;
+    int fast = lane_group_fast_two_strings_i32_count(
         plan, node, input_types, in_data, in_base, selection, rows, output,
         slots, hash_capacity, groups_io, &matched);
     if (matched)
