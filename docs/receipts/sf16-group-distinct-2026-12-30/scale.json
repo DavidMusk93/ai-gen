@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "wave": "W57-q16-group-distinct",
+  "base_binary_sha256": "93185f45f0ac35d9646d84b1a8e516e16cbe37a7982a18d32a5cf7083037aa85",
+  "candidate_binary_sha256": "a545a2b45644a8b6ebedd6029d0bfaca0561be9834e4fa256eea470aef36daee",
+  "sf10_q16_exact": {
+    "base": {
+      "answer_rows": 27840,
+      "execute_ns": 728837857,
+      "oracle_verified": true
+    },
+    "candidate": {
+      "answer_rows": 27840,
+      "execute_ns": 575816563,
+      "oracle_verified": true
+    },
+    "execute_benefit_pct": 21
+  },
+  "sf100_q16_nooracle": {
+    "base": {
+      "answer_rows": 27840,
+      "execute_cpu_ns": 13417640749,
+      "execute_ns": 51066119106
+    },
+    "candidate": {
+      "answer_rows": 27840,
+      "execute_cpu_ns": 11042855922,
+      "execute_ns": 11031363299
+    },
+    "cpu_benefit_pct": 17.7
+  },
+  "plan_shape_audit": {
+    "queries_checked": 22,
+    "queries_with_2str2int_distinct_group": [
+      "q16 node7"
+    ]
+  },
+  "changed_line_coverage": {
+    "covered": 100,
+    "total": 100,
+    "pct": 100
+  }
+}

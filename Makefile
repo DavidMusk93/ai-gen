@@ -681,6 +681,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0214-w54-static-filter-range.md \
        feedback/0215-w55-host-only-chain-fix.md \
        feedback/0216-w56-merge-mixed5.md \
+       feedback/0217-w57-group-distinct-fastpath.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

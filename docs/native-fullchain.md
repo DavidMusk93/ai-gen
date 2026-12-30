@@ -437,6 +437,10 @@ Mixed five-column sorted merge joins with two 4-byte left columns, two 8-byte
 left columns and one 4-byte right column cache the current right key/row and
 use branchless slot stores with match-bit output advancement.
 
+Distinct groups with two string keys followed by two 32-bit keys use a typed
+host fast path with direct slice loads, first/last-word hashing and linear
+probing, preserving first-seen group order.
+
 Static raw filter leaves are also evaluated as each field is delimited; a
 rejected leaf finishes the row through the same tight cross-chunk loop before
 slice storage.
