@@ -888,6 +888,69 @@ int main(void) {
            "runtime long row reaches end of file");
   }
   aigen_raw_tile_close(filter_reader);
+  expect(write_file(input_path, "10\t20\t1994-01-01\t5.00\n"),
+         "write raw filter op fixture");
+  static const aigen_raw_column op_schema[] = {
+      {"big", AIGEN_RAW_I64, 0},
+      {"id", AIGEN_RAW_I32, 1},
+      {"day", AIGEN_RAW_DATE, 2},
+      {"amount", AIGEN_RAW_DEC2, 3},
+  };
+  filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, op_schema, 4, 4, 4,
+                             &filter_reader, error, sizeof error),
+         "open raw filter op reader");
+  if (filter_reader != NULL) {
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.leaf_count = 6;
+    filter.leaf[0].column = 0;
+    filter.leaf[0].type = AIGEN_RAW_I64;
+    filter.leaf[0].op = AIGEN_RAW_FILTER_EQ;
+    filter.leaf[0].constant = 10;
+    filter.leaf[1].column = 0;
+    filter.leaf[1].type = AIGEN_RAW_I64;
+    filter.leaf[1].op = AIGEN_RAW_FILTER_NE;
+    filter.leaf[1].constant = 11;
+    filter.leaf[2].column = 0;
+    filter.leaf[2].type = AIGEN_RAW_I64;
+    filter.leaf[2].op = AIGEN_RAW_FILTER_GT;
+    filter.leaf[2].constant = 9;
+    filter.leaf[3].column = 1;
+    filter.leaf[3].type = AIGEN_RAW_I32;
+    filter.leaf[3].op = AIGEN_RAW_FILTER_LT;
+    filter.leaf[3].constant = 30;
+    filter.leaf[4].column = 2;
+    filter.leaf[4].type = AIGEN_RAW_DATE;
+    filter.leaf[4].op = AIGEN_RAW_FILTER_GE;
+    filter.leaf[4].constant = 8766;
+    filter.leaf[5].column = 3;
+    filter.leaf[5].type = AIGEN_RAW_DEC2;
+    filter.leaf[5].op = AIGEN_RAW_FILTER_LE;
+    filter.leaf[5].constant = 600;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set raw filter op filter");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 1,
+           "raw filter op yields compact tile");
+    expect(filtered_tile.rows == 1 &&
+               aigen_raw_tile_input_rows(filter_reader) == 1,
+           "raw filter op keeps matching row");
+    if (filtered_tile.rows == 1) {
+      int64_t big = 0;
+      expect(aigen_raw_tile_decode_selected(&filtered_tile, 0, AIGEN_RAW_I64,
+                                            NULL, 1, &big, 0, error,
+                                            sizeof error) &&
+                 big == 10,
+             "raw filter op decodes kept i64");
+    }
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 0,
+           "raw filter op reaches end of file");
+  }
+  aigen_raw_tile_close(filter_reader);
   expect(write_file(input_path, "30\tc\t7.50\n1\tbad\n"),
          "write raw filter error fixture");
   filter_reader = NULL;
