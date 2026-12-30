@@ -2398,6 +2398,136 @@ int aigen_rel_group_host_only(const aigen_rel_plan *plan,
   return 1;
 }
 
+static inline uint64_t lane_group_fast_str_hash(const char *data,
+                                                 uint32_t length) {
+  uint64_t hash = 0x9e3779b97f4a7c15ull ^ (uint64_t)length;
+  if (length >= 8u) {
+    uint64_t first = 0;
+    uint64_t last = 0;
+    memcpy(&first, data, sizeof(first));
+    memcpy(&last, data + length - sizeof(last), sizeof(last));
+    hash ^= first;
+    hash *= 0xbf58476d1ce4e5b9ull;
+    hash ^= last;
+  } else if (length >= 4u) {
+    uint32_t first = 0;
+    uint32_t last = 0;
+    memcpy(&first, data, sizeof(first));
+    memcpy(&last, data + length - sizeof(last), sizeof(last));
+    hash ^= (uint64_t)first | ((uint64_t)last << 32);
+  } else {
+    for (uint32_t index = 0; index < length; ++index)
+      hash = (hash ^ (unsigned char)data[index]) * 0x100000001b3ull;
+  }
+  return hash * 0x94d049bb133111ebull;
+}
+
+static inline int lane_group_fast_two_strings_i32(
+    const aigen_rel_plan *plan, const aigen_rel_node *node,
+    const aigen_rel_type *input_types, const void *const *in_data,
+    const char *const *in_base, const uint64_t *selection, uint64_t rows,
+    aigen_rel_table *output, uint32_t *slots, uint64_t hash_capacity,
+    uint64_t *groups_io, int *matched_out) {
+  uint32_t key_columns[4];
+  for (uint32_t k = 0; k < 4u; ++k) {
+    uint32_t key_expr = node->u.group.group_key[k];
+    if (key_expr >= plan->expr_count ||
+        plan->expr[key_expr].kind != AIGEN_REL_EXPR_COLUMN)
+      return 0;
+    key_columns[k] = plan->expr[key_expr].column;
+  }
+  uint32_t str0_column = key_columns[0];
+  uint32_t str1_column = key_columns[1];
+  uint32_t int_column = key_columns[2];
+  uint32_t int2_column = key_columns[3];
+  if (input_types[str0_column] != AIGEN_REL_TYPE_STR ||
+      input_types[str1_column] != AIGEN_REL_TYPE_STR ||
+      (input_types[int_column] != AIGEN_REL_TYPE_I32 &&
+       input_types[int_column] != AIGEN_REL_TYPE_DATE) ||
+      (input_types[int2_column] != AIGEN_REL_TYPE_I32 &&
+       input_types[int2_column] != AIGEN_REL_TYPE_DATE) ||
+      (output->types[2] != AIGEN_REL_TYPE_I32 &&
+       output->types[2] != AIGEN_REL_TYPE_DATE) ||
+      (output->types[3] != AIGEN_REL_TYPE_I32 &&
+       output->types[3] != AIGEN_REL_TYPE_DATE))
+    return 0;
+  const aigen_raw_slice *str0 =
+      (const aigen_raw_slice *)in_data[str0_column];
+  const aigen_raw_slice *str1 =
+      (const aigen_raw_slice *)in_data[str1_column];
+  const int32_t *ints = (const int32_t *)in_data[int_column];
+  const int32_t *ints2 = (const int32_t *)in_data[int2_column];
+  const char *base0 = in_base[str0_column];
+  const char *base1 = in_base[str1_column];
+  if (!str0 || !str1 || !ints || !ints2 || !base0 || !base1)
+    return 0;
+  aigen_raw_slice *out0 = (aigen_raw_slice *)output->data[0];
+  aigen_raw_slice *out1 = (aigen_raw_slice *)output->data[1];
+  int32_t *out_int = (int32_t *)output->data[2];
+  int32_t *out_int2 = (int32_t *)output->data[3];
+  const char *out_base0 = output->base[0] ? output->base[0] : base0;
+  const char *out_base1 = output->base[1] ? output->base[1] : base1;
+  uint64_t groups = *groups_io;
+  uint64_t hash_mask = hash_capacity ? hash_capacity - 1u : 0;
+  for (uint64_t row = 0; row < rows; ++row) {
+    uint64_t physical = selection ? selection[row] : row;
+    aigen_raw_slice slice0 = str0[physical];
+    aigen_raw_slice slice1 = str1[physical];
+    const char *text0 = base0 + slice0.offset;
+    const char *text1 = base1 + slice1.offset;
+    int32_t value = ints[physical];
+    int32_t value2 = ints2[physical];
+    uint64_t hash = lane_group_fast_str_hash(text0, slice0.length);
+    hash ^= lane_group_fast_str_hash(text1, slice1.length) *
+            0x9e3779b97f4a7c15ull;
+    hash ^= (uint64_t)(uint32_t)value * 0xbf58476d1ce4e5b9ull;
+    hash ^= (uint64_t)(uint32_t)value2 * 0x94d049bb133111ebull;
+    hash ^= hash >> 30;
+    hash *= 0xbf58476d1ce4e5b9ull;
+    hash ^= hash >> 27;
+    hash *= 0x94d049bb133111ebull;
+    hash ^= hash >> 31;
+    uint64_t slot = hash & hash_mask;
+    uint32_t entry = 0;
+    uint32_t group_id = 0;
+    for (;;) {
+      entry = slots[slot];
+      if (entry == 0)
+        break;
+      group_id = entry - 1u;
+      if (out_int[group_id] == value && out_int2[group_id] == value2) {
+        aigen_raw_slice stored0 = out0[group_id];
+        aigen_raw_slice stored1 = out1[group_id];
+        if (stored0.length == slice0.length &&
+            stored1.length == slice1.length &&
+            lane_key_equal_inline(text0, slice0.length,
+                                  out_base0 + stored0.offset,
+                                  stored0.length) &&
+            lane_key_equal_inline(text1, slice1.length,
+                                  out_base1 + stored1.offset,
+                                  stored1.length))
+          break;
+      }
+      slot = (slot + 1u) & hash_mask;
+    }
+    if (entry != 0)
+      continue;
+    if (groups >= output->capacity)
+      return -1;
+    group_id = (uint32_t)groups++;
+    slots[slot] = group_id + 1u;
+    out0[group_id] = slice0;
+    out1[group_id] = slice1;
+    out_int[group_id] = value;
+    out_int2[group_id] = value2;
+  }
+  *groups_io = groups;
+  output->rows = groups;
+  if (matched_out)
+    *matched_out = 1;
+  return 1;
+}
+
 static int lane_host_group_rows(const aigen_rel_plan *plan,
                                 const aigen_rel_node *node,
                                 const aigen_rel_type *input_types,
@@ -2408,6 +2538,15 @@ static int lane_host_group_rows(const aigen_rel_plan *plan,
                                 uint64_t hash_capacity, int sorted,
                                 uint64_t *groups_io) {
   uint32_t key_count = node->u.group.group_count;
+  if (!sorted && rows > 0 && slots && key_count == 4u &&
+      node->u.group.aggregate_count == 0) {
+    int matched = 0;
+    int fast = lane_group_fast_two_strings_i32(
+        plan, node, input_types, in_data, in_base, selection, rows, output,
+        slots, hash_capacity, groups_io, &matched);
+    if (matched)
+      return fast;
+  }
   uint32_t agg_count = node->u.group.aggregate_count;
   const void *key_data[AIGEN_REL_MAX_GROUP_KEYS];
   const char *key_base[AIGEN_REL_MAX_GROUP_KEYS];

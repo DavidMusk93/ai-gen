@@ -202,6 +202,7 @@ core note; this index is a map of the decision records.
 | [0214](0214-w54-static-filter-range.md)                      | W54: precompile static raw filter field checks and skip redundant final filter pass                        | done     |
 | [0215](0215-w55-host-only-chain-fix.md)                      | W55: fall back scan-join chains when terminal join is host-only                                            | done     |
 | [0216](0216-w56-merge-mixed5.md)                             | W56: branchless five-column mixed sorted merge compaction                                                  | done     |
+| [0217](0217-w57-group-distinct-fastpath.md)                  | W57: specialized two-string two-int distinct group path                                                    | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
