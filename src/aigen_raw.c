@@ -902,84 +902,102 @@ static RAW_ALWAYS_INLINE int raw_runtime_slice_keep(
                                (uint32_t)(packed >> 40));
 }
 
-static RAW_ALWAYS_INLINE int raw_filter_column_text_keep(
-    const aigen_raw_filter *filter, const char *start, uint32_t length,
-    uint32_t column) {
-  uint8_t type = 0;
-  int found = 0;
-  for (uint32_t index = 0; index < filter->leaf_count; ++index) {
-    if ((uint32_t)filter->leaf[index].column == column) {
-      type = filter->leaf[index].type;
-      found = 1;
-      break;
-    }
-  }
-  if (!found)
-    return 1;
-  const char *limit = start + length;
+static RAW_ALWAYS_INLINE int raw_filter_parse_numeric(uint8_t type,
+                                                      const char *start,
+                                                      const char *limit,
+                                                      int64_t *value_out) {
   const char *cursor = start;
-  int64_t value = 0;
-  int valid = 0;
   switch ((aigen_raw_type)type) {
   case AIGEN_RAW_DATE: {
     int32_t parsed = 0;
-    valid = raw_parse_date_fast(start, length, &parsed);
-    value = parsed;
-    break;
+    int valid =
+        raw_parse_date_fast(start, (uint32_t)(limit - start), &parsed);
+    *value_out = parsed;
+    return valid;
   }
   case AIGEN_RAW_I32: {
     int32_t parsed = 0;
-    valid = parse_i32_field(&cursor, limit, &parsed) && cursor == limit;
-    value = parsed;
-    break;
+    int valid = parse_i32_field(&cursor, limit, &parsed) && cursor == limit;
+    *value_out = parsed;
+    return valid;
   }
   case AIGEN_RAW_I64: {
     int64_t parsed = 0;
-    valid = parse_i64_field(&cursor, limit, &parsed) && cursor == limit;
-    value = parsed;
-    break;
+    int valid = parse_i64_field(&cursor, limit, &parsed) && cursor == limit;
+    *value_out = parsed;
+    return valid;
   }
   case AIGEN_RAW_DEC2: {
     int64_t parsed = 0;
-    valid = parse_dec2_field(&cursor, limit, &parsed) && cursor == limit;
-    value = parsed;
-    break;
+    int valid = parse_dec2_field(&cursor, limit, &parsed) && cursor == limit;
+    *value_out = parsed;
+    return valid;
   }
   default:
-    valid = 0;
-    break;
+    return 0;
   }
-  if (!valid)
+}
+
+static RAW_ALWAYS_INLINE int raw_filter_numeric_compare(int64_t value,
+                                                        uint8_t op,
+                                                        int64_t constant) {
+  switch ((aigen_raw_filter_op)op) {
+  case AIGEN_RAW_FILTER_EQ:
+    return value == constant;
+  case AIGEN_RAW_FILTER_NE:
+    return value != constant;
+  case AIGEN_RAW_FILTER_LT:
+    return value < constant;
+  case AIGEN_RAW_FILTER_LE:
+    return value <= constant;
+  case AIGEN_RAW_FILTER_GT:
+    return value > constant;
+  case AIGEN_RAW_FILTER_GE:
+    return value >= constant;
+  default:
     return 1;
-  for (uint32_t index = 0; index < filter->leaf_count; ++index) {
+  }
+}
+
+static RAW_ALWAYS_INLINE int raw_filter_field_text_keep(
+    const aigen_raw_filter *filter, const char *start, uint32_t length,
+    uint32_t leaf_mask, uint8_t type) {
+  int64_t value = 0;
+  if (!raw_filter_parse_numeric(type, start, start + length, &value))
+    return 1;
+  while (leaf_mask != 0) {
+    unsigned index = (unsigned)__builtin_ctz(leaf_mask);
+    leaf_mask &= leaf_mask - 1u;
     const aigen_raw_filter_leaf *leaf = &filter->leaf[index];
-    if ((uint32_t)leaf->column != column)
-      continue;
-    int keep = 0;
-    switch ((aigen_raw_filter_op)leaf->op) {
-    case AIGEN_RAW_FILTER_EQ:
-      keep = value == leaf->constant;
-      break;
-    case AIGEN_RAW_FILTER_NE:
-      keep = value != leaf->constant;
-      break;
-    case AIGEN_RAW_FILTER_LT:
-      keep = value < leaf->constant;
-      break;
-    case AIGEN_RAW_FILTER_LE:
-      keep = value <= leaf->constant;
-      break;
-    case AIGEN_RAW_FILTER_GT:
-      keep = value > leaf->constant;
-      break;
-    case AIGEN_RAW_FILTER_GE:
-      keep = value >= leaf->constant;
-      break;
-    }
-    if (!keep)
+    if (!raw_filter_numeric_compare(value, leaf->op, leaf->constant))
       return 0;
   }
   return 1;
+}
+
+typedef struct {
+  uint8_t kind;
+  uint8_t type;
+  uint8_t op;
+  uint8_t single_index;
+  int64_t low;
+  int64_t high;
+  uint32_t leaf_mask;
+} raw_filter_field_check;
+
+static RAW_ALWAYS_INLINE int raw_filter_check_keep(
+    const raw_filter_field_check *check, const aigen_raw_filter *filter,
+    const char *start, uint32_t length) {
+  if (check->kind == 1 || check->kind == 3) {
+    int64_t value = 0;
+    if (!raw_filter_parse_numeric(check->type, start, start + length, &value))
+      return 1;
+    if (check->kind == 1)
+      return raw_filter_numeric_compare(value, check->op, check->low);
+    return value >= check->low && value <= check->high;
+  }
+  return raw_filter_field_text_keep(filter, start, length, check->leaf_mask,
+                                    check->type);
 }
 
 static RAW_ALWAYS_INLINE int raw_filter_keep(const aigen_raw_filter *filter,
@@ -1746,10 +1764,87 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
   const int runtime_field =
       runtime_active ? (int)reader->column_field[reader->filter.runtime_column]
                      : -1;
-  uint64_t leaf_column_mask = 0;
+  raw_filter_field_check field_checks[AIGEN_RAW_FIELD_LIMIT];
+  memset(field_checks, 0, sizeof(field_checks));
+  int static_filter_ready = has_filter && !runtime_active;
   if (has_filter) {
-    for (uint32_t index = 0; index < reader->filter.leaf_count; ++index)
-      leaf_column_mask |= UINT64_C(1) << reader->filter.leaf[index].column;
+    for (uint32_t index = 0; index < reader->filter.leaf_count; ++index) {
+      const aigen_raw_filter_leaf *leaf = &reader->filter.leaf[index];
+      uint32_t mapped =
+          leaf->column < column_count ? reader->column_field[leaf->column]
+                                      : field_count;
+      if (mapped < field_count) {
+        field_checks[mapped].leaf_mask |= UINT32_C(1) << index;
+        field_checks[mapped].type = leaf->type;
+      } else {
+        static_filter_ready = 0;
+      }
+    }
+    for (uint32_t mapped = 0; mapped < field_count; ++mapped) {
+      raw_filter_field_check *check = &field_checks[mapped];
+      uint32_t mask = check->leaf_mask;
+      if (mask == 0)
+        continue;
+      if ((mask & (mask - 1u)) == 0) {
+        unsigned index = (unsigned)__builtin_ctz(mask);
+        const aigen_raw_filter_leaf *leaf = &reader->filter.leaf[index];
+        check->kind = 1;
+        check->op = leaf->op;
+        check->low = leaf->constant;
+        continue;
+      }
+      int ok = __builtin_popcount(mask) == 2;
+      int64_t low = INT64_MIN;
+      int64_t high = INT64_MAX;
+      uint32_t remaining = mask;
+      while (ok && remaining != 0) {
+        unsigned index = (unsigned)__builtin_ctz(remaining);
+        remaining &= remaining - 1u;
+        const aigen_raw_filter_leaf *leaf = &reader->filter.leaf[index];
+        if (leaf->type != check->type) {
+          ok = 0;
+          break;
+        }
+        switch ((aigen_raw_filter_op)leaf->op) {
+        case AIGEN_RAW_FILTER_EQ:
+          if (leaf->constant > low)
+            low = leaf->constant;
+          if (leaf->constant < high)
+            high = leaf->constant;
+          break;
+        case AIGEN_RAW_FILTER_GE:
+          if (leaf->constant > low)
+            low = leaf->constant;
+          break;
+        case AIGEN_RAW_FILTER_GT:
+          if (leaf->constant == INT64_MAX)
+            ok = 0;
+          else if (leaf->constant + 1 > low)
+            low = leaf->constant + 1;
+          break;
+        case AIGEN_RAW_FILTER_LE:
+          if (leaf->constant < high)
+            high = leaf->constant;
+          break;
+        case AIGEN_RAW_FILTER_LT:
+          if (leaf->constant == INT64_MIN)
+            ok = 0;
+          else if (leaf->constant - 1 < high)
+            high = leaf->constant - 1;
+          break;
+        default:
+          ok = 0;
+          break;
+        }
+      }
+      if (ok) {
+        check->kind = 3;
+        check->low = low;
+        check->high = high;
+      } else {
+        check->kind = 5;
+      }
+    }
   }
   int early_reject = 0;
   aigen_raw_row_filter_fn row_filter = reader->row_filter;
@@ -1774,8 +1869,11 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
     int kept = early_reject                                                     \
                    ? 0                                                         \
                    : has_filter                                                \
-                         ? raw_filter_keep(&reader->filter, (const char *)data, \
-                                           row_slices)                         \
+                         ? (static_filter_ready                                    \
+                                ? 1                                            \
+                                : raw_filter_keep(&reader->filter,             \
+                                                  (const char *)data,          \
+                                                  row_slices))                 \
                          : row_filter(row_filter_context, (const char *)data,  \
                                       row_slices);                             \
     total_rows++;                                                              \
@@ -1859,16 +1957,11 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
                     &reader->filter, field_start,
                     (uint32_t)(field_end - field_start)))
               FILTER_REJECT_ROW();
-            if (leaf_column_mask != 0) {
-              int32_t mapped_column = parser->field_column[field];
-              if (mapped_column >= 0 &&
-                  ((leaf_column_mask >> (uint32_t)mapped_column) & 1ull) &&
-                  !raw_filter_column_text_keep(
-                      &reader->filter, field_start,
-                      (uint32_t)(field_end - field_start),
-                      (uint32_t)mapped_column))
-                FILTER_REJECT_ROW();
-            }
+            if (field_checks[field].kind != 0 &&
+                !raw_filter_check_keep(&field_checks[field], &reader->filter,
+                                       field_start,
+                                       (uint32_t)(field_end - field_start)))
+              FILTER_REJECT_ROW();
             FILTER_STORE_SLICE(field, field_start, field_end, 0);
           }
           field++;
@@ -1885,15 +1978,10 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
                 !raw_runtime_text_keep(&reader->filter, field_start,
                                        value_length))
               early_reject = 1;
-            if (!early_reject && leaf_column_mask != 0) {
-              int32_t mapped_column = parser->field_column[field];
-              if (mapped_column >= 0 &&
-                  ((leaf_column_mask >> (uint32_t)mapped_column) & 1ull) &&
-                  !raw_filter_column_text_keep(
-                      &reader->filter, field_start, value_length,
-                      (uint32_t)mapped_column))
-                early_reject = 1;
-            }
+            if (!early_reject && field_checks[field].kind != 0 &&
+                !raw_filter_check_keep(&field_checks[field], &reader->filter,
+                                       field_start, value_length))
+              early_reject = 1;
             if (!early_reject)
               FILTER_STORE_SLICE(field, field_start, field_end, 1);
           }

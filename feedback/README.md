@@ -199,6 +199,7 @@ core note; this index is a map of the decision records.
 | [0211](0211-w51-runtime-skip-row.md)                         | W51: finish rejected runtime scan rows in a tight cross-chunk delimiter loop                               | done     |
 | [0212](0212-w52-static-early-skip.md)                        | W52: evaluate static raw filter field leaves early and reuse tight rejected-row finish                     | done     |
 | [0213](0213-w53-merge-left4-branchless.md)                   | W53: branchless four-column left-only sorted merge compaction                                              | done     |
+| [0214](0214-w54-static-filter-range.md)                      | W54: precompile static raw filter field checks and skip redundant final filter pass                        | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
