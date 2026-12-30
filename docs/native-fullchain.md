@@ -425,6 +425,10 @@ After a runtime key field rejects, the filtered raw scan finishes the row's
 remaining fields and newline in a tight delimiter loop that refills 64-byte
 chunks, falling back to the normal loop near EOF.
 
+A four-column left-only int32 sorted merge join copies probe values into the
+current output slot every probe and advances only on a key match, avoiding a
+per-row match branch and copying only compacted rows into memory.
+
 Static raw filter leaves are also evaluated as each field is delimited; a
 rejected leaf finishes the row through the same tight cross-chunk loop before
 slice storage.
