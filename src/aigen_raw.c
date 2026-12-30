@@ -1728,10 +1728,50 @@ static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
             if (runtime_active && field == (uint32_t)runtime_field) {
               if (!raw_runtime_text_keep(
                       &reader->filter, field_start,
-                      (uint32_t)(field_end - field_start)))
+                      (uint32_t)(field_end - field_start))) {
                 early_reject = 1;
-              else
-                FILTER_STORE_SLICE(field, field_start, field_end, 0);
+                uint32_t next_field = field + 1u;
+                int finished = 0;
+                for (;;) {
+                  if (mask == 0) {
+                    if (cursor + 64u <= length) {
+                      const unsigned char *block = data + cursor;
+                      chunk_start = cursor;
+                      mask =
+                          (uint64_t)delimiter_mask16(block) |
+                          ((uint64_t)delimiter_mask16(block + 16u) << 16) |
+                          ((uint64_t)delimiter_mask16(block + 32u) << 32) |
+                          ((uint64_t)delimiter_mask16(block + 48u) << 48);
+                      cursor += 64u;
+                      continue;
+                    }
+                    break;
+                  }
+                  unsigned next_bit = (unsigned)__builtin_ctzll(mask);
+                  mask &= mask - 1u;
+                  unsigned char next_delimiter = data[chunk_start + next_bit];
+                  if (next_field + 1u < field_count) {
+                    if (next_delimiter != '\t')
+                      goto filtered_field_count_error;
+                    next_field++;
+                    continue;
+                  }
+                  if (next_delimiter != '\n')
+                    goto filtered_field_count_error;
+                  field = 0;
+                  field_start =
+                      (const char *)data + chunk_start + next_bit + 1;
+                  FILTER_FINISH_ROW();
+                  finished = 1;
+                  break;
+                }
+                if (finished)
+                  continue;
+                field = next_field;
+                field_start = field_end + 1;
+                continue;
+              }
+              FILTER_STORE_SLICE(field, field_start, field_end, 0);
             } else {
               FILTER_STORE_SLICE(field, field_start, field_end, 0);
             }

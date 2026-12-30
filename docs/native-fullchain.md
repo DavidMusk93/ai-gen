@@ -421,6 +421,10 @@ Runtime key I32 fields reuse the SSE eight-digit conversion helper for 1..8
 digit keys, falling back to the scalar parser for signs, malformed digits and
 wider fields.
 
+After a runtime key field rejects, the filtered raw scan finishes the row's
+remaining fields and newline in a tight delimiter loop that refills 64-byte
+chunks, falling back to the normal loop near EOF.
+
 A fused scan-filter keeps columns used only by downstream chain filters lazy:
 those columns decode after the fused filter selection, so q19 defers
 `l_quantity` for the 97.9% string-filter rejects.
