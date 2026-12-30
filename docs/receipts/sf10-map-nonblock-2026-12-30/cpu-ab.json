@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "wave": "W61-map-nonblock",
+  "base_nooracle_sha256": "",
+  "candidate_nooracle_sha256": "",
+  "candidate_binary_sha256": "9734593a4629e0bcfbdb78b6266288516d97c45901787caf794c1ab6700ea325",
+  "warm_sf10_cpu_ms": {
+    "q1": {
+      "rounds": 3,
+      "base": [
+        2824,
+        2806,
+        2758
+      ],
+      "cand": [
+        4480,
+        2790,
+        2718
+      ],
+      "med_benefit_pct": 0.57
+    },
+    "q21": {
+      "rounds": 3,
+      "base": [
+        2812,
+        2969,
+        2851
+      ],
+      "cand": [
+        2761,
+        2833,
+        2643
+      ],
+      "med_benefit_pct": 3.16
+    }
+  },
+  "cold_sf10_q1_wall_s": {
+    "base": [
+      14.63,
+      16.34
+    ],
+    "cand": [
+      12.77,
+      12.99
+    ],
+    "med_benefit_pct": 16.89
+  },
+  "changed_line_coverage": {
+    "executable_changed_lines": 1,
+    "covered": 1,
+    "pct": 100,
+    "runs": 63
+  }
+}

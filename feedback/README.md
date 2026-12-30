@@ -206,6 +206,7 @@ core note; this index is a map of the decision records.
 | [0218](0218-w58-group-count-cache.md)                        | W58: cached key-copy lookup for two-string count group                                                     | done     |
 | [0219](0219-w59-large-mmap-populate.md)                      | W59: bulk populate large raw mmap mappings                                                                 | done     |
 | [0220](0220-w60-merge-left3mixed.md)                         | W60: branchless left-only three-column mixed sorted merge compaction                                       | done     |
+| [0221](0221-w61-map-nonblock.md)                             | W61: nonblocking populate for large raw mmap mappings                                                      | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |

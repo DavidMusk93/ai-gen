@@ -1261,7 +1261,8 @@ static int raw_map_file(const char *path, const unsigned char **data,
         int populate = file_span >= (512u << 20);
         void *mapping =
             mmap(reserve, file_span, PROT_READ,
-                 MAP_PRIVATE | MAP_FIXED | (populate ? MAP_POPULATE : 0),
+                 MAP_PRIVATE | MAP_FIXED |
+                     (populate ? (MAP_POPULATE | MAP_NONBLOCK) : 0),
                  descriptor, 0);
         if (mapping != MAP_FAILED) {
           mapping_data = mapping;
