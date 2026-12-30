@@ -429,6 +429,10 @@ A four-column left-only int32 sorted merge join copies probe values into the
 current output slot every probe and advances only on a key match, avoiding a
 per-row match branch and copying only compacted rows into memory.
 
+Scan-join chains whose terminal join is host-only fall back before admission:
+the normal chain fallback materializes the filtered scan and invokes the
+supported host-only direct join instead of a fused chain without probe code.
+
 Static raw filter leaves are also evaluated as each field is delimited; a
 rejected leaf finishes the row through the same tight cross-chunk loop before
 slice storage.

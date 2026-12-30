@@ -5321,6 +5321,9 @@ static int lane_chain_execute(aigen_rel_lane *lane,
   const aigen_rel_node *terminal = &plan->node[chain->terminal];
   if (scan_spec->out_count < AIGEN_REL_SCAN_OPERATOR_MIN_COLUMNS)
     return 0;
+  if (terminal->kind == AIGEN_REL_NODE_JOIN &&
+      aigen_rel_join_host_only(plan, chain->terminal))
+    return 0;
   aigen_raw_column columns[AIGEN_REL_MAX_COLUMNS];
   if (!aigen_rel_build_raw_columns(scan_spec, columns)) {
     lane_error(error, capacity, "rel lane: invalid scan node");

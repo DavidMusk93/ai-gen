@@ -3050,6 +3050,51 @@ static void build_flow_group_plan(aigen_rel_plan *plan, const char *path) {
   plan->root = 3;
 }
 
+static void q16_chain_host_only_fixture(void) {
+  char directory[128];
+  snprintf(directory, sizeof directory, "/tmp/aigen_rel_q16_%ld",
+           (long)getpid());
+  mkdir(directory, 0700);
+  char part_path[200];
+  char supplier_path[200];
+  char partsupp_path[200];
+  snprintf(part_path, sizeof part_path, "%s/part.tsv", directory);
+  snprintf(supplier_path, sizeof supplier_path, "%s/supplier.tsv", directory);
+  snprintf(partsupp_path, sizeof partsupp_path, "%s/partsupp.tsv", directory);
+  FILE *part = fopen(part_path, "wb");
+  FILE *supplier = fopen(supplier_path, "wb");
+  FILE *partsupp = fopen(partsupp_path, "wb");
+  expect(part && supplier && partsupp, "q16 host-only fixture files");
+  if (part && supplier && partsupp) {
+    for (int row = 1; row <= 2100; ++row) {
+      fprintf(part, "%d\tBrand#11\tSTANDARD BRASS\t%s\n", row,
+              row % 2 ? "49" : "14");
+      fprintf(partsupp, "%d\t1\n", row);
+    }
+    fputs("1\tnormal\n", supplier);
+  }
+  if (part)
+    fclose(part);
+  if (supplier)
+    fclose(supplier);
+  if (partsupp)
+    fclose(partsupp);
+  static aigen_rel_plan plan;
+  char error[512] = "";
+  expect(aigen_rel_q16_plan(&plan, directory, error, sizeof error),
+         "q16 host-only chain plan finalize");
+  char prefix[160];
+  snprintf(prefix, sizeof prefix, "%s/q16", directory);
+  check_plan_against_reference(
+      &plan, prefix,
+      "Brand#11\tSTANDARD BRASS\t14\t1\n"
+      "Brand#11\tSTANDARD BRASS\t49\t1\n");
+  unlink(part_path);
+  unlink(supplier_path);
+  unlink(partsupp_path);
+  rmdir(directory);
+}
+
 static void flow_group_bridge_fixture(void) {
   char path[128];
   snprintf(path, sizeof path, "/tmp/aigen_rel_flow_group_%ld.tsv",
@@ -3501,6 +3546,7 @@ int main(void) {
   semi_join_stream_fixture();
   semi_sorted_merge_fixture();
   runtime_filter_join_fixture();
+  q16_chain_host_only_fixture();
   flow_group_bridge_fixture();
   flow_bridge_edges_fixture();
   if (failures != 0) {
