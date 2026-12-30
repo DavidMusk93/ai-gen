@@ -841,6 +841,53 @@ int main(void) {
            "runtime last field reaches end of file");
   }
   aigen_raw_tile_close(filter_reader);
+  char long_runtime_row[512];
+  int long_used = snprintf(long_runtime_row, sizeof long_runtime_row, "40\t");
+  for (int index = 0; index < 160; ++index)
+    long_runtime_row[long_used++] = 'x';
+  snprintf(long_runtime_row + long_used, sizeof long_runtime_row - long_used,
+           "\tend\n50\ty\t7\n");
+  expect(write_file(input_path, long_runtime_row),
+         "write runtime long row fixture");
+  static const aigen_raw_column first_schema[] = {
+      {"id", AIGEN_RAW_I32, 0},
+  };
+  filter_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, first_schema, 1, 3, 2,
+                             &filter_reader, error, sizeof error),
+         "open runtime long row reader");
+  if (filter_reader != NULL) {
+    uint64_t runtime_bits = 1ull << 50u;
+    aigen_raw_filter filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.runtime_bits = &runtime_bits;
+    filter.runtime_min = 0;
+    filter.runtime_max = 100;
+    filter.runtime_column = 0;
+    filter.runtime_active = 1;
+    expect(aigen_raw_tile_set_filter(filter_reader, &filter, error,
+                                     sizeof error),
+           "set runtime long row filter");
+    aigen_raw_tile filtered_tile;
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 1,
+           "runtime long row yields compact tile");
+    expect(filtered_tile.rows == 1 &&
+               aigen_raw_tile_input_rows(filter_reader) == 2,
+           "runtime long rejected row skips across chunks");
+    if (filtered_tile.rows == 1) {
+      int32_t id = 0;
+      expect(aigen_raw_tile_decode_selected(&filtered_tile, 0, AIGEN_RAW_I32,
+                                            NULL, 1, &id, 0, error,
+                                            sizeof error) &&
+                 id == 50,
+             "runtime long row keeps following key");
+    }
+    expect(aigen_raw_tile_next(filter_reader, &filtered_tile, error,
+                               sizeof error) == 0,
+           "runtime long row reaches end of file");
+  }
+  aigen_raw_tile_close(filter_reader);
   expect(write_file(input_path, "30\tc\t7.50\n1\tbad\n"),
          "write raw filter error fixture");
   filter_reader = NULL;

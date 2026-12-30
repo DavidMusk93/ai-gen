@@ -675,6 +675,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0208-w48-lazy-first-filter.md \
        feedback/0209-w49-runtime-precheck.md \
        feedback/0210-w50-runtime-sse-i32.md \
+       feedback/0211-w51-runtime-skip-row.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:
