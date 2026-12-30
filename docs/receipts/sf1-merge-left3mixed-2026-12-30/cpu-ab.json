@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "wave": "W60-merge-left3mixed",
+  "base_nooracle_sha256": "baec915db698ed752f2800452927eadf325da9ef6a534ad6962aa004523783f0",
+  "candidate_nooracle_sha256": "d81679169d7c4a19202d8ed11f8a4abefd99febba2953057efa9842564c7149c",
+  "candidate_binary_sha256": "e0686fca7351cf352be2dd5f1abc97c8319455543c8bbee16cfa9c7f0dfcd6fd",
+  "profiles_sf1": {
+    "q21_node13_base_ms": 9.91,
+    "candidate_ms": 8.36,
+    "benefit_pct": 15.64
+  },
+  "q21_cpu": {
+    "sf1_rounds": 11,
+    "sf1_base_min_ms": 310.8,
+    "sf1_cand_min_ms": 298,
+    "sf1_min_benefit_pct": 4.12,
+    "sf1_med_benefit_pct": 3.05,
+    "sf2_rounds": 21,
+    "sf2_med_benefit_pct": -0.59,
+    "sf2_min_benefit_pct": 0
+  },
+  "changed_line_coverage": {
+    "covered": 57,
+    "total": 57,
+    "pct": 100
+  }
+}

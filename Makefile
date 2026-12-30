@@ -684,6 +684,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0217-w57-group-distinct-fastpath.md \
        feedback/0218-w58-group-count-cache.md \
        feedback/0219-w59-large-mmap-populate.md \
+       feedback/0220-w60-merge-left3mixed.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:
