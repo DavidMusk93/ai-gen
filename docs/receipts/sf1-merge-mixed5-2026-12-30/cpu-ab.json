@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "wave": "W56-merge-mixed5",
+  "base_binary_sha256": "966132aa2c8332f5c7a75aa23947d0ab2a02341960739bfec5db51011c453747",
+  "candidate_binary_sha256": "93185f45f0ac35d9646d84b1a8e516e16cbe37a7982a18d32a5cf7083037aa85",
+  "nooracle_cpu": {
+    "q7-sf1": {
+      "rounds": 11,
+      "base_min_ms": 245.8,
+      "candidate_min_ms": 239.6,
+      "min_benefit_pct": 2.52,
+      "base_median_ms": 263.7,
+      "candidate_median_ms": 252.8,
+      "median_benefit_pct": 4.13
+    },
+    "q7-sf2": {
+      "rounds": 11,
+      "base_min_ms": 476.6,
+      "candidate_min_ms": 472.6,
+      "min_benefit_pct": 0.85,
+      "base_median_ms": 521.7,
+      "candidate_median_ms": 500.5,
+      "median_benefit_pct": 4.07
+    }
+  },
+  "profile_join10_sf1": {
+    "base_ms": 50.7,
+    "candidate_ms": 45.7,
+    "delta_pct": -9.86
+  },
+  "plan_shape_audit": {
+    "queries_checked": 22,
+    "queries_with_mixed5_merge_shape": [
+      "q7 node10"
+    ]
+  },
+  "changed_line_coverage": {
+    "covered": 65,
+    "total": 65,
+    "pct": 100
+  }
+}
