@@ -1117,6 +1117,69 @@ static void sorted_merge_mixed5_fixture(void) {
   unlink(left_path);
 }
 
+static void group_count_cache_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_gc_%ld.tsv", (long)getpid());
+  FILE *file = fopen(path, "wb");
+  expect(file != NULL, "open group count cache fixture");
+  if (file != NULL) {
+    for (uint32_t group = 0; group < 1200; ++group)
+      fprintf(file, "B%04u\tTYPE_%04u_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\t%u\n",
+              group, group, group % 7u);
+    for (uint32_t pass = 0; pass < 2; ++pass)
+      for (uint32_t group = 0; group < 1200; ++group) {
+        if (group % 3u == 0)
+          fprintf(file,
+                  "B%04u\tTYPE_%04u_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\t%u\n",
+                  group, group, group % 7u);
+        else
+          fprintf(file, "B%04u\tT%04u_ABCDEFGH\t%u\n", group, group,
+                  group % 7u);
+      }
+    expect(fclose(file) == 0, "close group count cache fixture");
+  }
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, path, 3, 3);
+  scan_col(&plan, 0, 0, "brand", AIGEN_REL_TYPE_STR, 0);
+  scan_col(&plan, 0, 1, "type", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&plan, 0, 2, "size", AIGEN_REL_TYPE_I32, 2);
+  aigen_rel_node *group = &plan.node[1];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 0;
+  group->u.group.group_count = 3;
+  group->u.group.group_key[0] = aigen_rel_expr_column(&plan, 0);
+  group->u.group.group_key[1] = aigen_rel_expr_column(&plan, 1);
+  group->u.group.group_key[2] = aigen_rel_expr_column(&plan, 2);
+  group->u.group.aggregate_count = 1;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  group->u.group.aggregate[0].name = "cnt";
+  plan.node_count = 2;
+  plan.root = 1;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize group count cache plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_gc", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare group count cache lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run group count cache lane");
+  expect(actual.table != NULL && actual.table->rows == 2000,
+         "group count cache keeps grouped rows");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release group count cache lane");
+  unlink(path);
+}
+
 static void sorted_merge_join_fixture(void) {
   char right_path[128], left_path[128], unordered_path[128];
   snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_sm_right_%ld.tsv",
@@ -3627,6 +3690,7 @@ int main(void) {
   sorted_merge_join_fixture();
   sorted_merge_left4_fixture();
   sorted_merge_mixed5_fixture();
+  group_count_cache_fixture();
   scan_filter_fusion_fixture();
   scan_operator_fusion_fixture();
   scan_fanout_fixture();

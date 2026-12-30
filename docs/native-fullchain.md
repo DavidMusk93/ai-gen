@@ -441,6 +441,10 @@ Distinct groups with two string keys followed by two 32-bit keys use a typed
 host fast path with direct slice loads, first/last-word hashing and linear
 probing, preserving first-seen group order.
 
+Two-string plus 32-bit COUNT groups use a direct-mapped lookup cache with
+compact inline key copies, avoiding repeated random probes in the oversized
+main hash table while keeping exact main-table fallback.
+
 Static raw filter leaves are also evaluated as each field is delimited; a
 rejected leaf finishes the row through the same tight cross-chunk loop before
 slice storage.
