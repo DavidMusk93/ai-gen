@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "wave": "W59-large-mmap-populate",
+  "base_nooracle_sha256": "24f12a9f5f73334333e1f4198461fe8012611908968a87b5b65a3cfd22563983",
+  "candidate_nooracle_sha256": "baec915db698ed752f2800452927eadf325da9ef6a534ad6962aa004523783f0",
+  "candidate_binary_sha256": "01b26da049d750bff28ef027e740fd12f94942ae81cf7a508ba2c13d0176878c",
+  "sf10_nooracle_cpu": {
+    "q1": {
+      "rounds": 5,
+      "base_med_ms": 2780.6,
+      "cand_med_ms": 2618.7,
+      "med_benefit_pct": 5.82,
+      "min_benefit_pct": 4.21
+    },
+    "q19": {
+      "rounds": 5,
+      "base_med_ms": 1442.5,
+      "cand_med_ms": 1421.2,
+      "med_benefit_pct": 1.48,
+      "min_benefit_pct": 0.87
+    },
+    "q21": {
+      "rounds": 5,
+      "base_med_ms": 3085.1,
+      "cand_med_ms": 2967.1,
+      "med_benefit_pct": 3.83,
+      "min_benefit_pct": 0.84
+    },
+    "q6": {
+      "rounds": 3,
+      "base_med_ms": 1512.3,
+      "cand_med_ms": 1480.4,
+      "med_benefit_pct": 2.11,
+      "min_benefit_pct": -4.07
+    },
+    "q18": {
+      "rounds": 3,
+      "base_med_ms": 1886.1,
+      "cand_med_ms": 1874.2,
+      "med_benefit_pct": 0.63,
+      "min_benefit_pct": -3.73
+    }
+  },
+  "changed_line_coverage": {
+    "covered": 2,
+    "total": 2,
+    "pct": 100
+  }
+}

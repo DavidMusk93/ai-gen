@@ -1258,8 +1258,11 @@ static int raw_map_file(const char *path, const unsigned char **data,
       void *reserve = mmap(NULL, file_span + page, PROT_READ,
                            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
       if (reserve != MAP_FAILED) {
-        void *mapping = mmap(reserve, file_span, PROT_READ,
-                             MAP_PRIVATE | MAP_FIXED, descriptor, 0);
+        int populate = file_span >= (512u << 20);
+        void *mapping =
+            mmap(reserve, file_span, PROT_READ,
+                 MAP_PRIVATE | MAP_FIXED | (populate ? MAP_POPULATE : 0),
+                 descriptor, 0);
         if (mapping != MAP_FAILED) {
           mapping_data = mapping;
           is_mapped = 1;
