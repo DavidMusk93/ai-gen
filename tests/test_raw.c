@@ -799,7 +799,8 @@ int main(void) {
            "runtime raw filter reaches end of file");
   }
   aigen_raw_tile_close(filter_reader);
-  expect(write_file(input_path, "x\ty\t30\nx\ty\t20\r\nx\ty\t10\n"),
+  expect(write_file(input_path,
+                    "x\ty\t30\nx\ty\t-5\nx\ty\t20\r\nx\ty\t10\n"),
          "write runtime last field fixture");
   static const aigen_raw_column last_schema[] = {
       {"id", AIGEN_RAW_I32, 2},
@@ -825,7 +826,7 @@ int main(void) {
                                sizeof error) == 1,
            "runtime last field yields compact tile");
     expect(filtered_tile.rows == 2 &&
-               aigen_raw_tile_input_rows(filter_reader) == 3,
+               aigen_raw_tile_input_rows(filter_reader) == 4,
            "runtime last field filters and strips cr");
     if (filtered_tile.rows == 2) {
       int32_t ids[2] = {0, 0};

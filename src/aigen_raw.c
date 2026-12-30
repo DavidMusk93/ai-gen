@@ -870,23 +870,11 @@ static RAW_ALWAYS_INLINE int raw_runtime_i32(const char *text,
     return aigen_raw_parse_scalar(AIGEN_RAW_I32, text, length, out);
   uint64_t word = 0;
   memcpy(&word, text, sizeof(word));
-  uint32_t bits = length * 8u;
-  uint64_t mask = (bits == 64u) ? ~UINT64_C(0) : ((UINT64_C(1) << bits) - 1u);
-  uint64_t ascii = (word & mask) |
-                   (UINT64_C(0x3030303030303030) & ~mask);
-  uint64_t digits = ascii - UINT64_C(0x3030303030303030);
-  if ((((digits + UINT64_C(0x7676767676767676)) | digits) &
-       UINT64_C(0x8080808080808080)) != 0)
+  uint64_t aligned =
+      (word << ((8u - length) * 8u)) | raw_digit_pad[length];
+  uint64_t value = 0;
+  if (!raw_convert_digits8(aligned, &value))
     return aigen_raw_parse_scalar(AIGEN_RAW_I32, text, length, out);
-  uint64_t aligned = digits << ((8u - length) * 8u);
-  uint64_t value = (aligned & 0xFFu) * UINT64_C(10000000) +
-                   ((aligned >> 8) & 0xFFu) * UINT64_C(1000000) +
-                   ((aligned >> 16) & 0xFFu) * UINT64_C(100000) +
-                   ((aligned >> 24) & 0xFFu) * UINT64_C(10000) +
-                   ((aligned >> 32) & 0xFFu) * UINT64_C(1000) +
-                   ((aligned >> 40) & 0xFFu) * UINT64_C(100) +
-                   ((aligned >> 48) & 0xFFu) * UINT64_C(10) +
-                   ((aligned >> 56) & 0xFFu);
   *out = (int64_t)value;
   return 1;
 }

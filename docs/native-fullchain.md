@@ -417,6 +417,10 @@ Runtime-filtered raw scans test the runtime key field text before storing its
 row slice; rejected rows skip slice construction while kept rows still store
 the exact slice and rerun the final filter.
 
+Runtime key I32 fields reuse the SSE eight-digit conversion helper for 1..8
+digit keys, falling back to the scalar parser for signs, malformed digits and
+wider fields.
+
 A fused scan-filter keeps columns used only by downstream chain filters lazy:
 those columns decode after the fused filter selection, so q19 defers
 `l_quantity` for the 97.9% string-filter rejects.
