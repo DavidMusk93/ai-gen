@@ -2106,14 +2106,30 @@ static int lane_join_direct(const aigen_rel_plan *plan,
       }
       return 0;
     }
-    for (uint64_t row = 0; row < right->rows; ++row) {
-      int64_t key = lane_join_key_value(right, right_key->column, row);
-      uint64_t slot = (uint64_t)key - (uint64_t)min_value;
-      next[row] = heads[slot];
-      heads[slot] = (uint32_t)(row + 1u);
-      uint32_t length = ++counts[slot];
-      if (length > max_chain)
-        max_chain = length;
+    if (!right->selection &&
+        (right->types[right_key->column] == AIGEN_REL_TYPE_I32 ||
+         right->types[right_key->column] == AIGEN_REL_TYPE_DATE)) {
+      const int32_t *right_keys =
+          (const int32_t *)right->data[right_key->column];
+      for (uint64_t row = 0; row < right->rows; ++row) {
+        uint64_t slot = (uint64_t)(int64_t)right_keys[row] -
+                        (uint64_t)min_value;
+        next[row] = heads[slot];
+        heads[slot] = (uint32_t)(row + 1u);
+        uint32_t length = ++counts[slot];
+        if (length > max_chain)
+          max_chain = length;
+      }
+    } else {
+      for (uint64_t row = 0; row < right->rows; ++row) {
+        int64_t key = lane_join_key_value(right, right_key->column, row);
+        uint64_t slot = (uint64_t)key - (uint64_t)min_value;
+        next[row] = heads[slot];
+        heads[slot] = (uint32_t)(row + 1u);
+        uint32_t length = ++counts[slot];
+        if (length > max_chain)
+          max_chain = length;
+      }
     }
     free(counts);
     if (left->rows > right->rows) {
