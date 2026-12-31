@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "wave": "W65-direct4",
+  "candidate_binary_sha256": "4b3a7c3f70b7989cafd0b121d539e5d0e0b2a87c76ef65aa4f462bda8f5d5617",
+  "sf1_q16": {
+    "rounds": 5,
+    "node6_base_med_ms": 7.99,
+    "node6_cand_med_ms": 7.07,
+    "node6_benefit_pct": 11.51,
+    "cpu_base_med_ms": 62.2,
+    "cpu_cand_med_ms": 59.2,
+    "cpu_benefit_pct": 4.82
+  },
+  "sf10_q16": {
+    "rounds": 5,
+    "node6_base_med_ms": 84.85,
+    "node6_cand_med_ms": 79.69,
+    "node6_benefit_pct": 6.08,
+    "cpu_base_med_ms": 581.9,
+    "cpu_cand_med_ms": 585,
+    "cpu_benefit_pct": -0.53
+  },
+  "changed_line_coverage": {
+    "covered": 43,
+    "total": 43,
+    "pct": 100
+  }
+}

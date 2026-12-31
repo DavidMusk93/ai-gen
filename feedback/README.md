@@ -210,6 +210,7 @@ core note; this index is a map of the decision records.
 | [0222](0222-w62-explicit-lazy-mmap.md)                       | W62: explicit lazy raw mmap with nondumpable mappings                                                      | done     |
 | [0223](0223-w63-anti-pair.md)                                | W63: specialized two-column anti/semi host join compaction                                                 | done     |
 | [0224](0224-w64-hash8.md)                                    | W64: exact eight-byte string hash specialization for two-string groups                                     | done     |
+| [0225](0225-w65-direct4.md)                                  | W65: direct four-column domain join copy specialization                                                    | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
