@@ -6,11 +6,17 @@ priority: P1
 area: [raw, scan, parallel, cache, pipeline]
 created: 2026-12-31
 updated: 2026-12-31
-target_gain: "Parallelize eager raw_open_impl parsing for files over 1 MiB by splitting at newline boundaries, counting rows with SSE2, and writing row-ordered column slices from worker threads; q13 and q16 each improve ~17-18%."
+target_gain: "CORRECTED BY W80: unconditional parallel eager raw parsing was not thread-aligned with DuckDB threads=1 and the old CPU metric counted only the main thread under single-core taskset; default is now serial and parallel is opt-in via AIGEN_RAW_THREADS. See 0240-w80-fairthreads.md."
 compat: "Row order, slice offsets, CR stripping, error line/column text and table capacity are preserved; small files and clang/filc builds use the serial parser, and thread-creation failure falls back to inline chunk parsing."
 ---
 
 # W79: parallel eager raw scanner for large scan nodes
+
+> **Correction (W80):** The v41 q13/q16 CPU gains below were measured with
+> CLOCK_THREAD_CPUTIME_ID (main thread only) and taskset -c 10 (single core),
+> so they are not a valid CPU improvement. Multi-thread eager scan is now
+> opt-in via AIGEN_RAW_THREADS; see 0240-w80-fairthreads.md for aligned
+> wall/total-CPU/maxRSS receipts and DuckDB threads=1 vs threads=8 results.
 
 ## Summary
 

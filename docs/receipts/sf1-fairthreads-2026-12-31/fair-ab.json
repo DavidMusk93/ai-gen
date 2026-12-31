@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "wave": "W80-fairthreads",
+  "correction": "Supersedes W79 docs/receipts/sf1-paralleleager-2026-12-31/cpu-ab.json whose execute_cpu_ns was main-thread CLOCK_THREAD_CPUTIME_ID under single-core taskset.",
+  "host": "ssh v41 dc05-p11-t636-n041 128 cores; taskset core 10 or 10-17",
+  "methods": "median of 7 alternating rounds; wall monotonic; total process CPU via wait4 rusage; maxRSS via wait4; DuckDB CLI v1.5.2 with SET threads=1 or 8",
+  "ai_gen": {
+    "q13_sf1": {
+      "w78_1core": {
+        "wall_ms": 98.8,
+        "total_cpu_ms": 98.8,
+        "maxrss_mb": 195.1
+      },
+      "w80_default_1core": {
+        "wall_ms": 99.3,
+        "total_cpu_ms": 99.2,
+        "maxrss_mb": 192.9
+      },
+      "w78_8core_budget": {
+        "wall_ms": 99.4,
+        "total_cpu_ms": 99.3,
+        "maxrss_mb": 193.8
+      },
+      "w80_opt8_8core": {
+        "wall_ms": 92.7,
+        "total_cpu_ms": 119.6,
+        "maxrss_mb": 192.5,
+        "env": "AIGEN_RAW_THREADS=8"
+      }
+    },
+    "q16_sf10": {
+      "w78_1core": {
+        "wall_ms": 400.3,
+        "total_cpu_ms": 400.3,
+        "maxrss_mb": 461.2
+      },
+      "w80_default_1core": {
+        "wall_ms": 401.1,
+        "total_cpu_ms": 401,
+        "maxrss_mb": 461.9
+      },
+      "w78_8core_budget": {
+        "wall_ms": 403.7,
+        "total_cpu_ms": 403.7,
+        "maxrss_mb": 463.6
+      },
+      "w80_opt8_8core": {
+        "wall_ms": 354.5,
+        "total_cpu_ms": 428,
+        "maxrss_mb": 460.1,
+        "env": "AIGEN_RAW_THREADS=8"
+      }
+    }
+  },
+  "duckdb": {
+    "q13_sf1": {
+      "threads1_1core": {
+        "wall_ms": 496.1,
+        "total_cpu_ms": 635.8,
+        "maxrss_mb": 104.5
+      },
+      "threads8_8core": {
+        "wall_ms": 169.8,
+        "total_cpu_ms": 704.5,
+        "maxrss_mb": 160.8
+      }
+    },
+    "q16_sf10": {
+      "threads1_1core": {
+        "wall_ms": 1453.5,
+        "total_cpu_ms": 1570.3,
+        "maxrss_mb": 236.9
+      },
+      "threads8_8core": {
+        "wall_ms": 393.8,
+        "total_cpu_ms": 1910.5,
+        "maxrss_mb": 335.7
+      }
+    }
+  },
+  "aligned_speedups": {
+    "single_thread_q13_wall": 5,
+    "single_thread_q16_wall": 3.62,
+    "eight_thread_q13_wall": 1.83,
+    "eight_thread_q16_wall": 1.11
+  },
+  "changed_line_coverage": {
+    "covered": 9,
+    "total": 9,
+    "pct": 100.0
+  },
+  "v41_bench_binary_sha256": "1bb6ad3bd0dda097a19683c94befb693b064b00fc67947b519dacf4e8349fc1b",
+  "exact_output": "q13/q16 default and opt-in 8 thread outputs match W78 baseline byte for byte"
+}

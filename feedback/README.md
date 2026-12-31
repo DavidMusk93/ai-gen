@@ -225,6 +225,7 @@ core note; this index is a map of the decision records.
 | [0237](0237-w77-unroll.md)                                   | W77: unroll-loops default tier for lane loop throughput                                                    | done     |
 | [0238](0238-w78-compactstr.md)                               | W78: compact lazy string-slice scanner with fast skip runs                                                 | done     |
 | [0239](0239-w79-paralleleager.md)                            | W79: parallel eager raw scanner for large scan nodes                                                       | done     |
+| [0240](0240-w80-fairthreads.md)                              | W80: explicit opt-in raw threads and aligned fairness receipts                                             | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
