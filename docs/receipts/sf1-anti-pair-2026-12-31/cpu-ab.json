@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "wave": "W63-anti-pair",
+  "candidate_binary_sha256": "79bc2eed96ec7ef5e8391387ed5baee799ba8d7765443b9fdc254b03615e9af4",
+  "sf1_q16": {
+    "rounds": 5,
+    "node5_base_med_ms": 5.59,
+    "node5_cand_med_ms": 3.85,
+    "node5_benefit_pct": 31.13,
+    "cpu_base_med_ms": 60.2,
+    "cpu_cand_med_ms": 56.3,
+    "cpu_benefit_pct": 6.48
+  },
+  "sf10_q16": {
+    "rounds": 5,
+    "node5_base_med_ms": 66.68,
+    "node5_cand_med_ms": 46.86,
+    "node5_benefit_pct": 29.72,
+    "cpu_base_med_ms": 607.2,
+    "cpu_cand_med_ms": 567.6,
+    "cpu_benefit_pct": 6.52
+  },
+  "changed_line_coverage": {
+    "covered": 26,
+    "total": 26,
+    "pct": 100
+  }
+}
