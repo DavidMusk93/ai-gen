@@ -2634,6 +2634,9 @@ static inline int lane_group_fast_two_strings_i32(
   const char *out_base1 = output->base[1] ? output->base[1] : base1;
   uint64_t groups = *groups_io;
   uint64_t hash_mask = hash_capacity ? hash_capacity - 1u : 0;
+  uint8_t *tags = calloc((size_t)hash_capacity, sizeof(*tags));
+  if (!tags)
+    return 0;
   for (uint64_t row = 0; row < rows; ++row) {
     uint64_t physical = selection ? selection[row] : row;
     aigen_raw_slice slice0 = str0[physical];
@@ -2653,39 +2656,46 @@ static inline int lane_group_fast_two_strings_i32(
     hash *= 0x94d049bb133111ebull;
     hash ^= hash >> 31;
     uint64_t slot = hash & hash_mask;
+    uint8_t tag = (uint8_t)(hash >> 32);
     uint32_t entry = 0;
     uint32_t group_id = 0;
     for (;;) {
       entry = slots[slot];
       if (entry == 0)
         break;
-      group_id = entry - 1u;
-      if (out_int[group_id] == value && out_int2[group_id] == value2) {
-        aigen_raw_slice stored0 = out0[group_id];
-        aigen_raw_slice stored1 = out1[group_id];
-        if (stored0.length == slice0.length &&
-            stored1.length == slice1.length &&
-            lane_key_equal_inline(text0, slice0.length,
-                                  out_base0 + stored0.offset,
-                                  stored0.length) &&
-            lane_key_equal_inline(text1, slice1.length,
-                                  out_base1 + stored1.offset,
-                                  stored1.length))
-          break;
+      if (tags[slot] == tag) {
+        group_id = entry - 1u;
+        if (out_int[group_id] == value && out_int2[group_id] == value2) {
+          aigen_raw_slice stored0 = out0[group_id];
+          aigen_raw_slice stored1 = out1[group_id];
+          if (stored0.length == slice0.length &&
+              stored1.length == slice1.length &&
+              lane_key_equal_inline(text0, slice0.length,
+                                    out_base0 + stored0.offset,
+                                    stored0.length) &&
+              lane_key_equal_inline(text1, slice1.length,
+                                    out_base1 + stored1.offset,
+                                    stored1.length))
+            break;
+        }
       }
       slot = (slot + 1u) & hash_mask;
     }
     if (entry != 0)
       continue;
-    if (groups >= output->capacity)
+    if (groups >= output->capacity) {
+      free(tags);
       return -1;
+    }
     group_id = (uint32_t)groups++;
+    tags[slot] = tag;
     slots[slot] = group_id + 1u;
     out0[group_id] = slice0;
     out1[group_id] = slice1;
     out_int[group_id] = value;
     out_int2[group_id] = value2;
   }
+  free(tags);
   *groups_io = groups;
   output->rows = groups;
   if (matched_out)
