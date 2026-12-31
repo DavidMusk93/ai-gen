@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "wave": "W83-compactmix",
+  "host": "ssh v41 128 cores taskset -c 10 default single-thread",
+  "fair_metric": "median wall and wait4 total process CPU over 7 alternating rounds; maxRSS via wait4",
+  "queries": {
+    "q22_sf1": {"wall_base_ms": 62.0, "wall_cand_ms": 57.0, "wall_benefit_pct": 8.06, "cpu_base_ms": 62.0, "cpu_cand_ms": 57.0, "maxrss_base_mb": 105.8, "maxrss_cand_mb": 106.0},
+    "q16_sf10": {"wall_base_ms": 389.8, "wall_cand_ms": 387.5, "wall_benefit_pct": 0.59, "cpu_base_ms": 389.7, "cpu_cand_ms": 387.4, "maxrss_base_mb": 462.6, "maxrss_cand_mb": 461.7}
+  },
+  "execution_paired_cpu": {
+    "q22_sf1": {"base_ms": 45.18, "cand_ms": 43.35, "benefit_pct": 4.06},
+    "q16_sf10": {"base_ms": 360.14, "cand_ms": 356.44, "benefit_pct": 1.03}
+  },
+  "v41_bench_binary_sha256": "a3ceed2261478ecea6067b777b46597ff7ad116663708a93d7e8a7b0cf91b4c1",
+  "exact_output": "q22 SF1 and q16 SF10 outputs byte-identical vs W82",
+  "changed_line_coverage": {"covered": 13, "total": 13, "pct": 100.0}
+}

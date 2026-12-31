@@ -1832,6 +1832,116 @@ int main(void) {
     unlink(eager_path);
   }
 
+
+  {
+    static const aigen_raw_column compact4_schema[] = {
+        {"id", AIGEN_RAW_I32, 0},
+        {"name", AIGEN_RAW_STR, 1},
+        {"tag", AIGEN_RAW_STR, 2},
+        {"cnt", AIGEN_RAW_I32, 3},
+    };
+    char compact_path[128];
+    snprintf(compact_path, sizeof compact_path,
+             "/tmp/aigen_raw_compactmix4_%ld.tsv", (long)getpid());
+    FILE *compact_file = fopen(compact_path, "wb");
+    expect(compact_file != NULL, "open compactmix4 fixture");
+    if (compact_file != NULL) {
+      fputs("1\tfoo\tx\t10\n2\tbar\ty\t20\r\n3\tbaz\tz\t30", compact_file);
+      expect(fclose(compact_file) == 0, "write compactmix4 fixture");
+      aigen_raw_tile_reader *reader = NULL;
+      expect(aigen_raw_tile_open(compact_path, compact4_schema, 4, 4, 2,
+                                 &reader, error, sizeof error) &&
+                 reader != NULL,
+             "open compactmix4 reader");
+      if (reader != NULL) {
+        expect(aigen_raw_tile_set_lazy_compact(reader, 1ull, error,
+                                               sizeof error),
+               "set compactmix4 lazy");
+        uint64_t seen = 0;
+        int ok = 1;
+        for (;;) {
+          aigen_raw_tile tile;
+          int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+          expect(got >= 0, "compactmix4 next");
+          if (got <= 0)
+            break;
+          expect(tile.compact_lazy == 1 && tile.field_count == 4 &&
+                     tile.row_offsets != NULL,
+                 "compactmix4 tile metadata");
+          int32_t ids[2] = {0, 0};
+          expect(aigen_raw_tile_decode_selected(
+                     &tile, 0, AIGEN_RAW_I32, NULL, tile.rows, ids, 0, error,
+                     sizeof error),
+                 "compactmix4 decode lazy id");
+          const aigen_raw_slice *names = tile.data[1];
+          const aigen_raw_slice *tags = tile.data[2];
+          const int32_t *counts = tile.data[3];
+          for (uint64_t r = 0; r < tile.rows && ok; ++r) {
+            if (ids[r] != (int32_t)(seen + r + 1) ||
+                counts[r] != (int32_t)((seen + r + 1) * 10) ||
+                names[r].length != 3 || tags[r].length != 1)
+              ok = 0;
+          }
+          seen += tile.rows;
+        }
+        expect(ok && seen == 3, "compactmix4 values");
+        aigen_raw_tile_close(reader);
+      }
+    }
+    unlink(compact_path);
+  }
+
+  {
+    static const aigen_raw_column compact2_schema[] = {
+        {"id", AIGEN_RAW_I32, 0},
+        {"d", AIGEN_RAW_DATE, 1},
+    };
+    char compact_path[128];
+    snprintf(compact_path, sizeof compact_path,
+             "/tmp/aigen_raw_compactmix2_%ld.tsv", (long)getpid());
+    FILE *compact_file = fopen(compact_path, "wb");
+    expect(compact_file != NULL, "open compactmix2 fixture");
+    if (compact_file != NULL) {
+      fputs("10\t1992-01-02\n20\t1993-03-04\r\n30\t1994-05-06",
+            compact_file);
+      expect(fclose(compact_file) == 0, "write compactmix2 fixture");
+      aigen_raw_tile_reader *reader = NULL;
+      expect(aigen_raw_tile_open(compact_path, compact2_schema, 2, 2, 1,
+                                 &reader, error, sizeof error) &&
+                 reader != NULL,
+             "open compactmix2 reader");
+      if (reader != NULL) {
+        expect(aigen_raw_tile_set_lazy_compact(reader, 1ull, error,
+                                               sizeof error),
+               "set compactmix2 lazy");
+        uint64_t seen = 0;
+        int ok = 1;
+        for (;;) {
+          aigen_raw_tile tile;
+          int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+          expect(got >= 0, "compactmix2 next");
+          if (got <= 0)
+            break;
+          expect(tile.compact_lazy == 1 && tile.field_count == 2 &&
+                     tile.row_offsets != NULL,
+                 "compactmix2 tile metadata");
+          int32_t ids[1] = {0};
+          expect(aigen_raw_tile_decode_selected(
+                     &tile, 0, AIGEN_RAW_I32, NULL, tile.rows, ids, 0, error,
+                     sizeof error),
+                 "compactmix2 decode lazy id");
+          const int32_t *dates = tile.data[1];
+          if (ids[0] != (int32_t)((seen + 1) * 10) || dates[0] <= 0)
+            ok = 0;
+          seen += tile.rows;
+        }
+        expect(ok && seen == 3, "compactmix2 values");
+        aigen_raw_tile_close(reader);
+      }
+    }
+    unlink(compact_path);
+  }
+
   expect(setenv("AIGEN_RAW_THREADS", "4", 1) == 0,
            "enable opt-in parallel threads");
     aigen_raw_table *parallel_table = NULL;
