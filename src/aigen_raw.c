@@ -21,6 +21,9 @@
 #ifndef MADV_HUGEPAGE
 #define MADV_HUGEPAGE 14
 #endif
+#ifndef MADV_DONTDUMP
+#define MADV_DONTDUMP 16
+#endif
 #if defined(__GNUC__) || defined(__clang__)
 #define RAW_ALWAYS_INLINE __attribute__((always_inline)) inline
 #else
@@ -1258,16 +1261,13 @@ static int raw_map_file(const char *path, const unsigned char **data,
       void *reserve = mmap(NULL, file_span + page, PROT_READ,
                            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
       if (reserve != MAP_FAILED) {
-        int populate = file_span >= (512u << 20);
-        void *mapping =
-            mmap(reserve, file_span, PROT_READ,
-                 MAP_PRIVATE | MAP_FIXED |
-                     (populate ? (MAP_POPULATE | MAP_NONBLOCK) : 0),
-                 descriptor, 0);
+        void *mapping = mmap(reserve, file_span, PROT_READ,
+                             MAP_PRIVATE | MAP_FIXED, descriptor, 0);
         if (mapping != MAP_FAILED) {
           mapping_data = mapping;
           is_mapped = 1;
           (void)posix_madvise(mapping, file_span, POSIX_MADV_SEQUENTIAL);
+          (void)madvise(mapping, file_span, MADV_DONTDUMP);
         } else {
           (void)munmap(reserve, file_span + page);
         }
