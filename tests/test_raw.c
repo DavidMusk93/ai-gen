@@ -17,6 +17,31 @@ static void expect(int condition, const char *message) {
   }
 }
 
+static void fill_date_filter4(aigen_raw_filter *filter) {
+  memset(filter, 0, sizeof(*filter));
+  filter->leaf_count = 5;
+  filter->leaf[0].column = 0;
+  filter->leaf[0].type = AIGEN_RAW_DATE;
+  filter->leaf[0].op = AIGEN_RAW_FILTER_GE;
+  filter->leaf[0].constant = 8766;
+  filter->leaf[1].column = 0;
+  filter->leaf[1].type = AIGEN_RAW_DATE;
+  filter->leaf[1].op = AIGEN_RAW_FILTER_LT;
+  filter->leaf[1].constant = 9131;
+  filter->leaf[2].column = 1;
+  filter->leaf[2].type = AIGEN_RAW_DEC2;
+  filter->leaf[2].op = AIGEN_RAW_FILTER_LT;
+  filter->leaf[2].constant = 2400;
+  filter->leaf[3].column = 3;
+  filter->leaf[3].type = AIGEN_RAW_DEC2;
+  filter->leaf[3].op = AIGEN_RAW_FILTER_GE;
+  filter->leaf[3].constant = 500;
+  filter->leaf[4].column = 3;
+  filter->leaf[4].type = AIGEN_RAW_DEC2;
+  filter->leaf[4].op = AIGEN_RAW_FILTER_LE;
+  filter->leaf[4].constant = 700;
+}
+
 static int write_file(const char *path, const char *content) {
   FILE *file = fopen(path, "wb");
   if (!file)
@@ -24,6 +49,14 @@ static int write_file(const char *path, const char *content) {
   size_t length = strlen(content);
   int ok = fwrite(content, 1, length, file) == length;
   return fclose(file) == 0 && ok;
+}
+
+static int slice_matches(const aigen_raw_tile *tile, uint32_t column,
+                         uint64_t row, const char *text) {
+  const aigen_raw_slice *slices = (const aigen_raw_slice *)tile->data[column];
+  size_t length = strlen(text);
+  return slices != NULL && slices[row].length == length &&
+         memcmp(tile->base + slices[row].offset, text, length) == 0;
 }
 
 int main(void) {
@@ -1940,6 +1973,305 @@ int main(void) {
       }
     }
     unlink(compact_path);
+  }
+
+  {
+    static const aigen_raw_column filter4_schema[] = {
+        {"d", AIGEN_RAW_DATE, 0},
+        {"a", AIGEN_RAW_DEC2, 1},
+        {"b", AIGEN_RAW_DEC2, 2},
+        {"c", AIGEN_RAW_DEC2, 3},
+    };
+    char filter_path[128];
+    snprintf(filter_path, sizeof filter_path,
+             "/tmp/aigen_raw_filterdate_%ld.tsv", (long)getpid());
+    char long_row[512];
+    int long_used = snprintf(long_row, sizeof long_row, "1994-06-15\t");
+    for (int index = 0; index < 40; ++index)
+      long_row[long_used++] = '0';
+    snprintf(long_row + long_used, sizeof long_row - long_used,
+             "1.00\tx\t6.00\n");
+    char fixture[2048];
+    int used = snprintf(fixture, sizeof fixture, "%s%s%s%s%s%s%s%s",
+                        "1994-01-01\t17.00\t1.00\t5.00\r\n",
+                        "1993-12-31\t17.00\tx\t5.00\n",
+                        "1995-01-01\t17.00\tx\t5.00\n",
+                        "1994-06-15\t24.00\tx\t5.00\n",
+                        "1994-06-15\t17.00\tx\t4.99\n",
+                        "1994-06-15\t0000000000000001.00\tx\t6.00\n",
+                        "1994-06-15\tbad\tx\t6.00\n",
+                        "1994-6-15\t17.00\tx\t6.00\n");
+    used += snprintf(fixture + used, sizeof fixture - (size_t)used,
+                     "%s%s%s%s",
+                     "1994-13-01\t17.00\tx\t6.00\n", long_row,
+                     "1994-12-31\t17.00\tx\t7.00", "");
+    expect(used > 0 && (size_t)used < sizeof fixture &&
+               write_file(filter_path, fixture),
+           "write filtered date layout fixture");
+    static const char *const kept_rows[7][4] = {
+        {"1994-01-01", "17.00", "1.00", "5.00"},
+        {"1994-06-15", "0000000000000001.00", "x", "6.00"},
+        {"1994-06-15", "bad", "x", "6.00"},
+        {"1994-6-15", "17.00", "x", "6.00"},
+        {"1994-13-01", "17.00", "x", "6.00"},
+        {"1994-06-15", NULL, "x", "6.00"},
+        {"1994-12-31", "17.00", "x", "7.00"},
+    };
+    aigen_raw_tile_reader *reader = NULL;
+    expect(aigen_raw_tile_open(filter_path, filter4_schema, 4, 4, 2, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open filtered date layout reader");
+    if (reader != NULL) {
+      aigen_raw_filter filter;
+      fill_date_filter4(&filter);
+      expect(aigen_raw_tile_set_filter(reader, &filter, error, sizeof error),
+             "set filtered date layout filter");
+      uint64_t seen = 0;
+      int match = 1;
+      for (;;) {
+        aigen_raw_tile tile;
+        int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+        expect(got >= 0, "filtered date layout next");
+        if (got <= 0)
+          break;
+        for (uint64_t row = 0; row < tile.rows && match; ++row, ++seen) {
+          if (seen >= 7)
+            match = 0;
+          for (uint32_t column = 0; column < 4 && match; ++column) {
+            const char *expected = kept_rows[seen][column];
+            if (expected == NULL) {
+              const aigen_raw_slice *slices = tile.data[column];
+              if (slices[row].length <= 21)
+                match = 0;
+            } else if (!slice_matches(&tile, column, row, expected)) {
+              match = 0;
+            }
+          }
+        }
+      }
+      expect(match && seen == 7 &&
+                 aigen_raw_tile_input_rows(reader) == 11,
+             "filtered date layout keeps exact rows");
+      aigen_raw_tile_close(reader);
+    }
+
+    reader = NULL;
+    expect(aigen_raw_tile_open(filter_path, filter4_schema, 4, 4, 1, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open filtered date layout midstream reader");
+    if (reader != NULL) {
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 1,
+             "filtered date layout first unfiltered tile");
+      aigen_raw_filter filter;
+      fill_date_filter4(&filter);
+      expect(aigen_raw_tile_set_filter(reader, &filter, error, sizeof error),
+             "set filtered date layout midstream filter");
+      uint64_t kept = 0;
+      for (;;) {
+        int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+        expect(got >= 0, "filtered date layout midstream next");
+        if (got <= 0)
+          break;
+        kept += tile.rows;
+      }
+      expect(kept == 6 && aigen_raw_tile_input_rows(reader) == 11,
+             "filtered date layout midstream exact rows");
+      aigen_raw_tile_close(reader);
+    }
+
+    expect(write_file(filter_path,
+                      "1994-01-01\t17.00\tx\t6.00\n"
+                      "1994-01-01\t17.00\n"),
+           "write filtered date layout field count error");
+    reader = NULL;
+    if (aigen_raw_tile_open(filter_path, filter4_schema, 4, 4, 1, &reader,
+                            error, sizeof error) &&
+        reader != NULL) {
+      aigen_raw_filter filter;
+      fill_date_filter4(&filter);
+      expect(aigen_raw_tile_set_filter(reader, &filter, error, sizeof error),
+             "set filtered date layout short row filter");
+      aigen_raw_tile tile;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == 1 && tile.rows == 1, "filtered date layout first valid");
+      got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got < 0 && strstr(error, "line 2") != NULL &&
+                 strstr(error, "field count") != NULL,
+             "filtered date layout short row error");
+      aigen_raw_tile_close(reader);
+    }
+
+    expect(write_file(filter_path,
+                      "1994-01-01\t17.00\tx\t6.00\n"
+                      "1994-01-01\t17.00\tx\t6.00\textra\n"),
+           "write filtered date layout extra field error");
+    reader = NULL;
+    if (aigen_raw_tile_open(filter_path, filter4_schema, 4, 4, 2, &reader,
+                            error, sizeof error) &&
+        reader != NULL) {
+      aigen_raw_filter filter;
+      fill_date_filter4(&filter);
+      expect(aigen_raw_tile_set_filter(reader, &filter, error, sizeof error),
+             "set filtered date layout extra field filter");
+      aigen_raw_tile tile;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got < 0 && strstr(error, "line 2") != NULL,
+             "filtered date layout extra field error");
+      aigen_raw_tile_close(reader);
+    }
+
+    expect(write_file(filter_path, "1994-01-01\t17.00"),
+           "write filtered date layout partial error");
+    reader = NULL;
+    if (aigen_raw_tile_open(filter_path, filter4_schema, 4, 4, 2, &reader,
+                            error, sizeof error) &&
+        reader != NULL) {
+      aigen_raw_filter filter;
+      fill_date_filter4(&filter);
+      expect(aigen_raw_tile_set_filter(reader, &filter, error, sizeof error),
+             "set filtered date layout partial filter");
+      aigen_raw_tile tile;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got < 0 && strstr(error, "line 1") != NULL,
+             "filtered date layout partial row error");
+      aigen_raw_tile_close(reader);
+    }
+
+    expect(write_file(filter_path, "1993-01-01\t17.00\tx\t6.00"),
+           "write filtered date layout rejected eof");
+    reader = NULL;
+    if (aigen_raw_tile_open(filter_path, filter4_schema, 4, 4, 2, &reader,
+                            error, sizeof error) &&
+        reader != NULL) {
+      aigen_raw_filter filter;
+      fill_date_filter4(&filter);
+      expect(aigen_raw_tile_set_filter(reader, &filter, error, sizeof error),
+             "set filtered date layout rejected eof filter");
+      aigen_raw_tile tile;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == 0 && aigen_raw_tile_input_rows(reader) == 1,
+             "filtered date layout rejected eof returns empty");
+      aigen_raw_tile_close(reader);
+    }
+
+    static const aigen_raw_column skip4_schema[] = {
+        {"d", AIGEN_RAW_DATE, 0},
+        {"a", AIGEN_RAW_DEC2, 1},
+        {"b", AIGEN_RAW_DEC2, 3},
+    };
+    expect(write_file(filter_path,
+                      "1994-01-01\t17.00\tx\t6.00\n"
+                      "1993-01-01\t17.00\tx\t6.00\n"),
+           "write filtered date layout skip fixture");
+    reader = NULL;
+    if (aigen_raw_tile_open(filter_path, skip4_schema, 3, 4, 2, &reader, error,
+                            sizeof error) &&
+        reader != NULL) {
+      aigen_raw_filter filter;
+      memset(&filter, 0, sizeof filter);
+      filter.leaf_count = 2;
+      filter.leaf[0].column = 0;
+      filter.leaf[0].type = AIGEN_RAW_DATE;
+      filter.leaf[0].op = AIGEN_RAW_FILTER_GE;
+      filter.leaf[0].constant = 8766;
+      filter.leaf[1].column = 0;
+      filter.leaf[1].type = AIGEN_RAW_DATE;
+      filter.leaf[1].op = AIGEN_RAW_FILTER_LT;
+      filter.leaf[1].constant = 9131;
+      expect(aigen_raw_tile_set_filter(reader, &filter, error, sizeof error),
+             "set filtered date layout skip filter");
+      aigen_raw_tile tile;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == 1 && tile.rows == 1, "filtered skip layout fallback");
+      aigen_raw_tile_close(reader);
+    }
+
+    static const aigen_raw_column wrong4_schema[] = {
+        {"d", AIGEN_RAW_DATE, 0},
+        {"a", AIGEN_RAW_DEC2, 1},
+        {"b", AIGEN_RAW_DEC2, 2},
+        {"c", AIGEN_RAW_I32, 3},
+    };
+    reader = NULL;
+    if (aigen_raw_tile_open(filter_path, wrong4_schema, 4, 4, 2, &reader, error,
+                            sizeof error) &&
+        reader != NULL) {
+      aigen_raw_filter filter;
+      memset(&filter, 0, sizeof filter);
+      filter.leaf_count = 2;
+      filter.leaf[0].column = 0;
+      filter.leaf[0].type = AIGEN_RAW_DATE;
+      filter.leaf[0].op = AIGEN_RAW_FILTER_GE;
+      filter.leaf[0].constant = 8766;
+      filter.leaf[1].column = 0;
+      filter.leaf[1].type = AIGEN_RAW_DATE;
+      filter.leaf[1].op = AIGEN_RAW_FILTER_LT;
+      filter.leaf[1].constant = 9131;
+      expect(aigen_raw_tile_set_filter(reader, &filter, error, sizeof error),
+             "set filtered date layout wrong type filter");
+      aigen_raw_tile tile;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == 1 && tile.rows == 1, "filtered wrong type fallback");
+      aigen_raw_tile_close(reader);
+    }
+
+    expect(write_file(filter_path,
+                      "1994-01-01\t17.00\tx\t6.00\n"
+                      "1994-01-01\t17.00\tx\t6.00\n"
+                      "1993-01-01\t17.00\tx\t6.00\n"),
+           "write filtered date layout unsupported check fixture");
+    reader = NULL;
+    if (aigen_raw_tile_open(filter_path, filter4_schema, 4, 4, 2, &reader,
+                            error, sizeof error) &&
+        reader != NULL) {
+      aigen_raw_filter filter;
+      memset(&filter, 0, sizeof filter);
+      filter.leaf_count = 3;
+      filter.leaf[0].column = 1;
+      filter.leaf[0].type = AIGEN_RAW_DEC2;
+      filter.leaf[0].op = AIGEN_RAW_FILTER_GE;
+      filter.leaf[0].constant = 0;
+      filter.leaf[1].column = 1;
+      filter.leaf[1].type = AIGEN_RAW_DEC2;
+      filter.leaf[1].op = AIGEN_RAW_FILTER_LE;
+      filter.leaf[1].constant = 2000;
+      filter.leaf[2].column = 1;
+      filter.leaf[2].type = AIGEN_RAW_DEC2;
+      filter.leaf[2].op = AIGEN_RAW_FILTER_LT;
+      filter.leaf[2].constant = 2400;
+      expect(aigen_raw_tile_set_filter(reader, &filter, error, sizeof error),
+             "set filtered date layout unsupported check filter");
+      aigen_raw_tile tile;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == 1 && tile.rows == 2,
+             "filtered unsupported check fallback");
+      aigen_raw_tile_close(reader);
+    }
+
+    reader = NULL;
+    if (aigen_raw_tile_open(filter_path, filter4_schema, 4, 4, 4, &reader,
+                            error, sizeof error) &&
+        reader != NULL) {
+      aigen_raw_filter filter;
+      memset(&filter, 0, sizeof filter);
+      filter.leaf_count = 1;
+      filter.leaf[0].column = 1;
+      filter.leaf[0].type = AIGEN_RAW_I32;
+      filter.leaf[0].op = AIGEN_RAW_FILTER_GE;
+      filter.leaf[0].constant = 0;
+      expect(aigen_raw_tile_set_filter(reader, &filter, error, sizeof error),
+             "set filtered date layout type mismatch filter");
+      aigen_raw_tile tile;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == 1 && tile.rows == 3,
+             "filtered type mismatch passes conservative check");
+      aigen_raw_tile_close(reader);
+    }
+    unlink(filter_path);
   }
 
   expect(setenv("AIGEN_RAW_THREADS", "4", 1) == 0,
