@@ -1537,6 +1537,80 @@ int main(void) {
       aigen_raw_close(table);
   }
 
+
+  char parallel_path[128];
+  snprintf(parallel_path, sizeof parallel_path, "/tmp/aigen_raw_parallel_file_%ld.tsv",
+           (long)getpid());
+  static const aigen_raw_column parallel_schema[] = {
+      {"id", AIGEN_RAW_I32, 0},
+      {"name", AIGEN_RAW_STR, 1},
+      {"value", AIGEN_RAW_I32, 2},
+  };
+  const int parallel_rows = 60000;
+  FILE *parallel_file = fopen(parallel_path, "wb");
+  expect(parallel_file != NULL, "open parallel_file raw fixture");
+  if (parallel_file != NULL) {
+    for (int row = 0; row < parallel_rows; ++row) {
+      if (row + 1 == parallel_rows)
+        fprintf(parallel_file, "%d\tname_%d\t%d", row, row, row * 3);
+      else
+        fprintf(parallel_file, "%d\tname_%d\t%d\n", row, row, row * 3);
+    }
+    expect(fclose(parallel_file) == 0, "write parallel_file raw fixture");
+    aigen_raw_table *parallel_table = NULL;
+    error[0] = 0;
+    expect(aigen_raw_open(parallel_path, parallel_schema, 3, 3, &parallel_table,
+                          error, sizeof error),
+           "parallel raw open parallel_file fixture");
+    expect(parallel_table != NULL && aigen_raw_rows(parallel_table) ==
+                                       (uint64_t)parallel_rows,
+           "parallel raw rows match");
+    if (parallel_table != NULL &&
+        aigen_raw_rows(parallel_table) == (uint64_t)parallel_rows) {
+      const int32_t *ids = aigen_raw_i32(parallel_table, 0);
+      const int32_t *values = aigen_raw_i32(parallel_table, 2);
+      int parallel_ok = ids != NULL && values != NULL;
+      for (int row = 0; row < parallel_rows && parallel_ok; ++row)
+        parallel_ok = ids[row] == row && values[row] == row * 3;
+      if (parallel_ok) {
+        size_t name_length = 0;
+        const char *last_name =
+            aigen_raw_text(parallel_table, 1, (uint64_t)parallel_rows - 1,
+                           &name_length);
+        char expected_name[32];
+        int expected_len =
+            snprintf(expected_name, sizeof expected_name, "name_%d",
+                     parallel_rows - 1);
+        parallel_ok = last_name != NULL && name_length == (size_t)expected_len &&
+                   memcmp(last_name, expected_name, name_length) == 0;
+      }
+      expect(parallel_ok, "parallel raw values and final no-newline row");
+    }
+    if (parallel_table != NULL)
+      aigen_raw_close(parallel_table);
+
+    parallel_file = fopen(parallel_path, "wb");
+    expect(parallel_file != NULL, "rewrite parallel_file raw fixture");
+    if (parallel_file != NULL) {
+      for (int row = 0; row < parallel_rows; ++row) {
+        if (row == 30000)
+          fprintf(parallel_file, "%d\tname_%d\tbad\n", row, row);
+        else
+          fprintf(parallel_file, "%d\tname_%d\t%d\n", row, row, row * 3);
+      }
+      expect(fclose(parallel_file) == 0, "write parallel_file raw error fixture");
+      parallel_table = NULL;
+      error[0] = 0;
+      expect(!aigen_raw_open(parallel_path, parallel_schema, 3, 3, &parallel_table,
+                             error, sizeof error) &&
+                 parallel_table == NULL &&
+                 strstr(error, "line 30001") != NULL &&
+                 strstr(error, "value") != NULL,
+             "parallel raw error carries global line and column");
+    }
+  }
+  unlink(parallel_path);
+
   aigen_tsv_sink sink;
   expect(aigen_tsv_sink_open(&sink, output_path, error, sizeof error),
          "open sink");
