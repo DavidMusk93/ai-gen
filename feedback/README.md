@@ -230,6 +230,7 @@ core note; this index is a map of the decision records.
 | [0242](0242-w82-eagerlayout.md)                              | W82: dedicated eager raw range scanners for common layouts                                                 | done     |
 | [0243](0243-w83-compactmix.md)                               | W83: dedicated compact-lazy raw tile scanners for mixed layouts                                            | done     |
 | [0244](0244-w84-jitless.md)                                  | W84: host-probe join fast paths and JIT-free plan preparation                                              | done     |
+| [0245](0245-w85-filterdate.md)                               | W85: dedicated filtered raw tile scanner for date/decimal layouts                                          | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |

@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "wave": "W85-filterdate",
+  "host": "ssh v41 128 cores taskset -c 10 default single-thread",
+  "fair_metric": "median wall and wait4 total process CPU over 7 alternating rounds; maxRSS via wait4",
+  "queries": {
+    "q1_sf1": {
+      "wall_base_ms": 273.4,
+      "wall_cand_ms": 272.3,
+      "wall_benefit_pct": 0.4,
+      "cpu_base_ms": 273.3,
+      "cpu_cand_ms": 272.3,
+      "maxrss_base_mb": 290.4,
+      "maxrss_cand_mb": 290.7
+    },
+    "q6_sf1": {
+      "wall_base_ms": 170.3,
+      "wall_cand_ms": 158.2,
+      "wall_benefit_pct": 7.11,
+      "cpu_base_ms": 170.2,
+      "cpu_cand_ms": 158.1,
+      "maxrss_base_mb": 245.2,
+      "maxrss_cand_mb": 245.3
+    },
+    "q13_sf1": {
+      "wall_base_ms": 91.3,
+      "wall_cand_ms": 90.9,
+      "wall_benefit_pct": 0.44,
+      "cpu_base_ms": 91.2,
+      "cpu_cand_ms": 90.9,
+      "maxrss_base_mb": 181.4,
+      "maxrss_cand_mb": 182.8
+    },
+    "q19_sf1": {
+      "wall_base_ms": 214.6,
+      "wall_cand_ms": 212.0,
+      "wall_benefit_pct": 1.21,
+      "cpu_base_ms": 214.6,
+      "cpu_cand_ms": 211.7,
+      "maxrss_base_mb": 363.0,
+      "maxrss_cand_mb": 367.3
+    },
+    "q21_sf1": {
+      "wall_base_ms": 281.3,
+      "wall_cand_ms": 281.6,
+      "wall_benefit_pct": -0.11,
+      "cpu_base_ms": 281.3,
+      "cpu_cand_ms": 281.5,
+      "maxrss_base_mb": 394.5,
+      "maxrss_cand_mb": 396.3
+    },
+    "q22_sf1": {
+      "wall_base_ms": 52.4,
+      "wall_cand_ms": 52.8,
+      "wall_benefit_pct": -0.76,
+      "cpu_base_ms": 52.4,
+      "cpu_cand_ms": 52.8,
+      "maxrss_base_mb": 105.4,
+      "maxrss_cand_mb": 105.5
+    },
+    "q16_sf10": {
+      "wall_base_ms": 383.1,
+      "wall_cand_ms": 382.4,
+      "wall_benefit_pct": 0.18,
+      "cpu_base_ms": 383.0,
+      "cpu_cand_ms": 382.2,
+      "maxrss_base_mb": 462.2,
+      "maxrss_cand_mb": 459.8
+    }
+  },
+  "v41_bench_binary_sha256": "7381266020d278a173a92f64a20268efefe81580dbea9f4b1fd417c42f6fa7e0",
+  "exact_output": "22/22 local SF1 queries and 7/7 v41 queries byte-identical vs W84",
+  "changed_line_coverage": {
+    "covered": 17,
+    "total": 17,
+    "pct": 100.0
+  }
+}
