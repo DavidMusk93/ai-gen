@@ -2594,6 +2594,394 @@ compact_field_error:
   return -1;
 }
 
+enum {
+  RAW_TILE_LAYOUT_GENERIC = 0,
+  RAW_TILE_LAYOUT_I32_I32_DATE_DATE = 1,
+  RAW_TILE_LAYOUT_DATE_STR_STR_DEC4 = 2,
+};
+
+static int __attribute__((noinline))
+raw_tile_layout_kind(const RawParser *parser, int compact_lazy,
+                     const uint64_t *row_offsets) {
+  if (compact_lazy || row_offsets)
+    return RAW_TILE_LAYOUT_GENERIC;
+  for (uint32_t field = 0; field < parser->field_count; ++field)
+    if (parser->field_column[field] < 0)
+      return RAW_TILE_LAYOUT_GENERIC;
+  if (parser->field_count == 4u &&
+      parser->field_type[0] == AIGEN_RAW_I32 &&
+      parser->field_type[1] == AIGEN_RAW_I32 &&
+      parser->field_type[2] == AIGEN_RAW_DATE &&
+      parser->field_type[3] == AIGEN_RAW_DATE)
+    return RAW_TILE_LAYOUT_I32_I32_DATE_DATE;
+  if (parser->field_count == 7u &&
+      parser->field_type[0] == AIGEN_RAW_DATE &&
+      parser->field_type[1] == AIGEN_RAW_STR &&
+      parser->field_type[2] == AIGEN_RAW_STR &&
+      parser->field_type[3] == AIGEN_RAW_DEC2 &&
+      parser->field_type[4] == AIGEN_RAW_DEC2 &&
+      parser->field_type[5] == AIGEN_RAW_DEC2 &&
+      parser->field_type[6] == AIGEN_RAW_DEC2)
+    return RAW_TILE_LAYOUT_DATE_STR_STR_DEC4;
+  return RAW_TILE_LAYOUT_GENERIC;
+}
+
+static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION
+raw_tile_next_i32_i32_date_date(aigen_raw_tile_reader *reader,
+                                aigen_raw_tile *tile, char *error,
+                                size_t error_capacity) {
+  RawParser *parser = &reader->parser;
+  parser->error = error;
+  parser->error_capacity = error_capacity;
+  parser->line_base = reader->total_rows;
+  int32_t *target0 = parser->field_target[0];
+  int32_t *target1 = parser->field_target[1];
+  int32_t *target2 = parser->field_target[2];
+  int32_t *target3 = parser->field_target[3];
+  const unsigned char *data = reader->data;
+  const size_t length = reader->length;
+  const char *base = (const char *)data;
+  const uint64_t bytes = (uint64_t)length;
+  const char *safe_end = raw_safe_end(base, bytes);
+  const char *field_start = reader->field_start;
+  uint32_t field = 0;
+  uint64_t rows = 0;
+  uint64_t mask = reader->mask;
+  size_t chunk_start = reader->chunk_start;
+  size_t cursor = reader->cursor;
+  uint64_t total_rows = reader->total_rows;
+  const uint64_t tile_rows = reader->tile_rows;
+
+#define NUMDATE_STORE_I32(TARGET, INDEX)                                      \
+  do {                                                                        \
+    uint64_t fast = 0;                                                        \
+    if (raw_parse_short_digits(field_start,                                   \
+                               (size_t)(field_end - field_start), safe_end,   \
+                               &fast)) {                                      \
+      (TARGET)[(INDEX)] = (int32_t)fast;                                      \
+    } else {                                                                  \
+      const char *cursor_field = field_start;                                 \
+      int32_t value = 0;                                                      \
+      if (!parse_i32_field(&cursor_field, field_end, &value) ||               \
+          cursor_field != field_end)                                          \
+        goto parse_error;                                                     \
+      (TARGET)[(INDEX)] = value;                                              \
+    }                                                                         \
+  } while (0)
+
+#define NUMDATE_STORE_DATE(TARGET, INDEX, END_POINTER)                        \
+  do {                                                                        \
+    const char *date_end = (END_POINTER);                                     \
+    if (date_end > field_start && date_end[-1] == '\r')                       \
+      date_end--;                                                             \
+    int32_t value = 0;                                                        \
+    if (!raw_parse_date_fast(field_start, (size_t)(date_end - field_start),   \
+                             &value))                                         \
+      goto parse_error;                                                       \
+    (TARGET)[(INDEX)] = value;                                                \
+  } while (0)
+
+  for (;;) {
+    if (mask != 0) {
+      while (mask != 0) {
+        unsigned bit = (unsigned)__builtin_ctzll(mask);
+        mask &= mask - 1u;
+        size_t position = chunk_start + bit;
+        const char *field_end = base + position;
+        unsigned char delimiter = data[position];
+        if (field < 3u) {
+          if (delimiter != '\t')
+            goto field_count_error;
+          if (field == 0)
+            NUMDATE_STORE_I32(target0, rows);
+          else if (field == 1)
+            NUMDATE_STORE_I32(target1, rows);
+          else
+            NUMDATE_STORE_DATE(target2, rows, field_end);
+          field++;
+          field_start = field_end + 1;
+        } else {
+          if (delimiter != '\n')
+            goto field_count_error;
+          NUMDATE_STORE_DATE(target3, rows, field_end);
+          field = 0;
+          rows++;
+          total_rows++;
+          field_start = field_end + 1;
+          if (rows == tile_rows)
+            goto yield_tile;
+        }
+      }
+      continue;
+    }
+    if (cursor + 64u <= length) {
+      const unsigned char *block = data + cursor;
+      chunk_start = cursor;
+      mask =
+          (uint64_t)delimiter_mask16(block) |
+          ((uint64_t)delimiter_mask16(block + 16u) << 16) |
+          ((uint64_t)delimiter_mask16(block + 32u) << 32) |
+          ((uint64_t)delimiter_mask16(block + 48u) << 48);
+      cursor += 64u;
+      continue;
+    }
+    if (cursor + 16u <= length) {
+      chunk_start = cursor;
+      mask = delimiter_mask16(data + cursor);
+      cursor += 16u;
+      continue;
+    }
+    if (cursor < length) {
+      size_t tail_start = cursor;
+      uint64_t tail_mask = 0;
+      while (cursor < length) {
+        unsigned char byte = data[cursor];
+        if (byte == '\t' || byte == '\n')
+          tail_mask |= 1ull << (cursor - tail_start);
+        cursor++;
+      }
+      chunk_start = tail_start;
+      mask = tail_mask;
+      if (tail_mask != 0)
+        continue;
+    }
+    reader->finished = 1;
+    {
+      const char *limit = (const char *)data + length;
+      if (field > 0 || field_start < limit) {
+        if (field + 1u != 4u)
+          goto field_count_error;
+        NUMDATE_STORE_DATE(target3, rows, limit);
+        rows++;
+        total_rows++;
+      }
+    }
+    if (rows > 0)
+      goto yield_tile;
+    reader->mask = 0;
+    reader->chunk_start = chunk_start;
+    reader->cursor = cursor;
+    reader->total_rows = total_rows;
+    reader->field_start = field_start;
+    return 0;
+  }
+#undef NUMDATE_STORE_I32
+#undef NUMDATE_STORE_DATE
+
+yield_tile:
+  reader->mask = mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
+  tile->rows = rows;
+  tile->base = (const char *)reader->data;
+  tile->data = (const void *const *)reader->values;
+  tile->bytes = length;
+  return 1;
+
+parse_error:
+  {
+    uint32_t bad_field = field;
+    const char *bad = (bad_field < 2u) ? "i32" : "date";
+    if (!raw_field_error(parser, bad_field, rows, bad))
+      return -1;
+  }
+  return -1;
+
+field_count_error:
+  reader->mask = mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", reader->path,
+             (unsigned long long)(total_rows + 1));
+  return -1;
+}
+
+static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION
+raw_tile_next_date_str_str_dec4(aigen_raw_tile_reader *reader,
+                                aigen_raw_tile *tile, char *error,
+                                size_t error_capacity) {
+  RawParser *parser = &reader->parser;
+  parser->error = error;
+  parser->error_capacity = error_capacity;
+  parser->line_base = reader->total_rows;
+  int32_t *target0 = parser->field_target[0];
+  aigen_raw_slice *target1 = parser->field_target[1];
+  aigen_raw_slice *target2 = parser->field_target[2];
+  int64_t *target3 = parser->field_target[3];
+  int64_t *target4 = parser->field_target[4];
+  int64_t *target5 = parser->field_target[5];
+  int64_t *target6 = parser->field_target[6];
+  const unsigned char *data = reader->data;
+  const size_t length = reader->length;
+  const char *base = (const char *)data;
+  const char *safe_end = raw_safe_end(base, (uint64_t)length);
+  const char *field_start = reader->field_start;
+  uint32_t field = 0;
+  uint64_t rows = 0;
+  uint64_t mask = reader->mask;
+  size_t chunk_start = reader->chunk_start;
+  size_t cursor = reader->cursor;
+  uint64_t total_rows = reader->total_rows;
+  const uint64_t tile_rows = reader->tile_rows;
+
+#define Q1_STORE_STR(TARGET)                                                  \
+  do {                                                                        \
+    (TARGET)[rows] =                                                          \
+        aigen_raw_slice_make((uint64_t)(field_start - base),                  \
+                             (uint32_t)(field_end - field_start));            \
+  } while (0)
+
+#define Q1_STORE_DEC2(TARGET, END_POINTER, STRIP_CR)                           \
+  do {                                                                        \
+    const char *dec_end = (END_POINTER);                                      \
+    if ((STRIP_CR) && dec_end > field_start && dec_end[-1] == '\r')           \
+      dec_end--;                                                              \
+    int64_t fast = 0;                                                         \
+    if (raw_parse_dec2_fast(field_start, dec_end, safe_end, &fast)) {         \
+      (TARGET)[rows] = fast;                                                  \
+    } else {                                                                  \
+      int64_t value = 0;                                                      \
+      if (!raw_parse_dec2_slow(field_start, dec_end, &value))                 \
+        goto parse_error;                                                     \
+      (TARGET)[rows] = value;                                                 \
+    }                                                                         \
+  } while (0)
+
+  for (;;) {
+    if (mask != 0) {
+      while (mask != 0) {
+        unsigned bit = (unsigned)__builtin_ctzll(mask);
+        mask &= mask - 1u;
+        size_t position = chunk_start + bit;
+        const char *field_end = base + position;
+        unsigned char delimiter = data[position];
+        if (field < 6u) {
+          if (delimiter != '\t')
+            goto field_count_error;
+          if (field == 0) {
+            int32_t value = 0;
+            if (!raw_parse_date_fast(field_start,
+                                     (size_t)(field_end - field_start),
+                                     &value))
+              goto parse_error;
+            target0[rows] = value;
+          } else if (field == 1) {
+            Q1_STORE_STR(target1);
+          } else if (field == 2) {
+            Q1_STORE_STR(target2);
+          } else if (field == 3) {
+            Q1_STORE_DEC2(target3, field_end, 0);
+          } else if (field == 4) {
+            Q1_STORE_DEC2(target4, field_end, 0);
+          } else {
+            Q1_STORE_DEC2(target5, field_end, 0);
+          }
+          field++;
+          field_start = field_end + 1;
+        } else {
+          if (delimiter != '\n')
+            goto field_count_error;
+          Q1_STORE_DEC2(target6, field_end, 1);
+          field = 0;
+          rows++;
+          total_rows++;
+          field_start = field_end + 1;
+          if (rows == tile_rows)
+            goto yield_tile;
+        }
+      }
+      continue;
+    }
+    if (cursor + 64u <= length) {
+      const unsigned char *block = data + cursor;
+      chunk_start = cursor;
+      mask =
+          (uint64_t)delimiter_mask16(block) |
+          ((uint64_t)delimiter_mask16(block + 16u) << 16) |
+          ((uint64_t)delimiter_mask16(block + 32u) << 32) |
+          ((uint64_t)delimiter_mask16(block + 48u) << 48);
+      cursor += 64u;
+      continue;
+    }
+    if (cursor + 16u <= length) {
+      chunk_start = cursor;
+      mask = delimiter_mask16(data + cursor);
+      cursor += 16u;
+      continue;
+    }
+    if (cursor < length) {
+      size_t tail_start = cursor;
+      uint64_t tail_mask = 0;
+      while (cursor < length) {
+        unsigned char byte = data[cursor];
+        if (byte == '\t' || byte == '\n')
+          tail_mask |= 1ull << (cursor - tail_start);
+        cursor++;
+      }
+      chunk_start = tail_start;
+      mask = tail_mask;
+      if (tail_mask != 0)
+        continue;
+    }
+    reader->finished = 1;
+    {
+      const char *limit = (const char *)data + length;
+      if (field > 0 || field_start < limit) {
+        if (field + 1u != 7u)
+          goto field_count_error;
+        Q1_STORE_DEC2(target6, limit, 1);
+        rows++;
+        total_rows++;
+      }
+    }
+    if (rows > 0)
+      goto yield_tile;
+    reader->mask = 0;
+    reader->chunk_start = chunk_start;
+    reader->cursor = cursor;
+    reader->total_rows = total_rows;
+    reader->field_start = field_start;
+    return 0;
+  }
+#undef Q1_STORE_STR
+#undef Q1_STORE_DEC2
+
+yield_tile:
+  reader->mask = mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
+  tile->rows = rows;
+  tile->base = (const char *)reader->data;
+  tile->data = (const void *const *)reader->values;
+  tile->bytes = length;
+  return 1;
+
+parse_error:
+  if (!raw_field_error(parser, field, rows, field == 0 ? "date" : "numeric"))
+    return -1;
+  return -1;
+
+field_count_error:
+  reader->mask = mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", reader->path,
+             (unsigned long long)(total_rows + 1));
+  return -1;
+}
+
 int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION aigen_raw_tile_next(aigen_raw_tile_reader *reader,
                                     aigen_raw_tile *tile, char *error,
                                     size_t error_capacity) {
@@ -2621,6 +3009,14 @@ int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION aigen_raw_tile_next(aigen_raw_til
   if (reader->compact_lazy &&
       raw_compact_string_fields(parser, parser->field_count))
     return raw_tile_next_compact_slices(reader, tile, error, error_capacity);
+  int layout = raw_tile_layout_kind(parser, reader->compact_lazy,
+                                    reader->row_offsets);
+  if (layout == RAW_TILE_LAYOUT_I32_I32_DATE_DATE)
+    return raw_tile_next_i32_i32_date_date(reader, tile, error,
+                                           error_capacity);
+  if (layout == RAW_TILE_LAYOUT_DATE_STR_STR_DEC4)
+    return raw_tile_next_date_str_str_dec4(reader, tile, error,
+                                           error_capacity);
   parser->error = error;
   parser->error_capacity = error_capacity;
   parser->line_base = reader->total_rows;

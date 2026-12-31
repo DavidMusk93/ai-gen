@@ -1557,7 +1557,197 @@ int main(void) {
         fprintf(parallel_file, "%d\tname_%d\t%d\n", row, row, row * 3);
     }
     expect(fclose(parallel_file) == 0, "write parallel_file raw fixture");
-    expect(setenv("AIGEN_RAW_THREADS", "4", 1) == 0,
+
+  {
+    static const aigen_raw_column layout7_schema[] = {
+        {"d", AIGEN_RAW_DATE, 0},       {"s1", AIGEN_RAW_STR, 1},
+        {"s2", AIGEN_RAW_STR, 2},       {"v1", AIGEN_RAW_DEC2, 3},
+        {"v2", AIGEN_RAW_DEC2, 4},      {"v3", AIGEN_RAW_DEC2, 5},
+        {"v4", AIGEN_RAW_DEC2, 6},
+    };
+    static const char *const layout7_rows[5] = {
+        "1992-01-02\tA\tF\t1.00\t2.50\t0.05\t0.02\n",
+        "1993-03-04\tN\tO\t10.25\t100.50\t0.01\t0.06\r\n",
+        "1995-06-07\tR\tF\t50.00\t1234.56\t0.07\t0.08\n",
+        "1996-08-09\tA\tO\t0.50\t999.99\t0.09\t0.10\n",
+        "1998-12-01\tN\tF\t7.77\t88.88\t0.11\t0.12",
+    };
+    char layout_path[128];
+    snprintf(layout_path, sizeof layout_path, "/tmp/aigen_raw_layout_%ld.tsv",
+             (long)getpid());
+    FILE *layout_file = fopen(layout_path, "wb");
+    expect(layout_file != NULL, "open layout fixture");
+    if (layout_file != NULL) {
+      for (int row = 0; row < 5; ++row)
+        fputs(layout7_rows[row], layout_file);
+      expect(fclose(layout_file) == 0, "write layout fixture");
+      aigen_raw_table *layout_table = NULL;
+      expect(aigen_raw_open(layout_path, layout7_schema, 7, 7, &layout_table,
+                            error, sizeof error) &&
+                 layout_table != NULL && aigen_raw_rows(layout_table) == 5,
+             "layout eager baseline");
+      aigen_raw_tile_reader *layout_reader = NULL;
+      expect(aigen_raw_tile_open(layout_path, layout7_schema, 7, 7, 2,
+                                 &layout_reader, error, sizeof error) &&
+                 layout_reader != NULL,
+             "layout tile open");
+      if (layout_table != NULL && layout_reader != NULL) {
+        const int32_t *days = aigen_raw_date(layout_table, 0);
+        int layout_ok = days != NULL;
+        uint64_t seen = 0;
+        for (;;) {
+          aigen_raw_tile tile;
+          int got =
+              aigen_raw_tile_next(layout_reader, &tile, error, sizeof error);
+          expect(got >= 0, "layout tile next");
+          if (got <= 0)
+            break;
+          expect(tile.rows == 1 || tile.rows == 2, "layout tile rows");
+          const int32_t *td = tile.data[0];
+          const int64_t *t1 = tile.data[3];
+          const int64_t *t2 = tile.data[4];
+          const int64_t *t3 = tile.data[5];
+          const int64_t *t4 = tile.data[6];
+          for (uint64_t row = 0; row < tile.rows && layout_ok; ++row) {
+            uint64_t physical = seen + row;
+            const aigen_raw_slice *s1 = tile.data[1];
+            const aigen_raw_slice *s2 = tile.data[2];
+            size_t len1 = 0, len2 = 0;
+            const char *text1 =
+                aigen_raw_text(layout_table, 1, physical, &len1);
+            const char *text2 =
+                aigen_raw_text(layout_table, 2, physical, &len2);
+            layout_ok =
+                td[row] == days[physical] &&
+                t1[row] == aigen_raw_dec2(layout_table, 3)[physical] &&
+                t2[row] == aigen_raw_dec2(layout_table, 4)[physical] &&
+                t3[row] == aigen_raw_dec2(layout_table, 5)[physical] &&
+                t4[row] == aigen_raw_dec2(layout_table, 6)[physical] &&
+                s1[row].length == len1 &&
+                memcmp(tile.base + s1[row].offset, text1, len1) == 0 &&
+                s2[row].length == len2 &&
+                memcmp(tile.base + s2[row].offset, text2, len2) == 0;
+          }
+          seen += tile.rows;
+        }
+        expect(layout_ok && seen == 5, "layout tile matches eager");
+      }
+      if (layout_reader != NULL)
+        aigen_raw_tile_close(layout_reader);
+      if (layout_table != NULL)
+        aigen_raw_close(layout_table);
+
+      layout_file = fopen(layout_path, "wb");
+      expect(layout_file != NULL, "rewrite layout error fixture");
+      if (layout_file != NULL) {
+        fputs("1992-01-02\tA\tF\t1.00\t2.50\t0.05\t0.02\n", layout_file);
+        fputs("1993-13-04\tN\tO\t10.25\t100.50\t0.01\t0.06\n", layout_file);
+        expect(fclose(layout_file) == 0, "write layout error fixture");
+        layout_reader = NULL;
+        if (aigen_raw_tile_open(layout_path, layout7_schema, 7, 7, 2,
+                                &layout_reader, error, sizeof error)) {
+          aigen_raw_tile tile;
+          int got = aigen_raw_tile_next(layout_reader, &tile, error,
+                                        sizeof error);
+          expect(got < 0 && strstr(error, "line 2") != NULL &&
+                     strstr(error, "date") != NULL,
+                 "layout specialized date error");
+          aigen_raw_tile_close(layout_reader);
+        }
+      }
+    }
+    unlink(layout_path);
+  }
+
+  {
+    static const aigen_raw_column layout4_schema[] = {
+        {"a", AIGEN_RAW_I32, 0},
+        {"b", AIGEN_RAW_I32, 1},
+        {"c", AIGEN_RAW_DATE, 2},
+        {"d", AIGEN_RAW_DATE, 3},
+    };
+    static const char *const layout4_rows[4] = {
+        "1\t-2\t1992-01-02\t1992-02-03\n",
+        "25\t100\t1995-06-07\t1996-07-08\r\n",
+        "0\t2147\t1998-12-01\t1998-12-02\n",
+        "42\t7\t1999-01-01\t1999-01-02",
+    };
+    char layout_path[128];
+    snprintf(layout_path, sizeof layout_path, "/tmp/aigen_raw_numdate_%ld.tsv",
+             (long)getpid());
+    FILE *layout_file = fopen(layout_path, "wb");
+    expect(layout_file != NULL, "open numdate fixture");
+    if (layout_file != NULL) {
+      for (int row = 0; row < 4; ++row)
+        fputs(layout4_rows[row], layout_file);
+      expect(fclose(layout_file) == 0, "write numdate fixture");
+      aigen_raw_table *layout_table = NULL;
+      expect(aigen_raw_open(layout_path, layout4_schema, 4, 4, &layout_table,
+                            error, sizeof error) &&
+                 layout_table != NULL && aigen_raw_rows(layout_table) == 4,
+             "numdate eager baseline");
+      aigen_raw_tile_reader *layout_reader = NULL;
+      expect(aigen_raw_tile_open(layout_path, layout4_schema, 4, 4, 1,
+                                 &layout_reader, error, sizeof error) &&
+                 layout_reader != NULL,
+             "numdate tile open");
+      if (layout_table != NULL && layout_reader != NULL) {
+        const int32_t *a = aigen_raw_i32(layout_table, 0);
+        const int32_t *b = aigen_raw_i32(layout_table, 1);
+        const int32_t *c = aigen_raw_date(layout_table, 2);
+        const int32_t *d = aigen_raw_date(layout_table, 3);
+        int layout_ok = a != NULL && b != NULL && c != NULL && d != NULL;
+        uint64_t seen = 0;
+        for (;;) {
+          aigen_raw_tile tile;
+          int got =
+              aigen_raw_tile_next(layout_reader, &tile, error, sizeof error);
+          expect(got >= 0, "numdate tile next");
+          if (got <= 0)
+            break;
+          const int32_t *ta = tile.data[0];
+          const int32_t *tb = tile.data[1];
+          const int32_t *tc = tile.data[2];
+          const int32_t *td = tile.data[3];
+          for (uint64_t row = 0; row < tile.rows && layout_ok; ++row) {
+            uint64_t physical = seen + row;
+            layout_ok = ta[row] == a[physical] && tb[row] == b[physical] &&
+                        tc[row] == c[physical] && td[row] == d[physical];
+          }
+          seen += tile.rows;
+        }
+        expect(layout_ok && seen == 4, "numdate tile matches eager");
+      }
+      if (layout_reader != NULL)
+        aigen_raw_tile_close(layout_reader);
+      if (layout_table != NULL)
+        aigen_raw_close(layout_table);
+      layout_file = fopen(layout_path, "wb");
+      expect(layout_file != NULL, "rewrite numdate error fixture");
+      if (layout_file != NULL) {
+        fputs("1\t2\t1992-01-02\t1992-02-03\n", layout_file);
+        fputs("3\tbad\t1992-01-02\t1992-02-03\n", layout_file);
+        expect(fclose(layout_file) == 0, "write numdate error fixture");
+        layout_reader = NULL;
+        if (aigen_raw_tile_open(layout_path, layout4_schema, 4, 4, 1,
+                                &layout_reader, error, sizeof error)) {
+          aigen_raw_tile tile;
+          int got = aigen_raw_tile_next(layout_reader, &tile, error,
+                                        sizeof error);
+          expect(got == 1, "numdate first tile ok");
+          got = aigen_raw_tile_next(layout_reader, &tile, error,
+                                    sizeof error);
+          expect(got < 0 && strstr(error, "line 2") != NULL &&
+                     strstr(error, "i32") != NULL,
+                 "numdate specialized i32 error");
+          aigen_raw_tile_close(layout_reader);
+        }
+      }
+    }
+    unlink(layout_path);
+  }
+
+  expect(setenv("AIGEN_RAW_THREADS", "4", 1) == 0,
            "enable opt-in parallel threads");
     aigen_raw_table *parallel_table = NULL;
     error[0] = 0;
