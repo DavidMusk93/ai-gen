@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "aigen_flow_lane.h"
 #include "aigen_rel_exec.h"
+#include "aigen_rel_codegen.h"
 #include "aigen_rel_lane.h"
 #include "aigen_rel_policy.h"
 #include "aigen_rel_tpch.h"
@@ -3751,6 +3752,184 @@ static void flow_bridge_edges_fixture(void) {
          "flow single second release");
 }
 
+
+static void host_left_hash_fixture(void) {
+  char right_path[128], left_path[128];
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_lh_right_%ld.tsv",
+           (long)getpid());
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_lh_left_%ld.tsv",
+           (long)getpid());
+  FILE *right_file = fopen(right_path, "wb");
+  expect(right_file != NULL, "open host left hash right fixture");
+  if (right_file != NULL) {
+    fputs("500000\t9\n1000000\t7\n", right_file);
+    expect(fclose(right_file) == 0, "close host left hash right fixture");
+  }
+  FILE *left_file = fopen(left_path, "wb");
+  expect(left_file != NULL, "open host left hash left fixture");
+  if (left_file != NULL) {
+    for (int row = 0; row < 100; ++row)
+      fprintf(left_file, "%d\n", 1000000 - row * 100000);
+    expect(fclose(left_file) == 0, "close host left hash left fixture");
+  }
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, right_path, 2, 2);
+  scan_col(&plan, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  scan_table(&plan, 1, left_path, 1, 1);
+  scan_col(&plan, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  aigen_rel_node *join = &plan.node[2];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_LEFT;
+  join->u.join.left = 1;
+  join->u.join.right = 0;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.map_count = 2;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 0;
+  join->u.join.out_side[1] = 1;
+  join->u.join.out_column[1] = 1;
+  plan.node_count = 3;
+  plan.root = 2;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize host left hash plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_lh", NULL);
+  unlink(right_path);
+  unlink(left_path);
+}
+
+
+static void jit_project_need_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_jitproj_%ld.tsv", (long)getpid());
+  expect(write_file(path, "1\n"), "write jit project fixture");
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, path, 1, 1);
+  scan_col(&plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  plan.node[0].out_count = 1;
+  plan.node[0].out_types[0] = AIGEN_REL_TYPE_I32;
+  uint32_t col = aigen_rel_expr_column(&plan, 0);
+  uint32_t zero = aigen_rel_expr_const_i64(&plan, 0);
+  uint32_t gt =
+      aigen_rel_expr_binary(&plan, AIGEN_REL_EXPR_GT, col, zero);
+  aigen_rel_node *project = &plan.node[1];
+  memset(project, 0, sizeof(*project));
+  project->kind = AIGEN_REL_NODE_PROJECT;
+  project->u.project.input = 0;
+  project->u.project.count = 1;
+  project->u.project.expr[0] = gt;
+  project->out_count = 1;
+  project->out_types[0] = AIGEN_REL_TYPE_I64;
+  plan.node_count = 2;
+  plan.root = 1;
+  char error[512] = "";
+  aigen_rel_lane *lane = NULL;
+  int prepared = aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error);
+  if (prepared) {
+    char release_error[256] = "";
+    expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+           "release jit project lane");
+  } else {
+    expect(error[0] != 0, "jit project prepare reports error");
+  }
+  unlink(path);
+
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, path, 1, 1);
+  scan_col(&plan, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  uint32_t host_col = aigen_rel_expr_column(&plan, 0);
+  aigen_rel_node *host_project = &plan.node[1];
+  memset(host_project, 0, sizeof(*host_project));
+  host_project->kind = AIGEN_REL_NODE_PROJECT;
+  host_project->u.project.input = 0;
+  host_project->u.project.count = 1;
+  host_project->u.project.expr[0] = host_col;
+  plan.node_count = 2;
+  plan.root = 1;
+  char host_error[512] = "";
+  expect(aigen_rel_finalize(&plan, host_error, sizeof host_error),
+         "finalize host project plan");
+  aigen_rel_lane *host_lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &host_lane, host_error,
+                                sizeof host_error),
+         "prepare host project lane");
+  char host_release[256] = "";
+  expect(aigen_rel_lane_release(host_lane, host_release, sizeof host_release),
+         "release host project lane");
+}
+
+static void host_left_wide_selection_fixture(void) {
+  char right_path[128], left_path[128];
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_lhw_right_%ld.tsv",
+           (long)getpid());
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_lhw_left_%ld.tsv",
+           (long)getpid());
+  FILE *right_file = fopen(right_path, "wb");
+  expect(right_file != NULL, "open wide left right fixture");
+  if (right_file != NULL) {
+    fputs("500000000.00\t9\n1000000000.00\t7\n", right_file);
+    expect(fclose(right_file) == 0, "close wide left right fixture");
+  }
+  FILE *left_file = fopen(left_path, "wb");
+  expect(left_file != NULL, "open wide left left fixture");
+  if (left_file != NULL) {
+    for (int row = 0; row < 100; ++row)
+      fprintf(left_file, "%lld.00\t%d\n",
+              (long long)(1000000000LL - (long long)row * 1000000LL),
+              row % 10 == 0 ? 1 : 0);
+    expect(fclose(left_file) == 0, "close wide left left fixture");
+  }
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, right_path, 2, 2);
+  scan_col(&plan, 0, 0, "key", AIGEN_REL_TYPE_DEC2, 0);
+  scan_col(&plan, 0, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  scan_table(&plan, 1, left_path, 2, 2);
+  scan_col(&plan, 1, 0, "key", AIGEN_REL_TYPE_DEC2, 0);
+  scan_col(&plan, 1, 1, "keep", AIGEN_REL_TYPE_I32, 1);
+  aigen_rel_node *filter = &plan.node[2];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 1;
+  filter->out_count = 2;
+  filter->out_types[0] = AIGEN_REL_TYPE_DEC2;
+  filter->out_types[1] = AIGEN_REL_TYPE_I32;
+  filter->u.filter.predicate = aigen_rel_expr_binary(
+      &plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&plan, 1),
+      aigen_rel_expr_const_i64(&plan, 1));
+  aigen_rel_node *join = &plan.node[3];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_LEFT;
+  join->u.join.left = 2;
+  join->u.join.right = 0;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.map_count = 2;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 0;
+  join->u.join.out_side[1] = 1;
+  join->u.join.out_column[1] = 1;
+  join->out_count = 2;
+  join->out_types[0] = AIGEN_REL_TYPE_DEC2;
+  join->out_types[1] = AIGEN_REL_TYPE_I32;
+  plan.node_count = 4;
+  plan.root = 3;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize wide left selection plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_lhw", NULL);
+  unlink(right_path);
+  unlink(left_path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -3781,6 +3960,16 @@ int main(void) {
   q16_chain_host_only_fixture();
   flow_group_bridge_fixture();
   flow_bridge_edges_fixture();
+  host_left_hash_fixture();
+  jit_project_need_fixture();
+  host_left_wide_selection_fixture();
+  {
+    const char *codegen_error = NULL;
+    expect(aigen_rel_codegen_join_probe(NULL, 0, NULL, &codegen_error) ==
+               NULL &&
+               codegen_error != NULL,
+           "join probe codegen rejects invalid arguments");
+  }
   if (failures != 0) {
     fprintf(stderr, "%d rel kernel test(s) failed\n", failures);
     return 1;
