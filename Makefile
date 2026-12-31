@@ -698,6 +698,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0231-w71-buildrun.md \
        feedback/0232-w72-counttight.md \
        feedback/0233-w73-eq32.md \
+       feedback/0234-w74-openopt.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

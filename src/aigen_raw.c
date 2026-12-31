@@ -1328,7 +1328,7 @@ static void raw_unmap_file(const unsigned char *data, unsigned char *owned,
   free(owned);
 }
 
-static int raw_open_impl(const char *path, const aigen_raw_column *columns,
+static int RAW_HOT_OPT RAW_HOT_ALIGN raw_open_impl(const char *path, const aigen_raw_column *columns,
                          size_t column_count, uint32_t field_count,
                          uint64_t skip_mask, aigen_raw_table **out,
                          char *error, size_t error_capacity) {
