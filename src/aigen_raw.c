@@ -12,6 +12,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#if defined(__linux__) && defined(__GNUC__) && !defined(__clang__)
+#include <pthread.h>
+#define RAW_EAGER_PARALLEL 1
+#endif
+
 #if defined(__SSE2__)
 #include <emmintrin.h>
 #endif
@@ -1386,6 +1391,152 @@ static void raw_unmap_file(const unsigned char *data, unsigned char *owned,
   free(owned);
 }
 
+#if defined(RAW_EAGER_PARALLEL)
+static uint64_t raw_count_newlines(const unsigned char *data, size_t length) {
+  uint64_t rows = 0;
+#if defined(__SSE2__)
+  const __m128i newline = _mm_set1_epi8('\n');
+  while (length >= 16u) {
+    __m128i bytes = _mm_loadu_si128((const __m128i *)data);
+    uint32_t mask = (uint32_t)_mm_movemask_epi8(
+        _mm_cmpeq_epi8(bytes, newline));
+    rows += raw_popcount64(mask);
+    data += 16u;
+    length -= 16u;
+  }
+#endif
+  while (length != 0) {
+    rows += (uint64_t)(*data++ == '\n');
+    length--;
+  }
+  return rows;
+}
+#endif
+
+static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION
+raw_parse_eager_range(const RawParser *template_parser,
+                                 const unsigned char *data,
+                                 uint64_t total_bytes, uint64_t start,
+                                 uint64_t end, uint64_t row_base, char *error,
+                                 size_t error_capacity, uint64_t *rows_out) {
+  RawParser parser = *template_parser;
+  parser.error = error;
+  parser.error_capacity = error_capacity;
+  parser.line_base = row_base;
+  for (uint32_t field_index = 0; field_index < parser.field_count;
+       ++field_index) {
+    int32_t column = parser.field_column[field_index];
+    if (column >= 0 && parser.field_target[field_index]) {
+      size_t width = type_width(parser.table->columns[column].type);
+      parser.field_target[field_index] =
+          (unsigned char *)parser.field_target[field_index] +
+          (size_t)(row_base * (uint64_t)width);
+    }
+  }
+  const char *base = (const char *)data;
+  const char *safe_end = raw_safe_end(base, total_bytes);
+  uint32_t field = 0;
+  const uint32_t field_count = parser.field_count;
+  uint64_t line = 0;
+  const char *field_start = base + (size_t)start;
+
+#define RAW_PARSE_DELIMITER(position, delimiter)                               \
+  do {                                                                         \
+    const char *field_end = base + (position);                                 \
+    if (field + 1u < field_count) {                                            \
+      if ((delimiter) != '\t')                                                 \
+        goto field_count_error;                                                \
+      if (!raw_store_field(&parser, base, safe_end, field, line, field_start,  \
+                           field_end, 0))                                      \
+        goto fail;                                                             \
+      field++;                                                                 \
+    } else {                                                                   \
+      if ((delimiter) != '\n')                                                 \
+        goto field_count_error;                                                \
+      if (!raw_store_field(&parser, base, safe_end, field, line, field_start,  \
+                           field_end, 1))                                      \
+        goto fail;                                                             \
+      field = 0;                                                               \
+      line++;                                                                  \
+    }                                                                          \
+    field_start = field_end + 1;                                               \
+  } while (0)
+
+  size_t position = (size_t)start;
+  size_t length = (size_t)end;
+  while (position + 64u <= length) {
+    uint64_t mask =
+        (uint64_t)delimiter_mask16(data + position) |
+        ((uint64_t)delimiter_mask16(data + position + 16u) << 16) |
+        ((uint64_t)delimiter_mask16(data + position + 32u) << 32) |
+        ((uint64_t)delimiter_mask16(data + position + 48u) << 48);
+    while (mask) {
+      unsigned bit = (unsigned)__builtin_ctzll(mask);
+      RAW_PARSE_DELIMITER(position + bit, data[position + bit]);
+      mask &= mask - 1u;
+    }
+    position += 64u;
+  }
+  while (position + 16u <= length) {
+    uint32_t mask = delimiter_mask16(data + position);
+    while (mask) {
+      unsigned bit = (unsigned)__builtin_ctz(mask);
+      RAW_PARSE_DELIMITER(position + bit, data[position + bit]);
+      mask &= mask - 1u;
+    }
+    position += 16u;
+  }
+  while (position < length) {
+    unsigned char delimiter = data[position];
+    if (delimiter == '\t' || delimiter == '\n')
+      RAW_PARSE_DELIMITER(position, delimiter);
+    position++;
+  }
+  const char *limit = base + (size_t)end;
+  if (field > 0 || field_start < limit) {
+    if (field + 1u != field_count)
+      goto field_count_error;
+    if (!raw_store_field(&parser, base, safe_end, field, line, field_start,
+                         limit, 1))
+      goto fail;
+    line++;
+  }
+#undef RAW_PARSE_DELIMITER
+  *rows_out = line;
+  return 1;
+
+field_count_error:
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", parser.path,
+             (unsigned long long)(row_base + line + 1));
+  return 0;
+fail:
+  return 0;
+}
+
+#if defined(RAW_EAGER_PARALLEL)
+typedef struct {
+  const RawParser *parser;
+  const unsigned char *data;
+  uint64_t total_bytes;
+  uint64_t start;
+  uint64_t end;
+  uint64_t row_base;
+  uint64_t rows;
+  char error[512];
+  int ok;
+} raw_parallel_chunk;
+
+static void *raw_parallel_worker(void *argument) {
+  raw_parallel_chunk *chunk = (raw_parallel_chunk *)argument;
+  chunk->ok = raw_parse_eager_range(
+      chunk->parser, chunk->data, chunk->total_bytes, chunk->start, chunk->end,
+      chunk->row_base, chunk->error, sizeof(chunk->error), &chunk->rows);
+  return NULL;
+}
+#endif
+
 static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION raw_open_impl(const char *path, const aigen_raw_column *columns,
                          size_t column_count, uint32_t field_count,
                          uint64_t skip_mask, aigen_raw_table **out,
@@ -1488,7 +1639,6 @@ static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION raw_open_impl(const char *
     return 1;
   }
 
-  const char *safe_end = raw_safe_end((const char *)data, bytes);
   RawParser parser;
   memset(&parser, 0, sizeof(parser));
   parser.table = table;
@@ -1509,82 +1659,101 @@ static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION raw_open_impl(const char *
     }
   }
 
-  const char *base = (const char *)data;
-  uint32_t field = 0;
-  uint64_t line = 0;
-  const char *field_start = base;
-
-#define RAW_PARSE_DELIMITER(position, delimiter)                               \
-  do {                                                                         \
-    const char *field_end = base + (position);                                 \
-    if (field + 1u < field_count) {                                            \
-      if ((delimiter) != '\t')                                                 \
-        goto field_count_error;                                                \
-      if (!raw_store_field(&parser, base, safe_end, field, line, field_start,  \
-                           field_end, 0))                                      \
-        goto fail;                                                             \
-      field++;                                                                 \
-    } else {                                                                   \
-      if ((delimiter) != '\n')                                                 \
-        goto field_count_error;                                                \
-      if (!raw_store_field(&parser, base, safe_end, field, line, field_start,  \
-                           field_end, 1))                                      \
-        goto fail;                                                             \
-      field = 0;                                                               \
-      line++;                                                                  \
-    }                                                                          \
-    field_start = field_end + 1;                                               \
-  } while (0)
-
-  size_t position = 0;
-  size_t length = (size_t)bytes;
-  while (position + 64u <= length) {
-    uint64_t mask =
-        (uint64_t)delimiter_mask16(data + position) |
-        ((uint64_t)delimiter_mask16(data + position + 16u) << 16) |
-        ((uint64_t)delimiter_mask16(data + position + 32u) << 32) |
-        ((uint64_t)delimiter_mask16(data + position + 48u) << 48);
-    while (mask) {
-      unsigned bit = (unsigned)__builtin_ctzll(mask);
-      RAW_PARSE_DELIMITER(position + bit, data[position + bit]);
-      mask &= mask - 1u;
+#if defined(RAW_EAGER_PARALLEL)
+  if (bytes >= (UINT64_C(1) << 20)) {
+    long cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
+    uint32_t target_chunks = cpu_count > 1 ? (uint32_t)cpu_count : 1u;
+    if (target_chunks > 8u)
+      target_chunks = 8u;
+    uint64_t size_chunks = bytes / (UINT64_C(256) << 10);
+    if (size_chunks < target_chunks)
+      target_chunks = size_chunks > 0 ? (uint32_t)size_chunks : 1u;
+    if (target_chunks > 1u) {
+      uint64_t bounds[9];
+      uint32_t points = 0;
+      bounds[points++] = 0;
+      for (uint32_t index = 1; index < target_chunks; ++index) {
+        uint64_t raw = bytes * (uint64_t)index / target_chunks;
+        if (raw <= bounds[points - 1])
+          continue;
+        const unsigned char *newline =
+            memchr(data + raw, '\n', (size_t)(bytes - raw));
+        uint64_t next = newline ? (uint64_t)(newline - data) + 1u : bytes;
+        if (next <= bounds[points - 1])
+          continue;
+        bounds[points++] = next;
+        if (next == bytes)
+          break;
+      }
+      if (bounds[points - 1] < bytes)
+        bounds[points++] = bytes;
+      uint32_t chunk_count = points - 1u;
+      if (chunk_count > 1u) {
+        uint64_t row_bases[9];
+        row_bases[0] = 0;
+        for (uint32_t chunk = 0; chunk < chunk_count; ++chunk) {
+          uint64_t start = bounds[chunk];
+          uint64_t end = bounds[chunk + 1u];
+          uint64_t rows = raw_count_newlines(
+              data + start, (size_t)(end - start));
+          if (chunk + 1u == chunk_count && end == bytes && end > start &&
+              data[end - 1u] != '\n')
+            rows++;
+          row_bases[chunk + 1u] = row_bases[chunk] + rows;
+        }
+        raw_parallel_chunk chunks[8];
+        pthread_t threads[8];
+        int spawned[8] = {0};
+        for (uint32_t chunk = 0; chunk < chunk_count; ++chunk) {
+          raw_parallel_chunk *item = &chunks[chunk];
+          memset(item, 0, sizeof(*item));
+          item->parser = &parser;
+          item->data = data;
+          item->total_bytes = bytes;
+          item->start = bounds[chunk];
+          item->end = bounds[chunk + 1u];
+          item->row_base = row_bases[chunk];
+        }
+        for (uint32_t chunk = 1; chunk < chunk_count; ++chunk) {
+          if (pthread_create(&threads[chunk], NULL, raw_parallel_worker,
+                             &chunks[chunk]) == 0)
+            spawned[chunk] = 1;
+          else
+            raw_parallel_worker(&chunks[chunk]);
+        }
+        raw_parallel_worker(&chunks[0]);
+        for (uint32_t chunk = 1; chunk < chunk_count; ++chunk)
+          if (spawned[chunk])
+            (void)pthread_join(threads[chunk], NULL);
+        uint32_t failed = chunk_count;
+        for (uint32_t chunk = 0; chunk < chunk_count; ++chunk)
+          if (!chunks[chunk].ok) {
+            failed = chunk;
+            break;
+          }
+        if (failed != chunk_count) {
+          if (error && error_capacity)
+            snprintf(error, error_capacity, "%s", chunks[failed].error);
+          aigen_raw_close(table);
+          return 0;
+        }
+        table->rows = row_bases[chunk_count];
+        *out = table;
+        return 1;
+      }
     }
-    position += 64u;
   }
-  while (position + 16u <= length) {
-    uint32_t mask = delimiter_mask16(data + position);
-    while (mask) {
-      unsigned bit = (unsigned)__builtin_ctz(mask);
-      RAW_PARSE_DELIMITER(position + bit, data[position + bit]);
-      mask &= mask - 1u;
-    }
-    position += 16u;
+#endif
+
+  uint64_t rows = 0;
+  if (!raw_parse_eager_range(&parser, data, bytes, 0, bytes, 0, error,
+                             error_capacity, &rows)) {
+    aigen_raw_close(table);
+    return 0;
   }
-  while (position < length) {
-    unsigned char delimiter = data[position];
-    if (delimiter == '\t' || delimiter == '\n')
-      RAW_PARSE_DELIMITER(position, delimiter);
-    position++;
-  }
-  const char *limit = base + bytes;
-  if (field > 0 || field_start < limit) {
-    if (field + 1u != field_count)
-      goto field_count_error;
-    if (!raw_store_field(&parser, base, safe_end, field, line, field_start,
-                         limit, 1))
-      goto fail;
-    line++;
-  }
-#undef RAW_PARSE_DELIMITER
-  table->rows = line;
+  table->rows = rows;
   *out = table;
   return 1;
-
-field_count_error:
-  if (error && error_capacity)
-    snprintf(error, error_capacity,
-             "raw source: %s line %llu has wrong field count", path,
-             (unsigned long long)(line + 1));
 fail:
   aigen_raw_close(table);
   return 0;
