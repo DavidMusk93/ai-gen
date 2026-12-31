@@ -154,7 +154,7 @@ static inline int lane_key_equal_inline(const char *left, uint32_t left_length,
     return 1;
   if (left_length == 1)
     return left[0] == right[0];
-  if (left_length >= 8 && left_length <= 16) {
+  if (left_length >= 8 && left_length <= 32) {
     uint64_t left_first, right_first;
     memcpy(&left_first, left, sizeof left_first);
     memcpy(&right_first, right, sizeof right_first);
@@ -165,7 +165,14 @@ static inline int lane_key_equal_inline(const char *left, uint32_t left_length,
     uint64_t left_last, right_last;
     memcpy(&left_last, left + left_length - 8, sizeof left_last);
     memcpy(&right_last, right + right_length - 8, sizeof right_last);
-    return left_last == right_last;
+    if (left_last != right_last)
+      return 0;
+    if (left_length <= 16)
+      return 1;
+    uint64_t left_mid, right_mid;
+    memcpy(&left_mid, left + left_length - 16, sizeof left_mid);
+    memcpy(&right_mid, right + right_length - 16, sizeof right_mid);
+    return left_mid == right_mid;
   }
   if (left_length >= 4 && left_length < 8) {
     uint32_t left_first, right_first;
