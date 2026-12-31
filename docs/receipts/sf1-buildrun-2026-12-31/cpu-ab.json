@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "wave": "W71-buildrun",
+  "host": "ssh v41 dc05-p11-t636-n041 128 cores taskset -c 10",
+  "candidate_binary_sha256": "b3d9f1c14ca5eaa52c82a7c1e88be1b1cd6528372da22a02f56e837ec34dd145",
+  "sf1_q16": {
+    "rounds": 11,
+    "node6_base_med_ms": 6.35,
+    "node6_cand_med_ms": 5.6,
+    "node6_benefit_pct": 11.81,
+    "cpu_base_med_ms": 47.9,
+    "cpu_cand_med_ms": 47.1,
+    "cpu_benefit_pct": 1.67
+  },
+  "sf10_q16": {
+    "rounds": 11,
+    "node6_base_med_ms": 61.25,
+    "node6_cand_med_ms": 53.81,
+    "node6_benefit_pct": 12.15,
+    "cpu_base_med_ms": 399.1,
+    "cpu_cand_med_ms": 392,
+    "cpu_benefit_pct": 1.78
+  },
+  "changed_line_coverage": {
+    "covered": 15,
+    "total": 15,
+    "pct": 100
+  },
+  "remote_tests": {
+    "make_test": "passed",
+    "make_test_filc": "passed with filc-sdk"
+  }
+}

@@ -2153,14 +2153,28 @@ static int lane_join_direct(const aigen_rel_plan *plan,
          right->types[right_key->column] == AIGEN_REL_TYPE_DATE)) {
       const int32_t *right_keys =
           (const int32_t *)right->data[right_key->column];
-      for (uint64_t row = 0; row < right->rows; ++row) {
-        uint64_t slot = (uint64_t)(int64_t)right_keys[row] -
-                        (uint64_t)min_value;
-        next[row] = heads[slot];
-        heads[slot] = (uint32_t)(row + 1u);
-        uint32_t length = ++counts[slot];
+      uint64_t row = 0;
+      while (row < right->rows) {
+        int64_t key = (int64_t)right_keys[row];
+        uint64_t slot = (uint64_t)key - (uint64_t)min_value;
+        uint32_t head = heads[slot];
+        uint32_t length = counts[slot];
+        next[row] = head;
+        head = (uint32_t)(row + 1u);
+        length++;
+        uint64_t next_row = row + 1u;
+        while (next_row < right->rows &&
+               (int64_t)right_keys[next_row] == key) {
+          next[next_row] = head;
+          head = (uint32_t)(next_row + 1u);
+          length++;
+          next_row++;
+        }
+        heads[slot] = head;
+        counts[slot] = length;
         if (length > max_chain)
           max_chain = length;
+        row = next_row;
       }
     } else {
       for (uint64_t row = 0; row < right->rows; ++row) {
