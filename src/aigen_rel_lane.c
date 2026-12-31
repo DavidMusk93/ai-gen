@@ -1569,6 +1569,43 @@ static void lane_host_join_apply_semi(const lane_host_join *join,
   for (uint32_t i = 0; i < join->out_count; ++i)
     outputs[i] = io->out_col[i];
   uint64_t out_row = io->out_rows;
+  if (!join->wide && !join_filter && !in_sel &&
+      join->out_count == 2 && join->left4.count == 2 &&
+      join->left8.count == 0 && join->right4.count == 0 &&
+      join->right8.count == 0) {
+    const int32_t *left =
+        (const int32_t *)io->in_col[join->left_key_column];
+    const int32_t *right =
+        (const int32_t *)io->build_col[join->right_key_column];
+    const int32_t *src_a = (const int32_t *)left4_src[0];
+    const int32_t *src_b = (const int32_t *)left4_src[1];
+    int32_t *dst_a = (int32_t *)outputs[join->left4.out_index[0]];
+    int32_t *dst_b = (int32_t *)outputs[join->left4.out_index[1]];
+    for (uint64_t row = 0; row < io->in_rows; ++row) {
+      int64_t key = (int64_t)left[row];
+      uint64_t hash = 0xcbf29ce484222325ull ^ (uint64_t)key;
+      hash *= 0x100000001b3ull;
+      hash ^= hash >> 29;
+      uint32_t entry = slots[hash & mask];
+      int matched = 0;
+      while (entry != 0) {
+        uint64_t build_row = (uint64_t)entry - 1u;
+        uint64_t build = build_sel ? build_sel[build_row] : build_row;
+        if ((int64_t)right[build] == key) {
+          matched = 1;
+          break;
+        }
+        entry = next[build_row];
+      }
+      if ((matched != 0) == keep_matched) {
+        dst_a[out_row] = src_a[row];
+        dst_b[out_row] = src_b[row];
+        out_row++;
+      }
+    }
+    io->out_rows = out_row;
+    return;
+  }
 
 #define LANE_HOST_JOIN_EMIT_LEFT()                                             \
   do {                                                                         \
