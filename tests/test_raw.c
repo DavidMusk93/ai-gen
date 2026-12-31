@@ -1747,6 +1747,91 @@ int main(void) {
     unlink(layout_path);
   }
 
+
+  {
+    static const aigen_raw_column eager2_schema[] = {
+        {"a", AIGEN_RAW_I32, 0},
+        {"b", AIGEN_RAW_I32, 1},
+    };
+    char eager_path[128];
+    snprintf(eager_path, sizeof eager_path, "/tmp/aigen_raw_eager2_%ld.tsv",
+             (long)getpid());
+    FILE *eager_file = fopen(eager_path, "wb");
+    expect(eager_file != NULL, "open eager2 fixture");
+    if (eager_file != NULL) {
+      fputs("1\t-2\n25\t100\r\n0\t2147", eager_file);
+      expect(fclose(eager_file) == 0, "write eager2 fixture");
+      aigen_raw_table *eager_table = NULL;
+      expect(aigen_raw_open(eager_path, eager2_schema, 2, 2, &eager_table,
+                            error, sizeof error) &&
+                 eager_table != NULL && aigen_raw_rows(eager_table) == 3 &&
+                 aigen_raw_i32(eager_table, 0) != NULL &&
+                 aigen_raw_i32(eager_table, 0)[1] == 25 &&
+                 aigen_raw_i32(eager_table, 1)[1] == 100 &&
+                 aigen_raw_i32(eager_table, 1)[2] == 2147,
+             "eager2 layout values and CRLF/EOF");
+      if (eager_table != NULL)
+        aigen_raw_close(eager_table);
+      eager_file = fopen(eager_path, "wb");
+      if (eager_file != NULL) {
+        fputs("1\tbad\n", eager_file);
+        expect(fclose(eager_file) == 0, "write eager2 error fixture");
+        eager_table = NULL;
+        error[0] = 0;
+        expect(!aigen_raw_open(eager_path, eager2_schema, 2, 2, &eager_table,
+                               error, sizeof error) &&
+                   eager_table == NULL && strstr(error, "line 1") != NULL &&
+                   strstr(error, "b") != NULL,
+               "eager2 layout parse error");
+      }
+    }
+    unlink(eager_path);
+  }
+
+  {
+    static const aigen_raw_column eager3_schema[] = {
+        {"id", AIGEN_RAW_I32, 1},
+        {"name", AIGEN_RAW_STR, 2},
+    };
+    char eager_path[128];
+    snprintf(eager_path, sizeof eager_path, "/tmp/aigen_raw_eager3_%ld.tsv",
+             (long)getpid());
+    FILE *eager_file = fopen(eager_path, "wb");
+    expect(eager_file != NULL, "open eager3 fixture");
+    if (eager_file != NULL) {
+      fputs("skip\t123\tfoo\r\nother\t-5\tbar\nlast\t42\tbaz", eager_file);
+      expect(fclose(eager_file) == 0, "write eager3 fixture");
+      aigen_raw_table *eager_table = NULL;
+      expect(aigen_raw_open(eager_path, eager3_schema, 2, 3, &eager_table,
+                            error, sizeof error) &&
+                 eager_table != NULL && aigen_raw_rows(eager_table) == 3 &&
+                 aigen_raw_i32(eager_table, 0)[0] == 123 &&
+                 aigen_raw_i32(eager_table, 0)[1] == -5 &&
+                 aigen_raw_i32(eager_table, 0)[2] == 42,
+             "eager3 skip layout values and CRLF/EOF");
+      if (eager_table != NULL) {
+        size_t len = 0;
+        const char *text = aigen_raw_text(eager_table, 1, 0, &len);
+        expect(text != NULL && len == 3 && memcmp(text, "foo", 3) == 0,
+               "eager3 skip layout text");
+        aigen_raw_close(eager_table);
+      }
+      eager_file = fopen(eager_path, "wb");
+      if (eager_file != NULL) {
+        fputs("s\t1\tok\ns\tbad\tno\n", eager_file);
+        expect(fclose(eager_file) == 0, "write eager3 error fixture");
+        eager_table = NULL;
+        error[0] = 0;
+        expect(!aigen_raw_open(eager_path, eager3_schema, 2, 3, &eager_table,
+                               error, sizeof error) &&
+                   eager_table == NULL && strstr(error, "line 2") != NULL &&
+                   strstr(error, "id") != NULL,
+               "eager3 skip layout parse error");
+      }
+    }
+    unlink(eager_path);
+  }
+
   expect(setenv("AIGEN_RAW_THREADS", "4", 1) == 0,
            "enable opt-in parallel threads");
     aigen_raw_table *parallel_table = NULL;
