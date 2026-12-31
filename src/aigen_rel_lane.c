@@ -2208,6 +2208,37 @@ static int lane_join_direct(const aigen_rel_plan *plan,
   }
   uint64_t mask = hash_capacity - 1u;
   uint64_t out_row = 0;
+  int direct_inner4 = 0;
+  const aigen_raw_slice *fast_ls0 = NULL;
+  const aigen_raw_slice *fast_ls1 = NULL;
+  const int32_t *fast_l4 = NULL;
+  const int32_t *fast_r4 = NULL;
+  aigen_raw_slice *fast_os0 = NULL;
+  aigen_raw_slice *fast_os1 = NULL;
+  int32_t *fast_o4a = NULL;
+  int32_t *fast_o4b = NULL;
+  if (direct_mode && kind == AIGEN_REL_JOIN_INNER && node->out_count == 4 &&
+      node->out_types[0] == AIGEN_REL_TYPE_STR &&
+      node->out_types[1] == AIGEN_REL_TYPE_STR &&
+      (node->out_types[2] == AIGEN_REL_TYPE_I32 ||
+       node->out_types[2] == AIGEN_REL_TYPE_DATE) &&
+      (node->out_types[3] == AIGEN_REL_TYPE_I32 ||
+       node->out_types[3] == AIGEN_REL_TYPE_DATE) &&
+      node->u.join.out_side[0] == 0 && node->u.join.out_side[1] == 0 &&
+      node->u.join.out_side[2] == 0 && node->u.join.out_side[3] == 1) {
+    fast_ls0 = (const aigen_raw_slice *)
+        left->data[node->u.join.out_column[0]];
+    fast_ls1 = (const aigen_raw_slice *)
+        left->data[node->u.join.out_column[1]];
+    fast_l4 = (const int32_t *)left->data[node->u.join.out_column[2]];
+    fast_r4 = (const int32_t *)right->data[node->u.join.out_column[3]];
+    fast_os0 = (aigen_raw_slice *)output->data[0];
+    fast_os1 = (aigen_raw_slice *)output->data[1];
+    fast_o4a = (int32_t *)output->data[2];
+    fast_o4b = (int32_t *)output->data[3];
+    direct_inner4 = fast_ls0 && fast_ls1 && fast_l4 && fast_r4 &&
+                    fast_os0 && fast_os1 && fast_o4a && fast_o4b;
+  }
   for (uint64_t row = 0; row < left->rows; ++row) {
     int64_t key = lane_join_key_value(left, left_key->column, row);
     uint32_t head = 0;
@@ -2219,13 +2250,27 @@ static int lane_join_direct(const aigen_rel_plan *plan,
       head = slots[hash & mask];
     }
     if (kind == AIGEN_REL_JOIN_INNER) {
-      for (uint32_t entry = head; entry != 0; entry = next[entry - 1u]) {
-        uint32_t build_row = entry - 1u;
-        if (!direct_mode &&
-            lane_join_key_value(right, right_key->column, build_row) != key)
-          continue;
-        lane_join_copy_matched(node, left, right, row, build_row, output,
-                               out_row++);
+      if (direct_inner4) {
+        uint64_t lp = left->selection ? left->selection[row] : row;
+        for (uint32_t entry = head; entry != 0; entry = next[entry - 1u]) {
+          uint64_t build_row = (uint64_t)entry - 1u;
+          uint64_t rp =
+              right->selection ? right->selection[build_row] : build_row;
+          fast_os0[out_row] = fast_ls0[lp];
+          fast_os1[out_row] = fast_ls1[lp];
+          fast_o4a[out_row] = fast_l4[lp];
+          fast_o4b[out_row] = fast_r4[rp];
+          out_row++;
+        }
+      } else {
+        for (uint32_t entry = head; entry != 0; entry = next[entry - 1u]) {
+          uint32_t build_row = entry - 1u;
+          if (!direct_mode &&
+              lane_join_key_value(right, right_key->column, build_row) != key)
+            continue;
+          lane_join_copy_matched(node, left, right, row, build_row, output,
+                                 out_row++);
+        }
       }
     } else if (kind == AIGEN_REL_JOIN_LEFT) {
       uint32_t entry = head;
