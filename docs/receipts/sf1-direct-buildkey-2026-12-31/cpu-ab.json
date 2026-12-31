@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "wave": "W67-buildkey",
+  "host": "ssh v41 dc05-p11-t636-n041 128 cores taskset -c 10",
+  "candidate_binary_sha256": "9fe1c9792d343a6557ef48e7f223463b2cc7da0c93ce76bb3baee651752f9bf2",
+  "sf1_q16": {
+    "rounds": 11,
+    "node6_base_med_ms": 6.83,
+    "node6_cand_med_ms": 6.33,
+    "node6_benefit_pct": 6.94,
+    "cpu_base_med_ms": 49.7,
+    "cpu_cand_med_ms": 48.4,
+    "cpu_benefit_pct": 2.62
+  },
+  "sf10_q16": {
+    "rounds": 11,
+    "node6_base_med_ms": 65.16,
+    "node6_cand_med_ms": 60.49,
+    "node6_benefit_pct": 7.17,
+    "cpu_base_med_ms": 410.5,
+    "cpu_cand_med_ms": 406,
+    "cpu_benefit_pct": 1.11
+  },
+  "changed_line_coverage": {
+    "covered": 21,
+    "total": 21,
+    "pct": 100
+  },
+  "remote_tests": {
+    "make_test": "passed",
+    "test_filc": "remote filcc missing libyolo*/crt; local make test-filc passed"
+  }
+}
