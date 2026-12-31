@@ -42,6 +42,16 @@
 #define RAW_HOT_ALIGN
 #endif
 
+#if defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
+#if __GNUC__ >= 11
+#define RAW_MULTIVERSION __attribute__((target_clones("default", "arch=x86-64-v3")))
+#else
+#define RAW_MULTIVERSION __attribute__((target_clones("default", "bmi")))
+#endif
+#else
+#define RAW_MULTIVERSION
+#endif
+
 struct aigen_raw_table {
   aigen_raw_column *columns;
   size_t column_count;
@@ -1328,7 +1338,7 @@ static void raw_unmap_file(const unsigned char *data, unsigned char *owned,
   free(owned);
 }
 
-static int RAW_HOT_OPT RAW_HOT_ALIGN raw_open_impl(const char *path, const aigen_raw_column *columns,
+static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION raw_open_impl(const char *path, const aigen_raw_column *columns,
                          size_t column_count, uint32_t field_count,
                          uint64_t skip_mask, aigen_raw_table **out,
                          char *error, size_t error_capacity) {
@@ -1739,7 +1749,7 @@ int aigen_raw_tile_open_provider(
                             provider, out, error, error_capacity);
 }
 
-static int RAW_HOT_ALIGN aigen_raw_tile_next_filtered(
+static int RAW_HOT_ALIGN RAW_MULTIVERSION aigen_raw_tile_next_filtered(
     aigen_raw_tile_reader *reader, aigen_raw_tile *tile, char *error,
                                         size_t error_capacity) {
   RawParser *parser = &reader->parser;
@@ -2072,7 +2082,7 @@ filtered_field_count_error:
   return -1;
 }
 
-int RAW_HOT_OPT RAW_HOT_ALIGN aigen_raw_tile_next(aigen_raw_tile_reader *reader,
+int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION aigen_raw_tile_next(aigen_raw_tile_reader *reader,
                                     aigen_raw_tile *tile, char *error,
                                     size_t error_capacity) {
   if (!reader || !tile) {
