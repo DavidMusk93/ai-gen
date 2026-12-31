@@ -2760,9 +2760,8 @@ static inline int lane_group_fast_two_strings_i32(
 #define LANE_GROUP_COUNT_CACHE_BYTES 48u
 
 typedef struct {
-  uint64_t tag;
+  uint32_t tag;
   uint32_t group_plus1;
-  uint32_t reserved;
 } lane_group_count_cache_entry;
 
 typedef struct {
@@ -2858,7 +2857,8 @@ static int lane_group_fast_two_strings_i32_count(
     lane_group_count_cache_entry *entry =
         &cache[hash & (cache_entries - 1u)];
     uint32_t group_id = 0;
-    if (cache_enabled && entry->group_plus1 != 0 && entry->tag == hash) {
+    if (cache_enabled && entry->group_plus1 != 0 &&
+        entry->tag == (uint32_t)hash) {
       group_id = entry->group_plus1 - 1u;
       if (group_id < groups) {
         const lane_group_count_key_copy *copy = &copies[group_id];
@@ -2955,13 +2955,13 @@ static int lane_group_fast_two_strings_i32_count(
     if (cache_enabled && !created && group_id < groups) {
       lane_group_count_key_copy *copy = &copies[group_id];
       if (copy->valid) {
-        entry->tag = hash;
+        entry->tag = (uint32_t)hash;
         entry->group_plus1 = group_id + 1u;
       }
     } else if (cache_enabled && created) {
       const lane_group_count_key_copy *copy = &copies[group_id];
       if (copy->valid) {
-        entry->tag = hash;
+        entry->tag = (uint32_t)hash;
         entry->group_plus1 = group_id + 1u;
       }
     }
