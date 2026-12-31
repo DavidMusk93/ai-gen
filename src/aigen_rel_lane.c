@@ -1581,6 +1581,48 @@ static void lane_host_join_apply_semi(const lane_host_join *join,
     const int32_t *src_b = (const int32_t *)left4_src[1];
     int32_t *dst_a = (int32_t *)outputs[join->left4.out_index[0]];
     int32_t *dst_b = (int32_t *)outputs[join->left4.out_index[1]];
+    int64_t min_key = INT64_MAX;
+    int64_t max_key = INT64_MIN;
+    int bitset_key = io->build_rows > 0 && io->build_rows <= 65536u;
+    if (bitset_key) {
+      for (uint64_t br = 0; br < io->build_rows; ++br) {
+        uint64_t b = build_sel ? build_sel[br] : br;
+        int64_t key = (int64_t)right[b];
+        if (key < min_key)
+          min_key = key;
+        if (key > max_key)
+          max_key = key;
+      }
+      if (max_key < min_key || max_key - min_key >= 131072)
+        bitset_key = 0;
+    }
+    if (bitset_key) {
+      uint32_t span = (uint32_t)(max_key - min_key + 1);
+      uint64_t *bits = calloc(((size_t)span + 63u) >> 6, sizeof(*bits));
+      if (bits) {
+        for (uint64_t br = 0; br < io->build_rows; ++br) {
+          uint64_t b = build_sel ? build_sel[br] : br;
+          uint32_t offset = (uint32_t)((int64_t)right[b] - min_key);
+          bits[offset >> 6] |= 1ull << (offset & 63u);
+        }
+        for (uint64_t row = 0; row < io->in_rows; ++row) {
+          int64_t key = (int64_t)left[row];
+          int matched = 0;
+          if (key >= min_key && key <= max_key) {
+            uint32_t offset = (uint32_t)(key - min_key);
+            matched = (int)((bits[offset >> 6] >> (offset & 63u)) & 1u);
+          }
+          if ((matched != 0) == keep_matched) {
+            dst_a[out_row] = src_a[row];
+            dst_b[out_row] = src_b[row];
+            out_row++;
+          }
+        }
+        free(bits);
+        io->out_rows = out_row;
+        return;
+      }
+    }
     for (uint64_t row = 0; row < io->in_rows; ++row) {
       int64_t key = (int64_t)left[row];
       uint64_t hash = 0xcbf29ce484222325ull ^ (uint64_t)key;
