@@ -2513,6 +2513,14 @@ int aigen_rel_group_host_only(const aigen_rel_plan *plan,
 static inline uint64_t lane_group_fast_str_hash(const char *data,
                                                  uint32_t length) {
   uint64_t hash = 0x9e3779b97f4a7c15ull ^ (uint64_t)length;
+  if (length == 8u) {
+    uint64_t word = 0;
+    memcpy(&word, data, sizeof(word));
+    hash ^= word;
+    hash *= 0xbf58476d1ce4e5b9ull;
+    hash ^= hash >> 29;
+    return hash * 0x94d049bb133111ebull;
+  }
   if (length >= 8u) {
     uint64_t first = 0;
     uint64_t last = 0;

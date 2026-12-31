@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "wave": "W64-hash8",
+  "candidate_binary_sha256": "69f11270b19fc01c40af9fa42776c1a3367cfd7363e829d92930bac1469bbf7a",
+  "sf1_q16": {
+    "rounds": 5,
+    "node7_base_med_ms": 8.17,
+    "node7_cand_med_ms": 8.04,
+    "node7_benefit_pct": 1.59,
+    "cpu_base_med_ms": 63.6,
+    "cpu_cand_med_ms": 61.6,
+    "cpu_benefit_pct": 3.14
+  },
+  "sf10_q16": {
+    "rounds": 5,
+    "node7_base_med_ms": 145.26,
+    "node7_cand_med_ms": 137.43,
+    "node7_benefit_pct": 5.39,
+    "cpu_base_med_ms": 548.8,
+    "cpu_cand_med_ms": 533.8,
+    "cpu_benefit_pct": 2.73
+  },
+  "changed_line_coverage": {
+    "covered": 7,
+    "total": 7,
+    "pct": 100
+  }
+}
