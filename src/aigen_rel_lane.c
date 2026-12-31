@@ -2771,7 +2771,7 @@ static inline int lane_group_fast_two_strings_i32(
 }
 
 #define LANE_GROUP_COUNT_CACHE 131072u
-#define LANE_GROUP_COUNT_CACHE_BYTES 48u
+#define LANE_GROUP_COUNT_CACHE_BYTES 36u
 
 typedef struct {
   uint32_t tag;
@@ -2874,20 +2874,18 @@ static int lane_group_fast_two_strings_i32_count(
     if (cache_enabled && entry->group_plus1 != 0 &&
         entry->tag == (uint32_t)hash) {
       group_id = entry->group_plus1 - 1u;
-      if (group_id < groups) {
-        const lane_group_count_key_copy *copy = &copies[group_id];
-        if (copy->valid && copy->value == value &&
-            copy->len0 == slice0.length && copy->len1 == slice1.length &&
-            lane_key_equal_inline(text0, slice0.length, copy->bytes,
-                                  copy->len0) &&
-            lane_key_equal_inline(text1, slice1.length,
-                                  copy->bytes + copy->len0, copy->len1)) {
-          if (count_i32)
-            out_count32[group_id] += 1;
-          else
-            out_count64[group_id] += 1;
-          continue;
-        }
+      const lane_group_count_key_copy *copy = &copies[group_id];
+      if (copy->valid && copy->value == value &&
+          copy->len0 == slice0.length && copy->len1 == slice1.length &&
+          lane_key_equal_inline(text0, slice0.length, copy->bytes,
+                                copy->len0) &&
+          lane_key_equal_inline(text1, slice1.length,
+                                copy->bytes + copy->len0, copy->len1)) {
+        if (count_i32)
+          out_count32[group_id] += 1;
+        else
+          out_count64[group_id] += 1;
+        continue;
       }
     }
     uint64_t slot = hash & hash_mask;

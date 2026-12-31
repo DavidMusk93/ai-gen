@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "wave": "W72-counttight",
+  "host": "ssh v41 dc05-p11-t636-n041 128 cores taskset -c 10",
+  "candidate_binary_sha256": "f4af3a288ce35ff04002c5ed500794f58fef027fd1f67cba4df9693335bed488",
+  "sf1_q16": {
+    "rounds": 11,
+    "node8_base_med_ms": 4.57,
+    "node8_cand_med_ms": 4.46,
+    "node8_benefit_pct": 2.41,
+    "cpu_base_med_ms": 45.9,
+    "cpu_cand_med_ms": 45.8,
+    "cpu_benefit_pct": 0.22
+  },
+  "sf10_q16": {
+    "rounds": 11,
+    "node8_base_med_ms": 60.98,
+    "node8_cand_med_ms": 59.88,
+    "node8_benefit_pct": 1.8,
+    "cpu_base_med_ms": 386.2,
+    "cpu_cand_med_ms": 385.1,
+    "cpu_benefit_pct": 0.28
+  },
+  "changed_lines": {
+    "added_executable": 0,
+    "note": "cache key-copy size constant shrink and removal of redundant group_id<groups guard"
+  },
+  "remote_tests": {
+    "make_test": "passed",
+    "make_test_filc": "passed with filc-sdk"
+  }
+}
