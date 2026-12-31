@@ -43,7 +43,7 @@
 #endif
 
 #if defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
-#if __GNUC__ >= 11
+#if __GNUC__ >= 12
 #define RAW_MULTIVERSION __attribute__((target_clones("default", "arch=x86-64-v3")))
 #else
 #define RAW_MULTIVERSION __attribute__((target_clones("default", "bmi")))
