@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "wave": "W70-count-tag32",
+  "host": "ssh v41 dc05-p11-t636-n041 128 cores taskset -c 10",
+  "candidate_binary_sha256": "5c19d3a349e8763f474bb96d9008275f4dea9a5dfbf500ff3c1f8df0003b1da6",
+  "sf1_q16": {
+    "rounds": 11,
+    "node8_base_med_ms": 5.1,
+    "node8_cand_med_ms": 4.82,
+    "node8_benefit_pct": 5.49,
+    "cpu_base_med_ms": 48.7,
+    "cpu_cand_med_ms": 47.9,
+    "cpu_benefit_pct": 1.64
+  },
+  "sf10_q16": {
+    "rounds": 11,
+    "node8_base_med_ms": 62.54,
+    "node8_cand_med_ms": 61.87,
+    "node8_benefit_pct": 1.07,
+    "cpu_base_med_ms": 399.6,
+    "cpu_cand_med_ms": 396.2,
+    "cpu_benefit_pct": 0.85
+  },
+  "changed_line_coverage": {
+    "covered": 3,
+    "total": 3,
+    "pct": 100
+  },
+  "remote_tests": {
+    "make_test": "passed",
+    "make_test_filc": "passed with filc-sdk"
+  }
+}
