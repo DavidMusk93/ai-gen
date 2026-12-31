@@ -1213,6 +1213,54 @@ static inline uint32_t delimiter_mask16(const unsigned char *data) {
 #endif
 }
 
+typedef struct {
+  uint32_t masks;
+  uint32_t lines;
+} raw_delimiter_pair;
+
+static inline raw_delimiter_pair delimiter_pair16(const unsigned char *data) {
+  raw_delimiter_pair result;
+#if defined(__SSE2__)
+  __m128i bytes = _mm_loadu_si128((const __m128i *)data);
+  __m128i tabs = _mm_cmpeq_epi8(bytes, _mm_set1_epi8('\t'));
+  __m128i lines = _mm_cmpeq_epi8(bytes, _mm_set1_epi8('\n'));
+  result.lines = (uint32_t)_mm_movemask_epi8(lines);
+  result.masks = (uint32_t)_mm_movemask_epi8(_mm_or_si128(tabs, lines));
+#else
+  uint32_t masks = 0;
+  uint32_t lines = 0;
+  for (unsigned index = 0; index < 16u; ++index) {
+    unsigned char value = data[index];
+    if (value == '\n') {
+      lines |= 1u << index;
+      masks |= 1u << index;
+    } else if (value == '\t') {
+      masks |= 1u << index;
+    }
+  }
+  result.masks = masks;
+  result.lines = lines;
+#endif
+  return result;
+}
+
+static RAW_ALWAYS_INLINE uint32_t raw_popcount64(uint64_t value) {
+  value = value - ((value >> 1) & UINT64_C(0x5555555555555555));
+  value = (value & UINT64_C(0x3333333333333333)) +
+          ((value >> 2) & UINT64_C(0x3333333333333333));
+  value = (value + (value >> 4)) & UINT64_C(0x0F0F0F0F0F0F0F0F);
+  return (uint32_t)((value * UINT64_C(0x0101010101010101)) >> 56);
+}
+
+#if defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
+#define RAW_HAVE_PDEP_ASM 1
+static RAW_ALWAYS_INLINE uint64_t raw_pdep64(uint64_t mask, uint64_t value) {
+  uint64_t result = 0;
+  __asm__("pdep %1, %2, %0" : "=r"(result) : "r"(mask), "r"(value));
+  return result;
+}
+#endif
+
 static int row_count_overflows(uint64_t rows, size_t width) {
   return width != 0 && rows > (uint64_t)(SIZE_MAX / width);
 }
@@ -1567,6 +1615,7 @@ struct aigen_raw_tile_reader {
   size_t cursor;
   size_t chunk_start;
   uint64_t mask;
+  uint64_t line_mask;
   uint32_t tile_rows;
   uint64_t total_rows;
   uint64_t row_bound;
@@ -1584,6 +1633,7 @@ struct aigen_raw_tile_reader {
   aigen_raw_buffer_provider provider;
   int has_provider;
   int compact_lazy;
+  int compact_scan_active;
 };
 
 static int raw_tile_open_impl(const char *path,
@@ -2082,6 +2132,282 @@ filtered_field_count_error:
   return -1;
 }
 
+static int raw_compact_string_fields(const RawParser *parser,
+                                     uint32_t field_count) {
+  for (uint32_t index = 0; index < field_count; ++index) {
+    uint8_t type = parser->field_type[index];
+    if (type != RAW_FIELD_SKIP && type != AIGEN_RAW_STR)
+      return 0;
+  }
+  return 1;
+}
+
+static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION
+raw_tile_next_compact_slices(aigen_raw_tile_reader *reader,
+                             aigen_raw_tile *tile, char *error,
+                             size_t error_capacity) {
+  RawParser *parser = &reader->parser;
+  parser->error = error;
+  parser->error_capacity = error_capacity;
+  parser->line_base = reader->total_rows;
+  uint32_t field = 0;
+  const char *field_start = reader->field_start;
+  const char *row_start = field_start;
+  uint64_t rows = 0;
+  const uint32_t field_count = parser->field_count;
+  const unsigned char *data = reader->data;
+  const size_t length = reader->length;
+  uint64_t *row_offsets = reader->row_offsets;
+  const uint64_t tile_rows = reader->tile_rows;
+  const char *base = (const char *)data;
+  uint64_t total_rows = reader->total_rows;
+  uint64_t mask = 0;
+  uint64_t line_mask = 0;
+  size_t chunk_start = 0;
+  size_t cursor = 0;
+  if (reader->compact_scan_active) {
+    mask = reader->mask;
+    line_mask = reader->line_mask;
+    chunk_start = reader->chunk_start;
+    cursor = reader->cursor;
+  } else {
+    size_t offset = (size_t)(field_start - base);
+    if (offset > length)
+      offset = length;
+    cursor = offset;
+    reader->compact_scan_active = 1;
+  }
+  uint32_t skip_runs[AIGEN_RAW_FIELD_LIMIT];
+  uint32_t skip_count = 0;
+  for (uint32_t index = field_count; index-- > 0;) {
+    if (parser->field_type[index] == RAW_FIELD_SKIP)
+      skip_count++;
+    else
+      skip_count = 0;
+    skip_runs[index] = skip_count;
+  }
+#if defined(RAW_HAVE_PDEP_ASM)
+  int use_pdep = __builtin_cpu_supports("bmi2") ? 1 : 0;
+#else
+  int use_pdep = 0;
+#endif
+  uint32_t chunk_left = raw_popcount64(mask);
+
+#define COMPACT_STORE_SLICE(position, delimiter)                              \
+  do {                                                                        \
+    const char *compact_end = base + (position);                              \
+    if (field + 1u < field_count) {                                           \
+      if ((delimiter) != '\t')                                                \
+        goto compact_field_error;                                             \
+      aigen_raw_slice *compact_target =                                       \
+          (aigen_raw_slice *)parser->field_target[field];                     \
+      compact_target[rows] = aigen_raw_slice_make(                            \
+          (uint64_t)(field_start - base),                                     \
+          (uint32_t)(compact_end - field_start));                             \
+      field++;                                                                \
+      field_start = compact_end + 1;                                          \
+    } else {                                                                  \
+      if ((delimiter) != '\n')                                                \
+        goto compact_field_error;                                             \
+      if (compact_end > field_start && compact_end[-1] == '\r')               \
+        compact_end--;                                                        \
+      aigen_raw_slice *compact_target =                                       \
+          (aigen_raw_slice *)parser->field_target[field];                     \
+      compact_target[rows] = aigen_raw_slice_make(                            \
+          (uint64_t)(field_start - base),                                     \
+          (uint32_t)(compact_end - field_start));                             \
+      if (row_offsets)                                                        \
+        row_offsets[rows] = (uint64_t)(row_start - base);                     \
+      field = 0;                                                              \
+      rows++;                                                                 \
+      total_rows++;                                                           \
+      field_start = base + (position) + 1;                                    \
+      row_start = field_start;                                                \
+      if (rows == tile_rows)                                                  \
+        goto compact_yield;                                                   \
+    }                                                                         \
+  } while (0)
+
+  for (;;) {
+    if (mask != 0) {
+      while (mask != 0) {
+        uint32_t run = skip_runs[field];
+        if (run != 0) {
+          uint32_t take = run < chunk_left ? run : chunk_left;
+          if (take == 0)
+            goto compact_field_error;
+          uint64_t value =
+              take >= 64u ? ~UINT64_C(0) : ((UINT64_C(1) << take) - 1u);
+          uint64_t selected = 0;
+#if defined(RAW_HAVE_PDEP_ASM)
+          if (use_pdep) {
+            selected = raw_pdep64(mask, value);
+          } else
+#endif
+          {
+            uint64_t remaining_mask = mask;
+            for (uint32_t index = 0; index < take; ++index) {
+              uint64_t bit =
+                  remaining_mask & (UINT64_C(0) - remaining_mask);
+              selected |= bit;
+              remaining_mask ^= bit;
+            }
+          }
+          uint64_t after = mask ^ selected;
+          unsigned last = 63u - (unsigned)__builtin_clzll(selected);
+          if (take < run) {
+            if ((selected & line_mask) != 0)
+              goto compact_field_error;
+            mask = after;
+            chunk_left -= take;
+            field += take;
+            field_start = base + chunk_start + last + 1;
+            continue;
+          }
+          if (field + run == field_count) {
+            if ((selected & line_mask) != (UINT64_C(1) << last))
+              goto compact_field_error;
+            mask = after;
+            chunk_left -= take;
+            if (row_offsets)
+              row_offsets[rows] = (uint64_t)(row_start - base);
+            field = 0;
+            rows++;
+            total_rows++;
+            field_start = base + chunk_start + last + 1;
+            row_start = field_start;
+            if (rows == tile_rows)
+              goto compact_yield;
+            continue;
+          }
+          if ((selected & line_mask) != 0)
+            goto compact_field_error;
+          mask = after;
+          chunk_left -= take;
+          field += run;
+          field_start = base + chunk_start + last + 1;
+          continue;
+        }
+        unsigned bit = (unsigned)__builtin_ctzll(mask);
+        mask &= mask - 1u;
+        chunk_left--;
+        size_t position = chunk_start + bit;
+        COMPACT_STORE_SLICE(position, data[position]);
+      }
+      continue;
+    }
+    if (cursor + 64u <= length) {
+      const unsigned char *block = data + cursor;
+      raw_delimiter_pair pair0 = delimiter_pair16(block);
+      raw_delimiter_pair pair1 = delimiter_pair16(block + 16u);
+      raw_delimiter_pair pair2 = delimiter_pair16(block + 32u);
+      raw_delimiter_pair pair3 = delimiter_pair16(block + 48u);
+      chunk_start = cursor;
+      mask = (uint64_t)pair0.masks | ((uint64_t)pair1.masks << 16) |
+             ((uint64_t)pair2.masks << 32) |
+             ((uint64_t)pair3.masks << 48);
+      line_mask = (uint64_t)pair0.lines | ((uint64_t)pair1.lines << 16) |
+                  ((uint64_t)pair2.lines << 32) |
+                  ((uint64_t)pair3.lines << 48);
+      chunk_left = raw_popcount64(mask);
+      cursor += 64u;
+      continue;
+    }
+    if (cursor + 16u <= length) {
+      raw_delimiter_pair pair = delimiter_pair16(data + cursor);
+      chunk_start = cursor;
+      mask = pair.masks;
+      line_mask = pair.lines;
+      chunk_left = raw_popcount64(mask);
+      cursor += 16u;
+      continue;
+    }
+    if (cursor < length) {
+      size_t tail_start = cursor;
+      uint64_t tail_mask = 0;
+      uint64_t tail_lines = 0;
+      while (cursor < length) {
+        unsigned char byte = data[cursor];
+        if (byte == '\t') {
+          tail_mask |= 1ull << (cursor - tail_start);
+        } else if (byte == '\n') {
+          tail_mask |= 1ull << (cursor - tail_start);
+          tail_lines |= 1ull << (cursor - tail_start);
+        }
+        cursor++;
+      }
+      chunk_start = tail_start;
+      mask = tail_mask;
+      line_mask = tail_lines;
+      chunk_left = raw_popcount64(mask);
+      if (tail_mask != 0)
+        continue;
+    }
+    reader->finished = 1;
+    const char *limit = base + length;
+    if (field > 0 || field_start < limit) {
+      if (field + 1u != field_count)
+        goto compact_field_error;
+      if (parser->field_type[field] != RAW_FIELD_SKIP) {
+        const char *compact_end = limit;
+        if (compact_end > field_start && compact_end[-1] == '\r')
+          compact_end--;
+        aigen_raw_slice *compact_target =
+            (aigen_raw_slice *)parser->field_target[field];
+        compact_target[rows] = aigen_raw_slice_make(
+            (uint64_t)(field_start - base),
+            (uint32_t)(compact_end - field_start));
+      }
+      if (row_offsets)
+        row_offsets[rows] = (uint64_t)(row_start - base);
+      rows++;
+      total_rows++;
+    }
+    if (rows > 0)
+      goto compact_yield;
+    reader->mask = 0;
+    reader->line_mask = 0;
+    reader->chunk_start = chunk_start;
+    reader->cursor = cursor;
+    reader->total_rows = total_rows;
+    reader->field_start = field_start;
+    return 0;
+  }
+#undef COMPACT_STORE_SLICE
+
+compact_yield:
+  reader->mask = mask;
+  reader->line_mask = line_mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
+  tile->rows = rows;
+  tile->base = (const char *)reader->data;
+  tile->data = (const void *const *)reader->values;
+  tile->bytes = length;
+  if (reader->compact_lazy && row_offsets) {
+    tile->compact_lazy = 1;
+    tile->field_count = field_count;
+    tile->row_offsets = reader->row_offsets;
+    tile->column_field = reader->column_field;
+  }
+  return 1;
+
+compact_field_error:
+  reader->mask = mask;
+  reader->line_mask = line_mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", reader->path,
+             (unsigned long long)(total_rows + 1));
+  return -1;
+}
+
 int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION aigen_raw_tile_next(aigen_raw_tile_reader *reader,
                                     aigen_raw_tile *tile, char *error,
                                     size_t error_capacity) {
@@ -2106,6 +2432,9 @@ int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION aigen_raw_tile_next(aigen_raw_til
   if (reader->row_filter || reader->has_filter)
     return aigen_raw_tile_next_filtered(reader, tile, error, error_capacity);
   RawParser *parser = &reader->parser;
+  if (reader->compact_lazy &&
+      raw_compact_string_fields(parser, parser->field_count))
+    return raw_tile_next_compact_slices(reader, tile, error, error_capacity);
   parser->error = error;
   parser->error_capacity = error_capacity;
   parser->line_base = reader->total_rows;
@@ -2357,6 +2686,7 @@ int aigen_raw_tile_set_lazy_compact(aigen_raw_tile_reader *reader,
     }
   }
   reader->compact_lazy = lazy_mask != 0 ? 1 : 0;
+  reader->compact_scan_active = 0;
   return 1;
 }
 

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "wave": "W78-compactstr",
+  "host": "ssh v41 dc05-p11-t636-n041 128 cores taskset -c 10",
+  "candidate_binary_sha256": "a8afbdcb89e1ad9da64a1b99ce7e71c753a46ec59a64648300d7327a99238c81",
+  "v41_bench_binary_sha256": "236feccabf2ba63779bb2edead1f96b529254626718d510ba0e2002ba2430683",
+  "queries": {
+    "q1_sf1": {"rounds": 11, "cpu_base_med_ms": 269.56, "cpu_cand_med_ms": 268.75, "benefit_pct": 0.30},
+    "q6_sf1": {"rounds": 11, "cpu_base_med_ms": 148.18, "cpu_cand_med_ms": 148.37, "benefit_pct": -0.13},
+    "q13_sf1": {"rounds": 11, "cpu_base_med_ms": 77.97, "cpu_cand_med_ms": 77.95, "benefit_pct": 0.03},
+    "q19_sf1": {"rounds": 11, "cpu_base_med_ms": 205.82, "cpu_cand_med_ms": 188.7, "benefit_pct": 8.32},
+    "q21_sf1": {"rounds": 11, "cpu_base_med_ms": 270.74, "cpu_cand_med_ms": 270.63, "benefit_pct": 0.04},
+    "q22_sf1": {"rounds": 11, "cpu_base_med_ms": 44.62, "cpu_cand_med_ms": 44.52, "benefit_pct": 0.23}
+  },
+  "sf10_q16": {
+    "rounds": 5,
+    "cpu_base_med_ms": 369.95,
+    "cpu_cand_med_ms": 371.82,
+    "benefit_pct": -0.51
+  },
+  "changed_line_coverage": {
+    "covered": 14,
+    "total": 14,
+    "pct": 100
+  },
+  "remote_tests": {
+    "make_test": "passed",
+    "make_test_filc": "passed with filc-sdk"
+  }
+}

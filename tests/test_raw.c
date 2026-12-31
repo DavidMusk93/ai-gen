@@ -590,6 +590,114 @@ int main(void) {
   }
   aigen_raw_tile_close(compact_reader);
 
+
+  static const aigen_raw_column compact_str_schema[] = {
+      {"skip", AIGEN_RAW_STR, 0},
+      {"c2", AIGEN_RAW_STR, 2},
+      {"c4", AIGEN_RAW_STR, 4},
+  };
+  expect(write_file(input_path,
+                    "head\tx\tfirst\ty\tone\tz\r\n"
+                    "000000000000000000000000000000000000000000000000000000000000000000000000000000\tbb\tsecond\tdd\ttwo\tff\n"
+                    "a\tb\tthird\tc\tthree\td\n"),
+         "write compact string slice fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, compact_str_schema, 3, 6, 1,
+                             &compact_reader, error, sizeof error),
+         "open compact string slice reader");
+  if (compact_reader != NULL) {
+    aigen_raw_tile compact_tile;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 1,
+           "compact string first generic tile");
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 1ull << 0u, error,
+                                           sizeof error),
+           "set compact string lazy mask");
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 1 && compact_tile.compact_lazy == 1,
+           "compact string long skip tile");
+    const aigen_raw_slice *c2 =
+        (const aigen_raw_slice *)compact_tile.data[1];
+    const aigen_raw_slice *c4 =
+        (const aigen_raw_slice *)compact_tile.data[2];
+    expect(c2 != NULL && c2[0].length == 6 &&
+               memcmp(compact_tile.base + c2[0].offset, "second", 6) == 0 &&
+               c4 != NULL && c4[0].length == 3 &&
+               memcmp(compact_tile.base + c4[0].offset, "two", 3) == 0,
+           "compact string skips long prefix and trailing fields");
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 1,
+           "compact string third tile");
+    c2 = (const aigen_raw_slice *)compact_tile.data[1];
+    c4 = (const aigen_raw_slice *)compact_tile.data[2];
+    expect(c2 != NULL && c2[0].length == 5 &&
+               memcmp(compact_tile.base + c2[0].offset, "third", 5) == 0 &&
+               c4 != NULL && c4[0].length == 5 &&
+               memcmp(compact_tile.base + c4[0].offset, "three", 5) == 0,
+           "compact string next row slices");
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 0,
+           "compact string reaches eof");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  static const aigen_raw_column compact_last_schema[] = {
+      {"skip", AIGEN_RAW_STR, 0},
+      {"last", AIGEN_RAW_STR, 1},
+  };
+  expect(write_file(input_path, "skip\tvalue\r\nskip2\tvalue2\n"),
+         "write compact string last fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, compact_last_schema, 2, 2, 1,
+                             &compact_reader, error, sizeof error),
+         "open compact string last reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 1ull << 0u, error,
+                                           sizeof error),
+           "set compact string last mask");
+    aigen_raw_tile compact_tile;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 1,
+           "compact string last first tile");
+    const aigen_raw_slice *last_col =
+        (const aigen_raw_slice *)compact_tile.data[1];
+    expect(last_col != NULL && last_col[0].length == 5 &&
+               memcmp(compact_tile.base + last_col[0].offset, "value", 5) == 0,
+           "compact string last strips cr at row end");
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 1,
+           "compact string last second tile");
+    last_col = (const aigen_raw_slice *)compact_tile.data[1];
+    expect(last_col != NULL && last_col[0].length == 6 &&
+               memcmp(compact_tile.base + last_col[0].offset, "value2", 6) == 0,
+           "compact string last second value");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "onlyone\n"),
+         "write compact string error fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, compact_last_schema, 2, 2, 4,
+                             &compact_reader, error, sizeof error),
+         "open compact string error reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 1ull << 0u, error,
+                                           sizeof error),
+           "set compact string error mask");
+    aigen_raw_tile compact_tile;
+    error[0] = 0;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == -1 &&
+               strstr(error, "wrong field count") != NULL,
+           "compact string rejects short row");
+  }
+  aigen_raw_tile_close(compact_reader);
+
   expect(write_file(input_path,
                     "1\t0123456789abcdefghijklmnop\t12.34\n"
                     "2\tsecond-long-name-abcdefghij\t56.78\n"),
