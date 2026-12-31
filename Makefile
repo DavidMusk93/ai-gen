@@ -690,6 +690,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0223-w63-anti-pair.md \
        feedback/0224-w64-hash8.md \
        feedback/0225-w65-direct4.md \
+       feedback/0226-w66-group-tag.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:
