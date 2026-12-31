@@ -6854,7 +6854,7 @@ typedef struct {
   int prepared;
 } lane_fanout_state;
 
-static void lane_fanout_cleanup(lane_fanout_state *states,
+static __attribute__((noinline)) void lane_fanout_cleanup(lane_fanout_state *states,
                                 uint32_t branch_count,
                                 const aigen_rel_plan *plan,
                                 aigen_rel_state *state) {

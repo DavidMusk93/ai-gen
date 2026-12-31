@@ -19,7 +19,7 @@ LLVM_MAJOR := 14
 LLVM_LIB   ?= $(firstword $(wildcard $(LLVM_ROOT)/lib/libLLVM-$(LLVM_MAJOR).so \
                                       $(LLVM_ROOT)/lib64/libLLVM-$(LLVM_MAJOR).so))
 
-CFLAGS ?= -O2 -g -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror
+CFLAGS ?= -O3 -g -std=c11 -DNDEBUG -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror
 INC    := -Iinclude -I$(JITKIT_DIR)/include -isystem $(LLVM_ROOT)/include
 LD     := $(LLVM_LIB) -L$(LLVM_ROOT)/lib -Wl,-rpath,$(LLVM_ROOT)/lib \
           $(JITKIT_DIR)/build/libjitkit.a -pthread
@@ -700,6 +700,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0233-w73-eq32.md \
        feedback/0234-w74-openopt.md \
        feedback/0235-w75-rawv3.md \
+       feedback/0236-w76-o3.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:
