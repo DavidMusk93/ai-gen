@@ -213,6 +213,7 @@ core note; this index is a map of the decision records.
 | [0225](0225-w65-direct4.md)                                  | W65: direct four-column domain join copy specialization                                                    | done     |
 | [0226](0226-w66-group-tag.md)                                | W66: byte tag filter for two-string group slot probing                                                     | done     |
 | [0227](0227-w67-buildkey.md)                                 | W67: direct i32 key build loop for domain joins                                                            | done     |
+| [0228](0228-w68-semi-bitset.md)                              | W68: bounded bitset membership for dense anti/semi host join                                               | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
 | [0184](0184-advisor-history-and-real-iteration.md)           | Advisor v2: all-history training plus real model-guided measurement loop                                   | done     |
 | [0183](0183-optimization-advisor-model.md)                   | Optimization advisor: small learned model from committed wave profiles                                     | done     |
