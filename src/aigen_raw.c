@@ -1537,6 +1537,20 @@ static void *raw_parallel_worker(void *argument) {
 }
 #endif
 
+#if defined(RAW_EAGER_PARALLEL)
+static uint32_t raw_eager_thread_setting(void) {
+  const char *threads_text = getenv("AIGEN_RAW_THREADS");
+  if (!threads_text || !threads_text[0])
+    return 1u;
+  char *threads_end = NULL;
+  long parsed = strtol(threads_text, &threads_end, 10);
+  if (threads_end != threads_text && *threads_end == '\0' && parsed > 1 &&
+      parsed <= 8)
+    return (uint32_t)parsed;
+  return 1u;
+}
+#endif
+
 static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION raw_open_impl(const char *path, const aigen_raw_column *columns,
                          size_t column_count, uint32_t field_count,
                          uint64_t skip_mask, aigen_raw_table **out,
@@ -1660,9 +1674,12 @@ static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION raw_open_impl(const char *
   }
 
 #if defined(RAW_EAGER_PARALLEL)
-  if (bytes >= (UINT64_C(1) << 20)) {
+  uint32_t eager_threads = raw_eager_thread_setting();
+  if (eager_threads > 1u && bytes >= (UINT64_C(1) << 20)) {
     long cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
-    uint32_t target_chunks = cpu_count > 1 ? (uint32_t)cpu_count : 1u;
+    uint32_t target_chunks = eager_threads;
+    if (cpu_count > 0 && target_chunks > (uint32_t)cpu_count)
+      target_chunks = (uint32_t)cpu_count;
     if (target_chunks > 8u)
       target_chunks = 8u;
     uint64_t size_chunks = bytes / (UINT64_C(256) << 10);

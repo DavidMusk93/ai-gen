@@ -704,6 +704,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0237-w77-unroll.md \
        feedback/0238-w78-compactstr.md \
        feedback/0239-w79-paralleleager.md \
+       feedback/0240-w80-fairthreads.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

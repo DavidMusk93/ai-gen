@@ -1557,6 +1557,8 @@ int main(void) {
         fprintf(parallel_file, "%d\tname_%d\t%d\n", row, row, row * 3);
     }
     expect(fclose(parallel_file) == 0, "write parallel_file raw fixture");
+    expect(setenv("AIGEN_RAW_THREADS", "4", 1) == 0,
+           "enable opt-in parallel threads");
     aigen_raw_table *parallel_table = NULL;
     error[0] = 0;
     expect(aigen_raw_open(parallel_path, parallel_schema, 3, 3, &parallel_table,
@@ -1589,6 +1591,20 @@ int main(void) {
     if (parallel_table != NULL)
       aigen_raw_close(parallel_table);
 
+    expect(setenv("AIGEN_RAW_THREADS", "99", 1) == 0,
+           "set invalid opt-in threads value");
+    parallel_table = NULL;
+    error[0] = 0;
+    expect(aigen_raw_open(parallel_path, parallel_schema, 3, 3,
+                          &parallel_table, error, sizeof error) &&
+               parallel_table != NULL &&
+               aigen_raw_rows(parallel_table) == (uint64_t)parallel_rows,
+           "invalid thread value falls back to serial");
+    if (parallel_table != NULL)
+      aigen_raw_close(parallel_table);
+    expect(setenv("AIGEN_RAW_THREADS", "4", 1) == 0,
+           "restore opt-in parallel threads");
+
     parallel_file = fopen(parallel_path, "wb");
     expect(parallel_file != NULL, "rewrite parallel_file raw fixture");
     if (parallel_file != NULL) {
@@ -1609,6 +1625,7 @@ int main(void) {
              "parallel raw error carries global line and column");
     }
   }
+  unsetenv("AIGEN_RAW_THREADS");
   unlink(parallel_path);
 
   aigen_tsv_sink sink;
