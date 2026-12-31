@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "wave": "W62-explicit-lazy-mmap",
+  "candidate_binary_sha256": "3493e87b7c3360c4fdcbdb83035973b9dab5f943a2f86d2008d809321595cd29",
+  "perf_stat_sf10_q1_warm_ms": {
+    "task_clock_median": 2668.8,
+    "page_faults": 39687,
+    "minor_faults": 39687,
+    "major_faults": 0
+  },
+  "fault_comparison_warm_sf10_q1": {
+    "lazy_minor_faults": 39687,
+    "map_populate_minor_faults": 3341,
+    "madv_populate_read_minor_faults": 3480
+  },
+  "rt_pinned_warm_sf10_q1_ms": {
+    "lazy_median": 2668.8,
+    "map_populate_median": 2794.2,
+    "mincore_madv_median": 2795.2
+  },
+  "cold_sf10_q1_wall_s": {
+    "lazy": [
+      12.05,
+      13.35,
+      12.66
+    ],
+    "map_populate": [
+      14.63,
+      16.34,
+      19.3
+    ],
+    "willneed": [
+      1.62,
+      1.62,
+      1.62
+    ]
+  },
+  "mmap_lab_warm_512mb_ms": {
+    "lazy": 196.9,
+    "pop": 162.4,
+    "nonblock": 164.3,
+    "madv_pop": 153.9
+  },
+  "mmap_lab_sizes_warm_lazy_ms": {
+    "mb16": 7.1,
+    "mb64": 28.3,
+    "mb128": 67.8,
+    "mb256": 107.1,
+    "mb512": 191.7
+  },
+  "mmap_lab_cold_512mb_ms": {
+    "lazy": 2542.2,
+    "pop": 2998.2,
+    "nonblock": 4153.2,
+    "madv_pop": 3502.3
+  },
+  "engine_pread_copy_sf1_q1_cold_wall_s": {
+    "lazy": [
+      0.8,
+      1,
+      1.25
+    ],
+    "copy": [
+      1.03,
+      1.17,
+      1.5
+    ]
+  },
+  "changed_executable_line_hits": {
+    "madvise_dontdump": 63,
+    "coverage_pct": 100
+  }
+}
