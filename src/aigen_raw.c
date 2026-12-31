@@ -1413,12 +1413,258 @@ static uint64_t raw_count_newlines(const unsigned char *data, size_t length) {
 }
 #endif
 
+enum {
+  RAW_EAGER_LAYOUT_GENERIC = 0,
+  RAW_EAGER_LAYOUT_I32_I32 = 1,
+  RAW_EAGER_LAYOUT_SKIP_I32_STR = 2,
+};
+
+static int __attribute__((noinline))
+raw_eager_layout_kind(const RawParser *parser) {
+  if (parser->field_count == 2u && parser->field_column[0] >= 0 &&
+      parser->field_column[1] >= 0 && parser->field_type[0] == AIGEN_RAW_I32 &&
+      parser->field_type[1] == AIGEN_RAW_I32)
+    return RAW_EAGER_LAYOUT_I32_I32;
+  if (parser->field_count == 3u && parser->field_column[0] < 0 &&
+      parser->field_type[0] == RAW_FIELD_SKIP &&
+      parser->field_column[1] >= 0 &&
+      parser->field_type[1] == AIGEN_RAW_I32 &&
+      parser->field_column[2] >= 0 &&
+      parser->field_type[2] == AIGEN_RAW_STR)
+    return RAW_EAGER_LAYOUT_SKIP_I32_STR;
+  return RAW_EAGER_LAYOUT_GENERIC;
+}
+
+static RAW_ALWAYS_INLINE int raw_eager_store_i32(
+    RawParser *parser, uint32_t field, uint64_t row, const char *start,
+    const char *end, const char *safe_end, int strip_cr, int32_t *target) {
+  if (strip_cr && end > start && end[-1] == '\r')
+    end--;
+  uint64_t fast = 0;
+  if (raw_parse_short_digits(start, (size_t)(end - start), safe_end, &fast)) {
+    target[row] = (int32_t)fast;
+    return 1;
+  }
+  int32_t value = 0;
+  if (!raw_parse_i32_slow(start, end, &value))
+    return raw_field_error(parser, field, row, "i32");
+  target[row] = value;
+  return 1;
+}
+
+static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION
+raw_parse_eager_i32_i32_range(const RawParser *template_parser,
+                              const unsigned char *data,
+                              uint64_t total_bytes, uint64_t start,
+                              uint64_t end, uint64_t row_base, char *error,
+                              size_t error_capacity, uint64_t *rows_out) {
+  RawParser parser = *template_parser;
+  parser.error = error;
+  parser.error_capacity = error_capacity;
+  parser.line_base = row_base;
+  int32_t *target0 = (int32_t *)parser.field_target[0] + row_base;
+  int32_t *target1 = (int32_t *)parser.field_target[1] + row_base;
+  const char *base = (const char *)data;
+  const char *safe_end = raw_safe_end(base, total_bytes);
+  const char *field_start = base + (size_t)start;
+  uint32_t field = 0;
+  uint64_t line = 0;
+
+#define EAGER32_DELIM(position, delimiter)                                     \
+  do {                                                                         \
+    const char *field_end = base + (position);                                 \
+    if (field == 0) {                                                          \
+      if ((delimiter) != '\t')                                                 \
+        goto field_count_error;                                                \
+      if (!raw_eager_store_i32(&parser, 0, line, field_start, field_end,       \
+                               safe_end, 0, target0))                          \
+        goto fail;                                                             \
+      field = 1;                                                               \
+    } else {                                                                   \
+      if ((delimiter) != '\n')                                                 \
+        goto field_count_error;                                                \
+      if (!raw_eager_store_i32(&parser, 1, line, field_start, field_end,       \
+                               safe_end, 1, target1))                          \
+        goto fail;                                                             \
+      field = 0;                                                               \
+      line++;                                                                  \
+    }                                                                          \
+    field_start = field_end + 1;                                               \
+  } while (0)
+
+  size_t position = (size_t)start;
+  size_t length = (size_t)end;
+  while (position + 64u <= length) {
+    uint64_t mask =
+        (uint64_t)delimiter_mask16(data + position) |
+        ((uint64_t)delimiter_mask16(data + position + 16u) << 16) |
+        ((uint64_t)delimiter_mask16(data + position + 32u) << 32) |
+        ((uint64_t)delimiter_mask16(data + position + 48u) << 48);
+    while (mask) {
+      unsigned bit = (unsigned)__builtin_ctzll(mask);
+      EAGER32_DELIM(position + bit, data[position + bit]);
+      mask &= mask - 1u;
+    }
+    position += 64u;
+  }
+  while (position + 16u <= length) {
+    uint32_t mask = delimiter_mask16(data + position);
+    while (mask) {
+      unsigned bit = (unsigned)__builtin_ctz(mask);
+      EAGER32_DELIM(position + bit, data[position + bit]);
+      mask &= mask - 1u;
+    }
+    position += 16u;
+  }
+  while (position < length) {
+    unsigned char delimiter = data[position];
+    if (delimiter == '\t' || delimiter == '\n')
+      EAGER32_DELIM(position, delimiter);
+    position++;
+  }
+  const char *limit = base + (size_t)end;
+  if (field > 0 || field_start < limit) {
+    if (field + 1u != 2u)
+      goto field_count_error;
+    if (!raw_eager_store_i32(&parser, 1, line, field_start, limit, safe_end, 1,
+                             target1))
+      goto fail;
+    line++;
+  }
+#undef EAGER32_DELIM
+  *rows_out = line;
+  return 1;
+
+field_count_error:
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", parser.path,
+             (unsigned long long)(row_base + line + 1));
+  return 0;
+fail:
+  return 0;
+}
+
+static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION
+raw_parse_eager_skip_i32_str_range(const RawParser *template_parser,
+                                   const unsigned char *data,
+                                   uint64_t total_bytes, uint64_t start,
+                                   uint64_t end, uint64_t row_base,
+                                   char *error, size_t error_capacity,
+                                   uint64_t *rows_out) {
+  RawParser parser = *template_parser;
+  parser.error = error;
+  parser.error_capacity = error_capacity;
+  parser.line_base = row_base;
+  int32_t *target1 = (int32_t *)parser.field_target[1] + row_base;
+  aigen_raw_slice *target2 =
+      (aigen_raw_slice *)parser.field_target[2] + row_base;
+  const char *base = (const char *)data;
+  const char *safe_end = raw_safe_end(base, total_bytes);
+  const char *field_start = base + (size_t)start;
+  uint32_t field = 0;
+  uint64_t line = 0;
+
+#define EAGERSKIP_DELIM(position, delimiter)                                   \
+  do {                                                                         \
+    const char *field_end = base + (position);                                 \
+    if (field == 0) {                                                          \
+      if ((delimiter) != '\t')                                                 \
+        goto field_count_error;                                                \
+      field = 1;                                                               \
+    } else if (field == 1) {                                                   \
+      if ((delimiter) != '\t')                                                 \
+        goto field_count_error;                                                \
+      if (!raw_eager_store_i32(&parser, 1, line, field_start, field_end,       \
+                               safe_end, 0, target1))                          \
+        goto fail;                                                             \
+      field = 2;                                                               \
+    } else {                                                                   \
+      if ((delimiter) != '\n')                                                 \
+        goto field_count_error;                                                \
+      const char *slice_end = field_end;                                       \
+      if (slice_end > field_start && slice_end[-1] == '\r')                    \
+        slice_end--;                                                           \
+      target2[line] =                                                          \
+          aigen_raw_slice_make((uint64_t)(field_start - base),                 \
+                               (uint32_t)(slice_end - field_start));           \
+      field = 0;                                                               \
+      line++;                                                                  \
+    }                                                                          \
+    field_start = field_end + 1;                                               \
+  } while (0)
+
+  size_t position = (size_t)start;
+  size_t length = (size_t)end;
+  while (position + 64u <= length) {
+    uint64_t mask =
+        (uint64_t)delimiter_mask16(data + position) |
+        ((uint64_t)delimiter_mask16(data + position + 16u) << 16) |
+        ((uint64_t)delimiter_mask16(data + position + 32u) << 32) |
+        ((uint64_t)delimiter_mask16(data + position + 48u) << 48);
+    while (mask) {
+      unsigned bit = (unsigned)__builtin_ctzll(mask);
+      EAGERSKIP_DELIM(position + bit, data[position + bit]);
+      mask &= mask - 1u;
+    }
+    position += 64u;
+  }
+  while (position + 16u <= length) {
+    uint32_t mask = delimiter_mask16(data + position);
+    while (mask) {
+      unsigned bit = (unsigned)__builtin_ctz(mask);
+      EAGERSKIP_DELIM(position + bit, data[position + bit]);
+      mask &= mask - 1u;
+    }
+    position += 16u;
+  }
+  while (position < length) {
+    unsigned char delimiter = data[position];
+    if (delimiter == '\t' || delimiter == '\n')
+      EAGERSKIP_DELIM(position, delimiter);
+    position++;
+  }
+  const char *limit = base + (size_t)end;
+  if (field > 0 || field_start < limit) {
+    if (field + 1u != 3u)
+      goto field_count_error;
+    const char *slice_end = limit;
+    if (slice_end > field_start && slice_end[-1] == '\r')
+      slice_end--;
+    target2[line] =
+        aigen_raw_slice_make((uint64_t)(field_start - base),
+                             (uint32_t)(slice_end - field_start));
+    line++;
+  }
+#undef EAGERSKIP_DELIM
+  *rows_out = line;
+  return 1;
+
+field_count_error:
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", parser.path,
+             (unsigned long long)(row_base + line + 1));
+  return 0;
+fail:
+  return 0;
+}
+
 static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION
 raw_parse_eager_range(const RawParser *template_parser,
                                  const unsigned char *data,
                                  uint64_t total_bytes, uint64_t start,
                                  uint64_t end, uint64_t row_base, char *error,
                                  size_t error_capacity, uint64_t *rows_out) {
+  int layout = raw_eager_layout_kind(template_parser);
+  if (layout == RAW_EAGER_LAYOUT_I32_I32)
+    return raw_parse_eager_i32_i32_range(template_parser, data, total_bytes,
+                                         start, end, row_base, error,
+                                         error_capacity, rows_out);
+  if (layout == RAW_EAGER_LAYOUT_SKIP_I32_STR)
+    return raw_parse_eager_skip_i32_str_range(
+        template_parser, data, total_bytes, start, end, row_base, error,
+        error_capacity, rows_out);
   RawParser parser = *template_parser;
   parser.error = error;
   parser.error_capacity = error_capacity;
