@@ -2118,6 +2118,41 @@ int aigen_rel_join_swap_emit(const aigen_rel_plan *plan,
   return 0;
 }
 
+LLVMModuleRef aigen_rel_codegen_join_probe(const aigen_rel_plan *plan,
+                                             uint32_t node_index,
+                                             LLVMContextRef context,
+                                             const char **error) {
+  if (!plan || !context || node_index >= plan->node_count ||
+      plan->node[node_index].kind != AIGEN_REL_NODE_JOIN) {
+    if (error)
+      *error = "invalid join probe codegen arguments";
+    return NULL;
+  }
+  RelGen g;
+  memset(&g, 0, sizeof(g));
+  g.context = context;
+  g.module = LLVMModuleCreateWithNameInContext("aigen_rel_join_probe", context);
+  g.builder = LLVMCreateBuilderInContext(context);
+  g.plan = plan;
+  g.error = error;
+  g.t_void = LLVMVoidTypeInContext(context);
+  g.t_i1 = LLVMInt1TypeInContext(context);
+  g.t_i8 = LLVMInt8TypeInContext(context);
+  g.t_i32 = LLVMInt32TypeInContext(context);
+  g.t_i64 = LLVMInt64TypeInContext(context);
+  g.t_f64 = LLVMDoubleTypeInContext(context);
+  g.p_i8 = LLVMPointerType(g.t_i8, 0);
+  if (error)
+    *error = NULL;
+  emit_join_probe_function(&g, plan, node_index);
+  LLVMDisposeBuilder(g.builder);
+  if (g.failed) {
+    LLVMDisposeModule(g.module);
+    return NULL;
+  }
+  return g.module;
+}
+
 LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
                                 LLVMContextRef context, const char **error) {
   if (!plan || !context) {
@@ -2160,7 +2195,8 @@ LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
         break;
       if (!aigen_rel_join_host_build(plan, node, 0))
         emit_join_build_function(&g, plan, node, 0);
-      emit_join_probe_function(&g, plan, node);
+      if (!aigen_rel_join_host_probe_supported(plan, node))
+        emit_join_probe_function(&g, plan, node);
       if (aigen_rel_join_swap_emit(plan, node)) {
         if (!aigen_rel_join_host_build(plan, node, 1))
           emit_join_build_function(&g, plan, node, 1);

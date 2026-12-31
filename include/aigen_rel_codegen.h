@@ -37,6 +37,10 @@ typedef struct {
 
 typedef void (*aigen_rel_kernel_fn)(aigen_rel_io *);
 
+LLVMModuleRef aigen_rel_codegen_join_probe(const aigen_rel_plan *plan,
+                                             uint32_t node_index,
+                                             LLVMContextRef context,
+                                             const char **error);
 LLVMModuleRef aigen_rel_codegen(const aigen_rel_plan *plan,
                                 LLVMContextRef context, const char **error);
 int aigen_rel_join_swap_emit(const aigen_rel_plan *plan,

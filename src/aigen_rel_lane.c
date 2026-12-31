@@ -273,6 +273,43 @@ void aigen_rel_lane_flow_bridge_stats(const aigen_rel_lane *lane,
     aigen_rel_flow_group_stats(lane->flow_group, out);
 }
 
+static int lane_plan_needs_jit(const aigen_rel_plan *plan) {
+  for (uint32_t node = 0; node < plan->node_count; ++node) {
+    switch (plan->node[node].kind) {
+    case AIGEN_REL_NODE_FILTER: {
+      aigen_rel_host_filter host_filter;
+      if (!aigen_rel_host_filter_compile(plan, node, &host_filter))
+        return 1;
+      break;
+    }
+    case AIGEN_REL_NODE_PROJECT: {
+      aigen_rel_host_project host_project;
+      if (!aigen_rel_host_project_compile(plan, node, &host_project))
+        return 1;
+      break;
+    }
+    case AIGEN_REL_NODE_JOIN:
+      if (aigen_rel_join_host_only(plan, node))
+        break;
+      if (!aigen_rel_join_host_build(plan, node, 0))
+        return 1;
+      if (!aigen_rel_join_host_probe_supported(plan, node))
+        return 1;
+      if (aigen_rel_join_swap_emit(plan, node))
+        return 1;
+      break;
+    case AIGEN_REL_NODE_GROUP:
+      if (!aigen_rel_group_host_only(plan, node))
+        return 1;
+      break;
+    case AIGEN_REL_NODE_SCAN:
+    case AIGEN_REL_NODE_TOPN:
+      break;
+    }
+  }
+  return 0;
+}
+
 int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
                            aigen_rel_lane **out, char *error,
                            size_t capacity) {
@@ -320,6 +357,10 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
     config.cpu = host.cpu;
     config.features = host.features;
   }
+  int needs_jit = lane_plan_needs_jit(plan);
+  if (!needs_jit) {
+    lane->engine = NULL;
+  } else {
   if (jitkit_create(&config, &lane->engine, error, capacity) != JITKIT_OK) {
     char teardown[128];
     (void)aigen_rel_lane_release(lane, teardown, sizeof teardown);
@@ -361,6 +402,7 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
   LLVMContextDispose(context);
   if (status != JITKIT_OK)
     goto fail;
+  }
   for (uint32_t node = 0; node < plan->node_count; ++node) {
     char name[48];
     void *entry = NULL;
@@ -424,10 +466,12 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
         lane->host_probe[node] = host_probe;
       else
         free(host_probe);
-      if (jitkit_lookup(lane->engine, name, &entry, error, capacity) !=
-          JITKIT_OK)
-        goto fail;
-      lane->join_probe[node] = (aigen_rel_kernel_fn)entry;
+      if (!lane->host_probe[node]) {
+        if (jitkit_lookup(lane->engine, name, &entry, error, capacity) !=
+            JITKIT_OK)
+          goto fail;
+        lane->join_probe[node] = (aigen_rel_kernel_fn)entry;
+      }
       if (aigen_rel_join_swap_emit(plan, node)) {
         if (!aigen_rel_join_host_build(plan, node, 1)) {
           snprintf(name, sizeof name, "rel_join_build_swap_%u", node);
@@ -459,15 +503,17 @@ int aigen_rel_lane_prepare(const aigen_rel_plan *plan, int native,
       break;
     }
   }
-  for (uint32_t node = 0; node < plan->node_count; ++node) {
-    if (plan->node[node].kind != AIGEN_REL_NODE_GROUP)
-      continue;
-    if (aigen_rel_flow_group_prepare(plan, node, lane->engine,
-                                     &lane->flow_group, NULL, 0))
-      break;
+  if (lane->engine) {
+    for (uint32_t node = 0; node < plan->node_count; ++node) {
+      if (plan->node[node].kind != AIGEN_REL_NODE_GROUP)
+        continue;
+      if (aigen_rel_flow_group_prepare(plan, node, lane->engine,
+                                       &lane->flow_group, NULL, 0))
+        break;
+    }
+    jitkit_target_read(lane->engine, &lane->target);
+    jitkit_ledger_read(lane->engine, &lane->ledger);
   }
-  jitkit_target_read(lane->engine, &lane->target);
-  jitkit_ledger_read(lane->engine, &lane->ledger);
   *out = lane;
   return 1;
 
@@ -1003,7 +1049,8 @@ static int lane_host_join_compile(const aigen_rel_plan *plan,
   out->wide = wide;
   out->left_key_column = left_key->column;
   out->right_key_column = right_key->column;
-  if (node->u.join.kind == AIGEN_REL_JOIN_INNER) {
+  if (node->u.join.kind == AIGEN_REL_JOIN_INNER ||
+      node->u.join.kind == AIGEN_REL_JOIN_LEFT) {
     out->out_count = node->out_count;
     if (node->out_count > AIGEN_REL_MAX_COLUMNS)
       return 0;
@@ -1047,6 +1094,12 @@ static int lane_host_join_compile(const aigen_rel_plan *plan,
     group->count++;
   }
   return 1;
+}
+
+int aigen_rel_join_host_probe_supported(const aigen_rel_plan *plan,
+                                         uint32_t node_index) {
+  lane_host_join probe;
+  return lane_host_join_compile(plan, node_index, &probe);
 }
 
 static inline void lane_host_join_copy_lists(
@@ -1163,6 +1216,98 @@ static void lane_host_join_apply(const lane_host_join *join, aigen_rel_io *io) {
     LANE_HOST_JOIN_PROBE_ALL(0);
 #undef LANE_HOST_JOIN_PROBE_ALL
 #undef LANE_HOST_JOIN_PROBE_LOOP
+  io->out_rows = out_row;
+}
+
+static void lane_host_join_copy_zero_lists(
+    const lane_host_copy_group *right4, const lane_host_copy_group *right8,
+    void *const *outputs, uint64_t out_row) {
+  for (uint32_t i = 0; i < right4->count; ++i)
+    ((int32_t *)outputs[right4->out_index[i]])[out_row] = 0;
+  for (uint32_t i = 0; i < right8->count; ++i) {
+    uint64_t zero = 0;
+    memcpy((char *)outputs[right8->out_index[i]] + out_row * 8u, &zero, 8u);
+  }
+}
+
+static void lane_host_join_apply_left(const lane_host_join *join,
+                                      aigen_rel_io *io) {
+  if (join->out_count == 0 || io->in_rows == 0)
+    return;
+  const uint64_t *in_sel = io->in_sel;
+  const uint64_t *build_sel = io->build_sel;
+  const uint32_t *slots = io->hash_slots;
+  const uint32_t *next = io->build_next;
+  const uint64_t mask = io->hash_mask;
+  const void *left4_src[AIGEN_REL_MAX_COLUMNS];
+  const void *left8_src[AIGEN_REL_MAX_COLUMNS];
+  const void *right4_src[AIGEN_REL_MAX_COLUMNS];
+  const void *right8_src[AIGEN_REL_MAX_COLUMNS];
+  void *outputs[AIGEN_REL_MAX_COLUMNS];
+  for (uint32_t i = 0; i < join->left4.count; ++i)
+    left4_src[i] = io->in_col[join->left4.source[i]];
+  for (uint32_t i = 0; i < join->left8.count; ++i)
+    left8_src[i] = io->in_col[join->left8.source[i]];
+  for (uint32_t i = 0; i < join->right4.count; ++i)
+    right4_src[i] = io->build_col[join->right4.source[i]];
+  for (uint32_t i = 0; i < join->right8.count; ++i)
+    right8_src[i] = io->build_col[join->right8.source[i]];
+  for (uint32_t i = 0; i < join->out_count; ++i)
+    outputs[i] = io->out_col[i];
+  uint64_t out_row = io->out_rows;
+#define LANE_HOST_LEFT_PROBE_LOOP(KEY_TYPE, LOAD_PROBE)                       \
+  do {                                                                         \
+    const KEY_TYPE *left =                                                     \
+        (const KEY_TYPE *)io->in_col[join->left_key_column];                  \
+    const KEY_TYPE *right =                                                    \
+        (const KEY_TYPE *)io->build_col[join->right_key_column];              \
+    while (row < io->in_rows) {                                                \
+      uint64_t probe = (LOAD_PROBE);                                           \
+      int64_t key = (int64_t)left[probe];                                      \
+      uint64_t hash = 0xcbf29ce484222325ull ^ (uint64_t)key;                   \
+      hash *= 0x100000001b3ull;                                                \
+      hash ^= hash >> 29;                                                      \
+      uint32_t entry = slots[hash & mask];                                     \
+      int matched = 0;                                                         \
+      while (entry != 0) {                                                     \
+        uint64_t build_row = (uint64_t)entry - 1u;                             \
+        uint64_t build = build_sel ? build_sel[build_row] : build_row;         \
+        if ((int64_t)right[build] == key) {                                    \
+          lane_host_join_copy_lists(                                           \
+              &join->left4, &join->left8, &join->right4, &join->right8,        \
+              left4_src, left8_src, right4_src, right8_src, outputs, probe,    \
+              build, out_row);                                                 \
+          out_row++;                                                           \
+          matched = 1;                                                         \
+        }                                                                      \
+        entry = next[build_row];                                               \
+      }                                                                        \
+      if (!matched) {                                                          \
+        lane_host_join_copy_lists(                                             \
+            &join->left4, &join->left8, &join->right4, &join->right8,          \
+            left4_src, left8_src, right4_src, right8_src, outputs, probe,      \
+            0, out_row);                                                       \
+        lane_host_join_copy_zero_lists(&join->right4, &join->right8, outputs,  \
+                                       out_row);                               \
+        out_row++;                                                             \
+      }                                                                        \
+      row++;                                                                   \
+    }                                                                          \
+  } while (0)
+  if (!join->wide) {
+    uint64_t row = 0;
+    if (in_sel)
+      LANE_HOST_LEFT_PROBE_LOOP(int32_t, in_sel[row]);
+    else
+      LANE_HOST_LEFT_PROBE_LOOP(int32_t, row);
+  } else {
+    uint64_t row = 0;
+    if (in_sel)
+      LANE_HOST_LEFT_PROBE_LOOP(int64_t, in_sel[row]);
+    else
+      LANE_HOST_LEFT_PROBE_LOOP(int64_t, row);
+  }
+#undef LANE_HOST_LEFT_PROBE_LOOP
   io->out_rows = out_row;
 }
 
@@ -2400,6 +2545,73 @@ static int lane_join_direct(const aigen_rel_plan *plan,
   return 1;
 }
 
+static int lane_join_probe_ensure(aigen_rel_lane *lane,
+                                  const aigen_rel_plan *plan,
+                                  uint32_t node_index, char *error,
+                                  size_t capacity) {
+  if (lane->join_probe[node_index])
+    return 1;
+  if (!lane->engine) {
+    jitkit_config config = {0};
+    config.opt_level = 0;
+    config.pipeline = "function(mem2reg)";
+    config.max_object_bytes = 8u << 20;
+    jitkit_target_info host;
+    if (jitkit_target_host(&host, error, capacity) != JITKIT_OK)
+      return 0;
+    config.triple = host.triple;
+    config.cpu = host.cpu;
+    config.features = host.features;
+    if (jitkit_create(&config, &lane->engine, error, capacity) != JITKIT_OK)
+      return 0;
+    if (jitkit_add_host_symbol(lane->engine, "memcpy", (void *)&memcpy,
+                               error, capacity) != JITKIT_OK ||
+        jitkit_add_host_symbol(lane->engine, "memset", (void *)&memset,
+                               error, capacity) != JITKIT_OK ||
+        jitkit_add_host_symbol(lane->engine, "memcmp", (void *)&memcmp,
+                               error, capacity) != JITKIT_OK ||
+        jitkit_add_host_symbol(lane->engine, "aigen_rel_hash_bytes",
+                               (void *)&aigen_rel_hash_bytes, error,
+                               capacity) != JITKIT_OK ||
+        jitkit_add_host_symbol(lane->engine, "aigen_rel_key_equal",
+                               (void *)&aigen_rel_key_equal, error,
+                               capacity) != JITKIT_OK ||
+        jitkit_add_host_symbol(lane->engine, "aigen_rel_date_year",
+                               (void *)&aigen_rel_date_year, error,
+                               capacity) != JITKIT_OK ||
+        jitkit_add_host_symbol(lane->engine, "aigen_rel_like_bytes",
+                               (void *)&aigen_rel_like_bytes, error,
+                               capacity) != JITKIT_OK ||
+        jitkit_add_host_symbol(lane->engine, "aigen_rel_like_program_bytes",
+                               (void *)&aigen_rel_like_program_bytes, error,
+                               capacity) != JITKIT_OK)
+      return 0;
+  }
+  LLVMContextRef context = LLVMContextCreate();
+  const char *problem = NULL;
+  LLVMModuleRef module = aigen_rel_codegen_join_probe(
+      plan, node_index, context, &problem);
+  if (!module) {
+    lane_error(error, capacity, problem ? problem : "rel codegen failed");
+    LLVMContextDispose(context);
+    return 0;
+  }
+  jitkit_status status =
+      jitkit_add_module(lane->engine, module, error, capacity);
+  LLVMDisposeModule(module);
+  LLVMContextDispose(context);
+  if (status != JITKIT_OK)
+    return 0;
+  char name[48];
+  void *entry = NULL;
+  snprintf(name, sizeof name, "rel_join_probe_%u", node_index);
+  if (jitkit_lookup(lane->engine, name, &entry, error, capacity) !=
+      JITKIT_OK)
+    return 0;
+  lane->join_probe[node_index] = (aigen_rel_kernel_fn)entry;
+  return 1;
+}
+
 static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
                      aigen_rel_state *state, uint32_t node_index,
                      aigen_rel_node_profile *profile, char *error,
@@ -2506,17 +2718,23 @@ static int lane_join(aigen_rel_lane *lane, const aigen_rel_plan *plan,
   io.join_filter_word_mask = hash.filter_word_mask;
   io.out_rows = 0;
   int host_probe = 0;
-  if (lane->host_probe[node_index] &&
-      lane_host_join_admit_sample(
-          (const lane_host_join *)lane->host_probe[node_index], &io)) {
-    const lane_host_join *host_join =
-        (const lane_host_join *)lane->host_probe[node_index];
+  const lane_host_join *host_join =
+      (const lane_host_join *)lane->host_probe[node_index];
+  int use_host = host_join != NULL &&
+                 (host_join->kind == AIGEN_REL_JOIN_LEFT
+                      ? !io.join_filter
+                      : lane_host_join_admit_sample(host_join, &io));
+  if (use_host) {
     if (host_join->kind == AIGEN_REL_JOIN_INNER)
       lane_host_join_apply(host_join, &io);
+    else if (host_join->kind == AIGEN_REL_JOIN_LEFT)
+      lane_host_join_apply_left(host_join, &io);
     else
       lane_host_join_apply_semi(host_join, &io);
     host_probe = 1;
   } else {
+    if (!lane_join_probe_ensure(lane, plan, node_index, error, capacity))
+      goto done;
     lane->join_probe[node_index](&io);
   }
   if (profile && host_probe)
@@ -5479,6 +5697,7 @@ static int lane_chain_join_prepare(
 }
 
 static int lane_chain_join_apply(aigen_rel_lane *lane,
+                                 const aigen_rel_plan *plan,
                                  const aigen_rel_node *scan_spec,
                                  const aigen_rel_node *terminal,
                                  lane_chain_join_state *state_out,
@@ -5531,29 +5750,22 @@ static int lane_chain_join_apply(aigen_rel_lane *lane,
           state_out->hash.direct_min, state_out->hash.direct_max);
     else
       lane->join_probe[state_out->node_index](&io);
-  } else if (lane->host_probe[state_out->node_index]) {
-    if (state_out->host_probe == 0) {
-      if (io.in_rows >= 64)
-        state_out->host_probe =
-            lane_host_join_admit_sample(
-                (const lane_host_join *)lane->host_probe[state_out->node_index],
-                &io)
-                ? 1
-                : 2;
-      else
-        state_out->host_probe = 2;
-    }
-    if (state_out->host_probe == 1) {
-      const lane_host_join *host_join =
-          (const lane_host_join *)lane->host_probe[state_out->node_index];
-      if (host_join->kind == AIGEN_REL_JOIN_INNER)
-        lane_host_join_apply(host_join, &io);
-      else
-        lane_host_join_apply_semi(host_join, &io);
-    } else {
-      lane->join_probe[state_out->node_index](&io);
-    }
+  } else if (lane->host_probe[state_out->node_index] &&
+             lane_host_join_admit_sample(
+                 (const lane_host_join *)lane->host_probe[state_out->node_index],
+                 &io)) {
+    const lane_host_join *host_join =
+        (const lane_host_join *)lane->host_probe[state_out->node_index];
+    if (host_join->kind == AIGEN_REL_JOIN_INNER)
+      lane_host_join_apply(host_join, &io);
+    else if (host_join->kind == AIGEN_REL_JOIN_LEFT)
+      lane_host_join_apply_left(host_join, &io);
+    else
+      lane_host_join_apply_semi(host_join, &io);
   } else {
+    if (!lane_join_probe_ensure(lane, plan, state_out->node_index, error,
+                                capacity))
+      return -1;
     lane->join_probe[state_out->node_index](&io);
   }
   if (profiling)
@@ -6601,7 +6813,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
   }
   uint64_t total_rows = tile.rows;
   uint64_t total_terminal_rows = first_rows;
-  int status = lane_chain_join_apply(lane, scan_spec, terminal, &join_state,
+  int status = lane_chain_join_apply(lane, plan, scan_spec, terminal, &join_state,
                                      right, &tile, first_rows, first_sel,
                                      profiling, error, capacity);
   if (status <= 0) {
@@ -6681,7 +6893,7 @@ static int lane_chain_execute(aigen_rel_lane *lane,
     if (!raw_mode)
       total_rows += tile.rows;
     total_terminal_rows += rows;
-    status = lane_chain_join_apply(lane, scan_spec, terminal, &join_state,
+    status = lane_chain_join_apply(lane, plan, scan_spec, terminal, &join_state,
                                    right, &effective, rows, sel, profiling,
                                    error, capacity);
     if (status <= 0) {
