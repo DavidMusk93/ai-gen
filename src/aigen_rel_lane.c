@@ -2820,7 +2820,8 @@ typedef enum {
   LANE_HOST_GEXPR_COLUMN = 0,
   LANE_HOST_GEXPR_CONST,
   LANE_HOST_GEXPR_PROD,
-  LANE_HOST_GEXPR_DIFF_MUL
+  LANE_HOST_GEXPR_DIFF_MUL,
+  LANE_HOST_GEXPR_STR_OR_EQ
 } lane_host_gexpr_kind;
 
 typedef struct {
@@ -2831,6 +2832,10 @@ typedef struct {
   uint32_t col_a;
   uint32_t col_b;
   int64_t k1;
+  uint8_t bool_negate;
+  uint8_t str_count;
+  const char *str_text[4];
+  uint32_t str_length[4];
 } lane_host_gexpr;
 
 static int lane_host_gexpr_column(const aigen_rel_plan *plan,
@@ -2883,11 +2888,72 @@ static int lane_host_gexpr_sub_const_column(const aigen_rel_plan *plan,
   return 1;
 }
 
+static int lane_host_gexpr_str_eq_leaf(const aigen_rel_plan *plan,
+                                       const aigen_rel_type *input_types,
+                                       uint32_t input_count, uint32_t index,
+                                       lane_host_gexpr *out) {
+  if (index >= plan->expr_count || out->str_count >= 4u)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind == AIGEN_REL_EXPR_OR)
+    return lane_host_gexpr_str_eq_leaf(plan, input_types, input_count,
+                                       expr->left, out) &&
+           lane_host_gexpr_str_eq_leaf(plan, input_types, input_count,
+                                       expr->right, out);
+  if (expr->kind != AIGEN_REL_EXPR_EQ)
+    return 0;
+  const aigen_rel_expr *left = &plan->expr[expr->left];
+  const aigen_rel_expr *right = &plan->expr[expr->right];
+  const aigen_rel_expr *col_expr = NULL;
+  const aigen_rel_expr *str_expr = NULL;
+  if (left->kind == AIGEN_REL_EXPR_COLUMN &&
+      right->kind == AIGEN_REL_EXPR_CONST_STR) {
+    col_expr = left;
+    str_expr = right;
+  } else if (right->kind == AIGEN_REL_EXPR_COLUMN &&
+             left->kind == AIGEN_REL_EXPR_CONST_STR) {
+    col_expr = right;
+    str_expr = left;
+  } else {
+    return 0;
+  }
+  if (col_expr->column >= input_count ||
+      input_types[col_expr->column] != AIGEN_REL_TYPE_STR)
+    return 0;
+  if (out->str_count == 0)
+    out->col_a = col_expr->column;
+  else if (out->col_a != col_expr->column)
+    return 0;
+  uint32_t slot = out->str_count++;
+  out->str_text[slot] = str_expr->text;
+  out->str_length[slot] = str_expr->text_length;
+  return 1;
+}
+
 static int lane_host_gexpr_compile(const aigen_rel_plan *plan,
                                    const aigen_rel_type *input_types,
                                    uint32_t input_count, uint32_t index,
                                    lane_host_gexpr *out) {
   memset(out, 0, sizeof(*out));
+  if (index < plan->expr_count) {
+    const aigen_rel_expr *root = &plan->expr[index];
+    if (root->kind == AIGEN_REL_EXPR_OR || root->kind == AIGEN_REL_EXPR_NOT ||
+        root->kind == AIGEN_REL_EXPR_EQ) {
+      lane_host_gexpr tmp;
+      memset(&tmp, 0, sizeof(tmp));
+      uint32_t child = index;
+      if (root->kind == AIGEN_REL_EXPR_NOT) {
+        tmp.bool_negate = 1;
+        child = root->left;
+      }
+      if (lane_host_gexpr_str_eq_leaf(plan, input_types, input_count, child,
+                                      &tmp)) {
+        tmp.kind = LANE_HOST_GEXPR_STR_OR_EQ;
+        *out = tmp;
+        return 1;
+      }
+    }
+  }
   uint8_t wide = 0;
   uint32_t col = 0;
   if (lane_host_gexpr_column(plan, input_types, input_count, index, &col,
@@ -2969,6 +3035,23 @@ static inline int64_t lane_host_gexpr_eval(
   return (int64_t)((uint64_t)a * (uint64_t)diff);
 }
 
+static inline int64_t lane_host_gexpr_eval_str(
+    const lane_host_gexpr *expr, const void *const *in_data,
+    const char *const *in_base, uint64_t row) {
+  aigen_raw_slice slice = ((const aigen_raw_slice *)in_data[expr->col_a])[row];
+  const char *text = in_base[expr->col_a] + slice.offset;
+  int matched = 0;
+  for (uint32_t index = 0; index < expr->str_count; ++index) {
+    if (slice.length == expr->str_length[index] &&
+        (slice.length == 0 ||
+         memcmp(text, expr->str_text[index], slice.length) == 0)) {
+      matched = 1;
+      break;
+    }
+  }
+  return (int64_t)(matched ^ (int)expr->bool_negate);
+}
+
 /* Column-key groups with numeric host types route to typed host kernels:
  * multi-key and string groups use the generic host hash/sorted loops, while
  * single numeric keys use dense-direct, sorted or hash single-key kernels.
@@ -3001,6 +3084,7 @@ int aigen_rel_group_host_only(const aigen_rel_plan *plan,
       return 0;
   }
   int has_expr_agg = 0;
+  int all_str_or_eq = 1;
   for (uint32_t a = 0; a < node->u.group.aggregate_count; ++a) {
     aigen_rel_agg_kind kind = node->u.group.aggregate[a].kind;
     uint32_t output = node->u.group.group_count + a;
@@ -3019,19 +3103,26 @@ int aigen_rel_group_host_only(const aigen_rel_plan *plan,
       return 0;
     if (compiled.kind != LANE_HOST_GEXPR_COLUMN)
       has_expr_agg = 1;
+    if (compiled.kind != LANE_HOST_GEXPR_STR_OR_EQ)
+      all_str_or_eq = 0;
   }
   if (has_expr_agg && node->u.group.group_count != 0) {
     if (node->u.group.group_count != 1u ||
-        node->u.group.aggregate_count != 1u)
+        node->u.group.aggregate_count == 0)
       return 0;
     uint32_t key_expr = node->u.group.group_key[0];
     if (key_expr >= plan->expr_count ||
         plan->expr[key_expr].kind != AIGEN_REL_EXPR_COLUMN)
       return 0;
     uint32_t key_column = plan->expr[key_expr].column;
-    if (key_column >= input->out_count ||
-        input->out_types[key_column] == AIGEN_REL_TYPE_STR)
+    if (key_column >= input->out_count)
       return 0;
+    if (input->out_types[key_column] == AIGEN_REL_TYPE_STR) {
+      if (node->u.group.aggregate_count > 2u || !all_str_or_eq)
+        return 0;
+    } else if (node->u.group.aggregate_count != 1u) {
+      return 0;
+    }
   }
   return 1;
 }
@@ -3602,7 +3693,10 @@ static int lane_host_group_rows(const aigen_rel_plan *plan,
         updated = (int64_t)((uint64_t)current + 1u);
       } else {
         int64_t argument =
-            lane_host_gexpr_eval(&agg_expr[a], in_data, physical);
+            agg_expr[a].kind == LANE_HOST_GEXPR_STR_OR_EQ
+                ? lane_host_gexpr_eval_str(&agg_expr[a], in_data, in_base,
+                                           physical)
+                : lane_host_gexpr_eval(&agg_expr[a], in_data, physical);
         if (agg_kinds[a] == AIGEN_REL_AGG_SUM)
           updated = (int64_t)((uint64_t)current + (uint64_t)argument);
         else if (agg_kinds[a] == AIGEN_REL_AGG_MIN)
@@ -3642,7 +3736,8 @@ static int lane_group_single_numeric(const aigen_rel_plan *plan,
     uint32_t arg = node->u.group.aggregate[a].expr;
     lane_host_gexpr compiled;
     if (!lane_host_gexpr_compile(plan, input->out_types, input->out_count,
-                                 arg, &compiled))
+                                 arg, &compiled) ||
+        compiled.kind == LANE_HOST_GEXPR_STR_OR_EQ)
       return 0;
   }
   return 1;
