@@ -3148,12 +3148,190 @@ compact_field_error:
   return -1;
 }
 
+static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION
+raw_tile_next_compact_single_date(aigen_raw_tile_reader *reader,
+                                  aigen_raw_tile *tile, char *error,
+                                  size_t error_capacity) {
+  RawParser *parser = &reader->parser;
+  parser->error = error;
+  parser->error_capacity = error_capacity;
+  parser->line_base = reader->total_rows;
+  const uint32_t field_count = parser->field_count;
+  uint32_t active_field = 0;
+  for (uint32_t field = 0; field < field_count; ++field)
+    if (parser->field_column[field] >= 0) {
+      active_field = field;
+      break;
+    }
+  int32_t *target = parser->field_target[active_field];
+  const unsigned char *data = reader->data;
+  const size_t length = reader->length;
+  const char *base = (const char *)data;
+  const char *field_start = reader->field_start;
+  const char *row_start = field_start;
+  uint64_t *row_offsets = reader->row_offsets;
+  const uint64_t tile_rows = reader->tile_rows;
+  uint32_t field = 0;
+  uint64_t rows = 0;
+  uint64_t mask = reader->mask;
+  size_t chunk_start = reader->chunk_start;
+  size_t cursor = reader->cursor;
+  uint64_t total_rows = reader->total_rows;
+
+#define SINGLE_DATE_STORE(END_POINTER, STRIP_CR)                               \
+  do {                                                                         \
+    const char *date_end = (END_POINTER);                                      \
+    if ((STRIP_CR) && date_end > field_start && date_end[-1] == '\r')          \
+      date_end--;                                                              \
+    int32_t value = 0;                                                         \
+    if (!raw_parse_date_fast(field_start, (size_t)(date_end - field_start),    \
+                             &value)) {                                        \
+      (void)raw_field_error(parser, active_field, rows, "date");               \
+      goto parse_error;                                                        \
+    }                                                                          \
+    target[rows] = value;                                                      \
+  } while (0)
+
+  for (;;) {
+    if (mask != 0) {
+      while (mask != 0) {
+        unsigned bit = (unsigned)__builtin_ctzll(mask);
+        mask &= mask - 1u;
+        size_t position = chunk_start + bit;
+        const char *field_end = base + position;
+        unsigned char delimiter = data[position];
+        if (field == active_field) {
+          if (field + 1u < field_count) {
+            if (delimiter != '\t')
+              goto field_count_error;
+            SINGLE_DATE_STORE(field_end, 0);
+            field++;
+            field_start = field_end + 1;
+          } else {
+            if (delimiter != '\n')
+              goto field_count_error;
+            SINGLE_DATE_STORE(field_end, 1);
+            row_offsets[rows] = (uint64_t)(row_start - base);
+            field = 0;
+            rows++;
+            total_rows++;
+            field_start = field_end + 1;
+            row_start = field_start;
+            if (rows == tile_rows)
+              goto yield_tile;
+          }
+        } else if (field + 1u < field_count) {
+          if (delimiter != '\t')
+            goto field_count_error;
+          field++;
+          field_start = field_end + 1;
+        } else {
+          if (delimiter != '\n')
+            goto field_count_error;
+          row_offsets[rows] = (uint64_t)(row_start - base);
+          field = 0;
+          rows++;
+          total_rows++;
+          field_start = field_end + 1;
+          row_start = field_start;
+          if (rows == tile_rows)
+            goto yield_tile;
+        }
+      }
+      continue;
+    }
+    if (cursor + 64u <= length) {
+      const unsigned char *block = data + cursor;
+      chunk_start = cursor;
+      mask =
+          (uint64_t)delimiter_mask16(block) |
+          ((uint64_t)delimiter_mask16(block + 16u) << 16) |
+          ((uint64_t)delimiter_mask16(block + 32u) << 32) |
+          ((uint64_t)delimiter_mask16(block + 48u) << 48);
+      cursor += 64u;
+      continue;
+    }
+    if (cursor + 16u <= length) {
+      chunk_start = cursor;
+      mask = delimiter_mask16(data + cursor);
+      cursor += 16u;
+      continue;
+    }
+    if (cursor < length) {
+      size_t tail_start = cursor;
+      uint64_t tail_mask = 0;
+      while (cursor < length) {
+        unsigned char byte = data[cursor];
+        if (byte == '\t' || byte == '\n')
+          tail_mask |= 1ull << (cursor - tail_start);
+        cursor++;
+      }
+      chunk_start = tail_start;
+      mask = tail_mask;
+      if (tail_mask != 0)
+        continue;
+    }
+    reader->finished = 1;
+    const char *limit = base + length;
+    if (field > 0 || field_start < limit) {
+      if (field + 1u != field_count)
+        goto field_count_error;
+      if (field == active_field)
+        SINGLE_DATE_STORE(limit, 1);
+      row_offsets[rows] = (uint64_t)(row_start - base);
+      rows++;
+      total_rows++;
+    }
+    if (rows > 0)
+      goto yield_tile;
+    reader->mask = 0;
+    reader->chunk_start = chunk_start;
+    reader->cursor = cursor;
+    reader->total_rows = total_rows;
+    reader->field_start = field_start;
+    return 0;
+  }
+#undef SINGLE_DATE_STORE
+
+yield_tile:
+  reader->mask = mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
+  tile->rows = rows;
+  tile->base = (const char *)reader->data;
+  tile->data = (const void *const *)reader->values;
+  tile->bytes = length;
+  tile->compact_lazy = 1;
+  tile->field_count = field_count;
+  tile->row_offsets = reader->row_offsets;
+  tile->column_field = reader->column_field;
+  return 1;
+
+parse_error:
+  return -1;
+
+field_count_error:
+  reader->mask = mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", reader->path,
+             (unsigned long long)(total_rows + 1));
+  return -1;
+}
+
 enum {
   RAW_TILE_LAYOUT_GENERIC = 0,
   RAW_TILE_LAYOUT_I32_I32_DATE_DATE = 1,
   RAW_TILE_LAYOUT_DATE_STR_STR_DEC4 = 2,
   RAW_TILE_LAYOUT_COMPACT_SKIP_STR_STR_I32 = 3,
   RAW_TILE_LAYOUT_COMPACT_SKIP_DATE = 4,
+  RAW_TILE_LAYOUT_COMPACT_SINGLE_DATE = 5,
 };
 
 static int __attribute__((noinline))
@@ -3171,6 +3349,19 @@ raw_tile_layout_kind(const RawParser *parser, int compact_lazy,
         parser->field_column[1] >= 0 &&
         parser->field_type[1] == AIGEN_RAW_DATE)
       return RAW_TILE_LAYOUT_COMPACT_SKIP_DATE;
+    uint32_t active_fields = 0;
+    uint32_t active_field = 0;
+    for (uint32_t field = 0; field < parser->field_count; ++field) {
+      if (parser->field_column[field] >= 0) {
+        active_fields++;
+        active_field = field;
+        if (parser->field_type[field] != AIGEN_RAW_DATE)
+          return RAW_TILE_LAYOUT_GENERIC;
+      }
+    }
+    if (parser->field_count >= 2u && active_fields == 1u &&
+        parser->field_column[active_field] >= 0)
+      return RAW_TILE_LAYOUT_COMPACT_SINGLE_DATE;
     return RAW_TILE_LAYOUT_GENERIC;
   }
   if (compact_lazy || row_offsets)
@@ -3915,6 +4106,9 @@ int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION aigen_raw_tile_next(aigen_raw_til
   if (layout == RAW_TILE_LAYOUT_COMPACT_SKIP_DATE)
     return raw_tile_next_compact_skip_date(reader, tile, error,
                                            error_capacity);
+  if (layout == RAW_TILE_LAYOUT_COMPACT_SINGLE_DATE)
+    return raw_tile_next_compact_single_date(reader, tile, error,
+                                             error_capacity);
   parser->error = error;
   parser->error_capacity = error_capacity;
   parser->line_base = reader->total_rows;
