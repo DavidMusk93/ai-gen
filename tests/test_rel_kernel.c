@@ -3133,6 +3133,52 @@ static void host_group_expr_fixture(void) {
   aigen_rel_result_free(&actual);
   expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
          "release host string group expression lane");
+  static aigen_rel_plan like_plan;
+  memset(&like_plan, 0, sizeof like_plan);
+  scan_table(&like_plan, 0, path, 4, 4);
+  scan_col(&like_plan, 0, 0, "label", AIGEN_REL_TYPE_STR, 0);
+  scan_col(&like_plan, 0, 1, "price", AIGEN_REL_TYPE_DEC2, 1);
+  scan_col(&like_plan, 0, 2, "discount", AIGEN_REL_TYPE_DEC2, 2);
+  scan_col(&like_plan, 0, 3, "qty", AIGEN_REL_TYPE_I32, 3);
+  uint32_t like_expr = aigen_rel_expr_binary(
+      &like_plan, AIGEN_REL_EXPR_STR_LIKE,
+      aigen_rel_expr_column(&like_plan, 0),
+      aigen_rel_expr_const_str(&like_plan, "%x%", 3));
+  uint32_t diff_mul = aigen_rel_expr_binary(
+      &like_plan, AIGEN_REL_EXPR_MUL,
+      aigen_rel_expr_column(&like_plan, 1),
+      aigen_rel_expr_binary(
+          &like_plan, AIGEN_REL_EXPR_SUB,
+          aigen_rel_expr_const_i64(&like_plan, 100),
+          aigen_rel_expr_column(&like_plan, 2)));
+  aigen_rel_node *like_group = &like_plan.node[1];
+  memset(like_group, 0, sizeof(*like_group));
+  like_group->kind = AIGEN_REL_NODE_GROUP;
+  like_group->u.group.input = 0;
+  like_group->u.group.group_count = 0;
+  like_group->u.group.aggregate_count = 1;
+  like_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  like_group->u.group.aggregate[0].expr = aigen_rel_expr_binary(
+      &like_plan, AIGEN_REL_EXPR_MUL, like_expr, diff_mul);
+  like_group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC4;
+  like_plan.node_count = 2;
+  like_plan.root = 1;
+  expect(aigen_rel_finalize(&like_plan, error, sizeof error),
+         "finalize host like group expression plan");
+  check_plan_against_reference(&like_plan, "/tmp/aigen_rel_host_gexpr_like_out",
+                               NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&like_plan, 1, &lane, error, sizeof error),
+         "prepare host like group expression lane");
+  expect(aigen_rel_lane_run_profile(lane, &like_plan, &actual, &profile,
+                                    error, sizeof error),
+         "run host like group expression profile");
+  expect(actual.table != NULL && actual.table->rows == 1 &&
+             profile.node[1].group_host == 1,
+         "host like group expression profile marks host kernel");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release host like group expression lane");
   unlink(path);
 }
 
