@@ -4258,6 +4258,125 @@ static void host_left_wide_selection_fixture(void) {
   unlink(left_path);
 }
 
+static void host_join_2key_fixture(void) {
+  char left_paths[2][128], right_paths[2][128];
+  const char *left_rows[2] = {"1\t2\t10\t20\n1\t2\t11\t21\n2\t3\t12\t22\n9\t9\t13\t23\n",
+                              "1\t2\n1\t2\n2\t3\n9\t9\n"};
+  const char *right_rows[2] = {"1\t2\t100\t200\n2\t3\t300\t400\n5\t6\t500\t600\n",
+                               "1\t2\t100\n2\t3\t300\n5\t6\t500\n"};
+  for (int pass = 0; pass < 2; ++pass) {
+    snprintf(left_paths[pass], sizeof left_paths[pass],
+             "/tmp/aigen_rel_j2_left_%ld_%d.tsv", (long)getpid(), pass);
+    snprintf(right_paths[pass], sizeof right_paths[pass],
+             "/tmp/aigen_rel_j2_right_%ld_%d.tsv", (long)getpid(), pass);
+    FILE *lf = fopen(left_paths[pass], "wb");
+    FILE *rf = fopen(right_paths[pass], "wb");
+    expect(lf != NULL && rf != NULL, "open two-key join fixtures");
+    if (!lf || !rf) {
+      if (lf)
+        fclose(lf);
+      if (rf)
+        fclose(rf);
+      return;
+    }
+    if (pass == 0) {
+      for (int row = 0; row < 2048; ++row) {
+        int kind = row % 4;
+        if (kind == 0)
+          fputs("1\t2\t10\t20\n", lf);
+        else if (kind == 1)
+          fputs("1\t2\t11\t21\n", lf);
+        else if (kind == 2)
+          fputs("2\t3\t12\t22\n", lf);
+        else
+          fputs("9\t9\t13\t23\n", lf);
+      }
+      fputs(right_rows[pass], rf);
+    } else {
+      fputs(left_rows[pass], lf);
+      fputs(right_rows[pass], rf);
+    }
+    expect(fclose(lf) == 0 && fclose(rf) == 0,
+           "close two-key join fixtures");
+  }
+  for (int pass = 0; pass < 2; ++pass) {
+    uint32_t left_cols = pass == 0 ? 4u : 2u;
+    uint32_t right_cols = pass == 0 ? 4u : 3u;
+    static aigen_rel_plan plan;
+    memset(&plan, 0, sizeof plan);
+    scan_table(&plan, 0, left_paths[pass], left_cols, left_cols);
+    scan_table(&plan, 1, right_paths[pass], right_cols, right_cols);
+    for (uint32_t c = 0; c < left_cols; ++c) {
+      char name[16];
+      snprintf(name, sizeof name, "c%u", c);
+      scan_col(&plan, 0, c, name, AIGEN_REL_TYPE_I32, (uint16_t)c);
+    }
+    for (uint32_t c = 0; c < right_cols; ++c) {
+      char name[16];
+      snprintf(name, sizeof name, "c%u", c);
+      scan_col(&plan, 1, c, name, AIGEN_REL_TYPE_I32, (uint16_t)c);
+    }
+    aigen_rel_node *join = &plan.node[2];
+    memset(join, 0, sizeof(*join));
+    join->kind = AIGEN_REL_NODE_JOIN;
+    join->u.join.kind = AIGEN_REL_JOIN_INNER;
+    join->u.join.left = 0;
+    join->u.join.right = 1;
+    join->u.join.key_count = 2;
+    join->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+    join->u.join.left_key[1] = aigen_rel_expr_column(&plan, 1);
+    join->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+    join->u.join.right_key[1] = aigen_rel_expr_column(&plan, 1);
+    uint32_t out_cols = pass == 0 ? 4u : 3u;
+    join->u.join.map_count = out_cols;
+    join->out_count = out_cols;
+    for (uint32_t c = 0; c < out_cols; ++c) {
+      if (c < 2u) {
+        join->u.join.out_side[c] = 0;
+        join->u.join.out_column[c] = c;
+      } else if (c == 2u) {
+        join->u.join.out_side[c] = 1;
+        join->u.join.out_column[c] = 2;
+      } else {
+        join->u.join.out_side[c] = 0;
+        join->u.join.out_column[c] = 3;
+      }
+      join->out_types[c] = AIGEN_REL_TYPE_I32;
+    }
+    plan.node_count = 3;
+    plan.root = 2;
+    char error[512] = "";
+    expect(aigen_rel_finalize(&plan, error, sizeof error),
+           "finalize two-key join plan");
+    char out_path[128];
+    snprintf(out_path, sizeof out_path, "/tmp/aigen_rel_j2_out_%ld_%d",
+             (long)getpid(), pass);
+    check_plan_against_reference(&plan, out_path, NULL);
+    aigen_rel_lane *lane = NULL;
+    expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+           "prepare two-key join lane");
+    aigen_rel_result actual;
+    memset(&actual, 0, sizeof actual);
+    aigen_rel_profile profile;
+    memset(&profile, 0, sizeof profile);
+    expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                      sizeof error),
+           "run two-key join lane");
+    expect(actual.table != NULL &&
+               actual.table->rows == (pass == 0 ? 1536u : 3u) &&
+               profile.node[2].join_host_probe == 1,
+           "two-key join host probe profile");
+    aigen_rel_result_free(&actual);
+    char release_error[256] = "";
+    expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+           "release two-key join lane");
+  }
+  for (int pass = 0; pass < 2; ++pass) {
+    unlink(left_paths[pass]);
+    unlink(right_paths[pass]);
+  }
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -4273,6 +4392,7 @@ int main(void) {
   host_join_filter_fixture();
   host_group_expr_fixture();
   host_group_keyed_expr_fixture();
+  host_join_2key_fixture();
   host_group_fixture();
   host_single_group_fixture();
   probe_direct_join_fixture();
