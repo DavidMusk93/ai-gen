@@ -523,7 +523,42 @@ int main(void) {
       {"aXb", "a%b", 1},
       {"aaaaaaaaa", "%a%a%a%a%a%a%a%a%a%", 1},
       {"aaaaaaaa", "%a%a%a%a%a%a%a%a%a%", 0},
+      {"xxxxxxxxxxxxxxxxxxxxspecial", "%special%", 1},
+      {"xxxxxxxxxxxxxxxxxxxxxxxxxxx", "%special%", 0},
+      {"0123456789abcdefghijklmnopqrstuvwxyz_tail", "%_tail", 1},
+      {"0123456789abcdefghijklmnopqrstuvwxyz_taco", "%_tail", 0},
+      {"xxxxxxxxxxxxxxxxxxxxabXabcz", "%abcz", 1},
   };
+  {
+    const char *row = "xxspecialxxrequestsyy";
+    size_t row_len = strlen(row);
+    uint64_t row_count = 8192;
+    char *base = (char *)malloc(row_count * row_len);
+    aigen_raw_slice *slices =
+        (aigen_raw_slice *)malloc((size_t)row_count * sizeof(*slices));
+    uint64_t *out = (uint64_t *)malloc((size_t)row_count * sizeof(*out));
+    const char *pattern = "%special%requests%";
+    aigen_rel_like_program prog;
+    aigen_rel_like_compile_pattern(pattern, (uint32_t)strlen(pattern), &prog);
+    expect(base != NULL && slices != NULL && out != NULL,
+           "allocate like buffer route fixture");
+    if (base && slices && out) {
+      for (uint64_t row_index = 0; row_index < row_count; ++row_index) {
+        memcpy(base + row_index * row_len, row, row_len);
+        slices[row_index] =
+            aigen_raw_slice_make(row_index * row_len, (uint32_t)row_len);
+      }
+      uint64_t got = aigen_rel_filter_like_rows(
+          base, slices, row_count, NULL, pattern,
+          (uint32_t)strlen(pattern), &prog, 0, out);
+      expect(got == row_count && out[0] == 0 &&
+                 out[row_count - 1] == row_count - 1,
+             "like buffer route sampling matches all rows");
+    }
+    free(base);
+    free(slices);
+    free(out);
+  }
   for (size_t i = 0; i < sizeof(like_cases) / sizeof(like_cases[0]); ++i) {
     uint32_t text_length = (uint32_t)strlen(like_cases[i].text);
     uint32_t pattern_length = (uint32_t)strlen(like_cases[i].pattern);
