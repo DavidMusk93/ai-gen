@@ -948,6 +948,117 @@ int main(void) {
   }
   aigen_raw_tile_close(compact_reader);
 
+  static const aigen_raw_column compact_ship_schema[] = {
+      {"orderkey", AIGEN_RAW_I32, 0},
+      {"mode", AIGEN_RAW_STR, 1},
+      {"shipdate", AIGEN_RAW_DATE, 2},
+      {"commitdate", AIGEN_RAW_DATE, 3},
+      {"receiptdate", AIGEN_RAW_DATE, 4},
+  };
+  expect(write_file(input_path,
+                    "1\tMAIL\t1996-01-04\t1996-02-06\t1996-01-12\r\n"
+                    "22\tSHIP\t1996-03-05\t1996-04-07\t1996-03-15\n"
+                    "333\tAIR\t1996-05-06\t1996-06-08\t1996-05-16"),
+         "write compact ship date3 fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, compact_ship_schema, 5, 5, 2,
+                             &compact_reader, error, sizeof error),
+         "open compact ship date3 reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 1ull, error,
+                                           sizeof error),
+           "set compact ship date3 lazy orderkey");
+    aigen_raw_tile compact_tile;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 2 && compact_tile.compact_lazy == 1 &&
+               compact_tile.field_count == 5,
+           "compact ship date3 first tile");
+    const aigen_raw_slice *modes =
+        (const aigen_raw_slice *)compact_tile.data[1];
+    const int32_t *shipdates = (const int32_t *)compact_tile.data[2];
+    const int32_t *commitdates = (const int32_t *)compact_tile.data[3];
+    const int32_t *receiptdates = (const int32_t *)compact_tile.data[4];
+    expect(modes != NULL && modes[0].length == 4 &&
+               memcmp(compact_tile.base + modes[0].offset, "MAIL", 4) == 0 &&
+               modes[1].length == 4 &&
+               memcmp(compact_tile.base + modes[1].offset, "SHIP", 4) == 0 &&
+               shipdates != NULL && shipdates[0] == 9499 &&
+               shipdates[1] == 9560 && commitdates != NULL &&
+               commitdates[0] == 9532 && commitdates[1] == 9593 &&
+               receiptdates != NULL && receiptdates[0] == 9507 &&
+               receiptdates[1] == 9570 &&
+               compact_tile.row_offsets != NULL &&
+               compact_tile.row_offsets[0] == 0 &&
+               compact_tile.row_offsets[1] == 41,
+           "compact ship date3 slices dates and offsets");
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 1,
+           "compact ship date3 eof partial tile");
+    shipdates = (const int32_t *)compact_tile.data[2];
+    expect(shipdates != NULL && shipdates[0] == 9622,
+           "compact ship date3 eof partial date");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "1\tMAIL\tbad\t1996-02-06\t1996-01-12\n"),
+         "write compact ship date3 parse error fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, compact_ship_schema, 5, 5, 4,
+                             &compact_reader, error, sizeof error),
+         "open compact ship date3 parse error reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 1ull, error,
+                                           sizeof error),
+           "set compact ship date3 parse error lazy column");
+    aigen_raw_tile compact_tile;
+    error[0] = 0;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == -1 &&
+               strstr(error, "date") != NULL,
+           "compact ship date3 rejects invalid date");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "1\tMAIL\t1996-01-04\t1996-02-06\n"),
+         "write compact ship date3 field error fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, compact_ship_schema, 5, 5, 4,
+                             &compact_reader, error, sizeof error),
+         "open compact ship date3 field error reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 1ull, error,
+                                           sizeof error),
+           "set compact ship date3 field error lazy column");
+    aigen_raw_tile compact_tile;
+    error[0] = 0;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == -1 &&
+               strstr(error, "wrong field count") != NULL,
+           "compact ship date3 rejects short row");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "1\tMAIL\t1996-01-04\t1996-02-06\t1996-01-12\textra\n"),
+         "write compact ship date3 wrong delimiter fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, compact_ship_schema, 5, 5, 4,
+                             &compact_reader, error, sizeof error),
+         "open compact ship date3 wrong delimiter reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 1ull, error,
+                                           sizeof error),
+           "set compact ship date3 wrong delimiter lazy column");
+    aigen_raw_tile compact_tile;
+    error[0] = 0;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == -1 &&
+               strstr(error, "wrong field count") != NULL,
+           "compact ship date3 rejects trailing field");
+  }
+  aigen_raw_tile_close(compact_reader);
+
   expect(write_file(input_path,
                     "1\t0123456789abcdefghijklmnop\t12.34\n"
                     "2\tsecond-long-name-abcdefghij\t56.78\n"),

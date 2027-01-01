@@ -3020,8 +3020,19 @@ int aigen_rel_group_host_only(const aigen_rel_plan *plan,
     if (compiled.kind != LANE_HOST_GEXPR_COLUMN)
       has_expr_agg = 1;
   }
-  if (has_expr_agg && node->u.group.group_count != 0)
-    return 0;
+  if (has_expr_agg && node->u.group.group_count != 0) {
+    if (node->u.group.group_count != 1u ||
+        node->u.group.aggregate_count != 1u)
+      return 0;
+    uint32_t key_expr = node->u.group.group_key[0];
+    if (key_expr >= plan->expr_count ||
+        plan->expr[key_expr].kind != AIGEN_REL_EXPR_COLUMN)
+      return 0;
+    uint32_t key_column = plan->expr[key_expr].column;
+    if (key_column >= input->out_count ||
+        input->out_types[key_column] == AIGEN_REL_TYPE_STR)
+      return 0;
+  }
   return 1;
 }
 
@@ -3629,9 +3640,9 @@ static int lane_group_single_numeric(const aigen_rel_plan *plan,
     if (node->u.group.aggregate[a].kind == AIGEN_REL_AGG_COUNT)
       continue;
     uint32_t arg = node->u.group.aggregate[a].expr;
-    if (arg >= plan->expr_count ||
-        plan->expr[arg].kind != AIGEN_REL_EXPR_COLUMN ||
-        plan->expr[arg].column >= input->out_count)
+    lane_host_gexpr compiled;
+    if (!lane_host_gexpr_compile(plan, input->out_types, input->out_count,
+                                 arg, &compiled))
       return 0;
   }
   return 1;
@@ -3659,6 +3670,8 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
   const void *agg_input[AIGEN_REL_MAX_AGGS];
   void *agg_output[AIGEN_REL_MAX_AGGS];
   aigen_rel_agg_kind agg_kinds[AIGEN_REL_MAX_AGGS];
+  lane_host_gexpr agg_expr[AIGEN_REL_MAX_AGGS];
+  int agg_is_column[AIGEN_REL_MAX_AGGS];
   int agg_input_i32[AIGEN_REL_MAX_AGGS];
   int agg_output_i32[AIGEN_REL_MAX_AGGS];
   for (uint32_t a = 0; a < agg_count; ++a) {
@@ -3670,13 +3683,21 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
                         output->types[column] == AIGEN_REL_TYPE_DATE;
     agg_input[a] = NULL;
     agg_input_i32[a] = 0;
+    agg_is_column[a] = 0;
+    memset(&agg_expr[a], 0, sizeof(agg_expr[a]));
     if (kind != AIGEN_REL_AGG_COUNT) {
-      uint32_t input_column =
-          plan->expr[node->u.group.aggregate[a].expr].column;
-      aigen_rel_type input_type = input_types[input_column];
-      agg_input[a] = in_data[input_column];
-      agg_input_i32[a] = input_type == AIGEN_REL_TYPE_I32 ||
-                         input_type == AIGEN_REL_TYPE_DATE;
+      if (!lane_host_gexpr_compile(plan, input_types, AIGEN_REL_MAX_COLUMNS,
+                                   node->u.group.aggregate[a].expr,
+                                   &agg_expr[a]))
+        return 0;
+      agg_is_column[a] = agg_expr[a].kind == LANE_HOST_GEXPR_COLUMN;
+      if (agg_is_column[a]) {
+        uint32_t input_column = agg_expr[a].col_a;
+        aigen_rel_type input_type = input_types[input_column];
+        agg_input[a] = in_data[input_column];
+        agg_input_i32[a] = input_type == AIGEN_REL_TYPE_I32 ||
+                           input_type == AIGEN_REL_TYPE_DATE;
+      }
     }
   }
   uint64_t groups = *groups_io;
@@ -3685,8 +3706,8 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
     int32_t *okey = (int32_t *)out_key;
     uint64_t tail = (uint64_t)domain_min;
     if (agg_count == 2 && agg_kinds[0] == AIGEN_REL_AGG_SUM &&
-        agg_kinds[1] == AIGEN_REL_AGG_COUNT && !agg_input_i32[0] &&
-        !agg_output_i32[0] && !agg_output_i32[1]) {
+        agg_kinds[1] == AIGEN_REL_AGG_COUNT && agg_is_column[0] &&
+        !agg_input_i32[0] && !agg_output_i32[0] && !agg_output_i32[1]) {
       const int32_t *keys = (const int32_t *)key_data;
       const int64_t *sum_in = (const int64_t *)agg_input[0];
       int64_t *sum_out = (int64_t *)agg_output[0];
@@ -3794,6 +3815,56 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
       output->rows = groups;
       return 1;
     }
+    if (agg_count == 1 && agg_kinds[0] == AIGEN_REL_AGG_SUM &&
+        !agg_output_i32[0] && !agg_is_column[0] && groups == 0 &&
+        hash_capacity > 0 && rows >= hash_capacity * 4u) {
+      const int32_t *keys = (const int32_t *)key_data;
+      int64_t *sum_out = (int64_t *)agg_output[0];
+      int64_t *acc = calloc((size_t)hash_capacity, sizeof(*acc));
+      uint8_t *seen_flag = calloc((size_t)hash_capacity, sizeof(*seen_flag));
+      if (!acc || !seen_flag) {
+        free(acc);
+        free(seen_flag);
+        return -1;
+      }
+      uint32_t *seen = slots;
+      uint64_t seen_count = 0;
+      for (uint64_t row = 0; row < rows; ++row) {
+#if defined(__GNUC__) || defined(__clang__)
+        if (row + 16u < rows) {
+          uint64_t future = selection ? selection[row + 16u] : row + 16u;
+          uint64_t future_index = (uint64_t)(int64_t)keys[future] - tail;
+          if (future_index < hash_capacity)
+            __builtin_prefetch(&acc[future_index], 1, 0);
+        }
+#endif
+        uint64_t physical = selection ? selection[row] : row;
+        int32_t key = keys[physical];
+        uint64_t index = (uint64_t)(int64_t)key - tail;
+        if (index >= hash_capacity) {
+          free(acc);
+          free(seen_flag);
+          return -1;
+        }
+        if (!seen_flag[index]) {
+          seen_flag[index] = 1;
+          seen[seen_count++] = (uint32_t)index;
+        }
+        int64_t argument =
+            lane_host_gexpr_eval(&agg_expr[0], in_data, physical);
+        acc[index] = (int64_t)((uint64_t)acc[index] + (uint64_t)argument);
+      }
+      for (uint64_t index = 0; index < seen_count; ++index) {
+        uint32_t domain_index = seen[index];
+        okey[index] = (int32_t)((uint64_t)domain_index + tail);
+        sum_out[index] = acc[domain_index];
+      }
+      free(acc);
+      free(seen_flag);
+      *groups_io = seen_count;
+      output->rows = seen_count;
+      return 1;
+    }
     if (agg_count == 1 && agg_kinds[0] == AIGEN_REL_AGG_COUNT &&
         !agg_output_i32[0]) {
       const int32_t *keys = (const int32_t *)key_data;
@@ -3871,7 +3942,7 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
      * once per key change, avoiding a dependent load/store to the output row
      * for every input row. */
     if (agg_count == 1 && agg_kinds[0] == AIGEN_REL_AGG_SUM &&
-        !agg_input_i32[0] && !agg_output_i32[0]) {
+        agg_is_column[0] && !agg_input_i32[0] && !agg_output_i32[0]) {
       const int64_t *sum_in = (const int64_t *)agg_input[0];
       int64_t *sum_out = (int64_t *)agg_output[0];
       int have_last = g > 0;
@@ -3902,7 +3973,8 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
       return 1;
     }
     if (agg_count == 2 && agg_kinds[0] == AIGEN_REL_AGG_MIN &&
-        agg_kinds[1] == AIGEN_REL_AGG_MAX && agg_input_i32[0] &&
+        agg_kinds[1] == AIGEN_REL_AGG_MAX && agg_is_column[0] &&
+        agg_is_column[1] && agg_input_i32[0] &&
         agg_input_i32[1] && agg_output_i32[0] && agg_output_i32[1] &&
         agg_input[0] == agg_input[1]) {
       const int32_t *arg = (const int32_t *)agg_input[0];
@@ -3944,7 +4016,8 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
     }
     if (agg_count == 3 && agg_kinds[0] == AIGEN_REL_AGG_COUNT &&
         agg_kinds[1] == AIGEN_REL_AGG_MIN &&
-        agg_kinds[2] == AIGEN_REL_AGG_MAX && agg_input_i32[1] &&
+        agg_kinds[2] == AIGEN_REL_AGG_MAX && agg_is_column[1] &&
+        agg_is_column[2] && agg_input_i32[1] &&
         agg_input_i32[2] && agg_output_i32[1] && agg_output_i32[2] &&
         !agg_output_i32[0] && agg_input[1] == agg_input[2]) {
       const int32_t *arg = (const int32_t *)agg_input[1];
@@ -4078,9 +4151,11 @@ static int lane_host_group_single_rows(const aigen_rel_plan *plan,
         updated = (int64_t)((uint64_t)current + 1u);
       } else {
         int64_t argument =
-            agg_input_i32[a]
-                ? (int64_t)((const int32_t *)agg_input[a])[physical]
-                : ((const int64_t *)agg_input[a])[physical];
+            agg_is_column[a]
+                ? (agg_input_i32[a]
+                       ? (int64_t)((const int32_t *)agg_input[a])[physical]
+                       : ((const int64_t *)agg_input[a])[physical])
+                : lane_host_gexpr_eval(&agg_expr[a], in_data, physical);
         if (agg_kinds[a] == AIGEN_REL_AGG_SUM)
           updated = (int64_t)((uint64_t)current + (uint64_t)argument);
         else if (agg_kinds[a] == AIGEN_REL_AGG_MIN)

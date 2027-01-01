@@ -2854,6 +2854,117 @@ static void host_join_filter_fixture(void) {
   unlink(right_path);
 }
 
+static void host_group_keyed_expr_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_host_kgexpr_%ld.tsv",
+           (long)getpid());
+  FILE *file = fopen(path, "wb");
+  expect(file != NULL, "open host keyed group expression fixture");
+  if (file != NULL) {
+    for (uint32_t row = 0; row < 1024; ++row)
+      fprintf(file, "%u\t%u.00\t%u.00\t%u\n", 1u + row % 8u,
+              (row * 7u) % 90u + 10u, row % 5u, row);
+    expect(fclose(file) == 0, "close host keyed group expression fixture");
+  }
+  static aigen_rel_plan keyed_plan;
+  memset(&keyed_plan, 0, sizeof keyed_plan);
+  scan_table(&keyed_plan, 0, path, 4, 4);
+  scan_col(&keyed_plan, 0, 0, "suppkey", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&keyed_plan, 0, 1, "price", AIGEN_REL_TYPE_DEC2, 1);
+  scan_col(&keyed_plan, 0, 2, "discount", AIGEN_REL_TYPE_DEC2, 2);
+  scan_col(&keyed_plan, 0, 3, "qty", AIGEN_REL_TYPE_I32, 3);
+  aigen_rel_node *filter = &keyed_plan.node[1];
+  memset(filter, 0, sizeof(*filter));
+  filter->kind = AIGEN_REL_NODE_FILTER;
+  filter->u.filter.input = 0;
+  filter->u.filter.predicate = aigen_rel_expr_binary(
+      &keyed_plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&keyed_plan, 0),
+      aigen_rel_expr_const_i64(&keyed_plan, 1));
+  aigen_rel_node *group = &keyed_plan.node[2];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 1;
+  group->u.group.group_count = 1;
+  group->u.group.group_key[0] = aigen_rel_expr_column(&keyed_plan, 0);
+  group->u.group.aggregate_count = 1;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  group->u.group.aggregate[0].expr = aigen_rel_expr_binary(
+      &keyed_plan, AIGEN_REL_EXPR_MUL,
+      aigen_rel_expr_column(&keyed_plan, 1),
+      aigen_rel_expr_binary(
+          &keyed_plan, AIGEN_REL_EXPR_SUB,
+          aigen_rel_expr_const_i64(&keyed_plan, 100),
+          aigen_rel_expr_column(&keyed_plan, 2)));
+  group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC4;
+  group->u.group.aggregate[0].name = "revenue";
+  aigen_rel_node *topn = &keyed_plan.node[3];
+  memset(topn, 0, sizeof(*topn));
+  topn->kind = AIGEN_REL_NODE_TOPN;
+  topn->u.topn.input = 2;
+  topn->u.topn.key_count = 1;
+  topn->u.topn.key_column[0] = 1;
+  topn->u.topn.limit = UINT32_MAX;
+  aigen_rel_node *right = &keyed_plan.node[4];
+  memset(right, 0, sizeof(*right));
+  right->kind = AIGEN_REL_NODE_SCAN;
+  right->u.scan.path = path;
+  right->u.scan.table_name = "fixture_right";
+  right->u.scan.field_count = 4;
+  right->u.scan.column_count = 1;
+  scan_col(&keyed_plan, 4, 0, "suppkey", AIGEN_REL_TYPE_I32, 0);
+  aigen_rel_node *join = &keyed_plan.node[5];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  join->u.join.left = 2;
+  join->u.join.right = 4;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(&keyed_plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(&keyed_plan, 0);
+  join->u.join.map_count = 2;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 0;
+  join->u.join.out_side[1] = 0;
+  join->u.join.out_column[1] = 1;
+  aigen_rel_node *extra = &keyed_plan.node[6];
+  memset(extra, 0, sizeof(*extra));
+  extra->kind = AIGEN_REL_NODE_FILTER;
+  extra->u.filter.input = 0;
+  extra->u.filter.predicate = aigen_rel_expr_binary(
+      &keyed_plan, AIGEN_REL_EXPR_GE, aigen_rel_expr_column(&keyed_plan, 0),
+      aigen_rel_expr_const_i64(&keyed_plan, 0));
+  keyed_plan.node_count = 7;
+  keyed_plan.root = 5;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&keyed_plan, error, sizeof error),
+         "finalize host keyed group expression plan");
+  check_plan_against_reference(&keyed_plan,
+                               "/tmp/aigen_rel_host_kgexpr_out", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&keyed_plan, 1, &lane, error, sizeof error),
+         "prepare host keyed group expression lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &keyed_plan, &actual, &profile,
+                                    error, sizeof error),
+         "run host keyed group expression profile");
+  expect(actual.table != NULL && actual.table->rows == 1024,
+         "host keyed group expression rows");
+  expect(profile.node[2].group_host == 1,
+         "host keyed group expression host flag");
+  expect(profile.node[2].group_domain == 1,
+         "host keyed group expression dense domain");
+  expect(actual.table != NULL &&
+             actual.table->types[0] == AIGEN_REL_TYPE_I32 &&
+             actual.table->types[1] == AIGEN_REL_TYPE_DEC4,
+         "host keyed group expression output types");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release host keyed group expression lane");
+  unlink(path);
+}
+
 static void host_group_expr_fixture(void) {
   char path[128];
   snprintf(path, sizeof path, "/tmp/aigen_rel_host_gexpr_%ld.tsv",
@@ -4065,6 +4176,7 @@ int main(void) {
   join_prefilter_fixture();
   host_join_filter_fixture();
   host_group_expr_fixture();
+  host_group_keyed_expr_fixture();
   host_group_fixture();
   host_single_group_fixture();
   probe_direct_join_fixture();

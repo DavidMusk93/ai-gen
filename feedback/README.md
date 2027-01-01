@@ -231,6 +231,7 @@ core note; this index is a map of the decision records.
 | [0243](0243-w83-compactmix.md)                               | W83: dedicated compact-lazy raw tile scanners for mixed layouts                                            | done     |
 | [0244](0244-w84-jitless.md)                                  | W84: host-probe join fast paths and JIT-free plan preparation                                              | done     |
 | [0245](0245-w85-filterdate.md)                               | W85: dedicated filtered raw tile scanner for date/decimal layouts                                          | done     |
+| [0248](0248-w88-keyedexpr.md)                                | W88: keyed expression groups and compact ship-date scanner                                                 | done     |
 | [0247](0247-w87-singledate.md)                               | W87: compact-lazy single-active-DATE raw tile scanner                                                      | done     |
 | [0246](0246-w86-hostkernels.md)                              | W86: host filter/group kernels remove LLVM preparation from more plans                                     | done     |
 | [0185](0185-advisor-feedback-and-index-bridge.md)            | Advisor v3: train feedback notes and add fidx/pidx domain bridge                                           | done     |
