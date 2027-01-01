@@ -731,6 +731,223 @@ int main(void) {
   }
   aigen_raw_tile_close(compact_reader);
 
+  static const aigen_raw_column single_date_mid_schema[] = {
+      {"c0", AIGEN_RAW_STR, 0},
+      {"day", AIGEN_RAW_DATE, 1},
+      {"c2", AIGEN_RAW_STR, 2},
+      {"c3", AIGEN_RAW_DEC2, 3},
+  };
+  expect(write_file(input_path,
+                    "a\t1992-01-01\tx\t12.34\r\n"
+                    "long-long-long-long-long-long-long-long-long-long\t1993-02-03\tfoo\t56.78\n"
+                    "c\t1994-03-04\tb\t9.00"),
+         "write compact single date middle fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, single_date_mid_schema, 4, 4, 2,
+                             &compact_reader, error, sizeof error),
+         "open compact single date middle reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0xdull, error,
+                                           sizeof error),
+           "set compact single date middle lazy columns");
+    aigen_raw_tile compact_tile;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 2 && compact_tile.compact_lazy == 1,
+           "compact single date middle first tile");
+    const int32_t *days = (const int32_t *)compact_tile.data[1];
+    expect(days != NULL && days[0] == 8035 && days[1] == 8434 &&
+               compact_tile.row_offsets != NULL &&
+               compact_tile.row_offsets[0] == 0 &&
+               compact_tile.row_offsets[1] == 22,
+           "compact single date middle values and offsets");
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 1,
+           "compact single date middle eof partial tile");
+    days = (const int32_t *)compact_tile.data[1];
+    expect(days != NULL && days[0] == 8828,
+           "compact single date middle eof partial date");
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 0,
+           "compact single date middle reaches eof");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  static const aigen_raw_column single_date_last_schema[] = {
+      {"c0", AIGEN_RAW_STR, 0},
+      {"c1", AIGEN_RAW_STR, 1},
+      {"c2", AIGEN_RAW_STR, 2},
+      {"day", AIGEN_RAW_DATE, 3},
+  };
+  expect(write_file(input_path,
+                    "a\tbb\tccc\t1995-12-31\r\n"
+                    "dddd\te\tf\t1996-01-01\n"
+                    "g\th\ti\t1996-02-02"),
+         "write compact single date last fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, single_date_last_schema, 4, 4, 2,
+                             &compact_reader, error, sizeof error),
+         "open compact single date last reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0x7ull, error,
+                                           sizeof error),
+           "set compact single date last lazy columns");
+    aigen_raw_tile compact_tile;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 2,
+           "compact single date last first tile");
+    const int32_t *days = (const int32_t *)compact_tile.data[3];
+    expect(days != NULL && days[0] == 9495 && days[1] == 9496,
+           "compact single date last strips cr and parses rows");
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 1,
+           "compact single date last eof partial tile");
+    days = (const int32_t *)compact_tile.data[3];
+    expect(days != NULL && days[0] == 9528,
+           "compact single date last eof partial date");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "x\tbad\ty\tz\n"),
+         "write compact single date parse error fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, single_date_mid_schema, 4, 4, 4,
+                             &compact_reader, error, sizeof error),
+         "open compact single date parse error reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0xdull, error,
+                                           sizeof error),
+           "set compact single date parse error lazy columns");
+    aigen_raw_tile compact_tile;
+    error[0] = 0;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == -1 &&
+               strstr(error, "date") != NULL,
+           "compact single date rejects invalid date");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "x\t1992-01-01\ty"),
+         "write compact single date field error fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, single_date_mid_schema, 4, 4, 4,
+                             &compact_reader, error, sizeof error),
+         "open compact single date field error reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0xdull, error,
+                                           sizeof error),
+           "set compact single date field error lazy columns");
+    aigen_raw_tile compact_tile;
+    error[0] = 0;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == -1 &&
+               strstr(error, "wrong field count") != NULL,
+           "compact single date rejects short row");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "x\t1992-01-01\ty\nz\nw\n"),
+         "write compact single date wrong delimiter fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, single_date_mid_schema, 4, 4, 4,
+                             &compact_reader, error, sizeof error),
+         "open compact single date wrong delimiter reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0xdull, error,
+                                           sizeof error),
+           "set compact single date wrong delimiter lazy columns");
+    aigen_raw_tile compact_tile;
+    error[0] = 0;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == -1 &&
+               strstr(error, "wrong field count") != NULL,
+           "compact single date rejects short delimiter row");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "x\t1992-01-01\n"),
+         "write compact single date missing active tab fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, single_date_mid_schema, 4, 4, 4,
+                             &compact_reader, error, sizeof error),
+         "open compact single date missing active tab reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0xdull, error,
+                                           sizeof error),
+           "set compact single date missing active tab lazy columns");
+    aigen_raw_tile compact_tile;
+    error[0] = 0;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == -1 &&
+               strstr(error, "wrong field count") != NULL,
+           "compact single date rejects newline after active field");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "x\ty\tz\t1992-01-01\textra\n"),
+         "write compact single date last tab delimiter fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, single_date_last_schema, 4, 4, 4,
+                             &compact_reader, error, sizeof error),
+         "open compact single date last tab delimiter reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0x7ull, error,
+                                           sizeof error),
+           "set compact single date last tab delimiter lazy columns");
+    aigen_raw_tile compact_tile;
+    error[0] = 0;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == -1 &&
+               strstr(error, "wrong field count") != NULL,
+           "compact single date rejects tab after last active field");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path, "x\t1992-01-01\ty\tz\tw\n"),
+         "write compact single date trailing tab delimiter fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, single_date_mid_schema, 4, 4, 4,
+                             &compact_reader, error, sizeof error),
+         "open compact single date trailing tab delimiter reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0xdull, error,
+                                           sizeof error),
+           "set compact single date trailing tab delimiter lazy columns");
+    aigen_raw_tile compact_tile;
+    error[0] = 0;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == -1 &&
+               strstr(error, "wrong field count") != NULL,
+           "compact single date rejects tab at trailing row end");
+  }
+  aigen_raw_tile_close(compact_reader);
+
+  expect(write_file(input_path,
+                    "a\t1992-01-01\tx\t1.00\n"
+                    "b\t1993-02-03\ty\t2.00\n"),
+         "write compact single date exact tile boundary fixture");
+  compact_reader = NULL;
+  expect(aigen_raw_tile_open(input_path, single_date_mid_schema, 4, 4, 2,
+                             &compact_reader, error, sizeof error),
+         "open compact single date exact tile boundary reader");
+  if (compact_reader != NULL) {
+    expect(aigen_raw_tile_set_lazy_compact(compact_reader, 0xdull, error,
+                                           sizeof error),
+           "set compact single date exact tile boundary lazy columns");
+    aigen_raw_tile compact_tile;
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 1 &&
+               compact_tile.rows == 2,
+           "compact single date exact tile boundary full tile");
+    expect(aigen_raw_tile_next(compact_reader, &compact_tile, error,
+                               sizeof error) == 0,
+           "compact single date exact tile boundary reaches eof");
+  }
+  aigen_raw_tile_close(compact_reader);
+
   expect(write_file(input_path,
                     "1\t0123456789abcdefghijklmnop\t12.34\n"
                     "2\tsecond-long-name-abcdefghij\t56.78\n"),
