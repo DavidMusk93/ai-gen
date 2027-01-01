@@ -710,6 +710,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0243-w83-compactmix.md \
        feedback/0244-w84-jitless.md \
        feedback/0245-w85-filterdate.md \
+       feedback/0249-w90-strgroup.md \
        feedback/0248-w88-keyedexpr.md \
        feedback/0247-w87-singledate.md \
        feedback/0246-w86-hostkernels.md \

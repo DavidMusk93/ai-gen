@@ -3083,6 +3083,56 @@ static void host_group_expr_fixture(void) {
   aigen_rel_result_free(&actual);
   expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
          "release host const-key group lane");
+  static aigen_rel_plan str_plan;
+  memset(&str_plan, 0, sizeof str_plan);
+  scan_table(&str_plan, 0, path, 4, 4);
+  scan_col(&str_plan, 0, 0, "label", AIGEN_REL_TYPE_STR, 0);
+  scan_col(&str_plan, 0, 1, "price", AIGEN_REL_TYPE_DEC2, 1);
+  scan_col(&str_plan, 0, 2, "discount", AIGEN_REL_TYPE_DEC2, 2);
+  scan_col(&str_plan, 0, 3, "qty", AIGEN_REL_TYPE_I32, 3);
+  uint32_t eqx = aigen_rel_expr_binary(
+      &str_plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_column(&str_plan, 0),
+      aigen_rel_expr_const_str(&str_plan, "x", 1));
+  uint32_t eqz = aigen_rel_expr_binary(
+      &str_plan, AIGEN_REL_EXPR_EQ,
+      aigen_rel_expr_column(&str_plan, 0),
+      aigen_rel_expr_const_str(&str_plan, "z", 1));
+  uint32_t any_str =
+      aigen_rel_expr_binary(&str_plan, AIGEN_REL_EXPR_OR, eqx, eqz);
+  uint32_t not_str =
+      aigen_rel_expr_unary(&str_plan, AIGEN_REL_EXPR_NOT, any_str);
+  aigen_rel_node *str_group = &str_plan.node[1];
+  memset(str_group, 0, sizeof(*str_group));
+  str_group->kind = AIGEN_REL_NODE_GROUP;
+  str_group->u.group.input = 0;
+  str_group->u.group.group_count = 1;
+  str_group->u.group.group_key[0] = aigen_rel_expr_column(&str_plan, 0);
+  str_group->u.group.aggregate_count = 2;
+  str_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  str_group->u.group.aggregate[0].expr = any_str;
+  str_group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_I64;
+  str_group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  str_group->u.group.aggregate[1].expr = not_str;
+  str_group->u.group.aggregate[1].result_type = AIGEN_REL_TYPE_I64;
+  str_plan.node_count = 2;
+  str_plan.root = 1;
+  expect(aigen_rel_finalize(&str_plan, error, sizeof error),
+         "finalize host string group expression plan");
+  check_plan_against_reference(&str_plan, "/tmp/aigen_rel_host_gexpr_str_out",
+                               NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&str_plan, 1, &lane, error, sizeof error),
+         "prepare host string group expression lane");
+  expect(aigen_rel_lane_run_profile(lane, &str_plan, &actual, &profile,
+                                    error, sizeof error),
+         "run host string group expression profile");
+  expect(actual.table != NULL && actual.table->rows == 2 &&
+             profile.node[1].group_host == 1,
+         "host string group expression profile marks host kernel");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release host string group expression lane");
   unlink(path);
 }
 
