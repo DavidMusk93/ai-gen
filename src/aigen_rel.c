@@ -140,8 +140,9 @@ static inline __attribute__((always_inline)) int like_match_literal(const char *
   return index == length || candidate[index] == segment[index];
 }
 
-static const char *like_find_literal(const char *cursor, const char *limit,
-                                     const char *segment, uint32_t length) {
+static const char *like_find_literal_core(const char *cursor, const char *limit,
+                                          const char *text_start,
+                                          const char *segment, uint32_t length) {
   if (length == 0)
     return cursor;
   if ((size_t)(limit - cursor) < length)
@@ -172,6 +173,32 @@ static const char *like_find_literal(const char *cursor, const char *limit,
     }
     cursor += 16u;
   }
+  if (text_start && cursor < search_end &&
+      (size_t)(search_end - text_start) >= 16u) {
+    const char *tail = search_end - 16;
+    __m128i bytes = _mm_loadu_si128((const __m128i *)tail);
+    uint32_t mask = (uint32_t)_mm_movemask_epi8(
+        _mm_cmpeq_epi8(bytes, needle));
+    if (length >= 2u) {
+      __m128i next_needle = _mm_set1_epi8((char)segment[1]);
+      __m128i next_bytes =
+          _mm_loadu_si128((const __m128i *)(tail + 1));
+      mask &= (uint32_t)_mm_movemask_epi8(
+          _mm_cmpeq_epi8(next_bytes, next_needle));
+    }
+    size_t min_bit = (size_t)(cursor - tail);
+    if (min_bit != 0)
+      mask &= ~((1u << min_bit) - 1u);
+    while (mask) {
+      unsigned bit = (unsigned)__builtin_ctz(mask);
+      const char *candidate = tail + bit;
+      if (length <= 2u ||
+          like_match_literal(candidate + 2, segment + 2, length - 2))
+        return candidate;
+      mask &= mask - 1u;
+    }
+    return NULL;
+  }
 #endif
   while (cursor < search_end) {
     if ((unsigned char)*cursor == first &&
@@ -181,6 +208,11 @@ static const char *like_find_literal(const char *cursor, const char *limit,
     cursor++;
   }
   return NULL;
+}
+
+static const char *like_find_literal(const char *cursor, const char *limit,
+                                     const char *segment, uint32_t length) {
+  return like_find_literal_core(cursor, limit, NULL, segment, length);
 }
 
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
@@ -314,7 +346,7 @@ static inline int64_t like_program_match(const char *text,
       cursor = limit;
     } else {
       const char *hit =
-          like_find_literal(cursor, limit, segment, segment_length);
+          like_find_literal_core(cursor, limit, text, segment, segment_length);
       if (!hit)
         return 0;
       cursor = hit + segment_length;
