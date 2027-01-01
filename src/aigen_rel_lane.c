@@ -2821,7 +2821,8 @@ typedef enum {
   LANE_HOST_GEXPR_CONST,
   LANE_HOST_GEXPR_PROD,
   LANE_HOST_GEXPR_DIFF_MUL,
-  LANE_HOST_GEXPR_STR_OR_EQ
+  LANE_HOST_GEXPR_STR_OR_EQ,
+  LANE_HOST_GEXPR_LIKE_MUL
 } lane_host_gexpr_kind;
 
 typedef struct {
@@ -2836,6 +2837,11 @@ typedef struct {
   uint8_t str_count;
   const char *str_text[4];
   uint32_t str_length[4];
+  uint8_t like_inner_kind;
+  uint32_t like_column;
+  const char *like_pattern;
+  uint32_t like_pattern_length;
+  aigen_rel_like_program like_program;
 } lane_host_gexpr;
 
 static int lane_host_gexpr_column(const aigen_rel_plan *plan,
@@ -2930,6 +2936,29 @@ static int lane_host_gexpr_str_eq_leaf(const aigen_rel_plan *plan,
   return 1;
 }
 
+static int lane_host_gexpr_like_leaf(const aigen_rel_plan *plan,
+                                     const aigen_rel_type *input_types,
+                                     uint32_t input_count, uint32_t index,
+                                     uint32_t *column, const char **pattern,
+                                     uint32_t *length) {
+  if (index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind != AIGEN_REL_EXPR_STR_LIKE ||
+      expr->left >= plan->expr_count || expr->right >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *col = &plan->expr[expr->left];
+  const aigen_rel_expr *lit = &plan->expr[expr->right];
+  if (col->kind != AIGEN_REL_EXPR_COLUMN || col->column >= input_count ||
+      input_types[col->column] != AIGEN_REL_TYPE_STR ||
+      lit->kind != AIGEN_REL_EXPR_CONST_STR)
+    return 0;
+  *column = col->column;
+  *pattern = lit->text ? lit->text : "";
+  *length = lit->text_length;
+  return 1;
+}
+
 static int lane_host_gexpr_compile(const aigen_rel_plan *plan,
                                    const aigen_rel_type *input_types,
                                    uint32_t input_count, uint32_t index,
@@ -2952,6 +2981,36 @@ static int lane_host_gexpr_compile(const aigen_rel_plan *plan,
         *out = tmp;
         return 1;
       }
+    }
+  }
+  if (index < plan->expr_count &&
+      plan->expr[index].kind == AIGEN_REL_EXPR_MUL) {
+    const aigen_rel_expr *mul = &plan->expr[index];
+    for (int side = 0; side < 2; ++side) {
+      uint32_t like_idx = side == 0 ? mul->left : mul->right;
+      uint32_t other_idx = side == 0 ? mul->right : mul->left;
+      uint32_t like_col = 0, like_len = 0;
+      const char *like_text = NULL;
+      if (!lane_host_gexpr_like_leaf(plan, input_types, input_count, like_idx,
+                                     &like_col, &like_text, &like_len))
+        continue;
+      lane_host_gexpr inner;
+      if (!lane_host_gexpr_compile(plan, input_types, input_count,
+                                   other_idx, &inner))
+        return 0;
+      if (inner.kind != LANE_HOST_GEXPR_COLUMN &&
+          inner.kind != LANE_HOST_GEXPR_CONST &&
+          inner.kind != LANE_HOST_GEXPR_PROD &&
+          inner.kind != LANE_HOST_GEXPR_DIFF_MUL)
+        continue;
+      *out = inner;
+      out->like_inner_kind = inner.kind;
+      out->kind = LANE_HOST_GEXPR_LIKE_MUL;
+      out->like_column = like_col;
+      out->like_pattern = like_text;
+      out->like_pattern_length = like_len;
+      aigen_rel_like_compile_pattern(like_text, like_len, &out->like_program);
+      return 1;
     }
   }
   uint8_t wide = 0;
@@ -3692,11 +3751,28 @@ static int lane_host_group_rows(const aigen_rel_plan *plan,
       if (agg_kinds[a] == AIGEN_REL_AGG_COUNT) {
         updated = (int64_t)((uint64_t)current + 1u);
       } else {
-        int64_t argument =
-            agg_expr[a].kind == LANE_HOST_GEXPR_STR_OR_EQ
-                ? lane_host_gexpr_eval_str(&agg_expr[a], in_data, in_base,
-                                           physical)
-                : lane_host_gexpr_eval(&agg_expr[a], in_data, physical);
+        int64_t argument;
+        if (agg_expr[a].kind == LANE_HOST_GEXPR_STR_OR_EQ) {
+          argument = lane_host_gexpr_eval_str(&agg_expr[a], in_data, in_base,
+                                              physical);
+        } else if (agg_expr[a].kind == LANE_HOST_GEXPR_LIKE_MUL) {
+          aigen_raw_slice slice =
+              ((const aigen_raw_slice *)in_data[agg_expr[a].like_column])
+                  [physical];
+          const char *text =
+              in_base[agg_expr[a].like_column] + slice.offset;
+          if (!aigen_rel_like_program_bytes(
+                  text, slice.length, agg_expr[a].like_pattern,
+                  agg_expr[a].like_pattern_length, &agg_expr[a].like_program))
+            argument = 0;
+          else {
+            lane_host_gexpr inner = agg_expr[a];
+            inner.kind = agg_expr[a].like_inner_kind;
+            argument = lane_host_gexpr_eval(&inner, in_data, physical);
+          }
+        } else {
+          argument = lane_host_gexpr_eval(&agg_expr[a], in_data, physical);
+        }
         if (agg_kinds[a] == AIGEN_REL_AGG_SUM)
           updated = (int64_t)((uint64_t)current + (uint64_t)argument);
         else if (agg_kinds[a] == AIGEN_REL_AGG_MIN)
@@ -3737,7 +3813,8 @@ static int lane_group_single_numeric(const aigen_rel_plan *plan,
     lane_host_gexpr compiled;
     if (!lane_host_gexpr_compile(plan, input->out_types, input->out_count,
                                  arg, &compiled) ||
-        compiled.kind == LANE_HOST_GEXPR_STR_OR_EQ)
+        compiled.kind == LANE_HOST_GEXPR_STR_OR_EQ ||
+        compiled.kind == LANE_HOST_GEXPR_LIKE_MUL)
       return 0;
   }
   return 1;
