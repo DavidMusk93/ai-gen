@@ -44,10 +44,10 @@ compat: "Keyed expression host groups only accept numeric single-key/single expr
 
 ## Decision log
 
-| Observation | Decision |
-| --- | --- |
-| q12 group sums string OR/NOT predicates | Compile OR-of-EQ + NOT into host gexpr |
-| Flow bridge fixture also has string key + 2 aggs | Restrict string-key extension to all-STR_OR_EQ aggs |
+| Observation                                            | Decision                                                      |
+| ------------------------------------------------------ | ------------------------------------------------------------- |
+| q12 group sums string OR/NOT predicates                | Compile OR-of-EQ + NOT into host gexpr                        |
+| Flow bridge fixture also has string key + 2 aggs       | Restrict string-key extension to all-STR_OR_EQ aggs           |
 | Other keyed expression shapes may be slow in host loop | Keep numeric single-key/single-agg and string bool gates only |
 
 ## Verification gates
