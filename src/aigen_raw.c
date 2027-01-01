@@ -2931,7 +2931,7 @@ raw_tile_next_compact_slices(aigen_raw_tile_reader *reader,
 #else
   int use_pdep = 0;
 #endif
-  uint32_t chunk_left = raw_popcount64(mask);
+  uint32_t chunk_left = (uint32_t)__builtin_popcountll(mask);
 
 #define COMPACT_STORE_SLICE(position, delimiter)                              \
   do {                                                                        \
@@ -3049,7 +3049,7 @@ raw_tile_next_compact_slices(aigen_raw_tile_reader *reader,
       line_mask = (uint64_t)pair0.lines | ((uint64_t)pair1.lines << 16) |
                   ((uint64_t)pair2.lines << 32) |
                   ((uint64_t)pair3.lines << 48);
-      chunk_left = raw_popcount64(mask);
+      chunk_left = (uint32_t)__builtin_popcountll(mask);
       cursor += 64u;
       continue;
     }
@@ -3058,7 +3058,7 @@ raw_tile_next_compact_slices(aigen_raw_tile_reader *reader,
       chunk_start = cursor;
       mask = pair.masks;
       line_mask = pair.lines;
-      chunk_left = raw_popcount64(mask);
+      chunk_left = (uint32_t)__builtin_popcountll(mask);
       cursor += 16u;
       continue;
     }
@@ -3079,7 +3079,7 @@ raw_tile_next_compact_slices(aigen_raw_tile_reader *reader,
       chunk_start = tail_start;
       mask = tail_mask;
       line_mask = tail_lines;
-      chunk_left = raw_popcount64(mask);
+      chunk_left = (uint32_t)__builtin_popcountll(mask);
       if (tail_mask != 0)
         continue;
     }

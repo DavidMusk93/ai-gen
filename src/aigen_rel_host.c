@@ -367,14 +367,8 @@ static int host_conj_compile_node(const aigen_rel_plan *plan,
     return 1;
   }
   aigen_rel_host_leaf leaf;
-  if (!host_extract_leaf(plan, schema, index, &leaf) || leaf.left_wide)
+  if (!host_extract_leaf(plan, schema, index, &leaf))
     return 0;
-  if (leaf.right_is_column) {
-    if (leaf.right_wide)
-      return 0;
-  } else if (leaf.constant < INT32_MIN || leaf.constant > INT32_MAX) {
-    return 0;
-  }
   if (temp->conj_numeric_count >= AIGEN_REL_HOST_CONJ_MAX_NUMERIC)
     return 0;
   aigen_rel_host_conj_leaf *target =
@@ -384,7 +378,9 @@ static int host_conj_compile_node(const aigen_rel_plan *plan,
   target->other_column = leaf.other_column;
   target->cmp = leaf.cmp;
   target->right_is_column = leaf.right_is_column;
-  target->constant = (int32_t)leaf.constant;
+  target->left_wide = leaf.left_wide;
+  target->right_wide = leaf.right_wide;
+  target->constant = leaf.constant;
   return 1;
 }
 
@@ -407,6 +403,245 @@ static int host_conj_compile(const aigen_rel_plan *plan,
   memcpy(filter->conj_string, temp.conj_string,
          strings * sizeof(temp.conj_string[0]));
   return 1;
+}
+
+static int host_expr_emit(const aigen_rel_plan *plan,
+                          const aigen_rel_node *schema, uint32_t index,
+                          aigen_rel_host_filter *filter, uint32_t depth) {
+  if (depth > 32u || index >= plan->expr_count ||
+      filter->expr_count >= AIGEN_REL_HOST_EXPR_MAX_OPS)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  aigen_rel_host_expr_op *op = &filter->expr[filter->expr_count];
+  memset(op, 0, sizeof(*op));
+  switch (expr->kind) {
+  case AIGEN_REL_EXPR_COLUMN: {
+    if (expr->column >= schema->out_count ||
+        schema->out_types[expr->column] == AIGEN_REL_TYPE_STR)
+      return 0;
+    uint8_t wide = 0;
+    if (!host_numeric_column(schema, expr->column, &wide))
+      return 0;
+    op->kind = wide ? AIGEN_REL_HOST_EXPR_I64 : AIGEN_REL_HOST_EXPR_I32;
+    op->column = expr->column;
+    filter->expr_count++;
+    return 1;
+  }
+  case AIGEN_REL_EXPR_CONST_I64:
+    op->kind = AIGEN_REL_HOST_EXPR_CONST_I64;
+    op->constant = expr->value;
+    filter->expr_count++;
+    return 1;
+  case AIGEN_REL_EXPR_ADD:
+  case AIGEN_REL_EXPR_SUB:
+  case AIGEN_REL_EXPR_MUL: {
+    if (!host_expr_emit(plan, schema, expr->left, filter, depth + 1u) ||
+        !host_expr_emit(plan, schema, expr->right, filter, depth + 1u) ||
+        filter->expr_count >= AIGEN_REL_HOST_EXPR_MAX_OPS)
+      return 0;
+    aigen_rel_host_expr_op *bin = &filter->expr[filter->expr_count++];
+    memset(bin, 0, sizeof(*bin));
+    bin->kind = expr->kind == AIGEN_REL_EXPR_ADD
+                    ? AIGEN_REL_HOST_EXPR_ADD
+                    : expr->kind == AIGEN_REL_EXPR_SUB
+                          ? AIGEN_REL_HOST_EXPR_SUB
+                          : AIGEN_REL_HOST_EXPR_MUL;
+    return 1;
+  }
+  case AIGEN_REL_EXPR_EQ:
+  case AIGEN_REL_EXPR_NE:
+  case AIGEN_REL_EXPR_LT:
+  case AIGEN_REL_EXPR_LE:
+  case AIGEN_REL_EXPR_GT:
+  case AIGEN_REL_EXPR_GE: {
+    if (!host_expr_emit(plan, schema, expr->left, filter, depth + 1u) ||
+        !host_expr_emit(plan, schema, expr->right, filter, depth + 1u) ||
+        filter->expr_count >= AIGEN_REL_HOST_EXPR_MAX_OPS)
+      return 0;
+    aigen_rel_host_expr_op *cmp = &filter->expr[filter->expr_count++];
+    memset(cmp, 0, sizeof(*cmp));
+    cmp->kind = expr->kind == AIGEN_REL_EXPR_EQ
+                    ? AIGEN_REL_HOST_EXPR_EQ
+                    : expr->kind == AIGEN_REL_EXPR_NE
+                          ? AIGEN_REL_HOST_EXPR_NE
+                          : expr->kind == AIGEN_REL_EXPR_LT
+                                ? AIGEN_REL_HOST_EXPR_LT
+                                : expr->kind == AIGEN_REL_EXPR_LE
+                                      ? AIGEN_REL_HOST_EXPR_LE
+                                      : expr->kind == AIGEN_REL_EXPR_GT
+                                            ? AIGEN_REL_HOST_EXPR_GT
+                                            : AIGEN_REL_HOST_EXPR_GE;
+    return 1;
+  }
+  case AIGEN_REL_EXPR_AND:
+  case AIGEN_REL_EXPR_OR: {
+    if (!host_expr_emit(plan, schema, expr->left, filter, depth + 1u) ||
+        !host_expr_emit(plan, schema, expr->right, filter, depth + 1u) ||
+        filter->expr_count >= AIGEN_REL_HOST_EXPR_MAX_OPS)
+      return 0;
+    aigen_rel_host_expr_op *logic = &filter->expr[filter->expr_count++];
+    memset(logic, 0, sizeof(*logic));
+    logic->kind = expr->kind == AIGEN_REL_EXPR_AND ? AIGEN_REL_HOST_EXPR_AND
+                                                    : AIGEN_REL_HOST_EXPR_OR;
+    return 1;
+  }
+  case AIGEN_REL_EXPR_NOT: {
+    if (!host_expr_emit(plan, schema, expr->left, filter, depth + 1u) ||
+        filter->expr_count >= AIGEN_REL_HOST_EXPR_MAX_OPS)
+      return 0;
+    aigen_rel_host_expr_op *inv = &filter->expr[filter->expr_count++];
+    memset(inv, 0, sizeof(*inv));
+    inv->kind = AIGEN_REL_HOST_EXPR_NOT;
+    return 1;
+  }
+  default:
+    return 0;
+  }
+}
+
+static int host_prefix_collect(const aigen_rel_plan *plan,
+                               const aigen_rel_node *schema, uint32_t index,
+                               aigen_rel_host_filter *filter, uint32_t depth) {
+  if (depth > 16u || index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind == AIGEN_REL_EXPR_OR)
+    return host_prefix_collect(plan, schema, expr->left, filter, depth + 1u) &&
+           host_prefix_collect(plan, schema, expr->right, filter, depth + 1u);
+  if (expr->kind != AIGEN_REL_EXPR_STR_STARTS ||
+      expr->left >= plan->expr_count || expr->right >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *column = &plan->expr[expr->left];
+  const aigen_rel_expr *literal = &plan->expr[expr->right];
+  if (column->kind != AIGEN_REL_EXPR_COLUMN ||
+      column->column >= schema->out_count ||
+      schema->out_types[column->column] != AIGEN_REL_TYPE_STR ||
+      literal->kind != AIGEN_REL_EXPR_CONST_STR)
+    return 0;
+  if (filter->prefix_count == 0)
+    filter->prefix_column = column->column;
+  else if (filter->prefix_column != column->column)
+    return 0;
+  if (filter->prefix_count >= AIGEN_REL_HOST_CONJ_MAX_LITERALS)
+    return 0;
+  uint32_t slot = filter->prefix_count++;
+  const char *text = literal->text ? literal->text : "";
+  filter->prefix_text[slot] = text;
+  filter->prefix_length[slot] = literal->text_length;
+  uint32_t head = 0;
+  if (literal->text_length <= 4u)
+    memcpy(&head, text, literal->text_length);
+  filter->prefix_head4[slot] = head;
+  return 1;
+}
+
+static int host_prefix_filter_compile(const aigen_rel_plan *plan,
+                                      const aigen_rel_node *schema,
+                                      uint32_t predicate,
+                                      aigen_rel_host_filter *filter) {
+  filter->prefix_count = 0;
+  if (!host_prefix_collect(plan, schema, predicate, filter, 0) ||
+      filter->prefix_count == 0)
+    return 0;
+  filter->kind = AIGEN_REL_HOST_FILTER_PREFIX;
+  return 1;
+}
+
+static int host_expr_filter_compile(const aigen_rel_plan *plan,
+                                    const aigen_rel_node *schema,
+                                    uint32_t predicate,
+                                    aigen_rel_host_filter *filter) {
+  filter->expr_count = 0;
+  if (!host_expr_emit(plan, schema, predicate, filter, 0) ||
+      filter->expr_count == 0 || filter->expr_count > 16u)
+    return 0;
+  filter->kind = AIGEN_REL_HOST_FILTER_EXPR;
+  return 1;
+}
+
+static inline int host_expr_cmp_scalar(int64_t left, int64_t right,
+                                       uint8_t kind) {
+  switch (kind) {
+  case AIGEN_REL_HOST_EXPR_EQ:
+    return left == right;
+  case AIGEN_REL_HOST_EXPR_NE:
+    return left != right;
+  case AIGEN_REL_HOST_EXPR_LT:
+    return left < right;
+  case AIGEN_REL_HOST_EXPR_LE:
+    return left <= right;
+  case AIGEN_REL_HOST_EXPR_GT:
+    return left > right;
+  default:
+    return left >= right;
+  }
+}
+
+static inline int host_expr_match_row(const aigen_rel_host_filter *filter,
+                                      uint64_t row,
+                                      const void *const *columns) {
+  int64_t stack[17];
+  uint32_t sp = 0;
+  for (uint32_t index = 0; index < filter->expr_count; ++index) {
+    const aigen_rel_host_expr_op *op = &filter->expr[index];
+    switch ((aigen_rel_host_expr_op_kind)op->kind) {
+    case AIGEN_REL_HOST_EXPR_I32:
+      stack[sp++] = (int64_t)((const int32_t *)columns[op->column])[row];
+      break;
+    case AIGEN_REL_HOST_EXPR_I64:
+      stack[sp++] = ((const int64_t *)columns[op->column])[row];
+      break;
+    case AIGEN_REL_HOST_EXPR_CONST_I64:
+      stack[sp++] = op->constant;
+      break;
+    case AIGEN_REL_HOST_EXPR_ADD:
+    case AIGEN_REL_HOST_EXPR_SUB:
+    case AIGEN_REL_HOST_EXPR_MUL: {
+      int64_t right = stack[sp - 1];
+      int64_t left = stack[sp - 2];
+      int64_t value;
+      if (op->kind == AIGEN_REL_HOST_EXPR_ADD)
+        value = (int64_t)((uint64_t)left + (uint64_t)right);
+      else if (op->kind == AIGEN_REL_HOST_EXPR_SUB)
+        value = (int64_t)((uint64_t)left - (uint64_t)right);
+      else
+        value = (int64_t)((uint64_t)left * (uint64_t)right);
+      sp--;
+      stack[sp - 1] = value;
+      break;
+    }
+    case AIGEN_REL_HOST_EXPR_EQ:
+    case AIGEN_REL_HOST_EXPR_NE:
+    case AIGEN_REL_HOST_EXPR_LT:
+    case AIGEN_REL_HOST_EXPR_LE:
+    case AIGEN_REL_HOST_EXPR_GT:
+    case AIGEN_REL_HOST_EXPR_GE: {
+      int64_t right = stack[sp - 1];
+      int64_t left = stack[sp - 2];
+      sp--;
+      stack[sp - 1] = (int64_t)host_expr_cmp_scalar(left, right, op->kind);
+      break;
+    }
+    case AIGEN_REL_HOST_EXPR_AND: {
+      int64_t right = stack[sp - 1] != 0;
+      int64_t left = stack[sp - 2] != 0;
+      sp--;
+      stack[sp - 1] = left && right;
+      break;
+    }
+    case AIGEN_REL_HOST_EXPR_OR: {
+      int64_t right = stack[sp - 1] != 0;
+      int64_t left = stack[sp - 2] != 0;
+      sp--;
+      stack[sp - 1] = left || right;
+      break;
+    }
+    case AIGEN_REL_HOST_EXPR_NOT:
+      stack[sp - 1] = stack[sp - 1] == 0;
+      break;
+    }
+  }
+  return stack[0] != 0;
 }
 
 int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
@@ -478,7 +713,11 @@ int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
     filter->kind = AIGEN_REL_HOST_FILTER_RANGE;
     return 1;
   }
-  return host_conj_compile(plan, schema, predicate, filter);
+  if (host_conj_compile(plan, schema, predicate, filter))
+    return 1;
+  if (host_prefix_filter_compile(plan, schema, predicate, filter))
+    return 1;
+  return host_expr_filter_compile(plan, schema, predicate, filter);
 }
 
 int aigen_rel_host_filter_vector_compare(const aigen_rel_host_filter *filter) {
@@ -885,8 +1124,80 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
                     out_rows);
     return;
   }
+  case AIGEN_REL_HOST_FILTER_PREFIX: {
+    const aigen_raw_slice *slices =
+        (const aigen_raw_slice *)columns[filter->prefix_column];
+    const char *base = bases[filter->prefix_column];
+    int all_two = 1;
+    for (uint32_t literal = 0; literal < filter->prefix_count; ++literal)
+      if (filter->prefix_length[literal] != 2u) {
+        all_two = 0;
+        break;
+      }
+    uint64_t selected = 0;
+    if (all_two) {
+      for (uint64_t row = 0; row < rows; ++row) {
+        uint64_t physical = input_sel ? input_sel[row] : row;
+        aigen_raw_slice slice = slices[physical];
+        if (slice.length < 2u)
+          continue;
+        uint16_t word = 0;
+        memcpy(&word, base + slice.offset, sizeof(word));
+        for (uint32_t literal = 0; literal < filter->prefix_count; ++literal) {
+          if (word == (uint16_t)filter->prefix_head4[literal]) {
+            output_sel[selected++] = physical;
+            break;
+          }
+        }
+      }
+    } else {
+      for (uint64_t row = 0; row < rows; ++row) {
+        uint64_t physical = input_sel ? input_sel[row] : row;
+        aigen_raw_slice slice = slices[physical];
+        const char *text = base + slice.offset;
+        for (uint32_t literal = 0; literal < filter->prefix_count; ++literal) {
+          if (host_affix_equal(text, slice.length,
+                               filter->prefix_text[literal],
+                               filter->prefix_length[literal], 0)) {
+            output_sel[selected++] = physical;
+            break;
+          }
+        }
+      }
+    }
+    *out_rows = selected;
+    return;
+  }
+  case AIGEN_REL_HOST_FILTER_EXPR: {
+    uint64_t selected = 0;
+    for (uint64_t row = 0; row < rows; ++row) {
+      uint64_t physical = input_sel ? input_sel[row] : row;
+      if (host_expr_match_row(filter, physical, columns))
+        output_sel[selected++] = physical;
+    }
+    *out_rows = selected;
+    return;
+  }
   default:
     return;
+  }
+}
+
+static inline int host_conj_cmp_scalar64(int64_t left, int64_t right,
+                                         aigen_rel_host_cmp cmp) {
+  switch (cmp) {
+  case AIGEN_REL_HOST_CMP_EQ:
+    return left == right;
+  case AIGEN_REL_HOST_CMP_NE:
+    return left != right;
+  case AIGEN_REL_HOST_CMP_LT:
+    return left < right;
+  case AIGEN_REL_HOST_CMP_LE:
+    return left <= right;
+  case AIGEN_REL_HOST_CMP_GT:
+    return left > right;
+  default:
+    return left >= right;
   }
 }
 
@@ -950,12 +1261,18 @@ static inline int host_conj_match_row(const aigen_rel_host_filter *filter,
                                       const char *const *bases) {
   for (uint32_t index = 0; index < filter->conj_numeric_count; ++index) {
     const aigen_rel_host_conj_leaf *leaf = &filter->conj_numeric[index];
-    int32_t left = ((const int32_t *)columns[leaf->column])[row];
-    int32_t right =
-        leaf->right_is_column
-            ? ((const int32_t *)columns[leaf->other_column])[row]
-            : leaf->constant;
-    if (!host_conj_cmp_scalar(left, right, leaf->cmp))
+    int64_t left =
+        leaf->left_wide
+            ? ((const int64_t *)columns[leaf->column])[row]
+            : (int64_t)((const int32_t *)columns[leaf->column])[row];
+    int64_t right;
+    if (!leaf->right_is_column)
+      right = leaf->constant;
+    else if (leaf->right_wide)
+      right = ((const int64_t *)columns[leaf->other_column])[row];
+    else
+      right = (int64_t)((const int32_t *)columns[leaf->other_column])[row];
+    if (!host_conj_cmp_scalar64(left, right, leaf->cmp))
       return 0;
   }
   return host_conj_strings_match(filter, row, columns, bases);
@@ -989,7 +1306,17 @@ static void host_conj_apply(const aigen_rel_host_filter *filter, uint64_t rows,
                             uint64_t *out_rows) {
   uint64_t selected = 0;
 #if defined(__SSE2__)
-  if (!input_sel && filter->conj_numeric_count > 0) {
+  int conj_vector_ok = filter->conj_numeric_count > 0;
+  for (uint32_t check = 0; check < filter->conj_numeric_count; ++check) {
+    const aigen_rel_host_conj_leaf *leaf = &filter->conj_numeric[check];
+    if (leaf->left_wide || (leaf->right_is_column && leaf->right_wide) ||
+        (!leaf->right_is_column &&
+         (leaf->constant < INT32_MIN || leaf->constant > INT32_MAX))) {
+      conj_vector_ok = 0;
+      break;
+    }
+  }
+  if (!input_sel && conj_vector_ok) {
     __m128i ones = _mm_set1_epi32(-1);
     const int32_t *left_cols[AIGEN_REL_MAX_COLUMNS];
     const int32_t *right_cols[AIGEN_REL_MAX_COLUMNS];
@@ -1001,7 +1328,7 @@ static void host_conj_apply(const aigen_rel_host_filter *filter, uint64_t rows,
       right_cols[index] = leaf->right_is_column
                               ? (const int32_t *)columns[leaf->other_column]
                               : NULL;
-      constants[index] = _mm_set1_epi32(leaf->constant);
+      constants[index] = _mm_set1_epi32((int32_t)leaf->constant);
       cmps[index] = (uint8_t)leaf->cmp;
     }
     uint64_t row = 0;

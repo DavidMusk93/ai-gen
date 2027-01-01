@@ -2854,6 +2854,127 @@ static void host_join_filter_fixture(void) {
   unlink(right_path);
 }
 
+static void host_group_expr_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_host_gexpr_%ld.tsv",
+           (long)getpid());
+  expect(write_file(path,
+                    "x\t10.00\t0.04\t2\n"
+                    "x\t20.00\t0.10\t3\n"
+                    "y\t5.00\t0.00\t1\n"),
+         "write host group expression fixture");
+  static aigen_rel_plan expr_plan;
+  memset(&expr_plan, 0, sizeof expr_plan);
+  scan_table(&expr_plan, 0, path, 4, 4);
+  scan_col(&expr_plan, 0, 0, "label", AIGEN_REL_TYPE_STR, 0);
+  scan_col(&expr_plan, 0, 1, "price", AIGEN_REL_TYPE_DEC2, 1);
+  scan_col(&expr_plan, 0, 2, "discount", AIGEN_REL_TYPE_DEC2, 2);
+  scan_col(&expr_plan, 0, 3, "qty", AIGEN_REL_TYPE_I32, 3);
+  aigen_rel_node *expr_group = &expr_plan.node[1];
+  memset(expr_group, 0, sizeof(*expr_group));
+  expr_group->kind = AIGEN_REL_NODE_GROUP;
+  expr_group->u.group.input = 0;
+  expr_group->u.group.group_count = 0;
+  expr_group->u.group.aggregate_count = 6;
+  expr_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  expr_group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  expr_group->u.group.aggregate[1].kind = AIGEN_REL_AGG_SUM;
+  expr_group->u.group.aggregate[1].expr =
+      aigen_rel_expr_column(&expr_plan, 1);
+  expr_group->u.group.aggregate[1].result_type = AIGEN_REL_TYPE_DEC2;
+  expr_group->u.group.aggregate[2].kind = AIGEN_REL_AGG_SUM;
+  expr_group->u.group.aggregate[2].expr = aigen_rel_expr_binary(
+      &expr_plan, AIGEN_REL_EXPR_MUL,
+      aigen_rel_expr_column(&expr_plan, 1),
+      aigen_rel_expr_binary(
+          &expr_plan, AIGEN_REL_EXPR_SUB,
+          aigen_rel_expr_const_i64(&expr_plan, 100),
+          aigen_rel_expr_column(&expr_plan, 2)));
+  expr_group->u.group.aggregate[2].result_type = AIGEN_REL_TYPE_DEC4;
+  expr_group->u.group.aggregate[3].kind = AIGEN_REL_AGG_SUM;
+  expr_group->u.group.aggregate[3].expr = aigen_rel_expr_binary(
+      &expr_plan, AIGEN_REL_EXPR_MUL,
+      aigen_rel_expr_column(&expr_plan, 1),
+      aigen_rel_expr_column(&expr_plan, 3));
+  expr_group->u.group.aggregate[3].result_type = AIGEN_REL_TYPE_DEC4;
+  expr_group->u.group.aggregate[4].kind = AIGEN_REL_AGG_SUM;
+  expr_group->u.group.aggregate[4].expr =
+      aigen_rel_expr_const_i64(&expr_plan, 5);
+  expr_group->u.group.aggregate[4].result_type = AIGEN_REL_TYPE_I64;
+  expr_group->u.group.aggregate[5].kind = AIGEN_REL_AGG_SUM;
+  expr_group->u.group.aggregate[5].expr = aigen_rel_expr_binary(
+      &expr_plan, AIGEN_REL_EXPR_MUL,
+      aigen_rel_expr_binary(
+          &expr_plan, AIGEN_REL_EXPR_SUB,
+          aigen_rel_expr_const_i64(&expr_plan, 100),
+          aigen_rel_expr_column(&expr_plan, 2)),
+      aigen_rel_expr_column(&expr_plan, 1));
+  expr_group->u.group.aggregate[5].result_type = AIGEN_REL_TYPE_DEC4;
+  expr_plan.node_count = 2;
+  expr_plan.root = 1;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&expr_plan, error, sizeof error),
+         "finalize host group expression plan");
+  check_plan_against_reference(&expr_plan, "/tmp/aigen_rel_host_gexpr_out",
+                               NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&expr_plan, 1, &lane, error, sizeof error),
+         "prepare host group expression lane");
+  aigen_rel_result actual;
+  aigen_rel_profile profile;
+  expect(aigen_rel_lane_run_profile(lane, &expr_plan, &actual, &profile,
+                                    error, sizeof error),
+         "run host group expression profile");
+  expect(actual.table != NULL && actual.table->rows == 1 &&
+             profile.node[1].group_host == 1,
+         "host group expression profile marks host kernel");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release host group expression lane");
+
+  static aigen_rel_plan const_plan;
+  memset(&const_plan, 0, sizeof const_plan);
+  scan_table(&const_plan, 0, path, 4, 4);
+  scan_col(&const_plan, 0, 0, "label", AIGEN_REL_TYPE_STR, 0);
+  scan_col(&const_plan, 0, 1, "price", AIGEN_REL_TYPE_DEC2, 1);
+  scan_col(&const_plan, 0, 2, "discount", AIGEN_REL_TYPE_DEC2, 2);
+  scan_col(&const_plan, 0, 3, "qty", AIGEN_REL_TYPE_I32, 3);
+  aigen_rel_node *const_group = &const_plan.node[1];
+  memset(const_group, 0, sizeof(*const_group));
+  const_group->kind = AIGEN_REL_NODE_GROUP;
+  const_group->u.group.input = 0;
+  const_group->u.group.group_count = 1;
+  const_group->u.group.group_key[0] =
+      aigen_rel_expr_const_i64(&const_plan, 0);
+  const_group->u.group.aggregate_count = 2;
+  const_group->u.group.aggregate[0].kind = AIGEN_REL_AGG_SUM;
+  const_group->u.group.aggregate[0].expr =
+      aigen_rel_expr_column(&const_plan, 1);
+  const_group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_DEC2;
+  const_group->u.group.aggregate[1].kind = AIGEN_REL_AGG_COUNT;
+  const_group->u.group.aggregate[1].expr = AIGEN_REL_INVALID;
+  const_plan.node_count = 2;
+  const_plan.root = 1;
+  expect(aigen_rel_finalize(&const_plan, error, sizeof error),
+         "finalize host const-key group plan");
+  check_plan_against_reference(&const_plan, "/tmp/aigen_rel_host_gconst_out",
+                               NULL);
+  lane = NULL;
+  expect(aigen_rel_lane_prepare(&const_plan, 1, &lane, error, sizeof error),
+         "prepare host const-key group lane");
+  expect(aigen_rel_lane_run_profile(lane, &const_plan, &actual, &profile,
+                                    error, sizeof error),
+         "run host const-key group profile");
+  expect(actual.table != NULL && actual.table->rows == 1 &&
+             profile.node[1].group_host == 1,
+         "host const-key group profile marks host kernel");
+  aigen_rel_result_free(&actual);
+  expect(aigen_rel_lane_release(lane, release_error, sizeof(release_error)),
+         "release host const-key group lane");
+  unlink(path);
+}
+
 static void host_group_fixture(void) {
   char path[128];
   snprintf(path, sizeof path, "/tmp/aigen_rel_host_group_%ld.tsv",
@@ -3943,6 +4064,7 @@ int main(void) {
   host_join_build_fixture();
   join_prefilter_fixture();
   host_join_filter_fixture();
+  host_group_expr_fixture();
   host_group_fixture();
   host_single_group_fixture();
   probe_direct_join_fixture();
