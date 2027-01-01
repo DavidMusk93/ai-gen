@@ -710,6 +710,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0243-w83-compactmix.md \
        feedback/0244-w84-jitless.md \
        feedback/0245-w85-filterdate.md \
+       feedback/0246-w86-hostkernels.md \
        docs/receipts/host-xeon-e5-2697-v2-2026-12-16.md
 
 lint-docs:

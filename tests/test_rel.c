@@ -1064,6 +1064,64 @@ int main(void) {
                                     aigen_rel_expr_column(&host_plan, 0),
                                     aigen_rel_expr_column(&host_plan, 3))),
           host_conj_mode));
+  uint32_t host_prefix_two = aigen_rel_expr_binary(
+      &host_plan, AIGEN_REL_EXPR_OR,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_STR_STARTS,
+          aigen_rel_expr_column(&host_plan, 2),
+          aigen_rel_expr_const_str(&host_plan, "al", 2)),
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_STR_STARTS,
+          aigen_rel_expr_column(&host_plan, 2),
+          aigen_rel_expr_const_str(&host_plan, "ga", 2)));
+  filter_node(&host_plan, 26, 0, host_prefix_two);
+  uint32_t host_prefix_mixed = aigen_rel_expr_binary(
+      &host_plan, AIGEN_REL_EXPR_OR,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_STR_STARTS,
+          aigen_rel_expr_column(&host_plan, 2),
+          aigen_rel_expr_const_str(&host_plan, "a", 1)),
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_STR_STARTS,
+          aigen_rel_expr_column(&host_plan, 2),
+          aigen_rel_expr_const_str(&host_plan, "gam", 3)));
+  filter_node(&host_plan, 27, 0, host_prefix_mixed);
+  uint32_t host_product = aigen_rel_expr_binary(
+      &host_plan, AIGEN_REL_EXPR_GE,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_MUL,
+          aigen_rel_expr_column(&host_plan, 0),
+          aigen_rel_expr_column(&host_plan, 3)),
+      aigen_rel_expr_const_i64(&host_plan, 0));
+  filter_node(&host_plan, 28, 0, host_product);
+  uint32_t host_add_sub = aigen_rel_expr_binary(
+      &host_plan, AIGEN_REL_EXPR_OR,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_LT,
+          aigen_rel_expr_binary(
+              &host_plan, AIGEN_REL_EXPR_SUB,
+              aigen_rel_expr_column(&host_plan, 0),
+              aigen_rel_expr_column(&host_plan, 3)),
+          aigen_rel_expr_const_i64(&host_plan, -5)),
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_EQ,
+          aigen_rel_expr_binary(
+              &host_plan, AIGEN_REL_EXPR_ADD,
+              aigen_rel_expr_column(&host_plan, 0),
+              aigen_rel_expr_column(&host_plan, 3)),
+          aigen_rel_expr_const_i64(&host_plan, 10)));
+  filter_node(&host_plan, 29, 0, host_add_sub);
+  filter_node(
+      &host_plan, 30, 0,
+      aigen_rel_expr_binary(
+          &host_plan, AIGEN_REL_EXPR_AND,
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GT,
+                                aigen_rel_expr_column(&host_plan, 1),
+                                aigen_rel_expr_const_i64(&host_plan,
+                                                         -5000000000LL)),
+          aigen_rel_expr_binary(&host_plan, AIGEN_REL_EXPR_GE,
+                                aigen_rel_expr_column(&host_plan, 0),
+                                aigen_rel_expr_const_i64(&host_plan, 0))));
   host_plan.root = 24;
   expect(aigen_rel_finalize(&host_plan, error, sizeof error),
          "finalize host filter plan");
@@ -1109,8 +1167,13 @@ int main(void) {
   expect(host_rows == 3 && host_sel[0] == 0 && host_sel[1] == 1 &&
              host_sel[2] == 3,
          "host filter negated LIKE rows");
-  expect(!aigen_rel_host_filter_compile(&host_plan, 4, &host_filter),
-         "host filter declines numeric conjunction across columns");
+  expect(aigen_rel_host_filter_compile(&host_plan, 4, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_CONJUNCTION,
+         "host filter compiles numeric conjunction across wide columns");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 1,
+         "host wide conjunction maps matching rows");
   expect(aigen_rel_host_filter_compile(&host_plan, 5, &host_filter) &&
              host_filter.kind == AIGEN_REL_HOST_FILTER_STR_CMP,
          "host filter compiles string equality");
@@ -1148,10 +1211,21 @@ int main(void) {
                               host_input_sel, host_sel, &host_rows);
   expect(host_rows == 1 && host_sel[0] == 0,
          "host range filter maps selection rows");
-  expect(!aigen_rel_host_filter_compile(&host_plan, 10, &host_filter),
-         "host range filter declines numeric OR");
-  expect(!aigen_rel_host_filter_compile(&host_plan, 11, &host_filter),
-         "host range filter declines negated range");
+  expect(aigen_rel_host_filter_compile(&host_plan, 10, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_EXPR,
+         "host expression filter compiles numeric OR");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 3 && host_sel[0] == 0 && host_sel[1] == 1 &&
+             host_sel[2] == 2,
+         "host expression numeric OR rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 11, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_EXPR,
+         "host expression filter compiles negated range");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 1 && host_sel[1] == 2,
+         "host expression negated range rows");
   expect(!aigen_rel_host_filter_compile(&host_plan, 12, &host_filter),
          "host range filter declines LIKE subtree");
   expect(aigen_rel_host_filter_compile(&host_plan, 25, &host_filter) &&
@@ -1256,6 +1330,42 @@ int main(void) {
   expect(host_rows == 4 && host_sel[0] == 0 && host_sel[1] == 1 &&
              host_sel[2] == 2 && host_sel[3] == 3,
          "host compare dense all-pass rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 26, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_PREFIX,
+         "host prefix filter compiles two-byte prefixes");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 0 && host_sel[1] == 2,
+         "host prefix two-byte filter rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 27, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_PREFIX,
+         "host prefix filter compiles mixed-length prefixes");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 0 && host_sel[1] == 2,
+         "host prefix mixed-length rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 28, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_EXPR,
+         "host expression filter compiles numeric product");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 0 && host_sel[1] == 3,
+         "host expression product rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 29, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_EXPR,
+         "host expression filter compiles add/sub disjunction");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 2 && host_sel[0] == 0 && host_sel[1] == 1,
+         "host expression add/sub rows");
+  expect(aigen_rel_host_filter_compile(&host_plan, 30, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_CONJUNCTION,
+         "host conjunction compiles wide constant bounds");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 3 && host_sel[0] == 0 && host_sel[1] == 2 &&
+             host_sel[2] == 3,
+         "host wide constant conjunction rows");
 
   static aigen_rel_plan host_project_plan;
   memset(&host_project_plan, 0, sizeof host_project_plan);
