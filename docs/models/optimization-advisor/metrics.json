@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "model": "model.json",
+  "model": "model_w88.json",
   "training_waves": [
     "w0148",
     "w0149",
@@ -28,31 +28,31 @@
     "w21"
   ],
   "lambda": 100.0,
-  "rows": 4950,
+  "rows": 4952,
   "heads": {
     "total_exec": {
       "rows": 1428,
-      "train_rmse_pp": 5.253353662446501
+      "train_rmse_pp": 5.253353662446504
     },
     "scan": {
       "rows": 489,
-      "train_rmse_pp": 7.421638137350212
+      "train_rmse_pp": 7.421638137350227
     },
     "filter": {
       "rows": 417,
-      "train_rmse_pp": 13.29168355896457
+      "train_rmse_pp": 13.291683558964639
     },
     "join": {
       "rows": 421,
-      "train_rmse_pp": 7.710990011262931
+      "train_rmse_pp": 7.710990011262932
     },
     "group": {
       "rows": 275,
-      "train_rmse_pp": 9.03603323087143
+      "train_rmse_pp": 9.03603323087145
     },
     "compile": {
       "rows": 496,
-      "train_rmse_pp": 5.909564543791182
+      "train_rmse_pp": 5.909564543791174
     }
   },
   "row_scopes": [
@@ -71,7 +71,7 @@
   "scope_counts": {
     "component": 1576,
     "domain_trial": 16,
-    "feedback_note": 209,
+    "feedback_note": 211,
     "legacy_grid": 1032,
     "native_receipt": 968,
     "negative_trial": 6,
@@ -90,8 +90,8 @@
     ],
     "rows": 1032,
     "sign_accuracy": 0.811046511627907,
-    "mae_pp": 17.058436238721836,
-    "r2": -0.17647423490985537,
+    "mae_pp": 17.05590918601306,
+    "r2": -0.17625731499160224,
     "details": [
       {
         "domain": "codegen",
@@ -114,11 +114,11 @@
     "target_clip_pp": 30.0
   },
   "feedback_cv": {
-    "rows": 209,
-    "notes": 75,
-    "sign_accuracy": 0.6985645933014354,
-    "mae_pp": 13.161034510195915,
-    "r2": -0.0666901673695508,
+    "rows": 211,
+    "notes": 77,
+    "sign_accuracy": 0.6966824644549763,
+    "mae_pp": 13.077591373008286,
+    "r2": -0.06524021620135412,
     "evaluation": "leave_one_note_out",
     "target_clip_pp": 30.0
   },
@@ -172,10 +172,10 @@
     "top1_rate": 0.19047619047619047,
     "top3_rate": 0.23809523809523808,
     "wave_benefit_mae_pp": 1.593734274807188,
-    "wave_benefit_r2": 0.22122861622450063,
-    "wave_benefit_corr": 0.49683043733506643,
-    "component_benefit_mae_pp": 3.563156412032426,
-    "component_benefit_r2": 0.186200885611287,
+    "wave_benefit_r2": 0.22122861622450096,
+    "wave_benefit_corr": 0.49683043733506627,
+    "component_benefit_mae_pp": 3.563156412032427,
+    "component_benefit_r2": 0.18620088561128678,
     "details": [
       {
         "wave": "w0148",

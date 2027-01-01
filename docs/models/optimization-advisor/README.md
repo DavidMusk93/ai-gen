@@ -13,7 +13,7 @@ of the measured engine or the paired receipt path.
   scan, filter, join and group component benefits.
 - A gated historical action prior applies when a scenario has no full-chain
   profile (`profile_available=0`). It trains on 1032 legacy candidate-grid
-  arms, 209 feedback-note rows from 75 notes and 16 fidx/pidx domain trials.
+  arms, 211 feedback-note rows from 77 notes and 16 fidx/pidx domain trials.
 - Scenario features (30) cover component shares, compile share, routed
   host/lazy/raw/string fractions, row scale, ns/row efficiency, profile
   availability, input-domain flags and normalized index facts.
@@ -38,17 +38,17 @@ of the measured engine or the paired receipt path.
 
 - 22 wave definitions in `waves.json`: 21 training waves (`w0148`..`w20`),
   with `w21` held out for the post-commit regression check.
-- 4950 rows in `dataset.jsonl` cover eight evidence sources: full-chain
+- 4952 rows in `dataset.jsonl` cover eight evidence sources: full-chain
   profile cases/components/suites, 968 `native-fullchain` receipt ratios,
   28 paired A/B totals, 1032 legacy candidate-grid arms from 225 receipt
-  files, 209 feedback-note rows, 16 fidx/pidx domain trials, curated negative
+  files, 211 feedback-note rows from 77 notes, 16 fidx/pidx domain trials, curated negative
   trials and 5 real post-model paired trials in `real_trials.json`.
 - `metrics.json` records head RMSE, LOWO CV, legacy leave-one-domain-out,
   feedback leave-one-note-out and real-trial prediction errors.
 - LOWO CV: top-1 4/21 (19.0%), top-3 5/21 (23.8%), wave MAE 1.594 pp,
   correlation 0.497, component R² 0.186.
-- Legacy prior: sign accuracy 0.811, clipped MAE 17.03 pp; feedback prior:
-  leave-one-note-out sign accuracy 0.701, MAE 13.07 pp.
+- Legacy prior: sign accuracy 0.811, clipped MAE 17.06 pp; feedback prior:
+  leave-one-note-out sign accuracy 0.697, MAE 13.07 pp.
 
 ## Real iteration loop
 
@@ -166,3 +166,23 @@ Inputs and outputs:
 - The holdout wave `w21` is excluded from fitting and CV so
   `regression-w21.json` remains a temporal check.
 - Rejected levers remain in `levers.json` with `recommend: false` and `status`.
+## Heuristic-ridge + explicit-rule refresh (2027-01-01)
+
+Following the nmem heuristic-learning practice records, the advisory model was
+refreshed with receipts-first supervision and pure-code rule discipline:
+
+- Explicit features and deterministic artifacts; closed-form bilinear ridge
+  weights stay (lambda 100 from LOWO CV), weak feedback stays separate from
+  paired receipts.
+- Rebuilt dataset.jsonl and retrained model.json/metrics.json with new
+  verified wave feedback through W88: 4952 rows, 211 feedback rows from 77
+  notes. LOWO top-1 stays 19.0% with MAE 1.594 pp, legacy sign accuracy 0.811,
+  and feedback leave-one-note-out sign accuracy 0.697.
+- Transfer checklist from nmem: archive baseline model/metrics before retrain,
+  train deterministically with a reproducibility check, prefer explicit
+  structural fast-paths/vetoes where they dominate learned scores, ablate each
+  rule, and ship golden regression tests; compare held-out accuracy, artifact
+  size and inference latency.
+- Next model step: promote dominant structural gates into a pure-code rule
+  layer returning (label, confidence, margin, reason) with golden fixtures;
+  paired A/B exact-oracle measurement remains the promotion gate.
