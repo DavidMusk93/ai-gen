@@ -2306,44 +2306,43 @@ static int lane_join_direct(const aigen_rel_plan *plan,
         node->u.join.out_side[0] == 0 && node->u.join.out_side[1] == 0 &&
         node->u.join.out_side[2] == 0 && node->u.join.out_side[3] == 1;
     const int32_t *right_keys = NULL;
-    int sorted_right = 0;
     if (want_inner4 && !right->selection &&
         (right->types[right_key->column] == AIGEN_REL_TYPE_I32 ||
          right->types[right_key->column] == AIGEN_REL_TYPE_DATE)) {
       right_keys = (const int32_t *)right->data[right_key->column];
       if (right_keys) {
-        sorted_right = 1;
-        for (uint64_t r = 1; r < right->rows; ++r) {
-          if (right_keys[r] < right_keys[r - 1]) {
-            sorted_right = 0;
+        heads = calloc((size_t)span, sizeof(*heads));
+        next = calloc((size_t)span, sizeof(*next));
+        if (!heads || !next) {
+          free(heads); free(next);
+          return allow_hash_fallback ? -1 : 0;
+        }
+        direct_runs = 1;
+        uint64_t row = 0;
+        while (row < right->rows) {
+          int64_t key = (int64_t)right_keys[row];
+          if (row > 0 && key < (int64_t)right_keys[row - 1]) {
+            direct_runs = 0;
             break;
           }
+          uint64_t end = row + 1u;
+          while (end < right->rows && (int64_t)right_keys[end] == key)
+            end++;
+          uint64_t slot = (uint64_t)key - (uint64_t)min_value;
+          heads[slot] = (uint32_t)(row + 1u);
+          uint32_t length = (uint32_t)(end - row);
+          next[slot] = length;
+          if (length > max_chain)
+            max_chain = length;
+          row = end;
+        }
+        if (!direct_runs) {
+          free(heads); free(next);
+          heads = NULL; next = NULL; max_chain = 0;
         }
       }
     }
-    if (sorted_right) {
-      direct_runs = 1;
-      heads = calloc((size_t)span, sizeof(*heads));
-      next = calloc((size_t)span, sizeof(*next));
-      if (!heads || !next) {
-        free(heads); free(next);
-        return allow_hash_fallback ? -1 : 0;
-      }
-      uint64_t row = 0;
-      while (row < right->rows) {
-        int64_t key = (int64_t)right_keys[row];
-        uint64_t slot = (uint64_t)key - (uint64_t)min_value;
-        uint64_t end = row + 1u;
-        while (end < right->rows && (int64_t)right_keys[end] == key)
-          end++;
-        heads[slot] = (uint32_t)(row + 1u);
-        uint32_t length = (uint32_t)(end - row);
-        next[slot] = length;
-        if (length > max_chain)
-          max_chain = length;
-        row = end;
-      }
-    } else {
+    if (!direct_runs) {
       heads = calloc((size_t)span, sizeof(*heads));
       next = malloc((size_t)right->rows * sizeof(*next));
       uint32_t *counts = calloc((size_t)span, sizeof(*counts));
