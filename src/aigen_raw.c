@@ -5687,11 +5687,47 @@ static RAW_HOT_OPT RAW_HOT_ALIGN int raw_decode_compact_i32_i32_dec2_dec2(
       set_error(error, error_capacity, "raw source: decode row out of range");
       return 0;
     }
+    if (index + 2u < count) {
+      uint64_t ahead_row = selected ? selected[index + 2u] : index + 2u;
+      if (ahead_row < tile->rows)
+        __builtin_prefetch(base + tile->row_offsets[ahead_row], 0, 3);
+    }
     uint64_t target_index = (sparse && selected) ? row : index;
     const char *row_start = base + tile->row_offsets[row];
     const char *cursor = row_start;
     uint32_t positions[4];
     uint32_t found = 0;
+#if defined(__SSE2__)
+    if ((size_t)(file_end - row_start) >= 32u) {
+      uint32_t m0 = delimiter_mask16((const unsigned char *)row_start);
+      uint32_t m1 =
+          delimiter_mask16((const unsigned char *)row_start + 16u);
+      uint64_t m = (uint64_t)m0 | ((uint64_t)m1 << 16);
+      uint64_t after0 = m & (m - 1u);
+      if (after0 != 0) {
+        uint64_t after1 = after0 & (after0 - 1u);
+        if (after1 != 0) {
+          uint64_t after2 = after1 & (after1 - 1u);
+          if (after2 != 0) {
+            unsigned b0 = (unsigned)__builtin_ctzll(m);
+            unsigned b1 = (unsigned)__builtin_ctzll(after0);
+            unsigned b2 = (unsigned)__builtin_ctzll(after1);
+            unsigned b3 = (unsigned)__builtin_ctzll(after2);
+            const char *d0 = row_start + b0;
+            const char *d1 = row_start + b1;
+            const char *d2 = row_start + b2;
+            if (*d0 != '\n' && *d1 != '\n' && *d2 != '\n') {
+              positions[0] = b0;
+              positions[1] = b1;
+              positions[2] = b2;
+              positions[3] = b3;
+              found = 4u;
+            }
+          }
+        }
+      }
+    }
+#endif
     while (found < 4u) {
       if ((size_t)(file_end - cursor) >= 16u) {
 #if defined(__SSE2__)
@@ -5805,11 +5841,47 @@ static RAW_HOT_OPT RAW_HOT_ALIGN int raw_decode_compact_i32_i32_skip_dec2(
       set_error(error, error_capacity, "raw source: decode row out of range");
       return 0;
     }
+    if (index + 2u < count) {
+      uint64_t ahead_row = selected ? selected[index + 2u] : index + 2u;
+      if (ahead_row < tile->rows)
+        __builtin_prefetch(base + tile->row_offsets[ahead_row], 0, 3);
+    }
     uint64_t target_index = (sparse && selected) ? row : index;
     const char *row_start = base + tile->row_offsets[row];
     const char *cursor = row_start;
     uint32_t positions[4];
     uint32_t found = 0;
+#if defined(__SSE2__)
+    if ((size_t)(file_end - row_start) >= 32u) {
+      uint32_t m0 = delimiter_mask16((const unsigned char *)row_start);
+      uint32_t m1 =
+          delimiter_mask16((const unsigned char *)row_start + 16u);
+      uint64_t m = (uint64_t)m0 | ((uint64_t)m1 << 16);
+      uint64_t after0 = m & (m - 1u);
+      if (after0 != 0) {
+        uint64_t after1 = after0 & (after0 - 1u);
+        if (after1 != 0) {
+          uint64_t after2 = after1 & (after1 - 1u);
+          if (after2 != 0) {
+            unsigned b0 = (unsigned)__builtin_ctzll(m);
+            unsigned b1 = (unsigned)__builtin_ctzll(after0);
+            unsigned b2 = (unsigned)__builtin_ctzll(after1);
+            unsigned b3 = (unsigned)__builtin_ctzll(after2);
+            const char *d0 = row_start + b0;
+            const char *d1 = row_start + b1;
+            const char *d2 = row_start + b2;
+            if (*d0 != '\n' && *d1 != '\n' && *d2 != '\n') {
+              positions[0] = b0;
+              positions[1] = b1;
+              positions[2] = b2;
+              positions[3] = b3;
+              found = 4u;
+            }
+          }
+        }
+      }
+    }
+#endif
     while (found < 4u) {
       if ((size_t)(file_end - cursor) >= 16u) {
 #if defined(__SSE2__)
@@ -5971,6 +6043,11 @@ int aigen_raw_tile_decode_selected_multi(
     if (row >= tile->rows) {
       set_error(error, error_capacity, "raw source: decode row out of range");
       return 0;
+    }
+    if (index + 2u < count) {
+      uint64_t ahead_row = selected ? selected[index + 2u] : index + 2u;
+      if (ahead_row < tile->rows)
+        __builtin_prefetch(tile->base + tile->row_offsets[ahead_row], 0, 3);
     }
     uint64_t target_index = (sparse && selected) ? row : index;
     const char *field_start = tile->base + tile->row_offsets[row];

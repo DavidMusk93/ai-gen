@@ -713,6 +713,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0260-w102-rawscan.md \
        feedback/0261-w103-rowscan.md \
        feedback/0262-w104-broadscan.md \
+       feedback/0263-w105-decode-group.md \
        feedback/0259-w101-hostdnf.md \
        feedback/0258-w100-g8pack.md \
        feedback/0257-w99-g8offset.md \

@@ -3499,9 +3499,13 @@ static inline int lane_group_fast_two_strings_i32(
     const char *text1 = base1 + slice1.offset;
     int32_t value = ints[physical];
     int32_t value2 = ints2[physical];
-    uint64_t hash = lane_group_fast_str_hash(text0, slice0.length);
-    hash ^= lane_group_fast_str_hash(text1, slice1.length) *
-            0x9e3779b97f4a7c15ull;
+    uint64_t slice0_word = 0;
+    uint64_t slice1_word = 0;
+    memcpy(&slice0_word, &slice0, sizeof(slice0_word));
+    memcpy(&slice1_word, &slice1, sizeof(slice1_word));
+    uint64_t hash0 = lane_group_fast_str_hash(text0, slice0.length);
+    uint64_t hash1 = lane_group_fast_str_hash(text1, slice1.length);
+    uint64_t hash = hash0 ^ (hash1 * 0x9e3779b97f4a7c15ull);
     hash ^= (uint64_t)(uint32_t)value * 0xbf58476d1ce4e5b9ull;
     hash ^= (uint64_t)(uint32_t)value2 * 0x94d049bb133111ebull;
     hash ^= hash >> 30;
@@ -3520,6 +3524,10 @@ static inline int lane_group_fast_two_strings_i32(
       const char *next_text0 = text0, *next_text1 = text1;
       int32_t next_value = value, next_value2 = value2;
       uint64_t next_hash = hash;
+      uint64_t next_hash0 = hash0;
+      uint64_t next_hash1 = hash1;
+      uint64_t next_slice0_word = slice0_word;
+      uint64_t next_slice1_word = slice1_word;
       if (row + 3u < rows) {
         uint64_t lookahead = selection ? selection[row + 3u] : row + 3u;
         __builtin_prefetch(base0 + str0[lookahead].offset, 0, 3);
@@ -3533,9 +3541,13 @@ static inline int lane_group_fast_two_strings_i32(
         next_text1 = base1 + next1.offset;
         next_value = ints[next_physical];
         next_value2 = ints2[next_physical];
-        next_hash = lane_group_fast_str_hash(next_text0, next0.length);
-        next_hash ^= lane_group_fast_str_hash(next_text1, next1.length) *
-                     0x9e3779b97f4a7c15ull;
+        memcpy(&next_slice0_word, &next0, sizeof(next_slice0_word));
+        memcpy(&next_slice1_word, &next1, sizeof(next_slice1_word));
+        if (next_slice0_word != slice0_word)
+          next_hash0 = lane_group_fast_str_hash(next_text0, next0.length);
+        if (next_slice1_word != slice1_word)
+          next_hash1 = lane_group_fast_str_hash(next_text1, next1.length);
+        next_hash = next_hash0 ^ (next_hash1 * 0x9e3779b97f4a7c15ull);
         next_hash ^= (uint64_t)(uint32_t)next_value * 0xbf58476d1ce4e5b9ull;
         next_hash ^= (uint64_t)(uint32_t)next_value2 * 0x94d049bb133111ebull;
         next_hash ^= next_hash >> 30;
@@ -3588,6 +3600,10 @@ static inline int lane_group_fast_two_strings_i32(
       value = next_value;
       value2 = next_value2;
       hash = next_hash;
+      hash0 = next_hash0;
+      hash1 = next_hash1;
+      slice0_word = next_slice0_word;
+      slice1_word = next_slice1_word;
     }
   }
   *groups_io = groups;
@@ -3684,6 +3700,11 @@ static int lane_group_fast_two_strings_i32_count(
   int32_t last_value = 0;
   int last_valid = 0;
   int64_t last_count_acc = 0;
+  uint64_t cached_slice0_word = 0;
+  uint64_t cached_slice1_word = 0;
+  uint64_t cached_hash0 = 0;
+  uint64_t cached_hash1 = 0;
+  int cached_valid = 0;
   for (uint64_t row = 0; row < rows; ++row) {
     uint64_t physical = selection ? selection[row] : row;
     aigen_raw_slice slice0 = str0[physical];
@@ -3707,9 +3728,16 @@ static int lane_group_fast_two_strings_i32_count(
       last_count_acc = 0;
       last_valid = 0;
     }
-    uint64_t hash = lane_group_fast_str_hash(text0, slice0.length);
-    hash ^= lane_group_fast_str_hash(text1, slice1.length) *
-            0x9e3779b97f4a7c15ull;
+    if (!cached_valid || cached_slice0_word != slice0_word) {
+      cached_hash0 = lane_group_fast_str_hash(text0, slice0.length);
+      cached_slice0_word = slice0_word;
+    }
+    if (!cached_valid || cached_slice1_word != slice1_word) {
+      cached_hash1 = lane_group_fast_str_hash(text1, slice1.length);
+      cached_slice1_word = slice1_word;
+    }
+    cached_valid = 1;
+    uint64_t hash = cached_hash0 ^ (cached_hash1 * 0x9e3779b97f4a7c15ull);
     hash ^= (uint64_t)(uint32_t)value * 0xbf58476d1ce4e5b9ull;
     hash ^= hash >> 30;
     hash *= 0xbf58476d1ce4e5b9ull;
