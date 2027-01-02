@@ -3625,7 +3625,8 @@ static void q16_chain_host_only_fixture(void) {
   expect(part && supplier && partsupp, "q16 host-only fixture files");
   if (part && supplier && partsupp) {
     for (int row = 1; row <= 2100; ++row) {
-      fprintf(part, "%d\tBrand#11\tSTANDARD BRASS\t%s\n", row,
+      fprintf(part, "%d\tBrand#11\t%s\t%s\n", row,
+              row % 7 ? "STANDARD BRASS" : "MEDIUM POLISHED STEEL",
               row % 2 ? "49" : "14");
       fprintf(partsupp, "%d\t1\n", row);
     }
@@ -3651,6 +3652,203 @@ static void q16_chain_host_only_fixture(void) {
   unlink(supplier_path);
   unlink(partsupp_path);
   rmdir(directory);
+}
+
+static void q19_host_filter_fixture(void) {
+  char directory[128];
+  snprintf(directory, sizeof directory, "/tmp/aigen_rel_q19_%ld",
+           (long)getpid());
+  mkdir(directory, 0700);
+  char part_path[200];
+  char lineitem_path[200];
+  snprintf(part_path, sizeof part_path, "%s/part.tsv", directory);
+  snprintf(lineitem_path, sizeof lineitem_path, "%s/lineitem.tsv", directory);
+  FILE *part = fopen(part_path, "wb");
+  FILE *lineitem = fopen(lineitem_path, "wb");
+  expect(part && lineitem, "q19 host filter fixture files");
+  if (part && lineitem) {
+    static const char *brands[4] = {"Brand#12", "Brand#23", "Brand#34",
+                                    "Brand#45"};
+    static const char *containers[4] = {"SM CASE", "MED BOX", "LG PACK",
+                                        "JUMBO PKG"};
+    static const int sizes[4] = {3, 7, 12, 20};
+    for (int row = 1; row <= 200; ++row) {
+      int slot = row % 4;
+      fprintf(part, "%d\t%s\t%d\t%s\n", row, brands[slot], sizes[slot],
+              containers[slot]);
+    }
+    static const char *modes[3] = {"AIR", "TRUCK", "AIR REG"};
+    static const char *instructs[2] = {"DELIVER IN PERSON", "COLLECT COD"};
+    static const char *quantities[3] = {"5.00", "15.00", "25.00"};
+    for (int row = 0; row < 4200; ++row) {
+      int partkey = row % 200 + 1;
+      fprintf(lineitem, "%d\t%s\t100.00\t0.05\t%s\t%s\n", partkey,
+              quantities[row % 3], modes[row % 3],
+              instructs[row % 2]);
+    }
+  }
+  if (part)
+    fclose(part);
+  if (lineitem)
+    fclose(lineitem);
+  static aigen_rel_plan plan;
+  char error[512] = "";
+  expect(aigen_rel_q19_plan(&plan, directory, error, sizeof error),
+         "q19 host filter plan finalize");
+  char prefix[160];
+  snprintf(prefix, sizeof prefix, "%s/q19", directory);
+  check_plan_against_reference(&plan, prefix, NULL);
+  unlink(part_path);
+  unlink(lineitem_path);
+  rmdir(directory);
+}
+
+static void host_filter_dnf_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_dnf_%ld.tsv", (long)getpid());
+  write_file(path,
+             "1\t10\t100\talpha\n"
+             "2\t20\t200\tbeta\n"
+             "3\t30\t150\talpine\n"
+             "4\t40\t50\tgamma\n"
+             "5\t50\t500\tabcdefghijklmnopqrstuvwxyz\n");
+  char error[512] = "";
+
+  static aigen_rel_plan plan_a;
+  memset(&plan_a, 0, sizeof plan_a);
+  scan_table(&plan_a, 0, path, 4, 4);
+  scan_col(&plan_a, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan_a, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan_a, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&plan_a, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  uint32_t name_col = aigen_rel_expr_column(&plan_a, 3);
+  uint32_t id_col = aigen_rel_expr_column(&plan_a, 0);
+  uint32_t alpha = aigen_rel_expr_const_str(&plan_a, "alpha", 5);
+  uint32_t alpha_ne =
+      aigen_rel_expr_binary(&plan_a, AIGEN_REL_EXPR_NE, alpha, name_col);
+  uint32_t two = aigen_rel_expr_const_i64(&plan_a, 2);
+  uint32_t id_gt = aigen_rel_expr_binary(&plan_a, AIGEN_REL_EXPR_GT, id_col,
+                                         two);
+  uint32_t not_gt =
+      aigen_rel_expr_unary(&plan_a, AIGEN_REL_EXPR_NOT, id_gt);
+  uint32_t beta = aigen_rel_expr_const_str(&plan_a, "beta", 4);
+  uint32_t beta_eq =
+      aigen_rel_expr_binary(&plan_a, AIGEN_REL_EXPR_EQ, name_col, beta);
+  uint32_t left = aigen_rel_expr_binary(&plan_a, AIGEN_REL_EXPR_AND, alpha_ne,
+                                        not_gt);
+  aigen_rel_node *filter_a = &plan_a.node[1];
+  memset(filter_a, 0, sizeof(*filter_a));
+  filter_a->kind = AIGEN_REL_NODE_FILTER;
+  filter_a->u.filter.input = 0;
+  filter_a->u.filter.predicate =
+      aigen_rel_expr_binary(&plan_a, AIGEN_REL_EXPR_AND, left, beta_eq);
+  plan_a.node_count = 2;
+  plan_a.root = 1;
+  expect(aigen_rel_finalize(&plan_a, error, sizeof error),
+         "finalize dnf plan a");
+  check_plan_against_reference(&plan_a, "/tmp/aigen_rel_dnf_a",
+                               "2\t20\t200\tbeta\n");
+
+  static aigen_rel_plan plan_b;
+  memset(&plan_b, 0, sizeof plan_b);
+  scan_table(&plan_b, 0, path, 4, 4);
+  scan_col(&plan_b, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan_b, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan_b, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&plan_b, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  uint32_t bname = aigen_rel_expr_column(&plan_b, 3);
+  uint32_t bid = aigen_rel_expr_column(&plan_b, 0);
+  uint32_t gamma = aigen_rel_expr_const_str(&plan_b, "gamma", 5);
+  uint32_t gamma_eq =
+      aigen_rel_expr_binary(&plan_b, AIGEN_REL_EXPR_EQ, bname, gamma);
+  uint32_t not_gamma =
+      aigen_rel_expr_unary(&plan_b, AIGEN_REL_EXPR_NOT, gamma_eq);
+  uint32_t not_not_gamma =
+      aigen_rel_expr_unary(&plan_b, AIGEN_REL_EXPR_NOT, not_gamma);
+  uint32_t four = aigen_rel_expr_const_i64(&plan_b, 4);
+  uint32_t id_lt = aigen_rel_expr_binary(&plan_b, AIGEN_REL_EXPR_LT, bid,
+                                         four);
+  uint32_t not_lt =
+      aigen_rel_expr_unary(&plan_b, AIGEN_REL_EXPR_NOT, id_lt);
+  aigen_rel_node *filter_b = &plan_b.node[1];
+  memset(filter_b, 0, sizeof(*filter_b));
+  filter_b->kind = AIGEN_REL_NODE_FILTER;
+  filter_b->u.filter.input = 0;
+  filter_b->u.filter.predicate = aigen_rel_expr_binary(
+      &plan_b, AIGEN_REL_EXPR_AND, not_not_gamma, not_lt);
+  plan_b.node_count = 2;
+  plan_b.root = 1;
+  expect(aigen_rel_finalize(&plan_b, error, sizeof error),
+         "finalize dnf plan b");
+  check_plan_against_reference(&plan_b, "/tmp/aigen_rel_dnf_b",
+                               "4\t40\t50\tgamma\n");
+
+  static aigen_rel_plan plan_c;
+  memset(&plan_c, 0, sizeof plan_c);
+  scan_table(&plan_c, 0, path, 4, 4);
+  scan_col(&plan_c, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan_c, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan_c, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&plan_c, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  uint32_t cid = aigen_rel_expr_column(&plan_c, 0);
+  uint32_t cname = aigen_rel_expr_column(&plan_c, 3);
+  uint32_t v500 = aigen_rel_expr_const_i64(&plan_c, 500);
+  uint32_t v1000 = aigen_rel_expr_const_i64(&plan_c, 1000);
+  uint32_t v1 = aigen_rel_expr_const_i64(&plan_c, 1);
+  uint32_t eq500 =
+      aigen_rel_expr_binary(&plan_c, AIGEN_REL_EXPR_EQ, cid, v500);
+  uint32_t eq1000 =
+      aigen_rel_expr_binary(&plan_c, AIGEN_REL_EXPR_EQ, cid, v1000);
+  uint32_t eq1 = aigen_rel_expr_binary(&plan_c, AIGEN_REL_EXPR_EQ, cid, v1);
+  uint32_t in_list =
+      aigen_rel_expr_binary(&plan_c, AIGEN_REL_EXPR_OR, eq500, eq1000);
+  in_list = aigen_rel_expr_binary(&plan_c, AIGEN_REL_EXPR_OR, in_list, eq1);
+  uint32_t calpha = aigen_rel_expr_const_str(&plan_c, "alpha", 5);
+  uint32_t name_alpha =
+      aigen_rel_expr_binary(&plan_c, AIGEN_REL_EXPR_EQ, cname, calpha);
+  aigen_rel_node *filter_c = &plan_c.node[1];
+  memset(filter_c, 0, sizeof(*filter_c));
+  filter_c->kind = AIGEN_REL_NODE_FILTER;
+  filter_c->u.filter.input = 0;
+  filter_c->u.filter.predicate =
+      aigen_rel_expr_binary(&plan_c, AIGEN_REL_EXPR_AND, in_list, name_alpha);
+  plan_c.node_count = 2;
+  plan_c.root = 1;
+  expect(aigen_rel_finalize(&plan_c, error, sizeof error),
+         "finalize dnf plan c");
+  check_plan_against_reference(&plan_c, "/tmp/aigen_rel_dnf_c",
+                               "1\t10\t100\talpha\n");
+
+  static aigen_rel_plan plan_d;
+  memset(&plan_d, 0, sizeof plan_d);
+  scan_table(&plan_d, 0, path, 4, 4);
+  scan_col(&plan_d, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan_d, 0, 1, "grp", AIGEN_REL_TYPE_I32, 1);
+  scan_col(&plan_d, 0, 2, "val", AIGEN_REL_TYPE_I64, 2);
+  scan_col(&plan_d, 0, 3, "name", AIGEN_REL_TYPE_STR, 3);
+  uint32_t dname = aigen_rel_expr_column(&plan_d, 3);
+  uint32_t long_a = aigen_rel_expr_const_str(
+      &plan_d, "abcdefghijklmnopqrstuvwxyz", 26);
+  uint32_t long_b = aigen_rel_expr_const_str(
+      &plan_d, "abcdefghijklmnopqrstuvwxyz", 26);
+  uint32_t eq_long_a =
+      aigen_rel_expr_binary(&plan_d, AIGEN_REL_EXPR_EQ, dname, long_a);
+  uint32_t eq_long_b =
+      aigen_rel_expr_binary(&plan_d, AIGEN_REL_EXPR_EQ, dname, long_b);
+  aigen_rel_node *filter_d = &plan_d.node[1];
+  memset(filter_d, 0, sizeof(*filter_d));
+  filter_d->kind = AIGEN_REL_NODE_FILTER;
+  filter_d->u.filter.input = 0;
+  filter_d->u.filter.predicate = aigen_rel_expr_binary(
+      &plan_d, AIGEN_REL_EXPR_AND, eq_long_a, eq_long_b);
+  plan_d.node_count = 2;
+  plan_d.root = 1;
+  expect(aigen_rel_finalize(&plan_d, error, sizeof error),
+         "finalize dnf plan d");
+  check_plan_against_reference(
+      &plan_d, "/tmp/aigen_rel_dnf_d",
+      "5\t50\t500\tabcdefghijklmnopqrstuvwxyz\n");
+  unlink(path);
 }
 
 static void flow_group_bridge_fixture(void) {
@@ -4600,6 +4798,8 @@ int main(void) {
   semi_sorted_merge_fixture();
   runtime_filter_join_fixture();
   q16_chain_host_only_fixture();
+  q19_host_filter_fixture();
+  host_filter_dnf_fixture();
   flow_group_bridge_fixture();
   flow_bridge_edges_fixture();
   host_left_hash_fixture();

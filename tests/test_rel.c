@@ -1261,8 +1261,13 @@ int main(void) {
                               NULL, host_sel, &host_rows);
   expect(host_rows == 2 && host_sel[0] == 1 && host_sel[1] == 2,
          "host expression negated range rows");
-  expect(!aigen_rel_host_filter_compile(&host_plan, 12, &host_filter),
-         "host range filter declines LIKE subtree");
+  expect(aigen_rel_host_filter_compile(&host_plan, 12, &host_filter) &&
+             host_filter.kind == AIGEN_REL_HOST_FILTER_DNF,
+         "host filter compiles LIKE conjunction as DNF");
+  aigen_rel_host_filter_apply(&host_filter, 4, host_columns, host_bases,
+                              NULL, host_sel, &host_rows);
+  expect(host_rows == 1 && host_sel[0] == 2,
+         "host DNF LIKE conjunction rows");
   expect(aigen_rel_host_filter_compile(&host_plan, 25, &host_filter) &&
              host_filter.kind == AIGEN_REL_HOST_FILTER_CONJUNCTION &&
              aigen_rel_host_filter_vector_compare(&host_filter),

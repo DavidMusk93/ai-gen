@@ -34,7 +34,8 @@ typedef enum {
   AIGEN_REL_HOST_FILTER_RANGE,
   AIGEN_REL_HOST_FILTER_CONJUNCTION,
   AIGEN_REL_HOST_FILTER_PREFIX,
-  AIGEN_REL_HOST_FILTER_EXPR
+  AIGEN_REL_HOST_FILTER_EXPR,
+  AIGEN_REL_HOST_FILTER_DNF
 } aigen_rel_host_filter_kind;
 
 #define AIGEN_REL_HOST_EXPR_MAX_OPS 128u
@@ -103,6 +104,50 @@ typedef struct {
   int64_t upper_bound;
 } aigen_rel_host_range;
 
+#define AIGEN_REL_HOST_DNF_MAX_BRANCHES 4u
+#define AIGEN_REL_HOST_DNF_MAX_NUMERIC 4u
+#define AIGEN_REL_HOST_DNF_MAX_STRINGS 4u
+#define AIGEN_REL_HOST_DNF_MAX_LIKES 2u
+
+typedef struct {
+  uint32_t column;
+  uint32_t value_count;
+  uint8_t wide;
+  uint8_t has_bits;
+  int64_t bit_base;
+  uint64_t bits;
+  int64_t values[AIGEN_REL_HOST_CONJ_MAX_LITERALS];
+} aigen_rel_host_dnf_in;
+
+typedef struct {
+  uint32_t column;
+  uint32_t literal_count;
+  const char *text[AIGEN_REL_HOST_CONJ_MAX_LITERALS];
+  uint32_t length[AIGEN_REL_HOST_CONJ_MAX_LITERALS];
+  uint32_t head4[AIGEN_REL_HOST_CONJ_MAX_LITERALS];
+  uint8_t negate;
+} aigen_rel_host_dnf_string;
+
+typedef struct {
+  uint32_t column;
+  uint32_t negate;
+  uint32_t prefix_length;
+  const char *pattern;
+  uint32_t pattern_length;
+  aigen_rel_like_program program;
+} aigen_rel_host_dnf_like;
+
+typedef struct {
+  uint32_t in_count;
+  aigen_rel_host_dnf_in in[AIGEN_REL_HOST_DNF_MAX_NUMERIC];
+  uint32_t numeric_count;
+  aigen_rel_host_conj_leaf numeric[AIGEN_REL_HOST_DNF_MAX_NUMERIC];
+  uint32_t string_count;
+  aigen_rel_host_dnf_string strings[AIGEN_REL_HOST_DNF_MAX_STRINGS];
+  uint32_t like_count;
+  aigen_rel_host_dnf_like likes[AIGEN_REL_HOST_DNF_MAX_LIKES];
+} aigen_rel_host_dnf_branch;
+
 typedef struct {
   aigen_rel_host_filter_kind kind;
   aigen_rel_host_leaf leaf;
@@ -128,6 +173,8 @@ typedef struct {
   const char *prefix_text[AIGEN_REL_HOST_CONJ_MAX_LITERALS];
   uint32_t expr_count;
   aigen_rel_host_expr_op expr[AIGEN_REL_HOST_EXPR_MAX_OPS];
+  uint32_t dnf_branch_count;
+  aigen_rel_host_dnf_branch dnf[AIGEN_REL_HOST_DNF_MAX_BRANCHES];
 } aigen_rel_host_filter;
 
 typedef enum {

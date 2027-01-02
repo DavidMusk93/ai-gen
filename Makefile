@@ -710,6 +710,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0243-w83-compactmix.md \
        feedback/0244-w84-jitless.md \
        feedback/0245-w85-filterdate.md \
+       feedback/0259-w101-hostdnf.md \
        feedback/0258-w100-g8pack.md \
        feedback/0257-w99-g8offset.md \
        feedback/0256-w97-grouprefetch.md \
