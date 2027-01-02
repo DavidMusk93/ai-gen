@@ -3500,6 +3500,120 @@ int main(void) {
   }
 
   {
+    static const aigen_raw_column lazy_pair_schema[] = {
+        {"sk", AIGEN_RAW_I32, 0},
+        {"ok", AIGEN_RAW_I32, 1},
+        {"price", AIGEN_RAW_DEC2, 2},
+        {"disc", AIGEN_RAW_DEC2, 3},
+        {"day", AIGEN_RAW_DATE, 4},
+    };
+    expect(write_file(input_path,
+                      "1\t10\t12.34\t0.04\t1992-01-02\n"
+                      "2\t20\t5.00\t0.04\t1992-01-03\n"
+                      "3\t30\t+12.34\t-0.04\t1992-01-04\n"),
+           "write compact decode prefetch pair fixture");
+    aigen_raw_tile_reader *reader = NULL;
+    expect(aigen_raw_tile_open(input_path, lazy_pair_schema, 5, 5, 3,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact decode prefetch pair reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 0xFull, error,
+                                             sizeof error),
+             "set compact decode prefetch pair lazy mask");
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 3,
+             "compact decode prefetch pair tile");
+      int32_t sk[3] = {0}, ok[3] = {0};
+      int64_t price[3] = {0}, disc[3] = {0};
+      aigen_raw_decode_target targets[4];
+      targets[0] = (aigen_raw_decode_target){0, AIGEN_RAW_I32, sk};
+      targets[1] = (aigen_raw_decode_target){1, AIGEN_RAW_I32, ok};
+      targets[2] = (aigen_raw_decode_target){2, AIGEN_RAW_DEC2, price};
+      targets[3] = (aigen_raw_decode_target){3, AIGEN_RAW_DEC2, disc};
+      expect(aigen_raw_tile_decode_selected_multi(
+                 &tile, NULL, 3, targets, 4, 0, error, sizeof error) &&
+                 sk[0] == 1 && ok[0] == 10 && price[0] == 1234 &&
+                 disc[0] == 4 && sk[1] == 2 && ok[1] == 20 &&
+                 price[1] == 500 && disc[1] == 4 && sk[2] == 3 &&
+                 ok[2] == 30 && price[2] == 1234 && disc[2] == -4,
+             "compact decode prefetch pair values");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path,
+                      "12345678\t87654321\t12345.67\t1234.56\t1992-01-02\n"),
+           "write compact decode pair long row");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, lazy_pair_schema, 5, 5, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact decode pair long row reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 0xFull, error,
+                                             sizeof error),
+             "set compact decode pair long row lazy mask");
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 1,
+             "compact decode pair long row tile");
+      int32_t sk[1] = {0}, ok[1] = {0};
+      int64_t price[1] = {0}, disc[1] = {0};
+      aigen_raw_decode_target targets[4];
+      targets[0] = (aigen_raw_decode_target){0, AIGEN_RAW_I32, sk};
+      targets[1] = (aigen_raw_decode_target){1, AIGEN_RAW_I32, ok};
+      targets[2] = (aigen_raw_decode_target){2, AIGEN_RAW_DEC2, price};
+      targets[3] = (aigen_raw_decode_target){3, AIGEN_RAW_DEC2, disc};
+      expect(aigen_raw_tile_decode_selected_multi(
+                 &tile, NULL, 1, targets, 4, 0, error, sizeof error) &&
+                 sk[0] == 12345678 && ok[0] == 87654321 &&
+                 price[0] == 1234567 && disc[0] == 123456,
+             "compact decode pair long row values");
+    }
+    aigen_raw_tile_close(reader);
+
+    static const aigen_raw_column lazy_skip_schema[] = {
+        {"pk", AIGEN_RAW_I32, 0},
+        {"sk", AIGEN_RAW_I32, 1},
+        {"day", AIGEN_RAW_DATE, 2},
+        {"qty", AIGEN_RAW_DEC2, 3},
+    };
+    expect(write_file(input_path,
+                      "1\t2\t1992-01-02\t3.00\n"
+                      "22\t3\t1992-01-03\t4.00\n"
+                      "333\t4\t1992-01-04\t5.00\n"),
+           "write compact decode skip prefetch fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, lazy_skip_schema, 4, 4, 3,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact decode skip prefetch reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 0xBull, error,
+                                             sizeof error),
+             "set compact decode skip prefetch lazy mask");
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 3,
+             "compact decode skip prefetch tile");
+      int32_t pk[3] = {0}, sk[3] = {0};
+      int64_t qty[3] = {0};
+      aigen_raw_decode_target targets[3];
+      targets[0] = (aigen_raw_decode_target){0, AIGEN_RAW_I32, pk};
+      targets[1] = (aigen_raw_decode_target){1, AIGEN_RAW_I32, sk};
+      targets[2] = (aigen_raw_decode_target){3, AIGEN_RAW_DEC2, qty};
+      expect(aigen_raw_tile_decode_selected_multi(
+                 &tile, NULL, 3, targets, 3, 0, error, sizeof error) &&
+                 pk[0] == 1 && sk[0] == 2 && qty[0] == 300 && pk[1] == 22 &&
+                 sk[1] == 3 && qty[1] == 400 && pk[2] == 333 &&
+                 sk[2] == 4 && qty[2] == 500,
+             "compact decode skip prefetch values");
+    }
+    aigen_raw_tile_close(reader);
+  }
+
+  {
     static const aigen_raw_column skip_date_str_schema[] = {
         {"id", AIGEN_RAW_I32, 0},
         {"day", AIGEN_RAW_DATE, 1},

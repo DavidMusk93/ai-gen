@@ -234,6 +234,7 @@ core note; this index is a map of the decision records.
 | [0260](0260-w102-rawscan.md)                                 | W102: paired vector raw scans and row-wise compact last-date scanner                                       | done     |
 | [0261](0261-w103-rowscan.md)                                 | W103: fixed-shape raw row scans, paired compact decode, and hoisted host string conjunctions               | done     |
 | [0262](0262-w104-broadscan.md)                               | W104: date pair lookup parsing, chunked row newlines, host group prefetch, and dense LIKE compaction       | done     |
+| [0263](0263-w105-decode-group.md)                            | W105: lazy decode prefetch, 32-byte delimiter extraction, and host group string-hash reuse                 | done     |
 | [0259](0259-w101-hostdnf.md)                                 | W101: host DNF string filters remove filter JIT preparation                                                | done     |
 | [0258](0258-w100-g8pack.md)                                  | W100: packed slice identity and deferred count in repeated count groups                                    | done     |
 | [0257](0257-w99-g8offset.md)                                 | W99: slice-offset last-group fast path for two-string count groups                                         | done     |
