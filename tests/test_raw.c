@@ -389,6 +389,38 @@ int main(void) {
   }
   aigen_raw_close(table);
 
+  expect(write_file(input_path, "1900-01-01\n2101-01-01\n"),
+         "write civil table boundary fixture");
+  table = NULL;
+  expect(aigen_raw_open(input_path, schema3, 1, 1, &table, error,
+                        sizeof error),
+         "load civil table boundary fixture");
+  if (table != NULL && aigen_raw_rows(table) == 2) {
+    const int32_t *days = aigen_raw_date(table, 0);
+    expect(days != NULL && days[0] == -25567 && days[1] == 47847,
+           "civil table boundary dates");
+  } else {
+    expect(0, "civil table boundary shape");
+  }
+  aigen_raw_close(table);
+
+  {
+    static const char *const bad_dates[] = {
+        "19a8-01-01\n", "1998-0a-01\n", "1998-01-0a\n",
+        "19\xc3\xa9" "8-01-01\n", "1998-01-0.\n"};
+    for (size_t index = 0;
+         index < sizeof(bad_dates) / sizeof(bad_dates[0]); ++index) {
+      expect(write_file(input_path, bad_dates[index]),
+             "write malformed date digits fixture");
+      table = NULL;
+      int opened = aigen_raw_open(input_path, schema3, 1, 1, &table, error,
+                                  sizeof error);
+      expect(!opened, "reject malformed date digits");
+      if (opened)
+        aigen_raw_close(table);
+    }
+  }
+
   expect(write_file(input_path, "1\tx\t12\n2\ty\t-0.5\n3\tz\t0.04\n"),
          "write decimal variant fixture");
   table = NULL;
@@ -3110,6 +3142,24 @@ int main(void) {
     aigen_raw_tile_close(reader);
 
     expect(write_file(input_path,
+                      "1992-01-0a\tA\tF\t12.34\t12345.67\t0.04\t0.02\n"),
+           "write fast decimal non-digit date fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, dec_shape_schema, 7, 7, 2, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open fast decimal non-digit date reader");
+    if (reader != NULL) {
+      aigen_raw_tile tile;
+      error[0] = 0;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == -1 && strstr(error, "date") != NULL &&
+                 strstr(error, "day") != NULL,
+             "fast decimal non-digit date rejects");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path,
                       "1992-01-03\tA\tF\t12.34\t12345.67\t0.04\t0.0a\n"),
            "write fast decimal bad tax fixture");
     reader = NULL;
@@ -3124,6 +3174,37 @@ int main(void) {
       expect(got == -1 && strstr(error, "numeric") != NULL &&
                  strstr(error, "v4") != NULL,
              "fast decimal bad tax rejects");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path,
+                      "1992-01-03\tABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+                      "abcdefghijklmnopqrstuvwxyz\tF\t1.00\t1234.56\t0.04"
+                      "\t0.02\n"),
+           "write fast decimal long row fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, dec_shape_schema, 7, 7, 2, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open fast decimal long row reader");
+    if (reader != NULL) {
+      aigen_raw_tile tile;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == 1 && tile.rows == 1,
+             "fast decimal long row fallback tile");
+      if (got == 1 && tile.rows == 1) {
+        const int32_t *dates = (const int32_t *)tile.data[0];
+        const aigen_raw_slice *first = (const aigen_raw_slice *)tile.data[1];
+        const int64_t *values = (const int64_t *)tile.data[3];
+        expect(dates != NULL && dates[0] == 8037 && first != NULL &&
+                   first->length == 62 &&
+                   memcmp(tile.base + first->offset,
+                          "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+                          "abcdefghijklmnopqrstuvwxyz",
+                          62) == 0 &&
+                   values != NULL && values[0] == 100,
+               "fast decimal long row fallback values");
+      }
     }
     aigen_raw_tile_close(reader);
 

@@ -794,50 +794,31 @@ static const int raw_civil_month_days[201 * 12] = {
       47482, 47513, 47541, 47572, 47602, 47633, 47663, 47694, 47725, 47755, 47786, 47816,
 };
 
-/* Exact ten-byte YYYY-MM-DD date parser: validate eight digits with one SSE2
- * range test and extract year and month/day with paired multiply-add stages;
- * non-SSE2 hosts keep the SWAR checks, and both reuse the civil-day table. */
+/* Exact ten-byte YYYY-MM-DD date parser: two-byte ASCII digit lookup rejects
+ * non-digits while decoding year, month and day in one table pass, then reuses
+ * the civil-day table for 1900..2100 and days_from_civil otherwise. */
+static uint8_t raw_date_pair_lut[65536];
+
+__attribute__((constructor)) static void raw_date_pair_lut_init(void) {
+  memset(raw_date_pair_lut, 0xFF, sizeof raw_date_pair_lut);
+  for (unsigned first = 0; first < 10u; ++first)
+    for (unsigned second = 0; second < 10u; ++second) {
+      uint16_t word = (uint16_t)(('0' + first) | (('0' + second) << 8));
+      raw_date_pair_lut[word] = (uint8_t)(first * 10u + second);
+    }
+}
+
 static RAW_ALWAYS_INLINE int raw_parse_date_fast(const char *p, size_t length,
                                                  int32_t *out) {
   if (length != 10u || p[4] != '-' || p[7] != '-')
     return 0;
-  uint32_t year_word = raw_load_le32(p);
-  uint32_t month_word = raw_load_le16(p + 5);
-  uint32_t day_word = raw_load_le16(p + 8);
-  uint64_t month_day = (uint64_t)month_word | ((uint64_t)day_word << 16);
-  uint64_t digits = (uint64_t)year_word | (month_day << 32);
-  unsigned year = 0;
-  unsigned month = 0;
-  unsigned day = 0;
-#if defined(__SSE2__)
-  __m128i packed = _mm_cvtsi64_si128((long long)digits);
-  __m128i values = _mm_sub_epi8(packed, _mm_set1_epi8(0x30));
-  __m128i clamped = _mm_min_epu8(values, _mm_set1_epi8(9));
-  if ((_mm_movemask_epi8(_mm_cmpeq_epi8(values, clamped)) & 0xFF) != 0xFF)
+  unsigned year_hi = raw_date_pair_lut[(uint16_t)raw_load_le16(p)];
+  unsigned year_lo = raw_date_pair_lut[(uint16_t)raw_load_le16(p + 2)];
+  unsigned month = raw_date_pair_lut[(uint16_t)raw_load_le16(p + 5)];
+  unsigned day = raw_date_pair_lut[(uint16_t)raw_load_le16(p + 8)];
+  if (((year_hi | year_lo | month | day) & 0x80u) != 0)
     return 0;
-  __m128i words = _mm_unpacklo_epi8(values, _mm_setzero_si128());
-  __m128i weights = _mm_set_epi16(1, 10, 1, 10, 1, 10, 100, 1000);
-  __m128i pairs = _mm_madd_epi16(words, weights);
-  __m128i year_vec =
-      _mm_add_epi32(pairs, _mm_shuffle_epi32(pairs, _MM_SHUFFLE(0, 0, 0, 1)));
-  year = (unsigned)(uint32_t)_mm_cvtsi128_si32(year_vec);
-  uint64_t md = (uint64_t)_mm_cvtsi128_si64(_mm_unpackhi_epi64(pairs, pairs));
-  month = (unsigned)(uint32_t)md;
-  day = (unsigned)(uint32_t)(md >> 32);
-#else
-  const uint64_t high = 0xF0F0F0F0F0F0F0F0ULL;
-  const uint64_t ascii = 0x3030303030303030ULL;
-  if ((digits & high) != ascii ||
-      ((digits + 0x0606060606060606ULL) & high) != ascii)
-    return 0;
-  uint64_t yb = (uint64_t)(year_word & 0x0F0F0F0Fu);
-  uint64_t yp = (yb * 10u + (yb >> 8)) & 0x00FF00FFu;
-  year = (unsigned)((((yp & 0xFFFFu) * 100u) + (yp >> 16)) & 0xFFFFu);
-  uint64_t mb = month_day & 0x0F0F0F0Fu;
-  uint64_t mp = (mb * 10u + (mb >> 8)) & 0x00FF00FFu;
-  month = (unsigned)(mp & 0xFFu);
-  day = (unsigned)((mp >> 16) & 0xFFu);
-#endif
+  unsigned year = year_hi * 100u + year_lo;
   if (month < 1u || month > 12u || day < 1u || day > 31u)
     return 0;
   if (year >= 1900u && year <= 2100u) {
@@ -853,66 +834,8 @@ static RAW_ALWAYS_INLINE int raw_parse_date_pair_fast(const char *p0,
                                                        const char *p1,
                                                        int32_t *out0,
                                                        int32_t *out1) {
-#if defined(__SSE2__)
-  if (p0[4] != '-' || p0[7] != '-' || p1[4] != '-' || p1[7] != '-')
-    return 0;
-  uint32_t year0_word = raw_load_le32(p0);
-  uint32_t month0_word = raw_load_le16(p0 + 5);
-  uint32_t day0_word = raw_load_le16(p0 + 8);
-  uint32_t year1_word = raw_load_le32(p1);
-  uint32_t month1_word = raw_load_le16(p1 + 5);
-  uint32_t day1_word = raw_load_le16(p1 + 8);
-  uint64_t md0 = (uint64_t)month0_word | ((uint64_t)day0_word << 16);
-  uint64_t md1 = (uint64_t)month1_word | ((uint64_t)day1_word << 16);
-  uint64_t digits0 = (uint64_t)year0_word | (md0 << 32);
-  uint64_t digits1 = (uint64_t)year1_word | (md1 << 32);
-  __m128i packed =
-      _mm_set_epi64x((long long)digits1, (long long)digits0);
-  __m128i values = _mm_sub_epi8(packed, _mm_set1_epi8(0x30));
-  __m128i clamped = _mm_min_epu8(values, _mm_set1_epi8(9));
-  if ((_mm_movemask_epi8(_mm_cmpeq_epi8(values, clamped)) & 0xFFFF) != 0xFFFF)
-    return 0;
-  __m128i zero = _mm_setzero_si128();
-  __m128i lo = _mm_unpacklo_epi8(values, zero);
-  __m128i hi = _mm_unpackhi_epi8(values, zero);
-  __m128i weights = _mm_set_epi16(1, 10, 1, 10, 1, 10, 100, 1000);
-  __m128i pairs0 = _mm_madd_epi16(lo, weights);
-  __m128i pairs1 = _mm_madd_epi16(hi, weights);
-  __m128i year0_vec = _mm_add_epi32(
-      pairs0, _mm_shuffle_epi32(pairs0, _MM_SHUFFLE(0, 0, 0, 1)));
-  __m128i year1_vec = _mm_add_epi32(
-      pairs1, _mm_shuffle_epi32(pairs1, _MM_SHUFFLE(0, 0, 0, 1)));
-  uint32_t year0 = (uint32_t)_mm_cvtsi128_si32(year0_vec);
-  uint32_t year1 = (uint32_t)_mm_cvtsi128_si32(year1_vec);
-  uint64_t mdv0 =
-      (uint64_t)_mm_cvtsi128_si64(_mm_unpackhi_epi64(pairs0, pairs0));
-  uint64_t mdv1 =
-      (uint64_t)_mm_cvtsi128_si64(_mm_unpackhi_epi64(pairs1, pairs1));
-  unsigned month0 = (unsigned)(uint32_t)mdv0;
-  unsigned day0 = (unsigned)(uint32_t)(mdv0 >> 32);
-  unsigned month1 = (unsigned)(uint32_t)mdv1;
-  unsigned day1 = (unsigned)(uint32_t)(mdv1 >> 32);
-  if (month0 < 1u || month0 > 12u || day0 < 1u || day0 > 31u ||
-      month1 < 1u || month1 > 12u || day1 < 1u || day1 > 31u)
-    return 0;
-  if (year0 >= 1900u && year0 <= 2100u)
-    *out0 = raw_civil_month_days[(year0 - 1900u) * 12u + month0 - 1u] +
-            (int)day0 - 1;
-  else
-    *out0 = days_from_civil((int)year0, month0, day0);
-  if (year1 >= 1900u && year1 <= 2100u)
-    *out1 = raw_civil_month_days[(year1 - 1900u) * 12u + month1 - 1u] +
-            (int)day1 - 1;
-  else
-    *out1 = days_from_civil((int)year1, month1, day1);
-  return 1;
-#else
-  (void)p0;
-  (void)p1;
-  (void)out0;
-  (void)out1;
-  return 0;
-#endif
+  return raw_parse_date_fast(p0, 10u, out0) &&
+         raw_parse_date_fast(p1, 10u, out1);
 }
 
 static RAW_ALWAYS_INLINE int parse_date_field(const char **cursor,
@@ -1337,6 +1260,20 @@ static inline uint32_t delimiter_mask16(const unsigned char *data) {
 #endif
 }
 
+static inline uint32_t raw_line_mask16(const unsigned char *data) {
+#if defined(__SSE2__)
+  __m128i bytes = _mm_loadu_si128((const __m128i *)data);
+  return (uint32_t)_mm_movemask_epi8(
+      _mm_cmpeq_epi8(bytes, _mm_set1_epi8('\n')));
+#else
+  uint32_t mask = 0;
+  for (unsigned index = 0; index < 16u; ++index)
+    if (data[index] == '\n')
+      mask |= 1u << index;
+  return mask;
+#endif
+}
+
 typedef struct {
   uint32_t masks;
   uint32_t lines;
@@ -1615,7 +1552,6 @@ raw_parse_eager_i32_i32_range(const RawParser *template_parser,
   const char *pending_start = NULL;
   const char *pending_end = NULL;
   int pending_valid = 0;
-
 #define EAGER32_DELIM(position, delimiter)                                     \
   do {                                                                         \
     const char *field_end = base + (position);                                 \
@@ -2269,6 +2205,7 @@ struct aigen_raw_tile_reader {
   int compact_lazy;
   int compact_scan_active;
   int filtered_scan_active;
+  int line_scan_active;
 };
 
 static int raw_tile_open_impl(const char *path,
@@ -4996,12 +4933,62 @@ raw_tile_next_date_str_str_dec4(aigen_raw_tile_reader *reader,
   uint64_t total_rows = reader->total_rows;
   const uint64_t tile_rows = reader->tile_rows;
   uint64_t rows = 0;
+  uint64_t line_mask = reader->line_mask;
+  size_t chunk_start = reader->chunk_start;
+  size_t cursor = reader->cursor;
+  if (!reader->line_scan_active) {
+    size_t offset = (size_t)(field_start - base);
+    if (offset > length)
+      offset = length;
+    line_mask = 0;
+    chunk_start = offset;
+    cursor = offset;
+    reader->line_scan_active = 1;
+  }
   parser->line_base = total_rows;
-  while (rows < tile_rows) {
-    if (field_start >= file_end)
-      break;
+  for (;;) {
+    const char *row_end = NULL;
+    if (line_mask == 0) {
+      if (cursor + 64u <= length) {
+        const unsigned char *block = data + cursor;
+        chunk_start = cursor;
+        line_mask = (uint64_t)raw_line_mask16(block) |
+                    ((uint64_t)raw_line_mask16(block + 16u) << 16) |
+                    ((uint64_t)raw_line_mask16(block + 32u) << 32) |
+                    ((uint64_t)raw_line_mask16(block + 48u) << 48);
+        cursor += 64u;
+        if (line_mask == 0)
+          continue;
+      } else if (cursor + 16u <= length) {
+        chunk_start = cursor;
+        line_mask = raw_line_mask16(data + cursor);
+        cursor += 16u;
+        if (line_mask == 0)
+          continue;
+      } else if (cursor < length) {
+        size_t tail_start = cursor;
+        uint64_t tail_mask = 0;
+        while (cursor < length) {
+          if (data[cursor] == '\n')
+            tail_mask |= UINT64_C(1) << (cursor - tail_start);
+          cursor++;
+        }
+        chunk_start = tail_start;
+        line_mask = tail_mask;
+        if (line_mask == 0)
+          continue;
+      } else {
+        if (field_start >= file_end)
+          break;
+        row_end = file_end;
+      }
+    }
+    if (row_end == NULL) {
+      unsigned bit = (unsigned)__builtin_ctzll(line_mask);
+      line_mask &= line_mask - 1u;
+      row_end = base + chunk_start + bit;
+    }
     const char *row_start = field_start;
-    const char *row_end = raw_row_find_newline(row_start, file_end);
     uint64_t row_length = (uint64_t)(row_end - row_start);
     uint32_t qty_len = 0;
     uint32_t price_len = 0;
@@ -5091,13 +5078,15 @@ raw_tile_next_date_str_str_dec4(aigen_raw_tile_reader *reader,
       field_start = row_end + 1;
     else
       field_start = file_end;
+    if (rows == tile_rows)
+      break;
   }
   reader->field_start = field_start;
   reader->total_rows = total_rows;
   reader->mask = 0;
-  reader->line_mask = 0;
-  reader->cursor = (size_t)(field_start - base);
-  reader->chunk_start = reader->cursor;
+  reader->line_mask = line_mask;
+  reader->cursor = cursor;
+  reader->chunk_start = chunk_start;
   if (field_start >= file_end) {
     reader->finished = 1;
     if (rows == 0)

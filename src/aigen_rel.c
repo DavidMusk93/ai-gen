@@ -456,12 +456,26 @@ static int like_buffer_route(const char *base,
     cursor = hit + 1;
   }
   uint64_t count = 0;
-  for (uint64_t row = 0; row < rows; ++row) {
-    int is_match = (matched[row >> 6] >> (row & 63u)) & 1u;
+  uint64_t words = (rows + 63u) >> 6;
+  for (uint64_t word = 0; word < words; ++word) {
+    uint64_t bits = matched[word];
     if (negate)
-      is_match = !is_match;
-    output_sel[count] = row;
-    count += (uint64_t)(is_match != 0);
+      bits = ~bits;
+    uint64_t row_base = word << 6;
+    uint64_t remaining = rows - row_base;
+    if (remaining < 64u)
+      bits &= (UINT64_C(1) << remaining) - 1u;
+    if (bits == ~UINT64_C(0)) {
+      for (uint64_t index = 0; index < 64u; ++index)
+        output_sel[count + index] = row_base + index;
+      count += 64u;
+      continue;
+    }
+    while (bits != 0) {
+      unsigned bit = (unsigned)__builtin_ctzll(bits);
+      output_sel[count++] = row_base + bit;
+      bits &= bits - 1u;
+    }
   }
   free(matched);
   *selected_out = count;
