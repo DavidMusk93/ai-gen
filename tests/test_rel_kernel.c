@@ -3851,6 +3851,176 @@ static void host_filter_dnf_fixture(void) {
   unlink(path);
 }
 
+static void host_filter_string_conj_fixture(void) {
+  char path[128];
+  snprintf(path, sizeof path, "/tmp/aigen_rel_strconj_%ld.tsv",
+           (long)getpid());
+  write_file(path,
+             "1\talpha\tabcdefgh\n"
+             "2\tbeta\tabcdefgh\n"
+             "3\talpha\tzzzzzzzz\n"
+             "4\tgamma\tabcdefgh\n"
+             "5\tbeta\tabcdefghijklmnop\n"
+             "6\talpha\tabcdefghijklmnop\n"
+             "7\tbeta\tother\n");
+  char error[512] = "";
+  static aigen_rel_plan plan_a;
+  memset(&plan_a, 0, sizeof plan_a);
+  scan_table(&plan_a, 0, path, 3, 3);
+  scan_col(&plan_a, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan_a, 0, 1, "name", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&plan_a, 0, 2, "tag", AIGEN_REL_TYPE_STR, 2);
+  uint32_t name_col = aigen_rel_expr_column(&plan_a, 1);
+  uint32_t tag_col = aigen_rel_expr_column(&plan_a, 2);
+  uint32_t alpha = aigen_rel_expr_const_str(&plan_a, "alpha", 5);
+  uint32_t beta = aigen_rel_expr_const_str(&plan_a, "beta", 4);
+  uint32_t alpha_eq =
+      aigen_rel_expr_binary(&plan_a, AIGEN_REL_EXPR_EQ, name_col, alpha);
+  uint32_t beta_eq =
+      aigen_rel_expr_binary(&plan_a, AIGEN_REL_EXPR_EQ, name_col, beta);
+  uint32_t names =
+      aigen_rel_expr_binary(&plan_a, AIGEN_REL_EXPR_OR, alpha_eq, beta_eq);
+  uint32_t short_tag = aigen_rel_expr_const_str(&plan_a, "abcdefgh", 8);
+  uint32_t tag_eq =
+      aigen_rel_expr_binary(&plan_a, AIGEN_REL_EXPR_EQ, tag_col, short_tag);
+  aigen_rel_node *filter_a = &plan_a.node[1];
+  memset(filter_a, 0, sizeof(*filter_a));
+  filter_a->kind = AIGEN_REL_NODE_FILTER;
+  filter_a->u.filter.input = 0;
+  filter_a->u.filter.predicate =
+      aigen_rel_expr_binary(&plan_a, AIGEN_REL_EXPR_AND, names, tag_eq);
+  plan_a.node_count = 2;
+  plan_a.root = 1;
+  expect(aigen_rel_finalize(&plan_a, error, sizeof error),
+         "finalize string conj plan a");
+  check_plan_against_reference(&plan_a, "/tmp/aigen_rel_strconj_a",
+                               "1\talpha\tabcdefgh\n"
+                               "2\tbeta\tabcdefgh\n");
+
+  static aigen_rel_plan plan_b;
+  memset(&plan_b, 0, sizeof plan_b);
+  scan_table(&plan_b, 0, path, 3, 3);
+  scan_col(&plan_b, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan_b, 0, 1, "name", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&plan_b, 0, 2, "tag", AIGEN_REL_TYPE_STR, 2);
+  uint32_t bname = aigen_rel_expr_column(&plan_b, 1);
+  uint32_t btag = aigen_rel_expr_column(&plan_b, 2);
+  uint32_t balpha = aigen_rel_expr_const_str(&plan_b, "alpha", 5);
+  uint32_t bbeta = aigen_rel_expr_const_str(&plan_b, "beta", 4);
+  uint32_t ba =
+      aigen_rel_expr_binary(&plan_b, AIGEN_REL_EXPR_EQ, bname, balpha);
+  uint32_t bb =
+      aigen_rel_expr_binary(&plan_b, AIGEN_REL_EXPR_EQ, bname, bbeta);
+  uint32_t bnames =
+      aigen_rel_expr_binary(&plan_b, AIGEN_REL_EXPR_OR, ba, bb);
+  uint32_t long_tag =
+      aigen_rel_expr_const_str(&plan_b, "abcdefghijklmnop", 16);
+  uint32_t btag_eq =
+      aigen_rel_expr_binary(&plan_b, AIGEN_REL_EXPR_EQ, btag, long_tag);
+  aigen_rel_node *filter_b = &plan_b.node[1];
+  memset(filter_b, 0, sizeof(*filter_b));
+  filter_b->kind = AIGEN_REL_NODE_FILTER;
+  filter_b->u.filter.input = 0;
+  filter_b->u.filter.predicate =
+      aigen_rel_expr_binary(&plan_b, AIGEN_REL_EXPR_AND, bnames, btag_eq);
+  plan_b.node_count = 2;
+  plan_b.root = 1;
+  expect(aigen_rel_finalize(&plan_b, error, sizeof error),
+         "finalize string conj plan b");
+  check_plan_against_reference(&plan_b, "/tmp/aigen_rel_strconj_b",
+                               "5\tbeta\tabcdefghijklmnop\n"
+                               "6\talpha\tabcdefghijklmnop\n");
+
+  static aigen_rel_plan plan_c;
+  memset(&plan_c, 0, sizeof plan_c);
+  scan_table(&plan_c, 0, path, 3, 3);
+  scan_col(&plan_c, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan_c, 0, 1, "name", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&plan_c, 0, 2, "tag", AIGEN_REL_TYPE_STR, 2);
+  uint32_t cname = aigen_rel_expr_column(&plan_c, 1);
+  uint32_t ctag = aigen_rel_expr_column(&plan_c, 2);
+  uint32_t calpha = aigen_rel_expr_const_str(&plan_c, "alpha", 5);
+  uint32_t cshort = aigen_rel_expr_const_str(&plan_c, "abcdefgh", 8);
+  uint32_t cname_eq =
+      aigen_rel_expr_binary(&plan_c, AIGEN_REL_EXPR_EQ, cname, calpha);
+  uint32_t ctag_eq =
+      aigen_rel_expr_binary(&plan_c, AIGEN_REL_EXPR_EQ, ctag, cshort);
+  aigen_rel_node *filter_c = &plan_c.node[1];
+  memset(filter_c, 0, sizeof(*filter_c));
+  filter_c->kind = AIGEN_REL_NODE_FILTER;
+  filter_c->u.filter.input = 0;
+  filter_c->u.filter.predicate = aigen_rel_expr_binary(
+      &plan_c, AIGEN_REL_EXPR_AND, cname_eq, ctag_eq);
+  plan_c.node_count = 2;
+  plan_c.root = 1;
+  expect(aigen_rel_finalize(&plan_c, error, sizeof error),
+         "finalize string conj plan c");
+  check_plan_against_reference(&plan_c, "/tmp/aigen_rel_strconj_c",
+                               "1\talpha\tabcdefgh\n");
+
+  static aigen_rel_plan plan_d;
+  memset(&plan_d, 0, sizeof plan_d);
+  scan_table(&plan_d, 0, path, 3, 3);
+  scan_col(&plan_d, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan_d, 0, 1, "name", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&plan_d, 0, 2, "tag", AIGEN_REL_TYPE_STR, 2);
+  uint32_t dname = aigen_rel_expr_column(&plan_d, 1);
+  uint32_t dtag = aigen_rel_expr_column(&plan_d, 2);
+  uint32_t dalpha = aigen_rel_expr_const_str(&plan_d, "alpha", 5);
+  uint32_t dtag0 = aigen_rel_expr_const_str(&plan_d, "abcdefgh", 8);
+  uint32_t dtag1 = aigen_rel_expr_const_str(&plan_d, "zzzzzzzz", 8);
+  uint32_t dname_eq =
+      aigen_rel_expr_binary(&plan_d, AIGEN_REL_EXPR_EQ, dname, dalpha);
+  uint32_t dtag_eq0 =
+      aigen_rel_expr_binary(&plan_d, AIGEN_REL_EXPR_EQ, dtag, dtag0);
+  uint32_t dtag_eq1 =
+      aigen_rel_expr_binary(&plan_d, AIGEN_REL_EXPR_EQ, dtag, dtag1);
+  uint32_t dtags =
+      aigen_rel_expr_binary(&plan_d, AIGEN_REL_EXPR_OR, dtag_eq0, dtag_eq1);
+  aigen_rel_node *filter_d = &plan_d.node[1];
+  memset(filter_d, 0, sizeof(*filter_d));
+  filter_d->kind = AIGEN_REL_NODE_FILTER;
+  filter_d->u.filter.input = 0;
+  filter_d->u.filter.predicate = aigen_rel_expr_binary(
+      &plan_d, AIGEN_REL_EXPR_AND, dname_eq, dtags);
+  plan_d.node_count = 2;
+  plan_d.root = 1;
+  expect(aigen_rel_finalize(&plan_d, error, sizeof error),
+         "finalize string conj plan d");
+  check_plan_against_reference(&plan_d, "/tmp/aigen_rel_strconj_d",
+                               "1\talpha\tabcdefgh\n"
+                               "3\talpha\tzzzzzzzz\n");
+
+  static aigen_rel_plan plan_e;
+  memset(&plan_e, 0, sizeof plan_e);
+  scan_table(&plan_e, 0, path, 3, 3);
+  scan_col(&plan_e, 0, 0, "id", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan_e, 0, 1, "name", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&plan_e, 0, 2, "tag", AIGEN_REL_TYPE_STR, 2);
+  uint32_t ename = aigen_rel_expr_column(&plan_e, 1);
+  uint32_t etag = aigen_rel_expr_column(&plan_e, 2);
+  uint32_t elalpha = aigen_rel_expr_const_str(&plan_e, "alpha", 5);
+  uint32_t elong =
+      aigen_rel_expr_const_str(&plan_e, "abcdefghijklmnop", 16);
+  uint32_t ename_eq =
+      aigen_rel_expr_binary(&plan_e, AIGEN_REL_EXPR_EQ, ename, elalpha);
+  uint32_t etag_eq =
+      aigen_rel_expr_binary(&plan_e, AIGEN_REL_EXPR_EQ, etag, elong);
+  aigen_rel_node *filter_e = &plan_e.node[1];
+  memset(filter_e, 0, sizeof(*filter_e));
+  filter_e->kind = AIGEN_REL_NODE_FILTER;
+  filter_e->u.filter.input = 0;
+  filter_e->u.filter.predicate = aigen_rel_expr_binary(
+      &plan_e, AIGEN_REL_EXPR_AND, etag_eq, ename_eq);
+  plan_e.node_count = 2;
+  plan_e.root = 1;
+  expect(aigen_rel_finalize(&plan_e, error, sizeof error),
+         "finalize string conj plan e");
+  check_plan_against_reference(&plan_e, "/tmp/aigen_rel_strconj_e",
+                               "6\talpha\tabcdefghijklmnop\n");
+  unlink(path);
+}
+
 static void flow_group_bridge_fixture(void) {
   char path[128];
   snprintf(path, sizeof path, "/tmp/aigen_rel_flow_group_%ld.tsv",
@@ -4800,6 +4970,7 @@ int main(void) {
   q16_chain_host_only_fixture();
   q19_host_filter_fixture();
   host_filter_dnf_fixture();
+  host_filter_string_conj_fixture();
   flow_group_bridge_fixture();
   flow_bridge_edges_fixture();
   host_left_hash_fixture();

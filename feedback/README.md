@@ -232,6 +232,7 @@ core note; this index is a map of the decision records.
 | [0244](0244-w84-jitless.md)                                  | W84: host-probe join fast paths and JIT-free plan preparation                                              | done     |
 | [0245](0245-w85-filterdate.md)                               | W85: dedicated filtered raw tile scanner for date/decimal layouts                                          | done     |
 | [0260](0260-w102-rawscan.md)                                 | W102: paired vector raw scans and row-wise compact last-date scanner                                       | done     |
+| [0261](0261-w103-rowscan.md)                                 | W103: fixed-shape raw row scans, paired compact decode, and hoisted host string conjunctions               | done     |
 | [0259](0259-w101-hostdnf.md)                                 | W101: host DNF string filters remove filter JIT preparation                                                | done     |
 | [0258](0258-w100-g8pack.md)                                  | W100: packed slice identity and deferred count in repeated count groups                                    | done     |
 | [0257](0257-w99-g8offset.md)                                 | W99: slice-offset last-group fast path for two-string count groups                                         | done     |

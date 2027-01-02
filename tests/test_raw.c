@@ -2957,6 +2957,630 @@ int main(void) {
            "eager tail pending invalid rejects");
   }
 
+  {
+    static const aigen_raw_column dec_shape_schema[] = {
+        {"day", AIGEN_RAW_DATE, 0}, {"s1", AIGEN_RAW_STR, 1},
+        {"s2", AIGEN_RAW_STR, 2},   {"v1", AIGEN_RAW_DEC2, 3},
+        {"v2", AIGEN_RAW_DEC2, 4},  {"v3", AIGEN_RAW_DEC2, 5},
+        {"v4", AIGEN_RAW_DEC2, 6},
+    };
+    expect(write_file(input_path,
+                      "1992-01-03\tA\tF\t1.00\t1234.56\t0.04\t0.02\n"
+                      "1992-01-04\tA\tF\t1.00\t12345.67\t0.04\t0.02\n"
+                      "1992-01-05\tA\tF\t12.34\t12345.67\t0.04\t0.02\n"
+                      "1992-01-06\tA\tF\t12.34\t123456.78\t0.04\t0.02"),
+           "write fast decimal shape fixture");
+    aigen_raw_tile_reader *reader = NULL;
+    expect(aigen_raw_tile_open(input_path, dec_shape_schema, 7, 7, 3, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open fast decimal shape reader");
+    if (reader != NULL) {
+      static const int32_t expected_dates[4] = {8037, 8038, 8039, 8040};
+      static const int64_t expected_values[4][4] = {
+          {100, 123456, 4, 2},
+          {100, 1234567, 4, 2},
+          {1234, 1234567, 4, 2},
+          {1234, 12345678, 4, 2},
+      };
+      uint64_t seen = 0;
+      int values_ok = 1;
+      for (;;) {
+        aigen_raw_tile tile;
+        int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+        expect(got >= 0, "fast decimal shape next");
+        if (got <= 0)
+          break;
+        for (uint64_t row = 0; row < tile.rows; ++row) {
+          uint64_t physical = seen + row;
+          if (physical >= 4)
+            values_ok = 0;
+          else {
+            const int32_t *dates = (const int32_t *)tile.data[0];
+            if (dates == NULL || dates[row] != expected_dates[physical])
+              values_ok = 0;
+            for (uint32_t column = 0; column < 4; ++column) {
+              const int64_t *values =
+                  (const int64_t *)tile.data[3 + column];
+              if (values == NULL ||
+                  values[row] != expected_values[physical][column])
+                values_ok = 0;
+            }
+          }
+        }
+        seen += tile.rows;
+      }
+      expect(values_ok && seen == 4, "fast decimal shape values");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path,
+                      "1992-01-07\tA\tF\t1.00\t12345.67\t0.04\t0.02\r\n"
+                      "1992-01-08\tA\tF\t1.0\t2.00\t3.00\t4.00\n"),
+           "write fast decimal fallback fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, dec_shape_schema, 7, 7, 2, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open fast decimal fallback reader");
+    if (reader != NULL) {
+      static const int64_t expected_fallback[2][4] = {
+          {100, 1234567, 4, 2},
+          {100, 200, 300, 400},
+      };
+      uint32_t rows_seen = 0;
+      int values_ok = 1;
+      for (;;) {
+        aigen_raw_tile tile;
+        int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+        expect(got >= 0, "fast decimal fallback next");
+        if (got <= 0)
+          break;
+        for (uint64_t row = 0; row < tile.rows; ++row) {
+          uint64_t physical = rows_seen + row;
+          if (physical >= 2)
+            values_ok = 0;
+          else
+            for (uint32_t column = 0; column < 4; ++column) {
+              const int64_t *values =
+                  (const int64_t *)tile.data[3 + column];
+              if (values == NULL ||
+                  values[row] != expected_fallback[physical][column])
+                values_ok = 0;
+            }
+        }
+        rows_seen += (uint32_t)tile.rows;
+      }
+      expect(values_ok && rows_seen == 2, "fast decimal fallback values");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path,
+                      "1992-01-09\tA\tF\t12.3a\t12345.67\t0.04\t0.02\n"),
+           "write fast decimal malformed fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, dec_shape_schema, 7, 7, 2, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open fast decimal malformed reader");
+    if (reader != NULL) {
+      aigen_raw_tile tile;
+      error[0] = 0;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == -1 && strstr(error, "numeric") != NULL &&
+                 strstr(error, "v1") != NULL,
+             "fast decimal malformed rejects");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path,
+                      "1992-01-09\tA\tF\t12.34\t12345.67\t0.04\n"),
+           "write fast decimal field count fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, dec_shape_schema, 7, 7, 2, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open fast decimal field count reader");
+    if (reader != NULL) {
+      aigen_raw_tile tile;
+      error[0] = 0;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == -1 && strstr(error, "wrong field count") != NULL &&
+                 strstr(error, "line 1") != NULL,
+             "fast decimal field count rejects");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path,
+                      "1992-13-01\tA\tF\t12.34\t12345.67\t0.04\t0.02\n"),
+           "write fast decimal bad date fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, dec_shape_schema, 7, 7, 2, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open fast decimal bad date reader");
+    if (reader != NULL) {
+      aigen_raw_tile tile;
+      error[0] = 0;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == -1 && strstr(error, "date") != NULL &&
+                 strstr(error, "day") != NULL,
+             "fast decimal bad date rejects");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path,
+                      "1992-01-03\tA\tF\t12.34\t12345.67\t0.04\t0.0a\n"),
+           "write fast decimal bad tax fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, dec_shape_schema, 7, 7, 2, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open fast decimal bad tax reader");
+    if (reader != NULL) {
+      aigen_raw_tile tile;
+      error[0] = 0;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == -1 && strstr(error, "numeric") != NULL &&
+                 strstr(error, "v4") != NULL,
+             "fast decimal bad tax rejects");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path,
+                      "1992-01-03\tA\tF\t12.34\t12345.67\t0.04\t0.02\tX\n"),
+           "write fast decimal extra field fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, dec_shape_schema, 7, 7, 2, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open fast decimal extra field reader");
+    if (reader != NULL) {
+      aigen_raw_tile tile;
+      error[0] = 0;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == -1 && strstr(error, "wrong field count") != NULL,
+             "fast decimal extra field rejects");
+    }
+    aigen_raw_tile_close(reader);
+  }
+
+  {
+    static const aigen_raw_column decode_pair_schema[] = {
+        {"sk", AIGEN_RAW_I32, 0},    {"ok", AIGEN_RAW_I32, 1},
+        {"price", AIGEN_RAW_DEC2, 2}, {"disc", AIGEN_RAW_DEC2, 3},
+        {"day", AIGEN_RAW_DATE, 4},
+    };
+    expect(write_file(input_path,
+                      "1\t10\t12.34\t0.04\t1992-01-02\n"
+                      "12345\t2\t+12.34\t0.04\t1992-01-03\n"
+                      "3\t30\t12.34\t-0.04\t1992-01-04\n"
+                      "4\t40\t5.00\t0.04\t1992-01-05\n"
+                      "-5\t-6\t+12.34\t-0.04\t1992-01-06\n"),
+           "write compact decode pair fixture");
+    aigen_raw_tile_reader *reader = NULL;
+    expect(aigen_raw_tile_open(input_path, decode_pair_schema, 5, 5, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact decode pair reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 0xFull, error,
+                                             sizeof error),
+             "set compact decode pair lazy mask");
+      aigen_raw_decode_target targets[4];
+      uint32_t target_count = 0;
+      for (uint32_t column = 0; column < 4; ++column) {
+        targets[target_count].column = column;
+        targets[target_count].type =
+            column < 2 ? AIGEN_RAW_I32 : AIGEN_RAW_DEC2;
+        targets[target_count].target = NULL;
+        target_count++;
+      }
+      static const int64_t expected[5][4] = {
+          {1, 10, 1234, 4},
+          {12345, 2, 1234, 4},
+          {3, 30, 1234, -4},
+          {4, 40, 500, 4},
+          {-5, -6, 1234, -4},
+      };
+      uint64_t picks[2] = {1, 0};
+      uint64_t seen = 0;
+      int values_ok = 1;
+      for (;;) {
+        aigen_raw_tile tile;
+        int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+        expect(got >= 0, "compact decode pair next");
+        if (got <= 0)
+          break;
+        int32_t sparse_i32[2][2] = {{0}};
+        int64_t sparse_dec[2][2] = {{0}};
+        for (uint32_t t = 0; t < 4; ++t)
+          targets[t].target = t < 2 ? (void *)sparse_i32[t]
+                                    : (void *)sparse_dec[t - 2];
+        if (tile.rows == 2) {
+          expect(aigen_raw_tile_decode_selected_multi(
+                     &tile, picks, 2, targets, 4, 1, error, sizeof error),
+                 "compact decode pair sparse decode");
+          for (uint64_t row = 0; row < 2; ++row) {
+            uint64_t physical = seen + row;
+            if (physical >= 5)
+              values_ok = 0;
+            else {
+              if (sparse_i32[0][row] != (int32_t)expected[physical][0] ||
+                  sparse_i32[1][row] != (int32_t)expected[physical][1] ||
+                  sparse_dec[0][row] != expected[physical][2] ||
+                  sparse_dec[1][row] != expected[physical][3])
+                values_ok = 0;
+            }
+          }
+        }
+        int32_t dense_i32[2][2] = {{0}};
+        int64_t dense_dec[2][2] = {{0}};
+        for (uint32_t t = 0; t < 4; ++t)
+          targets[t].target = t < 2 ? (void *)dense_i32[t]
+                                    : (void *)dense_dec[t - 2];
+        expect(aigen_raw_tile_decode_selected_multi(
+                   &tile, NULL, tile.rows, targets, 4, 0, error,
+                   sizeof error),
+               "compact decode pair dense decode");
+        uint64_t bad_pick[1] = {99};
+        int32_t bad_i0[1] = {0}, bad_i1[1] = {0};
+        int64_t bad_d0[1] = {0}, bad_d1[1] = {0};
+        aigen_raw_decode_target bad_targets[4];
+        bad_targets[0] =
+            (aigen_raw_decode_target){0, AIGEN_RAW_I32, bad_i0};
+        bad_targets[1] =
+            (aigen_raw_decode_target){1, AIGEN_RAW_I32, bad_i1};
+        bad_targets[2] =
+            (aigen_raw_decode_target){2, AIGEN_RAW_DEC2, bad_d0};
+        bad_targets[3] =
+            (aigen_raw_decode_target){3, AIGEN_RAW_DEC2, bad_d1};
+        error[0] = 0;
+        expect(!aigen_raw_tile_decode_selected_multi(
+                   &tile, bad_pick, 1, bad_targets, 4, 1, error,
+                   sizeof error) &&
+                   strstr(error, "out of range") != NULL,
+               "compact decode pair rejects out of range row");
+        for (uint64_t row = 0; row < tile.rows; ++row) {
+          uint64_t physical = seen + row;
+          if (physical >= 5)
+            values_ok = 0;
+          else {
+            if (dense_i32[0][row] != (int32_t)expected[physical][0] ||
+                dense_i32[1][row] != (int32_t)expected[physical][1] ||
+                dense_dec[0][row] != expected[physical][2] ||
+                dense_dec[1][row] != expected[physical][3])
+              values_ok = 0;
+          }
+        }
+        seen += tile.rows;
+      }
+      expect(values_ok && seen == 5, "compact decode pair values");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path,
+                      "1\t10\t1a.00\t0.04\t1992-01-02\n"),
+           "write compact decode pair bad fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, decode_pair_schema, 5, 5, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact decode pair bad reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 0xFull, error,
+                                             sizeof error),
+             "set compact decode pair bad lazy mask");
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1,
+             "compact decode pair bad tile");
+      aigen_raw_decode_target targets[4];
+      for (uint32_t column = 0; column < 4; ++column) {
+        targets[column].column = column;
+        targets[column].type =
+            column < 2 ? AIGEN_RAW_I32 : AIGEN_RAW_DEC2;
+        targets[column].target = NULL;
+      }
+      int32_t i0[1] = {0}, i1[1] = {0};
+      int64_t d0[1] = {0}, d1[1] = {0};
+      targets[0].target = i0;
+      targets[1].target = i1;
+      targets[2].target = d0;
+      targets[3].target = d1;
+      error[0] = 0;
+      expect(!aigen_raw_tile_decode_selected_multi(
+                 &tile, NULL, 1, targets, 4, 0, error, sizeof error) &&
+                 strstr(error, "numeric") != NULL,
+             "compact decode pair rejects malformed value");
+    }
+    aigen_raw_tile_close(reader);
+  }
+
+  {
+    static const aigen_raw_column decode_four_schema[] = {
+        {"a", AIGEN_RAW_I32, 0},
+        {"b", AIGEN_RAW_I32, 1},
+        {"c", AIGEN_RAW_DEC2, 2},
+        {"d", AIGEN_RAW_DEC2, 3},
+    };
+    expect(write_file(input_path,
+                      "1\t2\t3.00\t4.00\r\n"
+                      "5\t6\t+3.00\t4.00\r\n"),
+           "write compact decode four fixture");
+    aigen_raw_tile_reader *reader = NULL;
+    expect(aigen_raw_tile_open(input_path, decode_four_schema, 4, 4, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact decode four reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 0xFull, error,
+                                             sizeof error),
+             "set compact decode four lazy mask");
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 2,
+             "compact decode four tile");
+      aigen_raw_decode_target targets[4];
+      int32_t a[2] = {0, 0}, b[2] = {0, 0};
+      int64_t c[2] = {0, 0}, d[2] = {0, 0};
+      targets[0] = (aigen_raw_decode_target){0, AIGEN_RAW_I32, a};
+      targets[1] = (aigen_raw_decode_target){1, AIGEN_RAW_I32, b};
+      targets[2] = (aigen_raw_decode_target){2, AIGEN_RAW_DEC2, c};
+      targets[3] = (aigen_raw_decode_target){3, AIGEN_RAW_DEC2, d};
+      expect(aigen_raw_tile_decode_selected_multi(
+                 &tile, NULL, 2, targets, 4, 0, error, sizeof error) &&
+                 a[0] == 1 && b[0] == 2 && c[0] == 300 && d[0] == 400 &&
+                 a[1] == 5 && b[1] == 6 && c[1] == 300 && d[1] == 400,
+             "compact decode four values strip cr");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path, "1\t2\t3.00\t4.00"),
+           "write compact decode four near eof");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, decode_four_schema, 4, 4, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact decode four near eof reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 0xFull, error,
+                                             sizeof error),
+             "set compact decode four near eof lazy mask");
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 1,
+             "compact decode four near eof tile");
+      aigen_raw_decode_target targets[4];
+      int32_t a[1] = {0}, b[1] = {0};
+      int64_t c[1] = {0}, d[1] = {0};
+      targets[0] = (aigen_raw_decode_target){0, AIGEN_RAW_I32, a};
+      targets[1] = (aigen_raw_decode_target){1, AIGEN_RAW_I32, b};
+      targets[2] = (aigen_raw_decode_target){2, AIGEN_RAW_DEC2, c};
+      targets[3] = (aigen_raw_decode_target){3, AIGEN_RAW_DEC2, d};
+      expect(aigen_raw_tile_decode_selected_multi(
+                 &tile, NULL, 1, targets, 4, 0, error, sizeof error) &&
+                 a[0] == 1 && b[0] == 2 && c[0] == 300 && d[0] == 400,
+             "compact decode four near eof values");
+    }
+    aigen_raw_tile_close(reader);
+  }
+
+  {
+    static const aigen_raw_column decode_skip_schema[] = {
+        {"pk", AIGEN_RAW_I32, 0},
+        {"sk", AIGEN_RAW_I32, 1},
+        {"day", AIGEN_RAW_DATE, 2},
+        {"qty", AIGEN_RAW_DEC2, 3},
+    };
+    expect(write_file(input_path,
+                      "1\t2\t1992-01-02\t3.00\r\n"
+                      "12345\t6\t1992-01-03\t+4.00\r\n"),
+           "write compact decode skip fixture");
+    aigen_raw_tile_reader *reader = NULL;
+    expect(aigen_raw_tile_open(input_path, decode_skip_schema, 4, 4, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact decode skip reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 0xBull, error,
+                                             sizeof error),
+             "set compact decode skip lazy mask");
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 2,
+             "compact decode skip tile");
+      aigen_raw_decode_target targets[3];
+      int32_t pk[2] = {0, 0}, sk[2] = {0, 0};
+      int64_t qty[2] = {0, 0};
+      targets[0] = (aigen_raw_decode_target){0, AIGEN_RAW_I32, pk};
+      targets[1] = (aigen_raw_decode_target){1, AIGEN_RAW_I32, sk};
+      targets[2] = (aigen_raw_decode_target){3, AIGEN_RAW_DEC2, qty};
+      expect(aigen_raw_tile_decode_selected_multi(
+                 &tile, NULL, 2, targets, 3, 0, error, sizeof error) &&
+                 pk[0] == 1 && sk[0] == 2 && qty[0] == 300 && pk[1] == 12345 &&
+                 sk[1] == 6 && qty[1] == 400,
+             "compact decode skip values");
+      uint64_t bad_pick[1] = {99};
+      int32_t bad_pk[1] = {0}, bad_sk[1] = {0};
+      int64_t bad_qty[1] = {0};
+      aigen_raw_decode_target bad_targets[3];
+      bad_targets[0] = (aigen_raw_decode_target){0, AIGEN_RAW_I32, bad_pk};
+      bad_targets[1] = (aigen_raw_decode_target){1, AIGEN_RAW_I32, bad_sk};
+      bad_targets[2] =
+          (aigen_raw_decode_target){3, AIGEN_RAW_DEC2, bad_qty};
+      error[0] = 0;
+      expect(!aigen_raw_tile_decode_selected_multi(
+                 &tile, bad_pick, 1, bad_targets, 3, 1, error,
+                 sizeof error) &&
+                 strstr(error, "out of range") != NULL,
+             "compact decode skip rejects out of range row");
+    }
+    aigen_raw_tile_close(reader);
+  }
+
+  {
+    static const aigen_raw_column skip_date_str_schema[] = {
+        {"id", AIGEN_RAW_I32, 0},
+        {"day", AIGEN_RAW_DATE, 1},
+        {"prio", AIGEN_RAW_STR, 2},
+    };
+    expect(write_file(input_path,
+                      "1\t1992-01-02\t1-URGENT\n"
+                      "22\t1992-01-03\t5-LOW\r\n"
+                      "333\t1992-01-04\t2-HIGH\n"
+                      "4444\t1992-01-05\t3-MED\r\n"),
+           "write compact skip date str fixture");
+    aigen_raw_tile_reader *reader = NULL;
+    expect(aigen_raw_tile_open(input_path, skip_date_str_schema, 3, 3, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact skip date str reader");
+    if (reader != NULL) {
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 2 && tile.compact_lazy == 0,
+             "compact skip date str eager tile");
+      expect(aigen_raw_tile_set_lazy_compact(reader, 1u, error,
+                                             sizeof error),
+             "set compact skip date str lazy mask");
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 2 && tile.compact_lazy == 1 &&
+                 tile.row_offsets != NULL,
+             "compact skip date str lazy tile");
+      const int32_t *dates = (const int32_t *)tile.data[1];
+      const aigen_raw_slice *strides =
+          (const aigen_raw_slice *)tile.data[2];
+      expect(dates != NULL && dates[0] == 8038 && dates[1] == 8039,
+             "compact skip date str dates");
+      expect(strides != NULL && strides[0].length == 6 &&
+                 memcmp(tile.base + strides[0].offset, "2-HIGH", 6) == 0 &&
+                 strides[1].length == 5 &&
+                 memcmp(tile.base + strides[1].offset, "3-MED", 5) == 0,
+             "compact skip date str slices strip cr");
+      aigen_raw_decode_target target = {0, AIGEN_RAW_I32, NULL};
+      int32_t ids[2] = {0, 0};
+      target.target = ids;
+      expect(aigen_raw_tile_decode_selected_multi(
+                 &tile, NULL, 2, &target, 1, 0, error, sizeof error) &&
+                 ids[0] == 333 && ids[1] == 4444,
+             "compact skip date str lazy decode");
+      aigen_raw_tile eof_tile;
+      expect(aigen_raw_tile_next(reader, &eof_tile, error, sizeof error) == 0,
+             "compact skip date str eof");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path, "7\t1992-01-06\tOK"),
+           "write compact skip date str tail fixture");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, skip_date_str_schema, 3, 3, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact skip date str tail reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 1u, error,
+                                             sizeof error),
+             "set compact skip date str tail lazy");
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 1,
+             "compact skip date str tail parses");
+      const int32_t *dates = (const int32_t *)tile.data[1];
+      const aigen_raw_slice *strides =
+          (const aigen_raw_slice *)tile.data[2];
+      expect(dates != NULL && dates[0] == 8040 && strides != NULL &&
+                 strides[0].length == 2 &&
+                 memcmp(tile.base + strides[0].offset, "OK", 2) == 0,
+             "compact skip date str tail values");
+    }
+    aigen_raw_tile_close(reader);
+
+    expect(write_file(input_path, "1\t1992-13-01\tA\r\n"),
+           "write compact skip date str bad date");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, skip_date_str_schema, 3, 3, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact skip date str bad date reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 1u, error,
+                                             sizeof error),
+             "set compact skip date str bad date lazy");
+      aigen_raw_tile tile;
+      error[0] = 0;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == -1 && strstr(error, "date") != NULL,
+             "compact skip date str rejects bad date");
+    }
+    aigen_raw_tile_close(reader);
+
+    {
+      char many[2048];
+      size_t offset = 0;
+      for (int row = 0; row < 64; ++row)
+        offset += (size_t)snprintf(many + offset, sizeof many - offset,
+                                   "1\t1992-01-02\tP%02d\n", row);
+      expect(offset > 64 && offset < sizeof many &&
+                 write_file(input_path, many),
+             "write compact skip date str many rows");
+      reader = NULL;
+      expect(aigen_raw_tile_open(input_path, skip_date_str_schema, 3, 3, 3,
+                                 &reader, error, sizeof error) &&
+                 reader != NULL,
+             "open compact skip date str many reader");
+      if (reader != NULL) {
+        expect(aigen_raw_tile_set_lazy_compact(reader, 1u, error,
+                                               sizeof error),
+               "set compact skip date str many lazy");
+        uint64_t total = 0;
+        int many_ok = 1;
+        for (;;) {
+          aigen_raw_tile tile;
+          int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+          expect(got >= 0, "compact skip date str many next");
+          if (got <= 0)
+            break;
+          const int32_t *dates = (const int32_t *)tile.data[1];
+          const aigen_raw_slice *strides =
+              (const aigen_raw_slice *)tile.data[2];
+          for (uint64_t row = 0; row < tile.rows; ++row) {
+            uint64_t physical = total + row;
+            char expected[4];
+            snprintf(expected, sizeof expected, "P%02d",
+                     (int)(physical % 64));
+            if (dates == NULL || dates[row] != 8036 || strides == NULL ||
+                strides[row].length != 3 ||
+                memcmp(tile.base + strides[row].offset, expected, 3) != 0)
+              many_ok = 0;
+          }
+          total += tile.rows;
+        }
+        expect(many_ok && total == 64,
+               "compact skip date str many values");
+      }
+      aigen_raw_tile_close(reader);
+    }
+
+    expect(write_file(input_path, "1\t1992-01-02\n"),
+           "write compact skip date str field count");
+    reader = NULL;
+    expect(aigen_raw_tile_open(input_path, skip_date_str_schema, 3, 3, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact skip date str field count reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 1u, error,
+                                             sizeof error),
+             "set compact skip date str field count lazy");
+      aigen_raw_tile tile;
+      error[0] = 0;
+      int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+      expect(got == -1 && strstr(error, "wrong field count") != NULL,
+             "compact skip date str rejects field count");
+    }
+    aigen_raw_tile_close(reader);
+  }
+
   aigen_tsv_sink sink;
   expect(aigen_tsv_sink_open(&sink, output_path, error, sizeof error),
          "open sink");
