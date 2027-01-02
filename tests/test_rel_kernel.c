@@ -4377,6 +4377,111 @@ static void host_join_2key_fixture(void) {
   }
 }
 
+static void dense_sorted_inner4_fixture(void) {
+  char left_path[128], right_paths[2][128];
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_dense_left_%ld.tsv",
+           (long)getpid());
+  for (int pass = 0; pass < 2; ++pass) {
+    snprintf(right_paths[pass], sizeof right_paths[pass],
+             "/tmp/aigen_rel_dense_right_%ld_%d.tsv", (long)getpid(), pass);
+    FILE *rf = fopen(right_paths[pass], "wb");
+    expect(rf != NULL, "open dense sorted join right fixture");
+    if (!rf)
+      return;
+    for (int key = 1; key <= 512; ++key) {
+      int emitted = key;
+      if (pass == 1 && key == 1)
+        emitted = 2;
+      else if (pass == 1 && key == 2)
+        emitted = 1;
+      for (int copy = 0; copy < 4; ++copy)
+        fprintf(rf, "%d\t%d\n", emitted, key * 10 + copy);
+    }
+    expect(fclose(rf) == 0, "close dense sorted join right fixture");
+  }
+  FILE *lf = fopen(left_path, "wb");
+  expect(lf != NULL, "open dense sorted join left fixture");
+  if (!lf)
+    return;
+  for (int row = 0; row < 1500; ++row) {
+    int key = row % 512 + 1;
+    fprintf(lf, "%d\tBrand#%02d\tTYPE%d\t%d\n", key, key % 50, key % 25,
+            row % 100);
+  }
+  expect(fclose(lf) == 0, "close dense sorted join left fixture");
+  for (int pass = 0; pass < 2; ++pass) {
+    static aigen_rel_plan plan;
+    memset(&plan, 0, sizeof plan);
+    scan_table(&plan, 0, left_path, 4, 4);
+    scan_col(&plan, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+    scan_col(&plan, 0, 1, "brand", AIGEN_REL_TYPE_STR, 1);
+    scan_col(&plan, 0, 2, "type", AIGEN_REL_TYPE_STR, 2);
+    scan_col(&plan, 0, 3, "size", AIGEN_REL_TYPE_I32, 3);
+    scan_table(&plan, 1, right_paths[pass], 2, 2);
+    scan_col(&plan, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+    scan_col(&plan, 1, 1, "val", AIGEN_REL_TYPE_I32, 1);
+    aigen_rel_node *proj = &plan.node[2];
+    memset(proj, 0, sizeof(*proj));
+    proj->kind = AIGEN_REL_NODE_PROJECT;
+    proj->u.project.input = 0;
+    proj->u.project.count = 4;
+    for (uint32_t c = 0; c < 4; ++c)
+      proj->u.project.expr[c] = aigen_rel_expr_column(&plan, c);
+    aigen_rel_node *join = &plan.node[3];
+    memset(join, 0, sizeof(*join));
+    join->kind = AIGEN_REL_NODE_JOIN;
+    join->u.join.kind = AIGEN_REL_JOIN_INNER;
+    join->u.join.left = 2;
+    join->u.join.right = 1;
+    join->u.join.key_count = 1;
+    join->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+    join->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+    join->u.join.map_count = 4;
+    join->out_count = 4;
+    join->u.join.out_side[0] = 0;
+    join->u.join.out_column[0] = 1;
+    join->u.join.out_side[1] = 0;
+    join->u.join.out_column[1] = 2;
+    join->u.join.out_side[2] = 0;
+    join->u.join.out_column[2] = 3;
+    join->u.join.out_side[3] = 1;
+    join->u.join.out_column[3] = 1;
+    join->out_types[0] = AIGEN_REL_TYPE_STR;
+    join->out_types[1] = AIGEN_REL_TYPE_STR;
+    join->out_types[2] = AIGEN_REL_TYPE_I32;
+    join->out_types[3] = AIGEN_REL_TYPE_I32;
+    plan.node_count = 4;
+    plan.root = 3;
+    char error[512] = "";
+    expect(aigen_rel_finalize(&plan, error, sizeof error),
+           "finalize dense sorted join plan");
+    char out_path[128];
+    snprintf(out_path, sizeof out_path, "/tmp/aigen_rel_dense_out_%ld_%d",
+             (long)getpid(), pass);
+    check_plan_against_reference(&plan, out_path, NULL);
+    aigen_rel_lane *lane = NULL;
+    expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+           "prepare dense sorted join lane");
+    aigen_rel_result actual;
+    memset(&actual, 0, sizeof actual);
+    aigen_rel_profile profile;
+    memset(&profile, 0, sizeof profile);
+    expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                      sizeof error),
+           "run dense sorted join lane");
+    expect(actual.table != NULL && actual.table->rows == 6000 &&
+               profile.node[3].join_domain == 1,
+           "dense sorted join direct domain profile");
+    aigen_rel_result_free(&actual);
+    char release_error[256] = "";
+    expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+           "release dense sorted join lane");
+  }
+  unlink(left_path);
+  for (int pass = 0; pass < 2; ++pass)
+    unlink(right_paths[pass]);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -4393,6 +4498,7 @@ int main(void) {
   host_group_expr_fixture();
   host_group_keyed_expr_fixture();
   host_join_2key_fixture();
+  dense_sorted_inner4_fixture();
   host_group_fixture();
   host_single_group_fixture();
   probe_direct_join_fixture();

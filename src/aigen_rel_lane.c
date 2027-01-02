@@ -2289,62 +2289,107 @@ static int lane_join_direct(const aigen_rel_plan *plan,
   uint32_t *heads = NULL;
   uint32_t *slots = NULL;
   uint32_t *next = NULL;
+  int direct_runs = 0;
   uint64_t hash_capacity = 1;
   uint32_t max_chain = 0;
   if (direct_mode) {
-    heads = calloc((size_t)span, sizeof(*heads));
-    next = malloc((size_t)right->rows * sizeof(*next));
-    uint32_t *counts = calloc((size_t)span, sizeof(*counts));
-    if (!heads || !next || !counts) {
-      free(heads);
-      free(next);
-      free(counts);
-      if (allow_hash_fallback) {
-        lane_error(error, capacity, "rel lane: join scratch allocation failed");
-        return -1;
-      }
-      return 0;
-    }
-    if (!right->selection &&
+    int t2_i32 = node->out_types[2] == AIGEN_REL_TYPE_I32 ||
+                 node->out_types[2] == AIGEN_REL_TYPE_DATE;
+    int t3_i32 = node->out_types[3] == AIGEN_REL_TYPE_I32 ||
+                 node->out_types[3] == AIGEN_REL_TYPE_DATE;
+    int want_inner4 =
+        node->u.join.kind == AIGEN_REL_JOIN_INNER && node->out_count == 4 &&
+        node->out_types[0] == AIGEN_REL_TYPE_STR &&
+        node->out_types[1] == AIGEN_REL_TYPE_STR && t2_i32 && t3_i32 &&
+        node->u.join.out_side[0] == 0 && node->u.join.out_side[1] == 0 &&
+        node->u.join.out_side[2] == 0 && node->u.join.out_side[3] == 1;
+    const int32_t *right_keys = NULL;
+    int sorted_right = 0;
+    if (want_inner4 && !right->selection &&
         (right->types[right_key->column] == AIGEN_REL_TYPE_I32 ||
          right->types[right_key->column] == AIGEN_REL_TYPE_DATE)) {
-      const int32_t *right_keys =
-          (const int32_t *)right->data[right_key->column];
+      right_keys = (const int32_t *)right->data[right_key->column];
+      if (right_keys) {
+        sorted_right = 1;
+        for (uint64_t r = 1; r < right->rows; ++r) {
+          if (right_keys[r] < right_keys[r - 1]) {
+            sorted_right = 0;
+            break;
+          }
+        }
+      }
+    }
+    if (sorted_right) {
+      direct_runs = 1;
+      heads = calloc((size_t)span, sizeof(*heads));
+      next = calloc((size_t)span, sizeof(*next));
+      if (!heads || !next) {
+        free(heads); free(next);
+        return allow_hash_fallback ? -1 : 0;
+      }
       uint64_t row = 0;
       while (row < right->rows) {
         int64_t key = (int64_t)right_keys[row];
         uint64_t slot = (uint64_t)key - (uint64_t)min_value;
-        uint32_t head = heads[slot];
-        uint32_t length = counts[slot];
-        next[row] = head;
-        head = (uint32_t)(row + 1u);
-        length++;
-        uint64_t next_row = row + 1u;
-        while (next_row < right->rows &&
-               (int64_t)right_keys[next_row] == key) {
-          next[next_row] = head;
-          head = (uint32_t)(next_row + 1u);
-          length++;
-          next_row++;
-        }
-        heads[slot] = head;
-        counts[slot] = length;
+        uint64_t end = row + 1u;
+        while (end < right->rows && (int64_t)right_keys[end] == key)
+          end++;
+        heads[slot] = (uint32_t)(row + 1u);
+        uint32_t length = (uint32_t)(end - row);
+        next[slot] = length;
         if (length > max_chain)
           max_chain = length;
-        row = next_row;
+        row = end;
       }
     } else {
-      for (uint64_t row = 0; row < right->rows; ++row) {
-        int64_t key = lane_join_key_value(right, right_key->column, row);
-        uint64_t slot = (uint64_t)key - (uint64_t)min_value;
-        next[row] = heads[slot];
-        heads[slot] = (uint32_t)(row + 1u);
-        uint32_t length = ++counts[slot];
-        if (length > max_chain)
-          max_chain = length;
+      heads = calloc((size_t)span, sizeof(*heads));
+      next = malloc((size_t)right->rows * sizeof(*next));
+      uint32_t *counts = calloc((size_t)span, sizeof(*counts));
+      if (!heads || !next || !counts) {
+        free(heads); free(next); free(counts);
+        return allow_hash_fallback ? -1 : 0;
       }
+      if (!right->selection &&
+          (right->types[right_key->column] == AIGEN_REL_TYPE_I32 ||
+           right->types[right_key->column] == AIGEN_REL_TYPE_DATE)) {
+        const int32_t *rkeys =
+            (const int32_t *)right->data[right_key->column];
+        uint64_t row = 0;
+        while (row < right->rows) {
+          int64_t key = (int64_t)rkeys[row];
+          uint64_t slot = (uint64_t)key - (uint64_t)min_value;
+          uint32_t head = heads[slot];
+          uint32_t length = counts[slot];
+          next[row] = head;
+          head = (uint32_t)(row + 1u);
+          length++;
+          uint64_t next_row = row + 1u;
+          while (next_row < right->rows &&
+                 (int64_t)rkeys[next_row] == key) {
+            next[next_row] = head;
+            head = (uint32_t)(next_row + 1u);
+            length++;
+            next_row++;
+          }
+          heads[slot] = head;
+          counts[slot] = length;
+          if (length > max_chain)
+            max_chain = length;
+          row = next_row;
+        }
+      } else {
+        for (uint64_t row = 0; row < right->rows; ++row) {
+          int64_t key = lane_join_key_value(right, right_key->column, row);
+          uint64_t slot = (uint64_t)key - (uint64_t)min_value;
+          next[row] = heads[slot];
+          heads[slot] = (uint32_t)(row + 1u);
+          uint32_t length = ++counts[slot];
+          if (length > max_chain)
+            max_chain = length;
+        }
+      }
+      free(counts);
     }
-    free(counts);
     if (left->rows > right->rows) {
       /* Probe-heavy direct domains fall back when the leading sample has
        * dense matches, keeping high-fanout JIT probe shapes on their path. */
@@ -2420,7 +2465,7 @@ static int lane_join_direct(const aigen_rel_plan *plan,
       free(heads);
       free(slots);
       free(next);
-      if (allow_hash_fallback) {
+        if (allow_hash_fallback) {
         lane_error(error, capacity, "rel lane: join output overflow");
         return -1;
       }
@@ -2481,15 +2526,31 @@ static int lane_join_direct(const aigen_rel_plan *plan,
     if (kind == AIGEN_REL_JOIN_INNER) {
       if (direct_inner4) {
         uint64_t lp = left->selection ? left->selection[row] : row;
-        for (uint32_t entry = head; entry != 0; entry = next[entry - 1u]) {
-          uint64_t build_row = (uint64_t)entry - 1u;
-          uint64_t rp =
-              right->selection ? right->selection[build_row] : build_row;
-          fast_os0[out_row] = fast_ls0[lp];
-          fast_os1[out_row] = fast_ls1[lp];
-          fast_o4a[out_row] = fast_l4[lp];
-          fast_o4b[out_row] = fast_r4[rp];
-          out_row++;
+        if (direct_runs) {
+          if (head != 0) {
+            uint32_t start = head - 1u;
+            uint32_t length =
+                next[(uint64_t)key - (uint64_t)min_value];
+            for (uint32_t j = length; j-- > 0;) {
+              uint32_t build_row = start + j;
+              fast_os0[out_row] = fast_ls0[lp];
+              fast_os1[out_row] = fast_ls1[lp];
+              fast_o4a[out_row] = fast_l4[lp];
+              fast_o4b[out_row] = fast_r4[build_row];
+              out_row++;
+            }
+          }
+        } else {
+          for (uint32_t entry = head; entry != 0; entry = next[entry - 1u]) {
+            uint64_t build_row = (uint64_t)entry - 1u;
+            uint64_t rp =
+                right->selection ? right->selection[build_row] : build_row;
+            fast_os0[out_row] = fast_ls0[lp];
+            fast_os1[out_row] = fast_ls1[lp];
+            fast_o4a[out_row] = fast_l4[lp];
+            fast_o4b[out_row] = fast_r4[rp];
+            out_row++;
+          }
         }
       } else {
         for (uint32_t entry = head; entry != 0; entry = next[entry - 1u]) {
