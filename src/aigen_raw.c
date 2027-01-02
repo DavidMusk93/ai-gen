@@ -1368,6 +1368,29 @@ static inline raw_delimiter_pair delimiter_pair16(const unsigned char *data) {
   return result;
 }
 
+
+
+static RAW_ALWAYS_INLINE const char *raw_row_find_newline(
+    const char *row_start, const char *file_end) {
+  const char *cursor = row_start;
+#if defined(__SSE2__)
+  while ((size_t)(file_end - cursor) >= 16u) {
+    __m128i bytes = _mm_loadu_si128((const __m128i *)cursor);
+    __m128i lines = _mm_cmpeq_epi8(bytes, _mm_set1_epi8('\n'));
+    uint32_t mask = (uint32_t)_mm_movemask_epi8(lines);
+    if (mask != 0)
+      return cursor + __builtin_ctz(mask);
+    cursor += 16u;
+  }
+#endif
+  while (cursor < file_end) {
+    if (*cursor == '\n')
+      return cursor;
+    cursor++;
+  }
+  return file_end;
+}
+
 static RAW_ALWAYS_INLINE uint32_t raw_popcount64(uint64_t value) {
   value = value - ((value >> 1) & UINT64_C(0x5555555555555555));
   value = (value & UINT64_C(0x3333333333333333)) +
@@ -3866,6 +3889,260 @@ field_count_error:
   return -1;
 }
 
+static __attribute__((noinline)) int raw_compact_skip_date_str_row_slow(
+    RawParser *parser, const char *base, const char *row_start,
+    const char *row_end, uint64_t row) {
+  uint32_t positions[2] = {0, 0};
+  uint32_t found = 0;
+  for (const char *scan = row_start; scan < row_end; ++scan) {
+    if (*scan != '\t')
+      continue;
+    if (found == 2u)
+      return 0;
+    positions[found++] = (uint32_t)(scan - row_start);
+  }
+  if (found != 2u)
+    return 0;
+  int32_t *target_date = parser->field_target[1];
+  aigen_raw_slice *target_str = parser->field_target[2];
+  const char *p1 = row_start + positions[0] + 1u;
+  const char *e1 = row_start + positions[1];
+  const char *p2 = e1 + 1;
+  const char *e2 = row_end;
+  if (e2 > p2 && e2[-1] == '\r')
+    e2--;
+  int32_t value = 0;
+  if (!raw_parse_date_fast(p1, (size_t)(e1 - p1), &value)) {
+    (void)raw_field_error(parser, 1, row, "date");
+    return -1;
+  }
+  target_date[row] = value;
+  target_str[row] = aigen_raw_slice_make(
+      (uint64_t)(p2 - base), (uint32_t)(e2 - p2));
+  return 1;
+}
+
+static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION
+raw_tile_next_compact_skip_date_str(aigen_raw_tile_reader *reader,
+                                    aigen_raw_tile *tile, char *error,
+                                    size_t error_capacity) {
+  RawParser *parser = &reader->parser;
+  parser->error = error;
+  parser->error_capacity = error_capacity;
+  int32_t *target_date = parser->field_target[1];
+  aigen_raw_slice *target_str = parser->field_target[2];
+  const unsigned char *data = reader->data;
+  const size_t length = reader->length;
+  const char *base = (const char *)data;
+  const char *file_end = base + length;
+  const char *field_start = reader->field_start;
+  uint64_t *row_offsets = reader->row_offsets;
+  uint64_t rows = 0;
+  uint64_t total_rows = reader->total_rows;
+  const uint64_t tile_rows = reader->tile_rows;
+  uint64_t mask = reader->mask;
+  uint64_t line_mask = reader->line_mask;
+  size_t chunk_start = reader->chunk_start;
+  size_t cursor = reader->cursor;
+  if (!reader->compact_scan_active) {
+    size_t start_offset = (size_t)(field_start - base);
+    if (start_offset > length)
+      start_offset = length;
+    mask = 0;
+    line_mask = 0;
+    chunk_start = 0;
+    cursor = start_offset;
+    reader->compact_scan_active = 1;
+  }
+  uint64_t row_tabs = 0;
+  const char *first_tab = NULL;
+  parser->line_base = total_rows;
+
+  for (;;) {
+    while (line_mask != 0) {
+      unsigned bit = (unsigned)__builtin_ctzll(line_mask);
+      uint64_t bit_value = UINT64_C(1) << bit;
+      uint64_t below = bit_value - 1u;
+      line_mask ^= bit_value;
+      uint64_t row_bits = mask & below;
+      uint32_t tabs = row_tabs + (uint32_t)__builtin_popcountll(row_bits);
+      mask &= ~below;
+      const char *row_end = base + chunk_start + bit;
+      const char *row_start = field_start;
+      if (tabs != 2u)
+        goto field_count_error;
+      const char *tab0 = first_tab;
+      if (tab0 == NULL) {
+        unsigned first = (unsigned)__builtin_ctzll(row_bits);
+        tab0 = base + chunk_start + first;
+      }
+      int handled = 0;
+      const char *p1 = tab0 + 1u;
+      const char *e1 = p1 + 10u;
+      if (e1 < row_end && *e1 == '\t') {
+        int32_t value = 0;
+        if (raw_parse_date_fast(p1, 10u, &value)) {
+          const char *p2 = e1 + 1u;
+          const char *e2 = row_end;
+          if (e2 > p2 && e2[-1] == '\r')
+            e2--;
+          target_date[rows] = value;
+          target_str[rows] = aigen_raw_slice_make(
+              (uint64_t)(p2 - base), (uint32_t)(e2 - p2));
+          row_offsets[rows] = (uint64_t)(row_start - base);
+          handled = 1;
+        }
+      }
+      if (!handled) {
+        int parsed = raw_compact_skip_date_str_row_slow(
+            parser, base, row_start, row_end, rows);
+        if (parsed == 0)
+          goto field_count_error;
+        if (parsed < 0)
+          return -1;
+        row_offsets[rows] = (uint64_t)(row_start - base);
+      }
+      rows++;
+      total_rows++;
+      row_tabs = 0;
+      first_tab = NULL;
+      field_start = row_end + 1;
+      if (rows == tile_rows)
+        goto yield_tile;
+    }
+    if (mask != 0) {
+      if (first_tab == NULL) {
+        unsigned first = (unsigned)__builtin_ctzll(mask);
+        first_tab = base + chunk_start + first;
+      }
+      row_tabs += (uint64_t)__builtin_popcountll(mask);
+      mask = 0;
+    }
+    if (cursor + 64u <= length) {
+      const unsigned char *block = data + cursor;
+      raw_delimiter_pair pair0 = delimiter_pair16(block);
+      raw_delimiter_pair pair1 = delimiter_pair16(block + 16u);
+      raw_delimiter_pair pair2 = delimiter_pair16(block + 32u);
+      raw_delimiter_pair pair3 = delimiter_pair16(block + 48u);
+      chunk_start = cursor;
+      line_mask = (uint64_t)pair0.lines | ((uint64_t)pair1.lines << 16) |
+                  ((uint64_t)pair2.lines << 32) |
+                  ((uint64_t)pair3.lines << 48);
+      mask = (uint64_t)(pair0.masks ^ pair0.lines) |
+             ((uint64_t)(pair1.masks ^ pair1.lines) << 16) |
+             ((uint64_t)(pair2.masks ^ pair2.lines) << 32) |
+             ((uint64_t)(pair3.masks ^ pair3.lines) << 48);
+      cursor += 64u;
+      continue;
+    }
+    if (cursor + 16u <= length) {
+      raw_delimiter_pair pair = delimiter_pair16(data + cursor);
+      chunk_start = cursor;
+      mask = (uint64_t)(pair.masks ^ pair.lines);
+      line_mask = pair.lines;
+      cursor += 16u;
+      continue;
+    }
+    if (cursor < length) {
+      size_t tail_start = cursor;
+      uint64_t tail_tabs = 0;
+      uint64_t tail_lines = 0;
+      while (cursor < length) {
+        unsigned char byte = data[cursor];
+        uint64_t tail_bit = UINT64_C(1) << (cursor - tail_start);
+        if (byte == '\t')
+          tail_tabs |= tail_bit;
+        else if (byte == '\n')
+          tail_lines |= tail_bit;
+        cursor++;
+      }
+      chunk_start = tail_start;
+      mask = tail_tabs;
+      line_mask = tail_lines;
+      if (mask != 0 || line_mask != 0)
+        continue;
+    }
+    reader->finished = 1;
+    const char *limit = file_end;
+    if (row_tabs != 0 || first_tab != NULL || field_start < limit) {
+      if (row_tabs != 2u)
+        goto field_count_error;
+      const char *row_start = field_start;
+      const char *row_end = limit;
+      int handled = 0;
+      if (first_tab != NULL) {
+        const char *p1 = first_tab + 1u;
+        const char *e1 = p1 + 10u;
+        if (e1 < row_end && *e1 == '\t') {
+          int32_t value = 0;
+          if (raw_parse_date_fast(p1, 10u, &value)) {
+            const char *p2 = e1 + 1u;
+            const char *e2 = row_end;
+            if (e2 > p2 && e2[-1] == '\r')
+              e2--;
+            target_date[rows] = value;
+            target_str[rows] = aigen_raw_slice_make(
+                (uint64_t)(p2 - base), (uint32_t)(e2 - p2));
+            row_offsets[rows] = (uint64_t)(row_start - base);
+            handled = 1;
+          }
+        }
+      }
+      if (!handled) {
+        int parsed = raw_compact_skip_date_str_row_slow(
+            parser, base, row_start, row_end, rows);
+        if (parsed == 0)
+          goto field_count_error;
+        if (parsed < 0)
+          return -1;
+        row_offsets[rows] = (uint64_t)(row_start - base);
+      }
+      rows++;
+      total_rows++;
+      field_start = limit;
+    }
+    if (rows > 0)
+      goto yield_tile;
+    reader->mask = 0;
+    reader->line_mask = 0;
+    reader->chunk_start = chunk_start;
+    reader->cursor = cursor;
+    reader->total_rows = total_rows;
+    reader->field_start = field_start;
+    return 0;
+  }
+
+yield_tile:
+  reader->mask = mask;
+  reader->line_mask = line_mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
+  tile->rows = rows;
+  tile->base = base;
+  tile->data = (const void *const *)reader->values;
+  tile->bytes = length;
+  tile->compact_lazy = 1;
+  tile->field_count = 3;
+  tile->row_offsets = reader->row_offsets;
+  tile->column_field = reader->column_field;
+  return 1;
+
+field_count_error:
+  reader->mask = mask;
+  reader->line_mask = line_mask;
+  reader->chunk_start = chunk_start;
+  reader->cursor = cursor;
+  reader->total_rows = total_rows;
+  reader->field_start = field_start;
+  if (error && error_capacity)
+    snprintf(error, error_capacity,
+             "raw source: %s line %llu has wrong field count", reader->path,
+             (unsigned long long)(total_rows + 1));
+  return -1;
+}
+
 enum {
   RAW_TILE_LAYOUT_GENERIC = 0,
   RAW_TILE_LAYOUT_I32_I32_DATE_DATE = 1,
@@ -3874,6 +4151,7 @@ enum {
   RAW_TILE_LAYOUT_COMPACT_SKIP_DATE = 4,
   RAW_TILE_LAYOUT_COMPACT_SINGLE_DATE = 5,
   RAW_TILE_LAYOUT_COMPACT_SKIP_STR_DATE3 = 6,
+  RAW_TILE_LAYOUT_COMPACT_SKIP_DATE_STR = 7,
 };
 
 static int __attribute__((noinline))
@@ -3901,6 +4179,11 @@ raw_tile_layout_kind(const RawParser *parser, int compact_lazy,
         parser->field_type[3] == AIGEN_RAW_DATE &&
         parser->field_type[4] == AIGEN_RAW_DATE)
       return RAW_TILE_LAYOUT_COMPACT_SKIP_STR_DATE3;
+    if (parser->field_count == 3u && parser->field_column[0] < 0 &&
+        parser->field_column[1] >= 0 && parser->field_column[2] >= 0 &&
+        parser->field_type[1] == AIGEN_RAW_DATE &&
+        parser->field_type[2] == AIGEN_RAW_STR)
+      return RAW_TILE_LAYOUT_COMPACT_SKIP_DATE_STR;
     uint32_t active_fields = 0;
     uint32_t active_field = 0;
     for (uint32_t field = 0; field < parser->field_count; ++field) {
@@ -4564,6 +4847,132 @@ field_count_error:
   return -1;
 }
 
+/* Scan one row starting at row_start until its newline or file_end,
+ * collecting tab offsets relative to row_start. Returns the newline pointer
+ * (or file_end when the final row has no newline); *status becomes 0 when
+ * the row does not contain exactly tab_count tabs. */
+
+
+static __attribute__((noinline)) int raw_dec2_pair_slow(
+    RawParser *parser, uint32_t field0, uint32_t field1, uint64_t row,
+    const char *start0, const char *end0, const char *start1,
+    const char *end1, int64_t *out0, int64_t *out1) {
+  if (!raw_parse_dec2_slow(start0, end0, out0)) {
+    (void)raw_field_error(parser, field0, row, "numeric");
+    return 0;
+  }
+  if (!raw_parse_dec2_slow(start1, end1, out1)) {
+    (void)raw_field_error(parser, field1, row, "numeric");
+    return 0;
+  }
+  return 1;
+}
+
+static RAW_ALWAYS_INLINE int raw_prepare_dec2_len(const char *start,
+                                                   uint32_t length,
+                                                   const char *safe_end,
+                                                   uint64_t *aligned_out) {
+  if (length - 4u > 4u || start[length - 3u] != '.' ||
+      (uintptr_t)start > (uintptr_t)safe_end)
+    return 0;
+  uint64_t word = 0;
+  memcpy(&word, start, sizeof(word));
+  uint64_t low = raw_dec2_low_mask[length];
+  uint64_t shifted = (word & low) | ((word >> 8) & ~low);
+  *aligned_out =
+      (shifted << raw_dec2_shift[length]) | raw_digit_pad[length - 1u];
+  return 1;
+}
+
+static __attribute__((noinline)) int raw_date_str_str_dec4_row_slow(
+    RawParser *parser, const char *base, const char *safe_end,
+    const char *row_start, const char *row_end, uint64_t row) {
+  uint32_t positions[7];
+  uint32_t found = 0;
+  for (const char *scan = row_start; scan < row_end; ++scan) {
+    if (*scan != '\t')
+      continue;
+    if (found == 6u)
+      return 0;
+    positions[found++] = (uint32_t)(scan - row_start);
+  }
+  if (found != 6u)
+    return 0;
+  int32_t *target0 = parser->field_target[0];
+  aigen_raw_slice *target1 = parser->field_target[1];
+  aigen_raw_slice *target2 = parser->field_target[2];
+  int64_t *target3 = parser->field_target[3];
+  int64_t *target4 = parser->field_target[4];
+  int64_t *target5 = parser->field_target[5];
+  int64_t *target6 = parser->field_target[6];
+  const char *p0 = row_start;
+  const char *e0 = row_start + positions[0];
+  const char *p1 = e0 + 1;
+  const char *e1 = row_start + positions[1];
+  const char *p2 = e1 + 1;
+  const char *e2 = row_start + positions[2];
+  const char *p3 = e2 + 1;
+  const char *e3 = row_start + positions[3];
+  const char *p4 = e3 + 1;
+  const char *e4 = row_start + positions[4];
+  const char *p5 = e4 + 1;
+  const char *e5 = row_start + positions[5];
+  const char *p6 = e5 + 1;
+  const char *e6 = row_end;
+  if (e6 > p6 && e6[-1] == '\r')
+    e6--;
+  int32_t date = 0;
+  if (!raw_parse_date_fast(p0, (size_t)(e0 - p0), &date)) {
+    (void)raw_field_error(parser, 0, row, "date");
+    return -1;
+  }
+  target0[row] = date;
+  target1[row] = aigen_raw_slice_make((uint64_t)(p1 - base),
+                                      (uint32_t)(e1 - p1));
+  target2[row] = aigen_raw_slice_make((uint64_t)(p2 - base),
+                                      (uint32_t)(e2 - p2));
+  uint64_t aligned3 = 0;
+  uint64_t aligned4 = 0;
+  uint64_t value3 = 0;
+  uint64_t value4 = 0;
+  int64_t slow3 = 0;
+  int64_t slow4 = 0;
+  if (raw_prepare_dec2_aligned(p3, e3, safe_end, &aligned3) &&
+      raw_prepare_dec2_aligned(p4, e4, safe_end, &aligned4) &&
+      raw_convert_digits8_pair(aligned3, aligned4, &value3, &value4)) {
+    target3[row] = (int64_t)value3;
+    target4[row] = (int64_t)value4;
+  } else {
+    if (!raw_dec2_pair_slow(parser, 3, 4, row, p3, e3, p4, e4, &slow3,
+                            &slow4))
+      return -1;
+    target3[row] = slow3;
+    target4[row] = slow4;
+  }
+  uint64_t aligned5 = 0;
+  uint64_t aligned6 = 0;
+  uint64_t value5 = 0;
+  uint64_t value6 = 0;
+  int64_t slow5 = 0;
+  int64_t slow6 = 0;
+  if (raw_prepare_dec2_aligned(p5, e5, safe_end, &aligned5) &&
+      raw_prepare_dec2_aligned(p6, e6, safe_end, &aligned6) &&
+      raw_convert_digits8_pair(aligned5, aligned6, &value5, &value6)) {
+    target5[row] = (int64_t)value5;
+    target6[row] = (int64_t)value6;
+  } else {
+    if (!raw_dec2_pair_slow(parser, 5, 6, row, p5, e5, p6, e6, &slow5,
+                            &slow6))
+      return -1;
+    target5[row] = slow5;
+    target6[row] = slow6;
+  }
+  return 1;
+}
+
+static const uint8_t raw_date_str_str_dec4_widths[64][2] = {
+    [37] = {4, 7}, [38] = {4, 8}, [39] = {5, 8}, [40] = {5, 9}};
+
 static int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION
 raw_tile_next_date_str_str_dec4(aigen_raw_tile_reader *reader,
                                 aigen_raw_tile *tile, char *error,
@@ -4571,7 +4980,6 @@ raw_tile_next_date_str_str_dec4(aigen_raw_tile_reader *reader,
   RawParser *parser = &reader->parser;
   parser->error = error;
   parser->error_capacity = error_capacity;
-  parser->line_base = reader->total_rows;
   int32_t *target0 = parser->field_target[0];
   aigen_raw_slice *target1 = parser->field_target[1];
   aigen_raw_slice *target2 = parser->field_target[2];
@@ -4582,270 +4990,128 @@ raw_tile_next_date_str_str_dec4(aigen_raw_tile_reader *reader,
   const unsigned char *data = reader->data;
   const size_t length = reader->length;
   const char *base = (const char *)data;
+  const char *file_end = base + length;
   const char *safe_end = raw_safe_end(base, (uint64_t)length);
   const char *field_start = reader->field_start;
-  uint32_t field = 0;
-  uint64_t rows = 0;
-  uint64_t mask = reader->mask;
-  size_t chunk_start = reader->chunk_start;
-  size_t cursor = reader->cursor;
   uint64_t total_rows = reader->total_rows;
   const uint64_t tile_rows = reader->tile_rows;
-  uint64_t pending_dec_aligned = 0;
-  const char *pending_dec_start = NULL;
-  const char *pending_dec_end = NULL;
-  int pending_dec_valid = 0;
-
-#define Q1_STORE_STR(TARGET)                                                  \
-  do {                                                                        \
-    (TARGET)[rows] =                                                          \
-        aigen_raw_slice_make((uint64_t)(field_start - base),                  \
-                             (uint32_t)(field_end - field_start));            \
-  } while (0)
-
-#define Q1_STORE_DEC2(TARGET, END_POINTER, STRIP_CR)                           \
-  do {                                                                        \
-    const char *dec_end = (END_POINTER);                                      \
-    if ((STRIP_CR) && dec_end > field_start && dec_end[-1] == '\r')           \
-      dec_end--;                                                              \
-    int64_t fast = 0;                                                         \
-    if (raw_parse_dec2_fast(field_start, dec_end, safe_end, &fast)) {         \
-      (TARGET)[rows] = fast;                                                  \
-    } else {                                                                  \
-      int64_t value = 0;                                                      \
-      if (!raw_parse_dec2_slow(field_start, dec_end, &value))                 \
-        goto parse_error;                                                     \
-      (TARGET)[rows] = value;                                                 \
-    }                                                                         \
-  } while (0)
-
-  for (;;) {
-    if (mask != 0) {
-      while (mask != 0) {
-        unsigned bit = (unsigned)__builtin_ctzll(mask);
-        mask &= mask - 1u;
-        size_t position = chunk_start + bit;
-        const char *field_end = base + position;
-        unsigned char delimiter = data[position];
-        if (field < 6u) {
-          if (delimiter != '\t')
-            goto field_count_error;
-          if (field == 0) {
-            int32_t value = 0;
-            if (!raw_parse_date_fast(field_start,
-                                     (size_t)(field_end - field_start),
-                                     &value))
-              goto parse_error;
-            target0[rows] = value;
-          } else if (field == 1) {
-            Q1_STORE_STR(target1);
-          } else if (field == 2) {
-            Q1_STORE_STR(target2);
-          } else if (field == 3) {
-            uint64_t aligned = 0;
-            if (raw_prepare_dec2_aligned(field_start, field_end, safe_end,
-                                         &aligned)) {
-              pending_dec_aligned = aligned;
-              pending_dec_start = field_start;
-              pending_dec_end = field_end;
-              pending_dec_valid = 1;
-            } else {
-              pending_dec_valid = 0;
-              Q1_STORE_DEC2(target3, field_end, 0);
-            }
-          } else if (field == 4) {
-            if (pending_dec_valid) {
-              uint64_t aligned = 0;
-              if (raw_prepare_dec2_aligned(field_start, field_end, safe_end,
-                                           &aligned)) {
-                uint64_t value0 = 0;
-                uint64_t value1 = 0;
-                if (raw_convert_digits8_pair(pending_dec_aligned, aligned,
-                                             &value0, &value1)) {
-                  target3[rows] = (int64_t)value0;
-                  target4[rows] = (int64_t)value1;
-                } else {
-                  int64_t slow0 = 0;
-                  int64_t slow1 = 0;
-                  if (!raw_parse_dec2_slow(pending_dec_start,
-                                           pending_dec_end, &slow0)) {
-                    field = 3;
-                    goto parse_error;
-                  }
-                  if (!raw_parse_dec2_slow(field_start, field_end, &slow1))
-                    goto parse_error;
-                  target3[rows] = slow0;
-                  target4[rows] = slow1;
-                }
-              } else {
-                int64_t slow0 = 0;
-                if (!raw_parse_dec2_slow(pending_dec_start, pending_dec_end,
-                                         &slow0)) {
-                  field = 3;
-                  goto parse_error;
-                }
-                target3[rows] = slow0;
-                Q1_STORE_DEC2(target4, field_end, 0);
-              }
-              pending_dec_valid = 0;
-            } else {
-              Q1_STORE_DEC2(target4, field_end, 0);
-            }
-          } else {
-            uint64_t aligned = 0;
-            if (raw_prepare_dec2_aligned(field_start, field_end, safe_end,
-                                         &aligned)) {
-              pending_dec_aligned = aligned;
-              pending_dec_start = field_start;
-              pending_dec_end = field_end;
-              pending_dec_valid = 1;
-            } else {
-              pending_dec_valid = 0;
-              Q1_STORE_DEC2(target5, field_end, 0);
-            }
-          }
-          field++;
-          field_start = field_end + 1;
-        } else {
-          if (delimiter != '\n')
-            goto field_count_error;
-          const char *dec_end = field_end;
-          if (dec_end > field_start && dec_end[-1] == '\r')
-            dec_end--;
-          if (pending_dec_valid) {
-            uint64_t aligned = 0;
-            if (raw_prepare_dec2_aligned(field_start, dec_end, safe_end,
-                                         &aligned)) {
-              uint64_t value0 = 0;
-              uint64_t value1 = 0;
-              if (raw_convert_digits8_pair(pending_dec_aligned, aligned,
-                                           &value0, &value1)) {
-                target5[rows] = (int64_t)value0;
-                target6[rows] = (int64_t)value1;
-              } else {
-                int64_t slow0 = 0;
-                int64_t slow1 = 0;
-                if (!raw_parse_dec2_slow(pending_dec_start, pending_dec_end,
-                                         &slow0)) {
-                  field = 5;
-                  goto parse_error;
-                }
-                if (!raw_parse_dec2_slow(field_start, dec_end, &slow1))
-                  goto parse_error;
-                target5[rows] = slow0;
-                target6[rows] = slow1;
-              }
-            } else {
-              int64_t slow0 = 0;
-              if (!raw_parse_dec2_slow(pending_dec_start, pending_dec_end,
-                                       &slow0)) {
-                field = 5;
-                goto parse_error;
-              }
-              target5[rows] = slow0;
-              Q1_STORE_DEC2(target6, field_end, 1);
-            }
-            pending_dec_valid = 0;
-          } else {
-            Q1_STORE_DEC2(target6, field_end, 1);
-          }
-          field = 0;
-          rows++;
-          total_rows++;
-          field_start = field_end + 1;
-          if (rows == tile_rows)
-            goto yield_tile;
-        }
+  uint64_t rows = 0;
+  parser->line_base = total_rows;
+  while (rows < tile_rows) {
+    if (field_start >= file_end)
+      break;
+    const char *row_start = field_start;
+    const char *row_end = raw_row_find_newline(row_start, file_end);
+    uint64_t row_length = (uint64_t)(row_end - row_start);
+    uint32_t qty_len = 0;
+    uint32_t price_len = 0;
+    if (row_length < 64u) {
+      qty_len = raw_date_str_str_dec4_widths[row_length][0];
+      price_len = raw_date_str_str_dec4_widths[row_length][1];
+    }
+    int shape = qty_len != 0;
+    uint32_t tab_qty = 15u + qty_len;
+    uint32_t price_start = tab_qty + 1u;
+    uint32_t tab_price = price_start + price_len;
+    uint32_t tab_discount = tab_price + 5u;
+    uint32_t discount_start = tab_price + 1u;
+    uint32_t tax_start = tab_discount + 1u;
+    shape &= row_start[10] == '\t';
+    shape &= row_start[12] == '\t';
+    shape &= row_start[14] == '\t';
+    shape &= row_start[tab_qty] == '\t';
+    shape &= row_start[tab_price] == '\t';
+    shape &= row_start[tab_discount] == '\t';
+    if (shape) {
+      int32_t date = 0;
+      if (!raw_parse_date_fast(row_start, 10u, &date)) {
+        (void)raw_field_error(parser, 0, rows, "date");
+        return -1;
       }
-      continue;
-    }
-    if (cursor + 64u <= length) {
-      const unsigned char *block = data + cursor;
-      chunk_start = cursor;
-      mask =
-          (uint64_t)delimiter_mask16(block) |
-          ((uint64_t)delimiter_mask16(block + 16u) << 16) |
-          ((uint64_t)delimiter_mask16(block + 32u) << 32) |
-          ((uint64_t)delimiter_mask16(block + 48u) << 48);
-      cursor += 64u;
-      continue;
-    }
-    if (cursor + 16u <= length) {
-      chunk_start = cursor;
-      mask = delimiter_mask16(data + cursor);
-      cursor += 16u;
-      continue;
-    }
-    if (cursor < length) {
-      size_t tail_start = cursor;
-      uint64_t tail_mask = 0;
-      while (cursor < length) {
-        unsigned char byte = data[cursor];
-        if (byte == '\t' || byte == '\n')
-          tail_mask |= 1ull << (cursor - tail_start);
-        cursor++;
+      target0[rows] = date;
+      target1[rows] = aigen_raw_slice_make(
+          (uint64_t)(row_start + 11u - base), 1u);
+      target2[rows] = aigen_raw_slice_make(
+          (uint64_t)(row_start + 13u - base), 1u);
+      const char *p3 = row_start + 15u;
+      const char *e3 = row_start + tab_qty;
+      const char *p4 = row_start + price_start;
+      const char *e4 = row_start + tab_price;
+      uint64_t aligned3 = 0;
+      uint64_t aligned4 = 0;
+      uint64_t value3 = 0;
+      uint64_t value4 = 0;
+      int64_t slow3 = 0;
+      int64_t slow4 = 0;
+      if (raw_prepare_dec2_len(p3, qty_len, safe_end, &aligned3) &&
+          raw_prepare_dec2_len(p4, price_len, safe_end, &aligned4) &&
+          raw_convert_digits8_pair(aligned3, aligned4, &value3, &value4)) {
+        target3[rows] = (int64_t)value3;
+        target4[rows] = (int64_t)value4;
+      } else {
+        if (!raw_dec2_pair_slow(parser, 3, 4, rows, p3, e3, p4, e4, &slow3,
+                                &slow4))
+          return -1;
+        target3[rows] = slow3;
+        target4[rows] = slow4;
       }
-      chunk_start = tail_start;
-      mask = tail_mask;
-      if (tail_mask != 0)
-        continue;
-    }
-    reader->finished = 1;
-    {
-      const char *limit = (const char *)data + length;
-      if (field > 0 || field_start < limit) {
-        if (field + 1u != 7u)
-          goto field_count_error;
-        if (pending_dec_valid) {
-          int64_t slow = 0;
-          if (!raw_parse_dec2_slow(pending_dec_start, pending_dec_end,
-                                   &slow)) {
-            field = 5;
-            goto parse_error;
-          }
-          target5[rows] = slow;
-          pending_dec_valid = 0;
-        }
-        Q1_STORE_DEC2(target6, limit, 1);
-        rows++;
-        total_rows++;
+      const char *p5 = row_start + discount_start;
+      const char *e5 = row_start + tab_discount;
+      const char *p6 = row_start + tax_start;
+      const char *e6 = row_end;
+      uint64_t aligned5 = 0;
+      uint64_t aligned6 = 0;
+      uint64_t value5 = 0;
+      uint64_t value6 = 0;
+      int64_t slow5 = 0;
+      int64_t slow6 = 0;
+      if (raw_prepare_dec2_len(p5, 4u, safe_end, &aligned5) &&
+          raw_prepare_dec2_len(p6, 4u, safe_end, &aligned6) &&
+          raw_convert_digits8_pair(aligned5, aligned6, &value5, &value6)) {
+        target5[rows] = (int64_t)value5;
+        target6[rows] = (int64_t)value6;
+      } else {
+        if (!raw_dec2_pair_slow(parser, 5, 6, rows, p5, e5, p6, e6, &slow5,
+                                &slow6))
+          return -1;
+        target5[rows] = slow5;
+        target6[rows] = slow6;
       }
+    } else {
+      int parsed = raw_date_str_str_dec4_row_slow(
+          parser, base, safe_end, row_start, row_end, rows);
+      if (parsed == 0)
+        goto field_count_error;
+      if (parsed < 0)
+        return -1;
     }
-    if (rows > 0)
-      goto yield_tile;
-    reader->mask = 0;
-    reader->chunk_start = chunk_start;
-    reader->cursor = cursor;
-    reader->total_rows = total_rows;
-    reader->field_start = field_start;
-    return 0;
+    rows++;
+    total_rows++;
+    if (row_end < file_end)
+      field_start = row_end + 1;
+    else
+      field_start = file_end;
   }
-#undef Q1_STORE_STR
-#undef Q1_STORE_DEC2
-
-yield_tile:
-  reader->mask = mask;
-  reader->chunk_start = chunk_start;
-  reader->cursor = cursor;
-  reader->total_rows = total_rows;
   reader->field_start = field_start;
+  reader->total_rows = total_rows;
+  reader->mask = 0;
+  reader->line_mask = 0;
+  reader->cursor = (size_t)(field_start - base);
+  reader->chunk_start = reader->cursor;
+  if (field_start >= file_end) {
+    reader->finished = 1;
+    if (rows == 0)
+      return 0;
+  }
   tile->rows = rows;
-  tile->base = (const char *)reader->data;
+  tile->base = base;
   tile->data = (const void *const *)reader->values;
   tile->bytes = length;
-  return 1;
-
-parse_error:
-  if (!raw_field_error(parser, field, rows, field == 0 ? "date" : "numeric"))
-    return -1;
-  return -1;
+  return rows == 0 ? 0 : 1;
 
 field_count_error:
-  reader->mask = mask;
-  reader->chunk_start = chunk_start;
-  reader->cursor = cursor;
-  reader->total_rows = total_rows;
   reader->field_start = field_start;
+  reader->total_rows = total_rows;
   if (error && error_capacity)
     snprintf(error, error_capacity,
              "raw source: %s line %llu has wrong field count", reader->path,
@@ -4910,6 +5176,9 @@ int RAW_HOT_OPT RAW_HOT_ALIGN RAW_MULTIVERSION aigen_raw_tile_next(aigen_raw_til
   if (layout == RAW_TILE_LAYOUT_COMPACT_SKIP_STR_DATE3)
     return raw_tile_next_compact_skip_str_date3(reader, tile, error,
                                                 error_capacity);
+  if (layout == RAW_TILE_LAYOUT_COMPACT_SKIP_DATE_STR)
+    return raw_tile_next_compact_skip_date_str(reader, tile, error,
+                                               error_capacity);
   parser->error = error;
   parser->error_capacity = error_capacity;
   parser->line_base = reader->total_rows;
@@ -5407,6 +5676,234 @@ int aigen_raw_tile_decode_selected(
   return 1;
 }
 
+/* Compact lazy decoding for the common leading I32/I32 pair followed by
+ * two DEC2 columns. The four field ends come from the same 16-byte delimiter
+ * masks as the generic decoder, but digit pairs share one SSE2 validation
+ * and multiply-add pass; signed, wide or malformed fields fall back to the
+ * exact scalar decoder. */
+static RAW_HOT_OPT RAW_HOT_ALIGN int raw_decode_compact_i32_i32_dec2_dec2(
+    const aigen_raw_tile *tile, const uint64_t *selected, uint64_t count,
+    const aigen_raw_decode_target *targets, int sparse, int strip_last,
+    char *error, size_t error_capacity) {
+  const char *base = tile->base;
+  const char *file_end = base + tile->bytes;
+  const char *safe_end = raw_safe_end(base, tile->bytes);
+  int32_t *target0 = (int32_t *)targets[0].target;
+  int32_t *target1 = (int32_t *)targets[1].target;
+  int64_t *target2 = (int64_t *)targets[2].target;
+  int64_t *target3 = (int64_t *)targets[3].target;
+  for (uint64_t index = 0; index < count; ++index) {
+    uint64_t row = selected ? selected[index] : index;
+    if (row >= tile->rows) {
+      set_error(error, error_capacity, "raw source: decode row out of range");
+      return 0;
+    }
+    uint64_t target_index = (sparse && selected) ? row : index;
+    const char *row_start = base + tile->row_offsets[row];
+    const char *cursor = row_start;
+    uint32_t positions[4];
+    uint32_t found = 0;
+    while (found < 4u) {
+      if ((size_t)(file_end - cursor) >= 16u) {
+#if defined(__SSE2__)
+        uint32_t mask = delimiter_mask16((const unsigned char *)cursor);
+        while (mask != 0 && found < 4u) {
+          unsigned bit = (unsigned)__builtin_ctz(mask);
+          mask &= mask - 1u;
+          const char *delimiter = cursor + bit;
+          if (*delimiter == '\n' && found < 3u) {
+            set_error(error, error_capacity,
+                      "raw source: compact lazy field missing");
+            return 0;
+          }
+          positions[found++] =
+              (uint32_t)(delimiter - row_start);
+        }
+        if (found >= 4u)
+          break;
+        cursor += 16u;
+        continue;
+#endif
+      }
+      while (cursor < file_end && found < 4u) {
+        unsigned char byte = (unsigned char)*cursor;
+        if (byte == '\t' || byte == '\n') {
+          if (byte == '\n' && found < 3u) {
+            set_error(error, error_capacity,
+                      "raw source: compact lazy field missing");
+            return 0;
+          }
+          positions[found++] = (uint32_t)(cursor - row_start);
+        }
+        cursor++;
+      }
+      if (found == 3u && strip_last && cursor == file_end)
+        positions[found++] = (uint32_t)(cursor - row_start);
+      if (found < 4u) {
+        set_error(error, error_capacity,
+                  "raw source: compact lazy field missing");
+        return 0;
+      }
+    }
+    const char *end0 = row_start + positions[0];
+    const char *end1 = row_start + positions[1];
+    const char *end2 = row_start + positions[2];
+    const char *end3 = row_start + positions[3];
+    const char *start0 = row_start;
+    const char *start1 = end0 + 1;
+    const char *start2 = end1 + 1;
+    const char *start3 = end2 + 1;
+    if (strip_last && end3 > start3 && end3[-1] == '\r')
+      end3--;
+    uint64_t aligned0 = 0;
+    uint64_t aligned1 = 0;
+    uint64_t value0 = 0;
+    uint64_t value1 = 0;
+    if (raw_prepare_short_digits(start0, (size_t)(end0 - start0), safe_end,
+                                 &aligned0) &&
+        raw_prepare_short_digits(start1, (size_t)(end1 - start1), safe_end,
+                                 &aligned1) &&
+        raw_convert_digits8_pair(aligned0, aligned1, &value0, &value1)) {
+      target0[target_index] = (int32_t)value0;
+      target1[target_index] = (int32_t)value1;
+    } else {
+      if (!raw_decode_value(tile, targets[0].column, row, targets[0].type,
+                            start0, end0, targets[0].target, target_index,
+                            error, error_capacity))
+        return 0;
+      if (!raw_decode_value(tile, targets[1].column, row, targets[1].type,
+                            start1, end1, targets[1].target, target_index,
+                            error, error_capacity))
+        return 0;
+    }
+    uint64_t dec_aligned0 = 0;
+    uint64_t dec_aligned1 = 0;
+    if (raw_prepare_dec2_aligned(start2, end2, safe_end, &dec_aligned0) &&
+        raw_prepare_dec2_aligned(start3, end3, safe_end, &dec_aligned1) &&
+        raw_convert_digits8_pair(dec_aligned0, dec_aligned1, &value0,
+                                 &value1)) {
+      target2[target_index] = (int64_t)value0;
+      target3[target_index] = (int64_t)value1;
+    } else {
+      if (!raw_decode_value(tile, targets[2].column, row, targets[2].type,
+                            start2, end2, targets[2].target, target_index,
+                            error, error_capacity))
+        return 0;
+      if (!raw_decode_value(tile, targets[3].column, row, targets[3].type,
+                            start3, end3, targets[3].target, target_index,
+                            error, error_capacity))
+        return 0;
+    }
+  }
+  return 1;
+}
+
+/* Compact lazy decoding for an I32/I32 prefix and one DEC2 column after a
+ * skipped active field (for example shipdate between suppkey and quantity). */
+static RAW_HOT_OPT RAW_HOT_ALIGN int raw_decode_compact_i32_i32_skip_dec2(
+    const aigen_raw_tile *tile, const uint64_t *selected, uint64_t count,
+    const aigen_raw_decode_target *targets, int sparse, int strip_last,
+    char *error, size_t error_capacity) {
+  const char *base = tile->base;
+  const char *file_end = base + tile->bytes;
+  const char *safe_end = raw_safe_end(base, tile->bytes);
+  int32_t *target0 = (int32_t *)targets[0].target;
+  int32_t *target1 = (int32_t *)targets[1].target;
+  int64_t *target2 = (int64_t *)targets[2].target;
+  for (uint64_t index = 0; index < count; ++index) {
+    uint64_t row = selected ? selected[index] : index;
+    if (row >= tile->rows) {
+      set_error(error, error_capacity, "raw source: decode row out of range");
+      return 0;
+    }
+    uint64_t target_index = (sparse && selected) ? row : index;
+    const char *row_start = base + tile->row_offsets[row];
+    const char *cursor = row_start;
+    uint32_t positions[4];
+    uint32_t found = 0;
+    while (found < 4u) {
+      if ((size_t)(file_end - cursor) >= 16u) {
+#if defined(__SSE2__)
+        uint32_t mask = delimiter_mask16((const unsigned char *)cursor);
+        while (mask != 0 && found < 4u) {
+          unsigned bit = (unsigned)__builtin_ctz(mask);
+          mask &= mask - 1u;
+          const char *delimiter = cursor + bit;
+          if (*delimiter == '\n' && found < 3u) {
+            set_error(error, error_capacity,
+                      "raw source: compact lazy field missing");
+            return 0;
+          }
+          positions[found++] = (uint32_t)(delimiter - row_start);
+        }
+        if (found >= 4u)
+          break;
+        cursor += 16u;
+        continue;
+#endif
+      }
+      while (cursor < file_end && found < 4u) {
+        unsigned char byte = (unsigned char)*cursor;
+        if (byte == '\t' || byte == '\n') {
+          if (byte == '\n' && found < 3u) {
+            set_error(error, error_capacity,
+                      "raw source: compact lazy field missing");
+            return 0;
+          }
+          positions[found++] = (uint32_t)(cursor - row_start);
+        }
+        cursor++;
+      }
+      if (found == 3u && strip_last && cursor == file_end)
+        positions[found++] = (uint32_t)(cursor - row_start);
+      if (found < 4u) {
+        set_error(error, error_capacity,
+                  "raw source: compact lazy field missing");
+        return 0;
+      }
+    }
+    const char *end0 = row_start + positions[0];
+    const char *end1 = row_start + positions[1];
+    const char *end3 = row_start + positions[3];
+    const char *start0 = row_start;
+    const char *start1 = end0 + 1;
+    const char *start3 = row_start + positions[2] + 1;
+    if (strip_last && end3 > start3 && end3[-1] == '\r')
+      end3--;
+    uint64_t aligned0 = 0;
+    uint64_t aligned1 = 0;
+    uint64_t value0 = 0;
+    uint64_t value1 = 0;
+    if (raw_prepare_short_digits(start0, (size_t)(end0 - start0), safe_end,
+                                 &aligned0) &&
+        raw_prepare_short_digits(start1, (size_t)(end1 - start1), safe_end,
+                                 &aligned1) &&
+        raw_convert_digits8_pair(aligned0, aligned1, &value0, &value1)) {
+      target0[target_index] = (int32_t)value0;
+      target1[target_index] = (int32_t)value1;
+    } else {
+      if (!raw_decode_value(tile, targets[0].column, row, targets[0].type,
+                            start0, end0, targets[0].target, target_index,
+                            error, error_capacity))
+        return 0;
+      if (!raw_decode_value(tile, targets[1].column, row, targets[1].type,
+                            start1, end1, targets[1].target, target_index,
+                            error, error_capacity))
+        return 0;
+    }
+    uint64_t dec_value = 0;
+    if (raw_parse_dec2_fast(start3, end3, safe_end, (int64_t *)&dec_value)) {
+      target2[target_index] = (int64_t)dec_value;
+    } else if (!raw_decode_value(tile, targets[2].column, row,
+                                 targets[2].type, start3, end3,
+                                 targets[2].target, target_index, error,
+                                 error_capacity)) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 int aigen_raw_tile_decode_selected_multi(
     const aigen_raw_tile *tile, const uint64_t *selected, uint64_t count,
     const aigen_raw_decode_target *targets, uint32_t target_count, int sparse,
@@ -5461,6 +5958,24 @@ int aigen_raw_tile_decode_selected_multi(
   for (uint32_t field = 0; field < tile->field_count; ++field)
     if (field_target[field] >= 0 && field > max_target_field)
       max_target_field = field;
+  if (max_target_field == 3u && tile->field_count >= 4u &&
+      targets[0].type == AIGEN_RAW_I32 &&
+      targets[1].type == AIGEN_RAW_I32) {
+    int strip_last = tile->field_count == 4u;
+    if (target_count == 4u && field_target[0] == 0 &&
+        field_target[1] == 1 && field_target[2] == 2 &&
+        field_target[3] == 3 && targets[2].type == AIGEN_RAW_DEC2 &&
+        targets[3].type == AIGEN_RAW_DEC2)
+      return raw_decode_compact_i32_i32_dec2_dec2(
+          tile, selected, count, targets, sparse, strip_last, error,
+          error_capacity);
+    if (target_count == 3u && field_target[0] == 0 &&
+        field_target[1] == 1 && field_target[2] < 0 &&
+        field_target[3] == 2 && targets[2].type == AIGEN_RAW_DEC2)
+      return raw_decode_compact_i32_i32_skip_dec2(
+          tile, selected, count, targets, sparse, strip_last, error,
+          error_capacity);
+  }
   const char *file_end = tile->base + tile->bytes;
   for (uint64_t index = 0; index < count; ++index) {
     uint64_t row = selected ? selected[index] : index;

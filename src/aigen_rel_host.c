@@ -1375,6 +1375,116 @@ static __attribute__((noinline)) uint64_t host_conj_string_term_filter(
     output_sel[written] = physical;                                             \
     written += (uint64_t)matched;                                               \
   } while (0)
+  if (pack.mode == 1u && pack.count <= 2u) {
+    uint64_t mask0 = pack.mask0[0];
+    uint64_t value0 = pack.value0[0];
+    uint32_t length0 = pack.lengths[0];
+    if (pack.count == 1u) {
+      if (input_sel) {
+        for (uint64_t row = 0; row < count; ++row) {
+          uint64_t physical = input_sel[row];
+          aigen_raw_slice slice = slices[physical];
+          uint64_t word = 0;
+          memcpy(&word, base + slice.offset, sizeof(word));
+          int matched =
+              (int)((uint64_t)(slice.length == length0) &
+                    (uint64_t)((word & mask0) == value0));
+          output_sel[written] = physical;
+          written += (uint64_t)matched;
+        }
+      } else {
+        for (uint64_t row = 0; row < count; ++row) {
+          aigen_raw_slice slice = slices[row];
+          uint64_t word = 0;
+          memcpy(&word, base + slice.offset, sizeof(word));
+          int matched =
+              (int)((uint64_t)(slice.length == length0) &
+                    (uint64_t)((word & mask0) == value0));
+          output_sel[written] = row;
+          written += (uint64_t)matched;
+        }
+      }
+      return written;
+    }
+    uint64_t mask1 = pack.mask0[1];
+    uint64_t value1 = pack.value0[1];
+    uint32_t length1 = pack.lengths[1];
+    if (input_sel) {
+      for (uint64_t row = 0; row < count; ++row) {
+        uint64_t physical = input_sel[row];
+        aigen_raw_slice slice = slices[physical];
+        uint64_t word = 0;
+        memcpy(&word, base + slice.offset, sizeof(word));
+        int matched =
+            (int)(((uint64_t)(slice.length == length0) &
+                   (uint64_t)((word & mask0) == value0)) |
+                  ((uint64_t)(slice.length == length1) &
+                   (uint64_t)((word & mask1) == value1)));
+        output_sel[written] = physical;
+        written += (uint64_t)matched;
+      }
+    } else {
+      for (uint64_t row = 0; row < count; ++row) {
+        aigen_raw_slice slice = slices[row];
+        uint64_t word = 0;
+        memcpy(&word, base + slice.offset, sizeof(word));
+        int matched =
+            (int)(((uint64_t)(slice.length == length0) &
+                   (uint64_t)((word & mask0) == value0)) |
+                  ((uint64_t)(slice.length == length1) &
+                   (uint64_t)((word & mask1) == value1)));
+        output_sel[written] = row;
+        written += (uint64_t)matched;
+      }
+    }
+    return written;
+  }
+  if (pack.mode == 2u && pack.count == 1u) {
+    uint32_t length0 = pack.lengths[0];
+    uint64_t mask0 = pack.mask0[0];
+    uint64_t value0 = pack.value0[0];
+    uint64_t mask1 = pack.mask1[0];
+    uint64_t value1 = pack.value1[0];
+    uint32_t offset1 = pack.offset1[0];
+    uint64_t mask2 = pack.mask2[0];
+    uint64_t value2 = pack.value2[0];
+    uint32_t offset2 = pack.offset2[0];
+    if (input_sel) {
+      for (uint64_t row = 0; row < count; ++row) {
+        uint64_t physical = input_sel[row];
+        aigen_raw_slice slice = slices[physical];
+        const char *text = base + slice.offset;
+        uint64_t word0 = 0, word1 = 0, word2 = 0;
+        memcpy(&word0, text, sizeof(word0));
+        memcpy(&word1, text + offset1, sizeof(word1));
+        memcpy(&word2, text + offset2, sizeof(word2));
+        int matched = (int)(
+            (uint64_t)(slice.length == length0) &
+            (uint64_t)((word0 & mask0) == value0) &
+            (uint64_t)((word1 & mask1) == value1) &
+            (uint64_t)((word2 & mask2) == value2));
+        output_sel[written] = physical;
+        written += (uint64_t)matched;
+      }
+    } else {
+      for (uint64_t row = 0; row < count; ++row) {
+        aigen_raw_slice slice = slices[row];
+        const char *text = base + slice.offset;
+        uint64_t word0 = 0, word1 = 0, word2 = 0;
+        memcpy(&word0, text, sizeof(word0));
+        memcpy(&word1, text + offset1, sizeof(word1));
+        memcpy(&word2, text + offset2, sizeof(word2));
+        int matched = (int)(
+            (uint64_t)(slice.length == length0) &
+            (uint64_t)((word0 & mask0) == value0) &
+            (uint64_t)((word1 & mask1) == value1) &
+            (uint64_t)((word2 & mask2) == value2));
+        output_sel[written] = row;
+        written += (uint64_t)matched;
+      }
+    }
+    return written;
+  }
   if (input_sel) {
     for (uint64_t row = 0; row < count; ++row)
       HOST_CONJ_STRING_ROW(input_sel[row]);
