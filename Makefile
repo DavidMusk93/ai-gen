@@ -710,6 +710,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0243-w83-compactmix.md \
        feedback/0244-w84-jitless.md \
        feedback/0245-w85-filterdate.md \
+       feedback/0254-w95-joinadmit.md \
        feedback/0253-w94-directruns.md \
        feedback/0252-w93-multijoin.md \
        feedback/0251-w92-liketail.md \
