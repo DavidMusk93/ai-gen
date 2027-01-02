@@ -231,6 +231,7 @@ core note; this index is a map of the decision records.
 | [0243](0243-w83-compactmix.md)                               | W83: dedicated compact-lazy raw tile scanners for mixed layouts                                            | done     |
 | [0244](0244-w84-jitless.md)                                  | W84: host-probe join fast paths and JIT-free plan preparation                                              | done     |
 | [0245](0245-w85-filterdate.md)                               | W85: dedicated filtered raw tile scanner for date/decimal layouts                                          | done     |
+| [0253](0253-w94-directruns.md)                               | W94: contiguous run table for sorted dense-domain join                                                     | done     |
 | [0252](0252-w93-multijoin.md)                                | W93: streaming host multi-key join removes q20 JIT                                                         | done     |
 | [0251](0251-w92-liketail.md)                                 | W92: SSE2 overlapping tail window for LIKE literal search                                                  | done     |
 | [0250](0250-w91-likegroup.md)                                | W91: host LIKE aggregate group removes q14 JIT                                                             | done     |
