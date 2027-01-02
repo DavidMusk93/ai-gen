@@ -2673,6 +2673,290 @@ int main(void) {
   unsetenv("AIGEN_RAW_THREADS");
   unlink(parallel_path);
 
+  {
+    static const aigen_raw_column compact_last_schema[] = {
+        {"c0", AIGEN_RAW_STR, 0},
+        {"c1", AIGEN_RAW_STR, 1},
+        {"c2", AIGEN_RAW_STR, 2},
+        {"day", AIGEN_RAW_DATE, 3},
+    };
+    expect(write_file(input_path,
+                      "1\t2\t3\t1995-12-31\r\n"
+                      "22\tlong-long-long-long-long-long-long-long\t333\t1996-01-01\n"
+                      "444\tx\ty\t1996-02-02\n"
+                      "5\tz\tw\t1996-03-05\n"),
+           "write compact last edge fixture");
+    aigen_raw_tile_reader *reader = NULL;
+    expect(aigen_raw_tile_open(input_path, compact_last_schema, 4, 4, 2,
+                               &reader, error, sizeof error) &&
+               reader != NULL,
+           "open compact last edge reader");
+    if (reader != NULL) {
+      expect(aigen_raw_tile_set_lazy_compact(reader, 0x7ull, error,
+                                             sizeof error),
+             "set compact last edge lazy columns");
+      aigen_raw_tile tile;
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 2,
+             "compact last edge first tile");
+      const int32_t *days = (const int32_t *)tile.data[3];
+      expect(days != NULL && days[0] == 9495 && days[1] == 9496 &&
+                 tile.row_offsets != NULL && tile.row_offsets[0] == 0 &&
+                 tile.row_offsets[1] > 0,
+             "compact last edge first tile values");
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 1 &&
+                 tile.rows == 2,
+             "compact last edge second tile");
+      days = (const int32_t *)tile.data[3];
+      expect(days != NULL && days[0] == 9528,
+             "compact last edge second tile values");
+      expect(aigen_raw_tile_next(reader, &tile, error, sizeof error) == 0,
+             "compact last edge exact tile reaches eof");
+    }
+    aigen_raw_tile_close(reader);
+
+    static const char *const compact_last_bad[] = {
+        "1\t2\t3\tbadbadbad0\n",
+        "1\t2\t3\tbad\n",
+        "1\t2\t3\tbadbadbad0",
+        "1\t2\n",
+        "x\ty",
+    };
+    static const char *const compact_last_bad_msg[] = {
+        "date", "date", "date", "wrong field count", "wrong field count",
+    };
+    for (size_t index = 0; index < 5; ++index) {
+      expect(write_file(input_path, compact_last_bad[index]),
+             "write compact last bad fixture");
+      reader = NULL;
+      expect(aigen_raw_tile_open(input_path, compact_last_schema, 4, 4, 4,
+                                 &reader, error, sizeof error) &&
+                 reader != NULL,
+             "open compact last bad reader");
+      if (reader != NULL) {
+        expect(aigen_raw_tile_set_lazy_compact(reader, 0x7ull, error,
+                                               sizeof error),
+               "set compact last bad lazy columns");
+        aigen_raw_tile tile;
+        error[0] = 0;
+        int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+        expect(got == -1 && strstr(error, compact_last_bad_msg[index]) != NULL,
+               "compact last rejects malformed row");
+      }
+      aigen_raw_tile_close(reader);
+    }
+  }
+
+  {
+    static const aigen_raw_column numdate_schema[] = {
+        {"a", AIGEN_RAW_I32, 0},
+        {"b", AIGEN_RAW_I32, 1},
+        {"c", AIGEN_RAW_DATE, 2},
+        {"d", AIGEN_RAW_DATE, 3},
+    };
+    static const char *const numdate_bad[] = {
+        "1\t2\t1992/01/02\t1992-02-03\n",
+        "1\t2\t1992-0a-02\t1992-02-03\n",
+        "1\t2\t1992-13-02\t1992-02-03\n",
+        "1\t2\t1992-01-02\t1992-0a-03\n",
+        "1\t2\t1992-01-02\t1992-02-03\tx\n",
+        "1\t2\t1992-13-02\t1992-02-03\tx\n",
+        "1\t2\t1992-0a-02\t1992-02-03",
+        "1\t1\n",
+        "1\t2\t1992-01-02\n",
+        "1x\t2\t1992-01-02\t1992-02-03\n",
+    };
+    static const char *const numdate_bad_msg[] = {
+        "date", "date", "date", "date", "wrong field count",
+        "date", "date", "wrong field count", "wrong field count", "i32",
+    };
+    for (size_t index = 0; index < 10; ++index) {
+      expect(write_file(input_path, numdate_bad[index]),
+             "write numdate edge bad fixture");
+      aigen_raw_tile_reader *reader = NULL;
+      expect(aigen_raw_tile_open(input_path, numdate_schema, 4, 4, 4, &reader,
+                                 error, sizeof error) &&
+                 reader != NULL,
+             "open numdate edge bad reader");
+      if (reader != NULL) {
+        aigen_raw_tile tile;
+        error[0] = 0;
+        int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+        expect(got == -1 &&
+                   strstr(error, numdate_bad_msg[index]) != NULL,
+               "numdate rejects malformed row");
+      }
+      aigen_raw_tile_close(reader);
+    }
+    static const struct {
+      const char *text;
+      int mode;
+    } numdate_good[] = {
+        {"1\t2\t0001-01-02\t9999-02-03\n", 0},
+        {"123456789\t1\t1992-01-02\t1992-02-03\n", 1},
+        {"1\t123456789\t1992-01-02\t1992-02-03\n", 2},
+        {"1\t2\t1992-01-02\r\t1992-02-03\n", 3},
+    };
+    for (size_t index = 0; index < 4; ++index) {
+      expect(write_file(input_path, numdate_good[index].text),
+             "write numdate edge good fixture");
+      aigen_raw_tile_reader *reader = NULL;
+      expect(aigen_raw_tile_open(input_path, numdate_schema, 4, 4, 4, &reader,
+                                 error, sizeof error) &&
+                 reader != NULL,
+             "open numdate edge good reader");
+      if (reader != NULL) {
+        aigen_raw_tile tile;
+        int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+        expect(got == 1 && tile.rows == 1,
+               "numdate edge good parses row");
+        if (got == 1 && tile.rows == 1) {
+          const int32_t *a = (const int32_t *)tile.data[0];
+          const int32_t *b = (const int32_t *)tile.data[1];
+          const int32_t *c = (const int32_t *)tile.data[2];
+          const int32_t *d = (const int32_t *)tile.data[3];
+          if (numdate_good[index].mode == 0)
+            expect(c != NULL && d != NULL && c[0] < 0 && d[0] > 0,
+                   "numdate edge wide years");
+          else if (numdate_good[index].mode == 1)
+            expect(a != NULL && b != NULL && a[0] == 123456789 && b[0] == 1,
+                   "numdate edge first field slow fallback");
+          else if (numdate_good[index].mode == 2)
+            expect(a != NULL && b != NULL && a[0] == 1 &&
+                       b[0] == 123456789,
+                   "numdate edge second field slow fallback");
+          else
+            expect(c != NULL && d != NULL && c[0] > 0 && d[0] > c[0],
+                   "numdate edge strips cr before tab");
+        }
+      }
+      aigen_raw_tile_close(reader);
+    }
+  }
+
+  {
+    static const aigen_raw_column dec_pair_schema[] = {
+        {"day", AIGEN_RAW_DATE, 0}, {"s1", AIGEN_RAW_STR, 1},
+        {"s2", AIGEN_RAW_STR, 2},   {"v1", AIGEN_RAW_DEC2, 3},
+        {"v2", AIGEN_RAW_DEC2, 4},  {"v3", AIGEN_RAW_DEC2, 5},
+        {"v4", AIGEN_RAW_DEC2, 6},
+    };
+    expect(write_file(input_path,
+                      "1992-01-02\tA\tF\t1.2\t2.00\t3.00\t4.00\n"
+                      "1992-01-03\tA\tF\t1.00\t1.2\t3.00\t4.00\n"
+                      "1992-01-04\tA\tF\t1.00\t2.00\t1.2\t4.00\n"
+                      "1992-01-05\tA\tF\t1.00\t2.00\t3.00\t1.2\n"
+                      "1992-01-06\tA\tF\t+1.00\t+2.00\t3.00\t4.00\n"
+                      "1992-01-07\tA\tF\t1.00\t2.00\t+3.00\t+4.00\n"
+                      "1992-01-08\tA\tF\t1.00\t2.00\t3.00\t4.00\n"),
+           "write decimal pair edge fixture");
+    aigen_raw_tile_reader *reader = NULL;
+    expect(aigen_raw_tile_open(input_path, dec_pair_schema, 7, 7, 2, &reader,
+                               error, sizeof error) &&
+               reader != NULL,
+           "open decimal pair edge reader");
+    if (reader != NULL) {
+      static const int64_t expected[7][4] = {
+          {120, 200, 300, 400},
+          {100, 120, 300, 400},
+          {100, 200, 120, 400},
+          {100, 200, 300, 120},
+          {100, 200, 300, 400},
+          {100, 200, 300, 400},
+          {100, 200, 300, 400},
+      };
+      uint64_t seen = 0;
+      int values_ok = 1;
+      for (;;) {
+        aigen_raw_tile tile;
+        int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+        expect(got >= 0, "decimal pair edge next");
+        if (got <= 0)
+          break;
+        for (uint64_t row = 0; row < tile.rows; ++row) {
+          uint64_t physical = seen + row;
+          if (physical >= 7)
+            values_ok = 0;
+          else
+            for (uint32_t column = 0; column < 4; ++column) {
+              const int64_t *values =
+                  (const int64_t *)tile.data[3 + column];
+              if (values == NULL ||
+                  values[row] != expected[physical][column])
+                values_ok = 0;
+            }
+        }
+        seen += tile.rows;
+      }
+      expect(values_ok && seen == 7, "decimal pair edge fallback values");
+    }
+    aigen_raw_tile_close(reader);
+
+    static const char *const dec_pair_bad[] = {
+        "1992-01-02\tA\tF\t1a.00\t2.00\t3.00\t4.00\n",
+        "1992-01-02\tA\tF\t1.00\t2a.00\t3.00\t4.00\n",
+        "1992-01-02\tA\tF\t1.00\t2.00\t1a.00\t4.00\n",
+        "1992-01-02\tA\tF\t1.00\t2.00\t3.00\t4a.00\n",
+        "1992-01-02\tA\tF\t1a.00\t1.2\t3.00\t4.00\n",
+        "1992-01-02\tA\tF\t1.00\t2.00\t1a.00\t1.2\n",
+        "1992-01-02\tA\tF\t1.00\t2.00\t1a.00\t4.00",
+    };
+    for (size_t index = 0; index < 7; ++index) {
+      char dec_pair_text[256];
+      if (index + 1 == 7)
+        snprintf(dec_pair_text, sizeof dec_pair_text, "%s",
+                 dec_pair_bad[index]);
+      else
+        snprintf(dec_pair_text, sizeof dec_pair_text,
+                 "%s1992-01-02\tA\tF\t1.00\t2.00\t3.00\t4.00\n",
+                 dec_pair_bad[index]);
+      expect(write_file(input_path, dec_pair_text),
+             "write decimal pair bad fixture");
+      reader = NULL;
+      expect(aigen_raw_tile_open(input_path, dec_pair_schema, 7, 7, 4,
+                                 &reader, error, sizeof error) &&
+                 reader != NULL,
+             "open decimal pair bad reader");
+      if (reader != NULL) {
+        aigen_raw_tile tile;
+        error[0] = 0;
+        int got = aigen_raw_tile_next(reader, &tile, error, sizeof error);
+        expect(got == -1 && strstr(error, "numeric") != NULL,
+               "decimal pair rejects malformed value");
+      }
+      aigen_raw_tile_close(reader);
+    }
+  }
+
+  {
+    static const aigen_raw_column eager_schema[] = {
+        {"a", AIGEN_RAW_I32, 0},
+        {"b", AIGEN_RAW_I32, 1},
+    };
+    expect(write_file(input_path, "12\t3456789"),
+           "write eager tail fixture");
+    aigen_raw_table *table = NULL;
+    expect(aigen_raw_open(input_path, eager_schema, 2, 2, &table, error,
+                          sizeof error) &&
+               table != NULL && aigen_raw_rows(table) == 1 &&
+               aigen_raw_i32(table, 0) != NULL &&
+               aigen_raw_i32(table, 0)[0] == 12 &&
+               aigen_raw_i32(table, 1) != NULL &&
+               aigen_raw_i32(table, 1)[0] == 3456789,
+           "eager tail pending row parses");
+    if (table != NULL)
+      aigen_raw_close(table);
+    expect(write_file(input_path, "1x\t3456789"),
+           "write eager tail error fixture");
+    table = NULL;
+    error[0] = 0;
+    expect(!aigen_raw_open(input_path, eager_schema, 2, 2, &table, error,
+                           sizeof error) &&
+               table == NULL && strstr(error, "line 1") != NULL &&
+               strstr(error, "i32") != NULL,
+           "eager tail pending invalid rejects");
+  }
+
   aigen_tsv_sink sink;
   expect(aigen_tsv_sink_open(&sink, output_path, error, sizeof error),
          "open sink");
