@@ -2027,6 +2027,8 @@ static int lane_host_join_apply_swap_merge(
 
 static int lane_host_join_admit_sample(const lane_host_join *join,
                                        const aigen_rel_io *io) {
+  if (io->build_rows <= 64u || io->in_rows <= 4096u)
+    return 1;
   uint64_t sample = io->in_rows < 256 ? io->in_rows : 256;
   if (sample == 0)
     return 0;
