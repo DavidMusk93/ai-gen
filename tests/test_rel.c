@@ -559,6 +559,65 @@ int main(void) {
     free(slices);
     free(out);
   }
+  {
+    uint64_t mixed_rows = 8193;
+    size_t stride = 32;
+    char *base = (char *)malloc((size_t)mixed_rows * stride);
+    aigen_raw_slice *slices =
+        (aigen_raw_slice *)malloc((size_t)mixed_rows * sizeof(*slices));
+    uint64_t *out = (uint64_t *)malloc((size_t)mixed_rows * sizeof(*out));
+    const char *pattern = "%special%requests%";
+    aigen_rel_like_program prog;
+    aigen_rel_like_compile_pattern(pattern, (uint32_t)strlen(pattern), &prog);
+    expect(base != NULL && slices != NULL && out != NULL,
+           "allocate mixed like buffer fixture");
+    if (base && slices && out) {
+      const char *hit = "xxspecialxxrequestsyy";
+      const char *miss = "xxxxxxxxxxxxxxxxxxxxxxxx";
+      for (uint64_t row_index = 0; row_index < mixed_rows; ++row_index) {
+        const char *source =
+            (row_index < 64u || row_index % 7u == 0 ||
+             row_index + 1u == mixed_rows)
+                ? hit
+                : miss;
+        memcpy(base + row_index * stride, source, strlen(source));
+        slices[row_index] = aigen_raw_slice_make(
+            (uint64_t)(row_index * stride), (uint32_t)strlen(source));
+      }
+      uint64_t positive = aigen_rel_filter_like_rows(
+          base, slices, mixed_rows, NULL, pattern,
+          (uint32_t)strlen(pattern), &prog, 0, out);
+      uint64_t expect_positive = 0;
+      int positive_ok = 1;
+      for (uint64_t row_index = 0; row_index < mixed_rows; ++row_index)
+        if (row_index < 64u || row_index % 7u == 0 ||
+            row_index + 1u == mixed_rows) {
+          if (expect_positive >= positive || out[expect_positive] != row_index)
+            positive_ok = 0;
+          expect_positive++;
+        }
+      expect(positive == expect_positive && positive_ok,
+             "like buffer route sparse mixed matches");
+      uint64_t negated = aigen_rel_filter_like_rows(
+          base, slices, mixed_rows, NULL, pattern,
+          (uint32_t)strlen(pattern), &prog, 1, out);
+      uint64_t expect_negated = 0;
+      int negated_ok = 1;
+      for (uint64_t row_index = 0; row_index < mixed_rows; ++row_index)
+        if (!(row_index < 64u || row_index % 7u == 0 ||
+              row_index + 1u == mixed_rows)) {
+          if (expect_negated >= negated ||
+              out[expect_negated] != row_index)
+            negated_ok = 0;
+          expect_negated++;
+        }
+      expect(negated == expect_negated && negated_ok,
+             "like buffer route negated mixed matches");
+    }
+    free(base);
+    free(slices);
+    free(out);
+  }
   for (size_t i = 0; i < sizeof(like_cases) / sizeof(like_cases[0]); ++i) {
     uint32_t text_length = (uint32_t)strlen(like_cases[i].text);
     uint32_t pattern_length = (uint32_t)strlen(like_cases[i].pattern);

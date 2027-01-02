@@ -3509,12 +3509,22 @@ static inline int lane_group_fast_two_strings_i32(
     hash ^= hash >> 27;
     hash *= 0x94d049bb133111ebull;
     hash ^= hash >> 31;
-    __builtin_prefetch(&slots[hash & hash_mask], 1, 1);
+    __builtin_prefetch(&slots[hash & hash_mask], 1, 3);
+    for (uint64_t ahead = 1u; ahead < 3u && ahead < rows; ++ahead) {
+      uint64_t lookahead = selection ? selection[ahead] : ahead;
+      __builtin_prefetch(base0 + str0[lookahead].offset, 0, 3);
+      __builtin_prefetch(base1 + str1[lookahead].offset, 0, 3);
+    }
     for (uint64_t row = 0; row < rows; ++row) {
       aigen_raw_slice next0 = slice0, next1 = slice1;
       const char *next_text0 = text0, *next_text1 = text1;
       int32_t next_value = value, next_value2 = value2;
       uint64_t next_hash = hash;
+      if (row + 3u < rows) {
+        uint64_t lookahead = selection ? selection[row + 3u] : row + 3u;
+        __builtin_prefetch(base0 + str0[lookahead].offset, 0, 3);
+        __builtin_prefetch(base1 + str1[lookahead].offset, 0, 3);
+      }
       if (row + 1u < rows) {
         uint64_t next_physical = selection ? selection[row + 1u] : row + 1u;
         next0 = str0[next_physical];
@@ -3533,7 +3543,7 @@ static inline int lane_group_fast_two_strings_i32(
         next_hash ^= next_hash >> 27;
         next_hash *= 0x94d049bb133111ebull;
         next_hash ^= next_hash >> 31;
-        __builtin_prefetch(&slots[next_hash & hash_mask], 1, 1);
+        __builtin_prefetch(&slots[next_hash & hash_mask], 1, 3);
       }
       uint64_t slot = hash & hash_mask;
       uint32_t tag = (uint32_t)(hash >> 32) & 0xFFu;
