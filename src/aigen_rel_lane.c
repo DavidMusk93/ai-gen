@@ -3670,10 +3670,10 @@ static int lane_group_fast_two_strings_i32_count(
   uint64_t groups = *groups_io;
   uint64_t hash_mask = hash_capacity ? hash_capacity - 1u : 0;
   uint32_t last_group = 0;
-  uint64_t last_off0 = 0, last_off1 = 0;
-  uint32_t last_len0 = 0, last_len1 = 0;
+  uint64_t last_slice0 = 0, last_slice1 = 0;
   int32_t last_value = 0;
   int last_valid = 0;
+  int64_t last_count_acc = 0;
   for (uint64_t row = 0; row < rows; ++row) {
     uint64_t physical = selection ? selection[row] : row;
     aigen_raw_slice slice0 = str0[physical];
@@ -3681,12 +3681,21 @@ static int lane_group_fast_two_strings_i32_count(
     const char *text0 = base0 + slice0.offset;
     const char *text1 = base1 + slice1.offset;
     int32_t value = ints[physical];
+    uint64_t slice0_word = 0, slice1_word = 0;
+    memcpy(&slice0_word, &slice0, sizeof(slice0_word));
+    memcpy(&slice1_word, &slice1, sizeof(slice1_word));
     if (last_valid && last_value == value &&
-        last_off0 == slice0.offset && last_len0 == slice0.length &&
-        last_off1 == slice1.offset && last_len1 == slice1.length) {
-      if (count_i32) out_count32[last_group] += 1;
-      else out_count64[last_group] += 1;
+        last_slice0 == slice0_word && last_slice1 == slice1_word) {
+      last_count_acc++;
       continue;
+    }
+    if (last_valid) {
+      if (count_i32)
+        out_count32[last_group] += (int32_t)last_count_acc;
+      else
+        out_count64[last_group] += last_count_acc;
+      last_count_acc = 0;
+      last_valid = 0;
     }
     uint64_t hash = lane_group_fast_str_hash(text0, slice0.length);
     hash ^= lane_group_fast_str_hash(text1, slice1.length) *
@@ -3716,9 +3725,10 @@ static int lane_group_fast_two_strings_i32_count(
           out_count64[group_id] += 1;
         last_group = group_id;
         last_value = value;
-        last_off0 = slice0.offset; last_len0 = slice0.length;
-        last_off1 = slice1.offset; last_len1 = slice1.length;
+        last_slice0 = slice0_word;
+        last_slice1 = slice1_word;
         last_valid = 1;
+        last_count_acc = 0;
         continue;
       }
     }
@@ -3813,9 +3823,16 @@ static int lane_group_fast_two_strings_i32_count(
     }
     last_group = group_id;
     last_value = value;
-    last_off0 = slice0.offset; last_len0 = slice0.length;
-    last_off1 = slice1.offset; last_len1 = slice1.length;
+    last_slice0 = slice0_word;
+    last_slice1 = slice1_word;
     last_valid = 1;
+    last_count_acc = 0;
+  }
+  if (last_valid) {
+    if (count_i32)
+      out_count32[last_group] += (int32_t)last_count_acc;
+    else
+      out_count64[last_group] += last_count_acc;
   }
   free(copies);
   free(cache);

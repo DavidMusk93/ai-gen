@@ -231,6 +231,7 @@ core note; this index is a map of the decision records.
 | [0243](0243-w83-compactmix.md)                               | W83: dedicated compact-lazy raw tile scanners for mixed layouts                                            | done     |
 | [0244](0244-w84-jitless.md)                                  | W84: host-probe join fast paths and JIT-free plan preparation                                              | done     |
 | [0245](0245-w85-filterdate.md)                               | W85: dedicated filtered raw tile scanner for date/decimal layouts                                          | done     |
+| [0258](0258-w100-g8pack.md)                                  | W100: packed slice identity and deferred count in repeated count groups                                    | done     |
 | [0257](0257-w99-g8offset.md)                                 | W99: slice-offset last-group fast path for two-string count groups                                         | done     |
 | [0256](0256-w97-grouprefetch.md)                             | W97: software prefetch for two-string distinct group probes                                                | done     |
 | [0255](0255-w96-onepass.md)                                  | W96: single-pass sorted dense join run build                                                               | done     |

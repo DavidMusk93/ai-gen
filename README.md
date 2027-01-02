@@ -149,7 +149,7 @@ See the [high-ratio audit notes](docs/tpch-suite.md#high-ratio-cases-why-1000x-i
 | String search            | [string-search.md](docs/string-search.md), [fidx-test.md](docs/fidx-test.md)                            |
 | Terminal state           | [terminal-state.md](docs/terminal-state.md)                                                             |
 | Formal models            | [models](docs/models/) (admission, Q2/Q16/Q20/Q21 closures, flow allocator)                             |
-| Decision history         | [feedback](feedback/README.md) (0001-0257)                                                              |
+| Decision history         | [feedback](feedback/README.md) (0001-0258)                                                              |
 
 ## Measurement contract
 
