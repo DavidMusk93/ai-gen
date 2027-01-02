@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "wave": "W99-g8offset",
+  "host": "ssh v41 128 cores taskset -c 10 default single-thread",
+  "fair_metric": "median wall, wait4 total process CPU and maxRSS over 7 alternating rounds",
+  "queries": {
+    "q1_sf1": {
+      "wall_base_ms": 278.05,
+      "wall_cand_ms": 275.4,
+      "wall_benefit_pct": 0.95,
+      "cpu_base_ms": 277.97,
+      "cpu_cand_ms": 275.35,
+      "maxrss_base_mb": 291.07,
+      "maxrss_cand_mb": 290.69
+    },
+    "q6_sf1": {
+      "wall_base_ms": 154.4,
+      "wall_cand_ms": 154.34,
+      "wall_benefit_pct": 0.04,
+      "cpu_base_ms": 154.36,
+      "cpu_cand_ms": 154.3,
+      "maxrss_base_mb": 232.96,
+      "maxrss_cand_mb": 233.31
+    },
+    "q13_sf1": {
+      "wall_base_ms": 90.23,
+      "wall_cand_ms": 90.35,
+      "wall_benefit_pct": -0.13,
+      "cpu_base_ms": 90.2,
+      "cpu_cand_ms": 90.34,
+      "maxrss_base_mb": 180.81,
+      "maxrss_cand_mb": 181.38
+    },
+    "q19_sf1": {
+      "wall_base_ms": 212.58,
+      "wall_cand_ms": 213.95,
+      "wall_benefit_pct": -0.64,
+      "cpu_base_ms": 212.5,
+      "cpu_cand_ms": 213.89,
+      "maxrss_base_mb": 366.41,
+      "maxrss_cand_mb": 367.07
+    },
+    "q21_sf1": {
+      "wall_base_ms": 277.11,
+      "wall_cand_ms": 277.08,
+      "wall_benefit_pct": 0.01,
+      "cpu_base_ms": 277.03,
+      "cpu_cand_ms": 277.03,
+      "maxrss_base_mb": 386.27,
+      "maxrss_cand_mb": 383.88
+    },
+    "q22_sf1": {
+      "wall_base_ms": 39.77,
+      "wall_cand_ms": 39.5,
+      "wall_benefit_pct": 0.68,
+      "cpu_base_ms": 39.7,
+      "cpu_cand_ms": 39.49,
+      "maxrss_base_mb": 93.05,
+      "maxrss_cand_mb": 93.12
+    },
+    "q16_sf10": {
+      "wall_base_ms": 364.61,
+      "wall_cand_ms": 348.99,
+      "wall_benefit_pct": 4.28,
+      "cpu_base_ms": 364.43,
+      "cpu_cand_ms": 348.88,
+      "maxrss_base_mb": 464.64,
+      "maxrss_cand_mb": 463.59
+    },
+    "q7_sf1": {
+      "wall_base_ms": 270.95,
+      "wall_cand_ms": 271.67,
+      "wall_benefit_pct": -0.27,
+      "cpu_base_ms": 270.91,
+      "cpu_cand_ms": 271.55,
+      "maxrss_base_mb": 398.59,
+      "maxrss_cand_mb": 390.15
+    },
+    "q12_sf1": {
+      "wall_base_ms": 273.17,
+      "wall_cand_ms": 271.28,
+      "wall_benefit_pct": 0.69,
+      "cpu_base_ms": 273.08,
+      "cpu_cand_ms": 271.22,
+      "maxrss_base_mb": 381.01,
+      "maxrss_cand_mb": 380.24
+    },
+    "q14_sf1": {
+      "wall_base_ms": 134.24,
+      "wall_cand_ms": 135.42,
+      "wall_benefit_pct": -0.88,
+      "cpu_base_ms": 134.22,
+      "cpu_cand_ms": 135.34,
+      "maxrss_base_mb": 251.96,
+      "maxrss_cand_mb": 252.05
+    },
+    "q15_sf1": {
+      "wall_base_ms": 118.33,
+      "wall_cand_ms": 117.9,
+      "wall_benefit_pct": 0.36,
+      "cpu_base_ms": 118.3,
+      "cpu_cand_ms": 117.88,
+      "maxrss_base_mb": 234.82,
+      "maxrss_cand_mb": 234.32
+    },
+    "q20_sf1": {
+      "wall_base_ms": 156.57,
+      "wall_cand_ms": 156.02,
+      "wall_benefit_pct": 0.35,
+      "cpu_base_ms": 156.51,
+      "cpu_cand_ms": 155.91,
+      "maxrss_base_mb": 244.61,
+      "maxrss_cand_mb": 244.55
+    }
+  },
+  "v41_bench_binary_sha256": "w99_off_v41_no",
+  "exact_output": "12/12 v41 queries byte-identical vs W97",
+  "changed_line_coverage": {
+    "covered": 21,
+    "total": 21,
+    "pct": 100.0
+  },
+  "test_environment": "v41 only; local environment unstable"
+}

@@ -4482,6 +4482,91 @@ static void dense_sorted_inner4_fixture(void) {
     unlink(right_paths[pass]);
 }
 
+static void host_group_count_slices_fixture(void) {
+  char left_path[128], right_path[128];
+  snprintf(left_path, sizeof left_path, "/tmp/aigen_rel_cnt_left_%ld.tsv",
+           (long)getpid());
+  snprintf(right_path, sizeof right_path, "/tmp/aigen_rel_cnt_right_%ld.tsv",
+           (long)getpid());
+  FILE *lf = fopen(left_path, "wb");
+  FILE *rf = fopen(right_path, "wb");
+  expect(lf != NULL && rf != NULL, "open count group fixture files");
+  if (!lf || !rf) {
+    if (lf) fclose(lf);
+    if (rf) fclose(rf);
+    return;
+  }
+  fputs("1\tBrand#12\tTYPE1\t7\n2\tBrand#13\tTYPE2\t9\n3\tBrand#12\tTYPE1\t7\n", lf);
+  fputs("1\t10\n1\t11\n1\t12\n1\t13\n2\t20\n2\t21\n3\t30\n", rf);
+  expect(fclose(lf) == 0 && fclose(rf) == 0, "close count group fixture");
+  static aigen_rel_plan plan;
+  memset(&plan, 0, sizeof plan);
+  scan_table(&plan, 0, left_path, 4, 4);
+  scan_col(&plan, 0, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 0, 1, "brand", AIGEN_REL_TYPE_STR, 1);
+  scan_col(&plan, 0, 2, "type", AIGEN_REL_TYPE_STR, 2);
+  scan_col(&plan, 0, 3, "size", AIGEN_REL_TYPE_I32, 3);
+  scan_table(&plan, 1, right_path, 2, 2);
+  scan_col(&plan, 1, 0, "key", AIGEN_REL_TYPE_I32, 0);
+  scan_col(&plan, 1, 1, "val", AIGEN_REL_TYPE_I32, 1);
+  aigen_rel_node *join = &plan.node[2];
+  memset(join, 0, sizeof(*join));
+  join->kind = AIGEN_REL_NODE_JOIN;
+  join->u.join.kind = AIGEN_REL_JOIN_INNER;
+  join->u.join.left = 0;
+  join->u.join.right = 1;
+  join->u.join.key_count = 1;
+  join->u.join.left_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.right_key[0] = aigen_rel_expr_column(&plan, 0);
+  join->u.join.map_count = 3;
+  join->out_count = 3;
+  join->u.join.out_side[0] = 0;
+  join->u.join.out_column[0] = 1;
+  join->u.join.out_side[1] = 0;
+  join->u.join.out_column[1] = 2;
+  join->u.join.out_side[2] = 0;
+  join->u.join.out_column[2] = 3;
+  join->out_types[0] = AIGEN_REL_TYPE_STR;
+  join->out_types[1] = AIGEN_REL_TYPE_STR;
+  join->out_types[2] = AIGEN_REL_TYPE_I32;
+  aigen_rel_node *group = &plan.node[3];
+  memset(group, 0, sizeof(*group));
+  group->kind = AIGEN_REL_NODE_GROUP;
+  group->u.group.input = 2;
+  group->u.group.group_count = 3;
+  for (uint32_t k = 0; k < 3; ++k)
+    group->u.group.group_key[k] = aigen_rel_expr_column(&plan, k);
+  group->u.group.aggregate_count = 1;
+  group->u.group.aggregate[0].kind = AIGEN_REL_AGG_COUNT;
+  group->u.group.aggregate[0].expr = AIGEN_REL_INVALID;
+  group->u.group.aggregate[0].result_type = AIGEN_REL_TYPE_I64;
+  plan.node_count = 4;
+  plan.root = 3;
+  char error[512] = "";
+  expect(aigen_rel_finalize(&plan, error, sizeof error),
+         "finalize count group slices plan");
+  check_plan_against_reference(&plan, "/tmp/aigen_rel_cnt_out", NULL);
+  aigen_rel_lane *lane = NULL;
+  expect(aigen_rel_lane_prepare(&plan, 1, &lane, error, sizeof error),
+         "prepare count group slices lane");
+  aigen_rel_result actual;
+  memset(&actual, 0, sizeof actual);
+  aigen_rel_profile profile;
+  memset(&profile, 0, sizeof profile);
+  expect(aigen_rel_lane_run_profile(lane, &plan, &actual, &profile, error,
+                                    sizeof error),
+         "run count group slices lane");
+  expect(actual.table != NULL && actual.table->rows == 2 &&
+             profile.node[3].group_host == 1,
+         "count group slices host profile");
+  aigen_rel_result_free(&actual);
+  char release_error[256] = "";
+  expect(aigen_rel_lane_release(lane, release_error, sizeof release_error),
+         "release count group slices lane");
+  unlink(left_path);
+  unlink(right_path);
+}
+
 int main(void) {
   q2_fixture();
   q20_fixture();
@@ -4499,6 +4584,7 @@ int main(void) {
   host_group_keyed_expr_fixture();
   host_join_2key_fixture();
   dense_sorted_inner4_fixture();
+  host_group_count_slices_fixture();
   host_group_fixture();
   host_single_group_fixture();
   probe_direct_join_fixture();
