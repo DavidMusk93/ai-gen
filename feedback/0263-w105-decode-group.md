@@ -77,7 +77,7 @@ compat: "Prefetch changes are hints only. The 32-byte delimiter path activates o
 - Verification ran only on v41; v41 make test and make test-lane passed.
 - tests/test_raw.c adds three-row dense prefetch fixtures for the pair and skip decoders plus a long-row fallback fixture for the 32-byte delimiter path; existing lane fixtures cover the string-hash reuse paths.
 - lint-docs, lint-public, code-lint, mr-lint and nmem-lint passed.
-- Fair receipt at docs/receipts/sf1-broadscan-2027-01-02/fair-ab.json.
+- Fair receipt at docs/receipts/sf1-broadscan-2027-01-02/fair-ab-w105.json.
 
 ## Boundaries and next
 
