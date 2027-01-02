@@ -710,6 +710,7 @@ DOCS = README.md AGENTS.md docs/dataset-format.md \
        feedback/0243-w83-compactmix.md \
        feedback/0244-w84-jitless.md \
        feedback/0245-w85-filterdate.md \
+       feedback/0257-w99-g8offset.md \
        feedback/0256-w97-grouprefetch.md \
        feedback/0255-w96-onepass.md \
        feedback/0254-w95-joinadmit.md \
