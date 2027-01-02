@@ -393,7 +393,7 @@ static int host_conj_compile(const aigen_rel_plan *plan,
     return 0;
   uint32_t numeric = temp.conj_numeric_count;
   uint32_t strings = temp.conj_string_count;
-  if (numeric == 0 || numeric + strings < 2u)
+  if (numeric + strings < 2u)
     return 0;
   filter->kind = AIGEN_REL_HOST_FILTER_CONJUNCTION;
   filter->conj_numeric_count = numeric;
@@ -644,6 +644,331 @@ static inline int host_expr_match_row(const aigen_rel_host_filter *filter,
   return stack[0] != 0;
 }
 
+typedef struct {
+  uint32_t count;
+  aigen_rel_host_dnf_branch branch[AIGEN_REL_HOST_DNF_MAX_BRANCHES];
+} host_dnf_doc;
+
+static aigen_rel_host_cmp host_dnf_invert_cmp(aigen_rel_host_cmp cmp) {
+  static const uint8_t inverted[6] = {1, 0, 5, 4, 3, 2};
+  return (aigen_rel_host_cmp)inverted[(uint32_t)cmp];
+}
+
+static int host_dnf_merge_branches(const aigen_rel_host_dnf_branch *left,
+                                   const aigen_rel_host_dnf_branch *right,
+                                   aigen_rel_host_dnf_branch *out) {
+  if (left->in_count + right->in_count > AIGEN_REL_HOST_DNF_MAX_NUMERIC ||
+      left->numeric_count + right->numeric_count >
+          AIGEN_REL_HOST_DNF_MAX_NUMERIC ||
+      left->string_count + right->string_count >
+          AIGEN_REL_HOST_DNF_MAX_STRINGS ||
+      left->like_count + right->like_count > AIGEN_REL_HOST_DNF_MAX_LIKES)
+    return 0;
+  *out = *left;
+  if (right->in_count != 0) {
+    memcpy(out->in + out->in_count, right->in,
+           right->in_count * sizeof(right->in[0]));
+    out->in_count += right->in_count;
+  }
+  if (right->numeric_count != 0) {
+    memcpy(out->numeric + out->numeric_count, right->numeric,
+           right->numeric_count * sizeof(right->numeric[0]));
+    out->numeric_count += right->numeric_count;
+  }
+  if (right->string_count != 0) {
+    memcpy(out->strings + out->string_count, right->strings,
+           right->string_count * sizeof(right->strings[0]));
+    out->string_count += right->string_count;
+  }
+  if (right->like_count != 0) {
+    memcpy(out->likes + out->like_count, right->likes,
+           right->like_count * sizeof(right->likes[0]));
+    out->like_count += right->like_count;
+  }
+  return 1;
+}
+
+static int host_dnf_collect_numeric_in(const aigen_rel_plan *plan,
+                                       const aigen_rel_node *schema,
+                                       uint32_t index,
+                                       aigen_rel_host_dnf_in *in,
+                                       uint32_t depth) {
+  if (depth > 16u || index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind == AIGEN_REL_EXPR_OR)
+    return host_dnf_collect_numeric_in(plan, schema, expr->left, in,
+                                       depth + 1u) &&
+           host_dnf_collect_numeric_in(plan, schema, expr->right, in,
+                                       depth + 1u);
+  if (expr->kind != AIGEN_REL_EXPR_EQ)
+    return 0;
+  aigen_rel_host_leaf leaf;
+  if (!host_extract_leaf(plan, schema, index, &leaf) || leaf.right_is_column ||
+      leaf.cmp != AIGEN_REL_HOST_CMP_EQ)
+    return 0;
+  if (in->value_count == 0) {
+    in->column = leaf.column;
+    in->wide = leaf.left_wide;
+  } else if (in->column != leaf.column || in->wide != leaf.left_wide) {
+    return 0;
+  }
+  if (in->value_count >= AIGEN_REL_HOST_CONJ_MAX_LITERALS)
+    return 0;
+  in->values[in->value_count++] = leaf.constant;
+  return 1;
+}
+
+static int host_dnf_from_conj_string(const aigen_rel_host_conj_string *str,
+                                     host_dnf_doc *out) {
+  if (str->literal_count == 0)
+    return 0;
+  for (uint32_t slot = 0; slot < str->literal_count; ++slot)
+    if (str->length[slot] > 24u)
+      return 0;
+  memset(out, 0, sizeof(*out));
+  out->count = 1;
+  aigen_rel_host_dnf_string *term = &out->branch[0].strings[0];
+  term->column = str->column;
+  term->literal_count = str->literal_count;
+  for (uint32_t slot = 0; slot < str->literal_count; ++slot) {
+    term->text[slot] = str->text[slot];
+    term->length[slot] = str->length[slot];
+  }
+  out->branch[0].string_count = 1;
+  return 1;
+}
+
+static int host_dnf_doc_string(const aigen_rel_plan *plan,
+                               const aigen_rel_node *schema, uint32_t left_index,
+                               uint32_t right_index, uint8_t negate,
+                               host_dnf_doc *out) {
+  if (left_index >= plan->expr_count || right_index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *left = &plan->expr[left_index];
+  const aigen_rel_expr *right = &plan->expr[right_index];
+  const aigen_rel_expr *column = NULL;
+  const aigen_rel_expr *literal = NULL;
+  if (left->kind == AIGEN_REL_EXPR_COLUMN &&
+      right->kind == AIGEN_REL_EXPR_CONST_STR) {
+    column = left;
+    literal = right;
+  } else if (right->kind == AIGEN_REL_EXPR_COLUMN &&
+             left->kind == AIGEN_REL_EXPR_CONST_STR) {
+    column = right;
+    literal = left;
+  } else {
+    return 0;
+  }
+  if (column->column >= schema->out_count ||
+      schema->out_types[column->column] != AIGEN_REL_TYPE_STR ||
+      literal->text_length > 24u)
+    return 0;
+  memset(out, 0, sizeof(*out));
+  out->count = 1;
+  aigen_rel_host_dnf_string *term = &out->branch[0].strings[0];
+  term->column = column->column;
+  term->literal_count = 1;
+  term->text[0] = literal->text ? literal->text : "";
+  term->length[0] = literal->text_length;
+  term->negate = negate;
+  out->branch[0].string_count = 1;
+  return 1;
+}
+
+static int host_dnf_doc_like(const aigen_rel_plan *plan,
+                             const aigen_rel_node *schema, uint32_t index,
+                             uint32_t negate, host_dnf_doc *out) {
+  if (index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind != AIGEN_REL_EXPR_STR_LIKE || expr->left >= plan->expr_count ||
+      expr->right >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *column = &plan->expr[expr->left];
+  const aigen_rel_expr *literal = &plan->expr[expr->right];
+  if (column->kind != AIGEN_REL_EXPR_COLUMN ||
+      column->column >= schema->out_count ||
+      schema->out_types[column->column] != AIGEN_REL_TYPE_STR ||
+      literal->kind != AIGEN_REL_EXPR_CONST_STR)
+    return 0;
+  memset(out, 0, sizeof(*out));
+  out->count = 1;
+  aigen_rel_host_dnf_like *like = &out->branch[0].likes[0];
+  like->column = column->column;
+  like->negate = negate;
+  like->pattern = literal->text ? literal->text : "";
+  like->pattern_length = literal->text_length;
+  aigen_rel_like_compile_pattern(like->pattern, like->pattern_length,
+                                 &like->program);
+  if ((like->program.flags & AIGEN_REL_LIKE_ANCHORED_START) &&
+      !(like->program.flags & (AIGEN_REL_LIKE_FALLBACK |
+                               AIGEN_REL_LIKE_EXACT |
+                               AIGEN_REL_LIKE_ANCHORED_END)) &&
+      like->program.segment_count == 1u &&
+      like->program.offset[0] == 0u)
+    like->prefix_length = like->program.length[0];
+  out->branch[0].like_count = 1;
+  return 1;
+}
+
+static int host_dnf_build(const aigen_rel_plan *plan,
+                          const aigen_rel_node *schema, uint32_t index,
+                          host_dnf_doc *out, uint32_t depth) {
+  if (depth > 32u || index >= plan->expr_count)
+    return 0;
+  const aigen_rel_expr *expr = &plan->expr[index];
+  if (expr->kind == AIGEN_REL_EXPR_AND) {
+    host_dnf_doc left;
+    host_dnf_doc right;
+    memset(&left, 0, sizeof(left));
+    memset(&right, 0, sizeof(right));
+    if (!host_dnf_build(plan, schema, expr->left, &left, depth + 1u) ||
+        !host_dnf_build(plan, schema, expr->right, &right, depth + 1u))
+      return 0;
+    if (left.count == 0 || right.count == 0 ||
+        left.count > AIGEN_REL_HOST_DNF_MAX_BRANCHES / right.count)
+      return 0;
+    memset(out, 0, sizeof(*out));
+    for (uint32_t l = 0; l < left.count; ++l)
+      for (uint32_t r = 0; r < right.count; ++r)
+        if (!host_dnf_merge_branches(&left.branch[l], &right.branch[r],
+                                     &out->branch[out->count]))
+          return 0;
+        else
+          out->count++;
+    return 1;
+  }
+  if (expr->kind == AIGEN_REL_EXPR_OR) {
+    aigen_rel_host_conj_string str;
+    memset(&str, 0, sizeof(str));
+    if (host_conj_collect_string(plan, schema, index, &str, 0))
+      return host_dnf_from_conj_string(&str, out);
+    aigen_rel_host_dnf_in in;
+    memset(&in, 0, sizeof(in));
+    if (host_dnf_collect_numeric_in(plan, schema, index, &in, 0) &&
+        in.value_count > 0) {
+      memset(out, 0, sizeof(*out));
+      out->count = 1;
+      out->branch[0].in[0] = in;
+      out->branch[0].in_count = 1;
+      return 1;
+    }
+    host_dnf_doc left;
+    host_dnf_doc right;
+    memset(&left, 0, sizeof(left));
+    memset(&right, 0, sizeof(right));
+    if (!host_dnf_build(plan, schema, expr->left, &left, depth + 1u) ||
+        !host_dnf_build(plan, schema, expr->right, &right, depth + 1u))
+      return 0;
+    if (left.count + right.count > AIGEN_REL_HOST_DNF_MAX_BRANCHES)
+      return 0;
+    memset(out, 0, sizeof(*out));
+    for (uint32_t slot = 0; slot < left.count; ++slot)
+      out->branch[out->count++] = left.branch[slot];
+    for (uint32_t slot = 0; slot < right.count; ++slot)
+      out->branch[out->count++] = right.branch[slot];
+    return 1;
+  }
+  if (expr->kind == AIGEN_REL_EXPR_NOT) {
+    uint32_t child = expr->left;
+    if (child >= plan->expr_count)
+      return 0;
+    if (plan->expr[child].kind == AIGEN_REL_EXPR_NOT) {
+      uint32_t inner = plan->expr[child].left;
+      if (inner >= plan->expr_count)
+        return 0;
+      return host_dnf_build(plan, schema, inner, out, depth + 1u);
+    }
+    const aigen_rel_expr *leaf_expr = &plan->expr[child];
+    if (leaf_expr->kind == AIGEN_REL_EXPR_STR_LIKE)
+      return host_dnf_doc_like(plan, schema, child, 1, out);
+    if (leaf_expr->kind == AIGEN_REL_EXPR_EQ ||
+        leaf_expr->kind == AIGEN_REL_EXPR_NE)
+      return host_dnf_doc_string(
+          plan, schema, leaf_expr->left, leaf_expr->right,
+          leaf_expr->kind == AIGEN_REL_EXPR_NE ? 0 : 1, out);
+    aigen_rel_host_leaf leaf;
+    if (!host_extract_leaf(plan, schema, child, &leaf))
+      return 0;
+    leaf.cmp = host_dnf_invert_cmp(leaf.cmp);
+    memset(out, 0, sizeof(*out));
+    out->count = 1;
+    aigen_rel_host_conj_leaf *target = &out->branch[0].numeric[0];
+    target->column = leaf.column;
+    target->other_column = leaf.other_column;
+    target->cmp = leaf.cmp;
+    target->right_is_column = leaf.right_is_column;
+    target->left_wide = leaf.left_wide;
+    target->right_wide = leaf.right_wide;
+    target->constant = leaf.constant;
+    out->branch[0].numeric_count = 1;
+    return 1;
+  }
+  if (expr->kind == AIGEN_REL_EXPR_NE) {
+    if (host_dnf_doc_string(plan, schema, expr->left, expr->right, 1, out))
+      return 1;
+  }
+  if (expr->kind == AIGEN_REL_EXPR_STR_LIKE)
+    return host_dnf_doc_like(plan, schema, index, 0, out);
+  aigen_rel_host_conj_string str;
+  memset(&str, 0, sizeof(str));
+  if (host_conj_collect_string(plan, schema, index, &str, 0))
+    return host_dnf_from_conj_string(&str, out);
+  aigen_rel_host_leaf leaf;
+  if (!host_extract_leaf(plan, schema, index, &leaf))
+    return 0;
+  memset(out, 0, sizeof(*out));
+  out->count = 1;
+  aigen_rel_host_conj_leaf *target = &out->branch[0].numeric[0];
+  target->column = leaf.column;
+  target->other_column = leaf.other_column;
+  target->cmp = leaf.cmp;
+  target->right_is_column = leaf.right_is_column;
+  target->left_wide = leaf.left_wide;
+  target->right_wide = leaf.right_wide;
+  target->constant = leaf.constant;
+  out->branch[0].numeric_count = 1;
+  return 1;
+}
+
+static int host_dnf_compile(const aigen_rel_plan *plan,
+                            const aigen_rel_node *schema, uint32_t predicate,
+                            aigen_rel_host_filter *filter) {
+  host_dnf_doc doc;
+  memset(&doc, 0, sizeof(doc));
+  if (!host_dnf_build(plan, schema, predicate, &doc, 0) || doc.count == 0 ||
+      doc.count > AIGEN_REL_HOST_DNF_MAX_BRANCHES)
+    return 0;
+  filter->dnf_branch_count = doc.count;
+  memcpy(filter->dnf, doc.branch, doc.count * sizeof(doc.branch[0]));
+  for (uint32_t branch = 0; branch < doc.count; ++branch) {
+    aigen_rel_host_dnf_branch *dst = &filter->dnf[branch];
+    for (uint32_t in_index = 0; in_index < dst->in_count; ++in_index) {
+      aigen_rel_host_dnf_in *in = &dst->in[in_index];
+      if (in->value_count == 0)
+        continue;
+      int64_t low = in->values[0];
+      int64_t high = in->values[0];
+      for (uint32_t slot = 1; slot < in->value_count; ++slot) {
+        if (in->values[slot] < low)
+          low = in->values[slot];
+        if (in->values[slot] > high)
+          high = in->values[slot];
+      }
+      if ((uint64_t)high - (uint64_t)low < 64u) {
+        in->bit_base = low;
+        in->bits = 0;
+        for (uint32_t slot = 0; slot < in->value_count; ++slot)
+          in->bits |= UINT64_C(1) << (uint32_t)(in->values[slot] - low);
+        in->has_bits = 1;
+      }
+    }
+  }
+  filter->kind = AIGEN_REL_HOST_FILTER_DNF;
+  return 1;
+}
+
 int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
                                   uint32_t node_index,
                                   aigen_rel_host_filter *filter) {
@@ -717,7 +1042,9 @@ int aigen_rel_host_filter_compile(const aigen_rel_plan *plan,
     return 1;
   if (host_prefix_filter_compile(plan, schema, predicate, filter))
     return 1;
-  return host_expr_filter_compile(plan, schema, predicate, filter);
+  if (host_expr_filter_compile(plan, schema, predicate, filter))
+    return 1;
+  return host_dnf_compile(plan, schema, predicate, filter);
 }
 
 int aigen_rel_host_filter_vector_compare(const aigen_rel_host_filter *filter) {
@@ -940,11 +1267,165 @@ static uint64_t host_compare_sse2_int32(const int32_t *left,
     break;                                                                     \
   }
 
+typedef struct {
+  uint32_t count;
+  uint32_t mode;
+  uint32_t lengths[8];
+  uint64_t mask0[8];
+  uint64_t value0[8];
+  uint64_t mask1[8];
+  uint64_t value1[8];
+  uint64_t mask2[8];
+  uint64_t value2[8];
+  uint32_t offset1[8];
+  uint32_t offset2[8];
+} host_string_pack;
+
+static inline uint64_t host_pack_bytes(const char *text, uint32_t count) {
+  uint64_t value = 0;
+  for (uint32_t byte_index = 0; byte_index < count; ++byte_index)
+    value |= (uint64_t)(unsigned char)text[byte_index] << (8u * byte_index);
+  return value;
+}
+
+static void host_string_pack_prepare(host_string_pack *pack,
+                                     const char *const *texts,
+                                     const uint32_t *lengths,
+                                     uint32_t count) {
+  memset(pack, 0, sizeof(*pack));
+  pack->count = count;
+  int all_small = 1;
+  for (uint32_t literal = 0; literal < count && literal < 8u; ++literal) {
+    uint32_t length = lengths[literal];
+    pack->lengths[literal] = length;
+    if (length > 8u)
+      all_small = 0;
+    uint32_t first = length < 8u ? length : 8u;
+    pack->value0[literal] = host_pack_bytes(texts[literal], first);
+    pack->mask0[literal] =
+        first == 8u ? ~UINT64_C(0)
+                    : ((UINT64_C(1) << (first * 8u)) - 1u);
+    if (length > 8u) {
+      pack->mask2[literal] = ~UINT64_C(0);
+      pack->offset2[literal] = length - 8u;
+      pack->value2[literal] = host_pack_bytes(texts[literal] + length - 8u, 8u);
+      if (length >= 17u) {
+        pack->mask1[literal] = ~UINT64_C(0);
+        pack->offset1[literal] = 8u;
+        pack->value1[literal] = host_pack_bytes(texts[literal] + 8u, 8u);
+      }
+    }
+  }
+  pack->mode = all_small ? 1u : 2u;
+}
+
+static inline int host_string_pack_match(const host_string_pack *pack,
+                                         const aigen_raw_slice *slices,
+                                         const char *base, uint64_t row) {
+  aigen_raw_slice slice = slices[row];
+  uint32_t length = slice.length;
+  const char *text = base + slice.offset;
+  uint32_t count = pack->count;
+  if (pack->mode == 1u) {
+    uint64_t word = 0;
+    memcpy(&word, text, sizeof(word));
+    uint64_t matched = 0;
+    for (uint32_t literal = 0; literal < count; ++literal)
+      matched |= (uint64_t)(length == pack->lengths[literal]) &
+                 (uint64_t)((word & pack->mask0[literal]) ==
+                            pack->value0[literal]);
+    return (int)matched;
+  }
+  if (pack->mode == 2u) {
+    uint64_t matched = 0;
+    for (uint32_t literal = 0; literal < count; ++literal) {
+      uint64_t word0 = 0, word1 = 0, word2 = 0;
+      memcpy(&word0, text, sizeof(word0));
+      memcpy(&word1, text + pack->offset1[literal], sizeof(word1));
+      memcpy(&word2, text + pack->offset2[literal], sizeof(word2));
+      uint64_t equal = (uint64_t)(length == pack->lengths[literal]);
+      equal &= (uint64_t)((word0 & pack->mask0[literal]) ==
+                          pack->value0[literal]);
+      equal &= (uint64_t)((word1 & pack->mask1[literal]) ==
+                          pack->value1[literal]);
+      equal &= (uint64_t)((word2 & pack->mask2[literal]) ==
+                          pack->value2[literal]);
+      matched |= equal;
+    }
+    return (int)matched;
+  }
+  return 0;
+}
+
+static __attribute__((noinline)) uint64_t host_conj_string_term_filter(
+    const aigen_rel_host_conj_string *term, uint64_t count,
+    const void *const *columns, const char *const *bases,
+    const uint64_t *input_sel, uint64_t *output_sel) {
+  const aigen_raw_slice *slices =
+      (const aigen_raw_slice *)columns[term->column];
+  const char *base = bases[term->column];
+  host_string_pack pack;
+  host_string_pack_prepare(&pack, term->text, term->length,
+                           term->literal_count);
+  uint64_t written = 0;
+#define HOST_CONJ_STRING_ROW(PHYSICAL)                                          \
+  do {                                                                          \
+    uint64_t physical = (PHYSICAL);                                             \
+    int matched = host_string_pack_match(&pack, slices, base, physical);        \
+    output_sel[written] = physical;                                             \
+    written += (uint64_t)matched;                                               \
+  } while (0)
+  if (input_sel) {
+    for (uint64_t row = 0; row < count; ++row)
+      HOST_CONJ_STRING_ROW(input_sel[row]);
+  } else {
+    for (uint64_t row = 0; row < count; ++row)
+      HOST_CONJ_STRING_ROW(row);
+  }
+#undef HOST_CONJ_STRING_ROW
+  return written;
+}
+
+static int host_conj_string_fast_supported(
+    const aigen_rel_host_filter *filter) {
+  for (uint32_t index = 0; index < filter->conj_string_count; ++index) {
+    const aigen_rel_host_conj_string *term = &filter->conj_string[index];
+    for (uint32_t literal = 0; literal < term->literal_count; ++literal)
+      if (term->length[literal] > 24u)
+        return 0;
+  }
+  return 1;
+}
+
+static __attribute__((noinline)) void host_string_conj_apply(
+    const aigen_rel_host_filter *filter, uint64_t rows,
+    const void *const *columns, const char *const *bases,
+    const uint64_t *input_sel, uint64_t *output_sel, uint64_t *out_rows) {
+  uint64_t count = rows;
+  for (uint32_t index = 0; index < filter->conj_string_count; ++index) {
+    const aigen_rel_host_conj_string *term = &filter->conj_string[index];
+    if (index == 0)
+      count = host_conj_string_term_filter(term, count, columns, bases,
+                                           input_sel, output_sel);
+    else
+      count = host_conj_string_term_filter(term, count, columns, bases,
+                                           output_sel, output_sel);
+    if (count == 0)
+      break;
+  }
+  *out_rows = count;
+}
+
 static void host_conj_apply(const aigen_rel_host_filter *filter, uint64_t rows,
                             const void *const *columns,
                             const char *const *bases,
                             const uint64_t *input_sel, uint64_t *output_sel,
                             uint64_t *out_rows);
+static void host_dnf_apply(const aigen_rel_host_filter *filter, uint64_t rows,
+                           const void *const *columns,
+                           const char *const *bases,
+                           const uint64_t *input_sel, uint64_t *output_sel,
+                           uint64_t *out_rows);
 
 /* Host filters compact selections with an unconditional store at the current
  * output slot and advance only on a match; selected never exceeds the visited
@@ -1178,6 +1659,11 @@ void aigen_rel_host_filter_apply(const aigen_rel_host_filter *filter,
     *out_rows = selected;
     return;
   }
+  case AIGEN_REL_HOST_FILTER_DNF: {
+    host_dnf_apply(filter, rows, columns, bases, input_sel, output_sel,
+                   out_rows);
+    return;
+  }
   default:
     return;
   }
@@ -1305,6 +1791,12 @@ static void host_conj_apply(const aigen_rel_host_filter *filter, uint64_t rows,
                             const uint64_t *input_sel, uint64_t *output_sel,
                             uint64_t *out_rows) {
   uint64_t selected = 0;
+  if (filter->conj_numeric_count == 0 && filter->conj_string_count > 0 &&
+      host_conj_string_fast_supported(filter)) {
+    host_string_conj_apply(filter, rows, columns, bases, input_sel,
+                           output_sel, out_rows);
+    return;
+  }
 #if defined(__SSE2__)
   int conj_vector_ok = filter->conj_numeric_count > 0;
   for (uint32_t check = 0; check < filter->conj_numeric_count; ++check) {
@@ -1405,6 +1897,113 @@ static void host_conj_apply(const aigen_rel_host_filter *filter, uint64_t rows,
     uint64_t physical = input_sel ? input_sel[row] : row;
     if (host_conj_match_row(filter, physical, columns, bases))
       output_sel[selected++] = physical;
+  }
+  *out_rows = selected;
+}
+
+static inline int host_dnf_leaf_match(const aigen_rel_host_conj_leaf *leaf,
+                                      uint64_t row,
+                                      const void *const *columns) {
+  int64_t left =
+      leaf->left_wide
+          ? ((const int64_t *)columns[leaf->column])[row]
+          : (int64_t)((const int32_t *)columns[leaf->column])[row];
+  int64_t right;
+  if (!leaf->right_is_column)
+    right = leaf->constant;
+  else if (leaf->right_wide)
+    right = ((const int64_t *)columns[leaf->other_column])[row];
+  else
+    right = (int64_t)((const int32_t *)columns[leaf->other_column])[row];
+  return host_conj_cmp_scalar64(left, right, leaf->cmp);
+}
+
+static inline int host_dnf_branch_match(
+    const aigen_rel_host_dnf_branch *branch,
+    const host_string_pack *packs, uint64_t row,
+    const void *const *columns, const char *const *bases) {
+  for (uint32_t index = 0; index < branch->in_count; ++index) {
+    const aigen_rel_host_dnf_in *in = &branch->in[index];
+    int64_t value =
+        in->wide ? ((const int64_t *)columns[in->column])[row]
+                 : (int64_t)((const int32_t *)columns[in->column])[row];
+    int found;
+    if (in->has_bits) {
+      uint64_t offset = (uint64_t)value - (uint64_t)in->bit_base;
+      found = (int)((offset < 64u) &
+                    (uint32_t)((in->bits >> (offset & 63u)) & 1u));
+    } else {
+      found = 0;
+      for (uint32_t slot = 0; slot < in->value_count; ++slot)
+        if (value == in->values[slot]) {
+          found = 1;
+          break;
+        }
+    }
+    if (!found)
+      return 0;
+  }
+  for (uint32_t index = 0; index < branch->numeric_count; ++index)
+    if (!host_dnf_leaf_match(&branch->numeric[index], row, columns))
+      return 0;
+  for (uint32_t index = 0; index < branch->string_count; ++index) {
+    const aigen_rel_host_dnf_string *term = &branch->strings[index];
+    const aigen_raw_slice *slices =
+        (const aigen_raw_slice *)columns[term->column];
+    int matched =
+        host_string_pack_match(&packs[index], slices, bases[term->column],
+                               row);
+    if (((matched != 0) ^ (term->negate != 0)) == 0)
+      return 0;
+  }
+  for (uint32_t index = 0; index < branch->like_count; ++index) {
+    const aigen_rel_host_dnf_like *like = &branch->likes[index];
+    const aigen_raw_slice *slices =
+        (const aigen_raw_slice *)columns[like->column];
+    aigen_raw_slice slice = slices[row];
+    const char *text = bases[like->column] + slice.offset;
+    int matched;
+    if (like->prefix_length != 0) {
+      uint32_t prefix_length = like->prefix_length;
+      matched = slice.length >= prefix_length &&
+                host_key_equal_inline(text, prefix_length, like->pattern, prefix_length);
+    } else {
+      matched = aigen_rel_like_program_bytes(
+                    text, slice.length, like->pattern,
+                    like->pattern_length, &like->program) != 0;
+    }
+    if (((matched != 0) ^ (like->negate != 0)) == 0)
+      return 0;
+  }
+  return 1;
+}
+
+static __attribute__((noinline)) void host_dnf_apply(
+    const aigen_rel_host_filter *filter, uint64_t rows,
+    const void *const *columns, const char *const *bases,
+    const uint64_t *input_sel, uint64_t *output_sel, uint64_t *out_rows) {
+  host_string_pack packs[AIGEN_REL_HOST_DNF_MAX_BRANCHES]
+                        [AIGEN_REL_HOST_DNF_MAX_STRINGS];
+  for (uint32_t branch = 0; branch < filter->dnf_branch_count; ++branch) {
+    const aigen_rel_host_dnf_branch *source = &filter->dnf[branch];
+    for (uint32_t index = 0; index < source->string_count; ++index) {
+      const aigen_rel_host_dnf_string *term = &source->strings[index];
+      host_string_pack_prepare(&packs[branch][index], term->text,
+                               term->length, term->literal_count);
+    }
+  }
+  uint64_t selected = 0;
+  for (uint64_t row = 0; row < rows; ++row) {
+    uint64_t physical = input_sel ? input_sel[row] : row;
+    int matched = 0;
+    for (uint32_t branch = 0; branch < filter->dnf_branch_count; ++branch)
+      if (host_dnf_branch_match(&filter->dnf[branch], packs[branch],
+                                physical, columns, bases)) {
+        matched = 1;
+        break;
+      }
+    output_sel[selected] = physical;
+    selected += (uint64_t)matched;
   }
   *out_rows = selected;
 }
