@@ -3491,8 +3491,8 @@ static inline int lane_group_fast_two_strings_i32(
   uint64_t hash_mask = hash_capacity ? hash_capacity - 1u : 0;
   if (rows > 0xFFFFFEu)
     return 0;
-  for (uint64_t row = 0; row < rows; ++row) {
-    uint64_t physical = selection ? selection[row] : row;
+  if (rows > 0) {
+    uint64_t physical = selection ? selection[0] : 0;
     aigen_raw_slice slice0 = str0[physical];
     aigen_raw_slice slice1 = str1[physical];
     const char *text0 = base0 + slice0.offset;
@@ -3509,42 +3509,76 @@ static inline int lane_group_fast_two_strings_i32(
     hash ^= hash >> 27;
     hash *= 0x94d049bb133111ebull;
     hash ^= hash >> 31;
-    uint64_t slot = hash & hash_mask;
-    uint32_t tag = (uint32_t)(hash >> 32) & 0xFFu;
-    uint32_t entry = 0;
-    uint32_t group_id = 0;
-    for (;;) {
-      entry = slots[slot];
-      if (entry == 0)
-        break;
-      if ((entry >> 24) == tag) {
-        group_id = (entry & 0xFFFFFFu) - 1u;
-        if (out_int[group_id] == value && out_int2[group_id] == value2) {
-          aigen_raw_slice stored0 = out0[group_id];
-          aigen_raw_slice stored1 = out1[group_id];
-          if (stored0.length == slice0.length &&
-              stored1.length == slice1.length &&
-              lane_key_equal_inline(text0, slice0.length,
-                                    out_base0 + stored0.offset,
-                                    stored0.length) &&
-              lane_key_equal_inline(text1, slice1.length,
-                                    out_base1 + stored1.offset,
-                                    stored1.length))
-            break;
-        }
+    __builtin_prefetch(&slots[hash & hash_mask], 1, 1);
+    for (uint64_t row = 0; row < rows; ++row) {
+      aigen_raw_slice next0 = slice0, next1 = slice1;
+      const char *next_text0 = text0, *next_text1 = text1;
+      int32_t next_value = value, next_value2 = value2;
+      uint64_t next_hash = hash;
+      if (row + 1u < rows) {
+        uint64_t next_physical = selection ? selection[row + 1u] : row + 1u;
+        next0 = str0[next_physical];
+        next1 = str1[next_physical];
+        next_text0 = base0 + next0.offset;
+        next_text1 = base1 + next1.offset;
+        next_value = ints[next_physical];
+        next_value2 = ints2[next_physical];
+        next_hash = lane_group_fast_str_hash(next_text0, next0.length);
+        next_hash ^= lane_group_fast_str_hash(next_text1, next1.length) *
+                     0x9e3779b97f4a7c15ull;
+        next_hash ^= (uint64_t)(uint32_t)next_value * 0xbf58476d1ce4e5b9ull;
+        next_hash ^= (uint64_t)(uint32_t)next_value2 * 0x94d049bb133111ebull;
+        next_hash ^= next_hash >> 30;
+        next_hash *= 0xbf58476d1ce4e5b9ull;
+        next_hash ^= next_hash >> 27;
+        next_hash *= 0x94d049bb133111ebull;
+        next_hash ^= next_hash >> 31;
+        __builtin_prefetch(&slots[next_hash & hash_mask], 1, 1);
       }
-      slot = (slot + 1u) & hash_mask;
+      uint64_t slot = hash & hash_mask;
+      uint32_t tag = (uint32_t)(hash >> 32) & 0xFFu;
+      uint32_t entry = 0;
+      uint32_t group_id = 0;
+      for (;;) {
+        entry = slots[slot];
+        if (entry == 0)
+          break;
+        if ((entry >> 24) == tag) {
+          group_id = (entry & 0xFFFFFFu) - 1u;
+          if (out_int[group_id] == value && out_int2[group_id] == value2) {
+            aigen_raw_slice stored0 = out0[group_id];
+            aigen_raw_slice stored1 = out1[group_id];
+            if (stored0.length == slice0.length &&
+                stored1.length == slice1.length &&
+                lane_key_equal_inline(text0, slice0.length,
+                                      out_base0 + stored0.offset,
+                                      stored0.length) &&
+                lane_key_equal_inline(text1, slice1.length,
+                                      out_base1 + stored1.offset,
+                                      stored1.length))
+              break;
+          }
+        }
+        slot = (slot + 1u) & hash_mask;
+      }
+      if (entry == 0) {
+        if (groups >= output->capacity)
+          return -1;
+        group_id = (uint32_t)groups++;
+        slots[slot] = (tag << 24) | (group_id + 1u);
+        out0[group_id] = slice0;
+        out1[group_id] = slice1;
+        out_int[group_id] = value;
+        out_int2[group_id] = value2;
+      }
+      slice0 = next0;
+      slice1 = next1;
+      text0 = next_text0;
+      text1 = next_text1;
+      value = next_value;
+      value2 = next_value2;
+      hash = next_hash;
     }
-    if (entry != 0)
-      continue;
-    if (groups >= output->capacity)
-      return -1;
-    group_id = (uint32_t)groups++;
-    slots[slot] = (tag << 24) | (group_id + 1u);
-    out0[group_id] = slice0;
-    out1[group_id] = slice1;
-    out_int[group_id] = value;
-    out_int2[group_id] = value2;
   }
   *groups_io = groups;
   output->rows = groups;
